@@ -449,7 +449,7 @@
     const meta = [todoDue(card),
       card.schedules ? `<span title="${card.schedules} linked schedule${card.schedules === 1 ? '' : 's'} in Calendar">${H.icon('clock')}${card.schedules}</span>` : '',
     ].filter(Boolean).join('');
-    return `<li class="pj-todo-card${card.done ? ' done' : ''}" data-todo="${esc(card.id)}">
+    return `<li class="pj-todo-card p-${card.priority}${card.done ? ' done' : ''}" data-todo="${esc(card.id)}">
       <div class="pj-todo-top"><span class="pj-prio p-${card.priority}">${esc(card.priorityLabel)}</span></div>
       <div class="pj-todo-row">
         <input type="checkbox" class="check" data-pj-done="task" data-id="${esc(card.id)}" aria-label="Mark “${esc(card.title)}” done" ${card.done ? 'checked' : ''} ${tf('done')}>
