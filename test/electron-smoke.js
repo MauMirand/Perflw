@@ -364,6 +364,8 @@ async function run() {
   await screenshot('05g-todo-comment');
   await evaluate("(() => { const c = [...document.querySelectorAll('.pj-todo-card')].find(c => c.textContent.includes('Buy paints')).querySelector('[data-pj-done]'); c.focus(); c.click(); return true; })()");
   await waitFor("document.querySelectorAll('.pj-todo-card.done').length === 1 && document.querySelector('.pj-todo-count')?.textContent === '1/2' && !!document.querySelector('.t-tasks .pj-lrow.done') && document.activeElement.matches('.pj-todo [data-pj-done]')", 'ticking a card marks the task done everywhere');
+  await evaluate("document.querySelector('.main-panel').scrollTop = 0");
+  await screenshot('05h-todo-checked');
   await evaluate("document.querySelector('.pj-todo-card.done [data-pj-done]').click()");
   await waitFor("!document.querySelector('.pj-todo-card.done') && !document.querySelector('.t-tasks .pj-lrow.done')", 'unticked');
   await evaluate("[...document.querySelectorAll('.pj-todo-name')].find(b => b.textContent === 'Stretch two canvases').click()");
