@@ -205,7 +205,8 @@
 }
 
 /* ── Page look: Notion-style cover, icon and a roomy centred column ── */
-.pj-column { width: 100%; max-width: 900px; margin: 0 auto; padding: 0 64px 160px; display: flex; flex-direction: column; }
+/* Left-leaning: on wide pages the column keeps a small offset (at most 48px) instead of centring; the block gutter fits in its 56px padding. */
+.pj-column { width: 100%; max-width: 900px; margin: 0 auto 0 max(0px, min(48px, calc((100% - 900px) / 2))); padding: 0 56px 160px; display: flex; flex-direction: column; }
 .pj-page.no-cover .pj-column { padding-top: 96px; }
 .pj-cover { position: relative; height: 240px; margin: 0 -28px; overflow: hidden; background-size: cover; background-position: center; }
 .pj-cover.photo { background: var(--deep); }
@@ -270,3 +271,66 @@
 .pj-slide-in.from-down { animation: pjInD 420ms cubic-bezier(.22, .8, .3, 1) 140ms both; }
 @keyframes pjOutU { to { opacity: 0; transform: translateY(-28px); } }
 @keyframes pjInD { from { opacity: 0; transform: translateY(56px); } to { opacity: 1; transform: none; } }
+
+/* ── To Do panel: the project's tasks as stacked cards beside the page (below it on narrow pages) ── */
+.pj-todo { box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; --pj-lean: max(0px, min(48px, calc((100% - 900px) / 2))); width: min(788px, calc(100% - 112px - var(--pj-lean))); margin: -120px 0 48px calc(var(--pj-lean) + 56px); padding: 10px; border-radius: 12px; background: var(--card); border: 1px solid rgba(255, 255, 255, .05); font-family: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }
+.pj-todo-head { display: flex; align-items: center; gap: 8px; padding: 2px 2px 0 4px; }
+.pj-todo-title { flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.pj-todo-title::before { content: ''; width: 2px; height: 13px; border-radius: 1px; background: var(--muted); }
+.pj-todo-count { font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.pj-todo-more { color: var(--dim); }
+.pj-todo-meter { height: 3px; margin: 0 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.pj-todo-meter i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--violet-2); transition: width 240ms var(--ease); }
+.pj-todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pj-todo-card { display: flex; flex-direction: column; gap: 5px; padding: 8px 9px; border-radius: 9px; background: var(--raised); border: 1px solid transparent; transition: border-color 140ms ease, opacity 140ms ease; }
+.pj-todo-card:hover, .pj-todo-card:focus-within { border-color: var(--line); }
+.pj-todo-card.done { opacity: .62; }
+.pj-todo-card.done .pj-todo-name { color: var(--dim); text-decoration: line-through; }
+.pj-todo-top { display: flex; align-items: center; gap: 6px; }
+.pj-prio { display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 7px; border-radius: 5px; font-size: 10.5px; font-weight: 600; color: var(--text-2); background: rgba(236, 234, 232, .06); }
+.pj-prio::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); }
+.pj-prio.p-high::before { background: #E07A6A; }
+.pj-prio.p-normal::before { background: #E0B15A; }
+.pj-prio.p-low::before { background: #7FA6C9; }
+.pj-todo-row { display: flex; align-items: flex-start; gap: 8px; }
+.pj-todo-row .check { width: 15px; height: 15px; margin-top: 1px; }
+.pj-todo-name { all: unset; box-sizing: border-box; flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; cursor: text; border-radius: 4px; }
+.pj-todo-name:hover { color: #fff; }
+.pj-todo-name:focus-visible, .pj-todo-add:focus-visible, .pj-todo-row .check:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.pj-todo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; padding-left: 25px; font-size: 10.5px; color: var(--muted); }
+.pj-todo-meta > span { display: inline-flex; align-items: center; gap: 4px; }
+.pj-todo-meta svg { width: 11px; height: 11px; }
+.pj-todo-due.due-today { color: var(--text-2); }
+.pj-todo-due.due-overdue { color: #E59A8C; }
+.pj-todo-empty { margin: 2px 4px; font-size: 12px; color: var(--dim); }
+.pj-todo-add { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px; border-radius: 8px; font-size: 12.5px; color: var(--muted); cursor: pointer; transition: background 140ms ease, color 140ms ease; }
+.pj-todo-add:hover { background: var(--raised); color: var(--text); }
+.pj-todo-add svg { width: 14px; height: 14px; }
+.pj-todo-form { display: flex; flex-direction: column; gap: 6px; }
+.pj-todo-form .field { flex: none; width: 100%; height: 32px; padding: 0 10px; font-size: 12.5px; background: var(--card); border-color: transparent; color-scheme: dark; }
+.pj-todo-new .field { background: var(--raised); }
+.pj-todo-form .field:focus { outline: none; border-color: var(--muted); }
+.pj-todo-fields { display: flex; gap: 6px; }
+.pj-todo-fields .field { flex: 1 1 0; min-width: 0; }
+.pj-todo-actions { display: flex; align-items: center; gap: 6px; }
+.pj-todo-gap { flex: 1; }
+.pj-todo .icon-btn.danger:hover { color: var(--danger); }
+.pj-todo-card.editing { border-color: var(--line); }
+.pj-todo-comment { all: unset; box-sizing: border-box; display: flex; align-items: flex-start; gap: 5px; margin-left: 23px; padding: 4px 6px; border-radius: 6px; background: rgba(236, 234, 232, .04); font-size: 11px; line-height: 1.4; color: var(--muted); cursor: text; }
+.pj-todo-comment span { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.pj-todo-comment svg { flex: none; width: 11px; height: 11px; margin-top: 2px; }
+.pj-todo-comment:hover { color: var(--text-2); }
+.pj-todo-comment:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.pj-todo-form textarea.pj-todo-notes { height: auto; min-height: 44px; padding: 7px 10px; line-height: 1.4; resize: none; font-family: inherit; }
+
+/* Wide pages: the panel is a column on the right, its top over the cover's lower edge; it stays in view while the page scrolls. */
+@container (min-width: 1040px) {
+  .pj-page { display: grid; grid-template-columns: minmax(0, 1fr) 236px; column-gap: 12px; align-items: start; }
+  .pj-cover { grid-column: 1 / -1; }
+  .pj-column { grid-column: 1; grid-row: 2; }
+  .pj-todo { grid-column: 2; grid-row: 2; position: sticky; top: 64px; z-index: 3; width: auto; max-width: none; margin: 40px 0 48px; max-height: calc(100vh - 150px); overflow-y: auto; box-shadow: 0 12px 30px rgba(0, 0, 0, .35); }
+  .pj-page.no-cover .pj-todo { margin-top: 96px; }
+}
+@container (max-width: 720px) {
+  .pj-todo { width: calc(100% - 80px); margin-left: 40px; }
+}

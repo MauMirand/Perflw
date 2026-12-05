@@ -58,6 +58,7 @@ contextBridge.exposeInMainWorld('workspaceData', Object.freeze({
   deleteProject: id => call('workspace:deleteProject',id),
   tasks: () => call('workspace:tasks'),
   createTask: (title,dueAt,projectId,goalId,priority,icon,theme,notes,skill,imageName,skills,schedule) => call('workspace:createTask',title,dueAt,projectId,goalId,priority,icon,theme,notes,skill,imageName,skills,schedule),
+  updateTask: (id,task) => call('workspace:updateTask',id,task),
   deleteTask: (id,eventPolicy) => call('workspace:deleteTask',id,eventPolicy),
   setCompleted: (entity,id,completed) => call('workspace:complete',entity,id,completed),
   events: () => call('workspace:events'),

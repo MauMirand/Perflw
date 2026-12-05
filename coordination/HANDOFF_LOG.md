@@ -1956,6 +1956,22 @@ Owner asked for a first-time-student run of the app and then "fix everything". F
 - **Test-only switch** `PERFLW_TEST_OLLAMA_URL` (honoured only with `PERFLW_TEST_USER_DATA`): the Electron smoke runs without local AI, so its timing checks are deterministic. One fixed sleep became a wait.
 - **Checks:** `npm test` 316/316; `npm run test:electron` PASS; `npm run test:ml1` PASS.
 
+### HO-051 — Claude B: To Do side panel on project pages (branch `feature/project-todo-panel`)
+
+**Date:** 2026-12-05 · **Status:** SUBMITTED (not reviewed) · committed on the branch, not merged, not pushed
+
+Owner reference screenshot ("Apple is great" page with a To Do column of task cards).
+
+- **Panel** (`src/projects.js`, `src/projects.css`): right-hand "To Do" column beside the project document, its top over the cover's lower edge, sticky while the page scrolls. Header with done/total count, a thin progress meter, and an options menu (hide/show done tasks, sort by due date or priority, Open Calendar). Cards: priority chip (High / Medium / Low), title, meta row (due date with Today / Overdue, number of linked Calendar schedules, notes marker). "+ Add New" opens an inline field (Enter adds and stays open for the next, Escape closes). Clicking a card title opens an inline edit form (title, priority, due date, delete, Cancel/Save; Escape cancels). Checkbox ticks the task done.
+- **Storage:** reuses the existing `tasks` rows of the project (same records as the Tasks block and Calendar); no new table. Added the missing IPC `workspace:updateTask` / `workspaceData.updateTask(id, {title, dueAt, priority})` over the existing `workspace.updateTask` (it was not exposed). Panel prefs (hide done, sort) are per account in localStorage.
+- **Model** (`src/project-model.js`): `todoCards`, `todoProgress`, `cleanTodoPrefs`, `PRIORITIES`, `priorityOf`, `priorityLabel` (pure, tested). Stored priority `normal` is shown as "Medium".
+- **Layout:** grid beside the page when the page area is at least 1040px wide; narrower pages show the panel below the document. Reduced motion: the global rule turns off its only transitions (meter width, card border).
+- **Not done (no data in the model):** per-card progress meter like "14/20", avatars and comment counts from the reference. The one meter is the panel-level done/total. Tasks changed on other pages while a project tab is open refresh on the next page load (same as the existing Tasks block).
+- **Follow-up (owner, via coordinator):** the page column leans left: at most 48px offset instead of centring, padding 64 → 56px (block gutter still fits); the below-document panel lines up with it. Fixed the due chip stacking its icon over the text (a global `.today` class from the Today page collided; modifiers are now `due-today` / `due-overdue`).
+- **Follow-up 2 (owner):** panel top is level with the page title (measured in `alignTodo`, rerun on paint and resize; wide layout only), not over the cover. Smaller "pocket" cards (panel 236px, tighter padding, 15px checkboxes). Each card shows its comment (the task's existing `notes` field) as a small two-line pocket under the title; clicking it opens the edit form at a new Comment field. The separate notes marker in the meta row is gone. Smoke: comment saved and shown, panel top within 2px of the title. `npm test` 319/319, `npm run test:electron` PASS (2026-12-05).
+- **Checks:** `npm test` 319/319 (3 new tests in `test/projects.test.js`: card order/flags, prefs, add/edit/toggle persist across a restart). `npm run test:electron` PASS, extended: panel lists the task, Add New, edit, tick/untick, Escape paths with focus return, delete, options menu, wide vs narrow layout, edit persisted across restart; the "column is centred" check now measures beside the panel.
+
+
 ---
 
 ### HO-051 — Claude A: Today page restyled as clean panels (branch `feature/today-panels`)

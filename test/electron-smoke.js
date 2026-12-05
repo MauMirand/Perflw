@@ -339,6 +339,56 @@ async function run() {
   await evaluate("(() => { const d = new Date(); document.querySelector('[data-pjform=\"task\"] [name=day]').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return true; })()");
   await submit('[data-pjform="task"]');
   await waitFor("document.querySelectorAll('.t-tasks .pj-lrow').length === 1", 'linked task created');
+  // To Do panel beside the page: the same project task rows as the Tasks block, added, edited and ticked inline
+  await waitFor("document.querySelectorAll('.pj-todo .pj-todo-card').length === 1 && document.querySelector('.pj-todo-card .pj-todo-name')?.textContent === 'Buy paints' && document.querySelector('.pj-todo-due')?.textContent === 'Today' && document.querySelector('.pj-prio')?.textContent === 'Medium' && document.querySelector('.pj-todo-count')?.textContent === '0/1'", 'To Do panel lists the project task');
+  await click('[data-pj="todo-add"]');
+  await waitFor("document.activeElement.matches('.pj-todo [data-pjform=\"todo-new\"] [name=title]')", 'Add New opens an inline field');
+  await fill('[data-pjform="todo-new"] [name=title]', 'Stretch canvas');
+  await submit('[data-pjform="todo-new"]');
+  await waitFor("document.querySelectorAll('.pj-todo-card').length === 2 && document.querySelectorAll('.t-tasks .pj-lrow').length === 2 && document.activeElement.matches('[data-pjform=\"todo-new\"] [name=title]') && document.activeElement.value === ''", 'panel task added, shown in the Tasks block too, field ready for the next one');
+  await press('[data-pjform="todo-new"] [name=title]', { key: 'Escape' });
+  await waitFor("!document.querySelector('[data-pjform=\"todo-new\"]') && document.activeElement.matches('[data-pj=\"todo-add\"]')", 'Escape closes the field and keeps focus in the panel');
+  await evaluate("[...document.querySelectorAll('.pj-todo-name')].find(b => b.textContent === 'Stretch canvas').click()");
+  await waitFor("document.activeElement.matches('[data-pjform=\"todo-edit\"] [name=title]')", 'clicking a card title opens its edit form');
+  await fill('[data-pjform="todo-edit"] [name=title]', 'Stretch two canvases');
+  await evaluate("document.querySelector('[data-pjform=\"todo-edit\"] [name=notes]').value = 'Use the 30x40 frames'");
+  await evaluate("document.querySelector('[data-pjform=\"todo-edit\"] [name=priority]').value = 'high'");
+  await submit('[data-pjform="todo-edit"]');
+  await waitFor("!document.querySelector('[data-pjform=\"todo-edit\"]') && [...document.querySelectorAll('.pj-todo-card')].some(c => c.querySelector('.pj-todo-name')?.textContent === 'Stretch two canvases' && c.querySelector('.pj-prio.p-high')?.textContent === 'High') && [...document.querySelectorAll('.t-tasks .pj-lrow-text')].some(e => e.textContent === 'Stretch two canvases') && document.activeElement.matches('.pj-todo-name')", 'edit saved; Tasks block follows; focus back on the card');
+  assert.equal(await evaluate("[...document.querySelectorAll('.pj-todo-card')].find(c => c.textContent.includes('Stretch two canvases')).querySelector('.pj-todo-comment span')?.textContent"), 'Use the 30x40 frames', 'the card shows its comment');
+  await evaluate("document.querySelector('.main-panel').scrollTop = 0");
+  await screenshot('05g-todo-comment');
+  await evaluate("(() => { const c = [...document.querySelectorAll('.pj-todo-card')].find(c => c.textContent.includes('Buy paints')).querySelector('[data-pj-done]'); c.focus(); c.click(); return true; })()");
+  await waitFor("document.querySelectorAll('.pj-todo-card.done').length === 1 && document.querySelector('.pj-todo-count')?.textContent === '1/2' && !!document.querySelector('.t-tasks .pj-lrow.done') && document.activeElement.matches('.pj-todo [data-pj-done]')", 'ticking a card marks the task done everywhere');
+  await evaluate("document.querySelector('.pj-todo-card.done [data-pj-done]').click()");
+  await waitFor("!document.querySelector('.pj-todo-card.done') && !document.querySelector('.t-tasks .pj-lrow.done')", 'unticked');
+  await evaluate("[...document.querySelectorAll('.pj-todo-name')].find(b => b.textContent === 'Stretch two canvases').click()");
+  await waitFor("!!document.querySelector('[data-pjform=\"todo-edit\"]')");
+  await press('[data-pjform="todo-edit"] [name=title]', { key: 'Escape' });
+  await waitFor("!document.querySelector('[data-pjform=\"todo-edit\"]') && document.activeElement.matches('.pj-todo-name')", 'Escape cancels an edit');
+  await evaluate("[...document.querySelectorAll('.pj-todo-name')].find(b => b.textContent === 'Stretch two canvases').click()");
+  await waitFor("!!document.querySelector('[data-pjform=\"todo-edit\"] [data-pj=\"todo-del\"]')");
+  await click('[data-pjform="todo-edit"] [data-pj="todo-del"]');
+  await waitFor("!document.getElementById('confirm-overlay').hidden");
+  await click('#confirm-ok');
+  await waitFor("document.querySelectorAll('.pj-todo-card').length === 1 && document.querySelectorAll('.t-tasks .pj-lrow').length === 1", 'deleted from the panel');
+  await evaluate("[...document.querySelectorAll('.pj-todo-name')].find(b => b.textContent === 'Buy paints').click()");
+  await waitFor("!!document.querySelector('[data-pjform=\"todo-edit\"]')");
+  await evaluate("document.querySelector('[data-pjform=\"todo-edit\"] [name=priority]').value = 'high'");
+  await submit('[data-pjform="todo-edit"]');
+  await waitFor("document.querySelector('.pj-todo-card .pj-prio')?.textContent === 'High' && document.querySelector('.pj-todo-due')?.textContent === 'Today'", 'priority changed, due date kept');
+  await click('[data-pj="todo-menu"]');
+  await waitFor("!document.getElementById('pj-menu').hidden && document.getElementById('pj-menu').getAttribute('aria-label') === 'To Do options'", 'To Do options menu');
+  await press('#pj-menu', { key: 'Escape' });
+  await waitFor("document.getElementById('pj-menu').hidden && document.activeElement.matches('[data-pj=\"todo-menu\"]')", 'Escape closes the options menu and returns focus');
+  // Wide page: the panel is a right-hand column over the cover's lower edge; a narrow page puts it below the document
+  await evaluate("document.querySelector('.main-panel').scrollTop = 0");
+  await sleep(250);
+  assert.ok(await evaluate("(() => { const t = document.querySelector('.pj-todo').getBoundingClientRect(); const c = document.querySelector('.pj-column').getBoundingClientRect(); const cv = document.querySelector('.pj-cover').getBoundingClientRect(); const h = document.querySelector('.pj-title').getBoundingClientRect(); return t.left >= c.right - 1 && Math.abs(t.top - h.top) <= 2 && t.top >= cv.bottom && t.width < 260; })()"), 'panel sits right of the document, level with the title');
+  await evaluate("document.querySelector('.pj-root').style.maxWidth = '760px'");
+  await sleep(100);
+  assert.ok(await evaluate("(() => { const t = document.querySelector('.pj-todo').getBoundingClientRect(); const b = document.querySelector('.pj-blocks').getBoundingClientRect(); const c = document.querySelector('.pj-column').getBoundingClientRect(); return t.top >= b.bottom && t.left >= c.left && t.right <= c.right + 1; })()"), 'narrow page: panel collapses below the document');
+  await evaluate("document.querySelector('.pj-root').style.maxWidth = ''");
   // Reorder with the keyboard, then undo and redo
   await press('.t-h1 [data-pj-text]', { key: 'ArrowDown', altKey: true, shiftKey: true });
   await waitFor("document.querySelector('.pj-block:nth-child(2)').classList.contains('t-h1')", 'block moved down');
@@ -385,7 +435,7 @@ async function run() {
   await sleep(300);
   // Page look: cover (default gradient, chosen gradient, uploaded image, reposition), icon, centred roomy column
   assert.ok(await evaluate("!!document.querySelector('.pj-cover[class*=\"g-\"]') && !document.querySelector('.pj-cover-img')"), 'a page starts with a default gradient cover');
-  assert.ok(await evaluate("(() => { const c = document.querySelector('.pj-column').getBoundingClientRect(); const p = document.querySelector('.main-panel').getBoundingClientRect(); const cv = document.querySelector('.pj-cover').getBoundingClientRect(); return cv.left <= p.left + 1 && cv.right >= p.right - 1 && c.width <= 900 && Math.abs((c.left - p.left) - (p.right - c.right)) < 4; })()"), 'cover is full width; the column is centred');
+  assert.ok(await evaluate("(() => { const c = document.querySelector('.pj-column').getBoundingClientRect(); const p = document.querySelector('.main-panel').getBoundingClientRect(); const cv = document.querySelector('.pj-cover').getBoundingClientRect(); const r = document.querySelector('.pj-root').getBoundingClientRect(); const td = document.querySelector('.pj-todo').getBoundingClientRect(); return cv.left <= p.left + 1 && cv.right >= p.right - 1 && c.width <= 900 && c.left - r.left >= 0 && c.left - r.left <= 49 && c.right <= td.left - 11; })()"), 'cover is full width; the column leans left (small offset) and clears the To Do panel');
   assert.ok(await evaluate("(() => { const p = document.querySelector('.main-panel').getBoundingClientRect(); const cv = document.querySelector('.pj-cover').getBoundingClientRect(); const t = document.querySelector('.pj-tabs').getBoundingClientRect(); return cv.top <= p.top + 1 && t.top >= cv.top && t.bottom <= cv.bottom && getComputedStyle(document.querySelector('.pj-tabs')).boxShadow !== 'none'; })()"), 'cover reaches the top edge with the shadowed tabs floating on it');
   assert.equal(await evaluate("document.querySelector('.pj-tabbar').nextElementSibling.classList.contains('pj-body')"), true, 'project tabs stay on top');
   await evaluate("document.querySelector('.main-panel').scrollTop = 0");
@@ -1084,6 +1134,7 @@ async function run() {
   await waitFor("document.querySelector('.pj-title')?.value === 'Learn watercolor' && document.querySelector('.pj-save')?.dataset.state === 'saved'", 'project page restored');
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.pj-block')].map(b => b.className.match(/t-([a-z0-9]+)/)[1] + ':' + (b.querySelector('[data-pj-text]')?.value ?? ''))"), ['h1:Goals for spring', 'quote:Paint every weekend', 'tasks:', 'paragraph:'], 'blocks and their order persisted');
   assert.equal(await count('.t-tasks .pj-lrow'), 1, 'linked task persisted');
+  assert.ok(await evaluate("document.querySelectorAll('.pj-todo-card').length === 1 && document.querySelector('.pj-todo-card .pj-prio')?.textContent === 'High' && document.querySelector('.pj-todo-name')?.textContent === 'Buy paints'"), 'To Do panel edit persisted across restart');
   assert.ok(await evaluate("document.querySelector('.pj-cover.photo .pj-cover-img') && Number(document.querySelector('.pj-cover-img').dataset.pjPos) > 50 && document.querySelector('.pj-icon')?.textContent === '🚀'"), 'cover image, position and icon persisted');
   await view('routine');
   await waitFor("document.querySelector('.progress span')?.textContent === '1 of 3 done today'", 'routine tick persisted');

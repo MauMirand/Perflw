@@ -277,8 +277,41 @@ function calendarEntries({ projects = [], tasks = [], events = [], milestones = 
   return out.sort((a, b) => (a.day + (a.time || '')).localeCompare(b.day + (b.time || '')));
 }
 
+// ── To Do panel: the project's tasks as cards. Reads the stored task rows as they are; nothing extra is stored.
+// Stored priorities stay 'low' | 'normal' | 'high'; the panel calls 'normal' Medium.
+const PRIORITIES = Object.freeze([['high', 'High'], ['normal', 'Medium'], ['low', 'Low']]);
+const PRIORITY_RANK = Object.freeze({ high: 0, normal: 1, low: 2 });
+const priorityOf = value => (PRIORITY_RANK[value] === undefined ? 'normal' : value);
+const priorityLabel = value => PRIORITIES.find(([key]) => key === priorityOf(value))[1];
+/* Open cards first, ordered by due date (undated last) or by priority; done cards after them, latest done first.
+   hideDone leaves done cards out. `today` (YYYY-MM-DD) marks overdue and due-today cards. */
+function todoCards(tasks = [], events = [], { hideDone = false, sort = 'due', today = localDay(new Date()) } = {}) {
+  const schedules = new Map();
+  for (const e of events) if (e && e.task_id) schedules.set(e.task_id, (schedules.get(e.task_id) || 0) + 1);
+  const cards = (Array.isArray(tasks) ? tasks : []).filter(t => t && t.id).map(t => {
+    const day = t.due_at ? localDay(t.due_at) : null;
+    const done = !!t.completed_at;
+    const priority = priorityOf(t.priority);
+    return { id: t.id, title: String(t.title || ''), priority, priorityLabel: priorityLabel(priority), done, completedAt: t.completed_at || '',
+      day, due: done || !day ? null : day < today ? 'overdue' : day === today ? 'today' : 'later',
+      schedules: schedules.get(t.id) || 0, note: String(t.notes || '').trim() };
+  });
+  const byDue = (a, b) => (a.day ? 0 : 1) - (b.day ? 0 : 1) || String(a.day || '').localeCompare(String(b.day || ''));
+  const byPriority = (a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+  const open = cards.filter(c => !c.done).sort((a, b) => (sort === 'priority' ? byPriority(a, b) || byDue(a, b) : byDue(a, b) || byPriority(a, b)) || a.title.localeCompare(b.title));
+  const done = hideDone ? [] : cards.filter(c => c.done).sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+  return [...open, ...done];
+}
+function todoProgress(tasks = []) {
+  const list = Array.isArray(tasks) ? tasks : [];
+  const done = list.filter(t => t && t.completed_at).length;
+  return { done, total: list.length, pct: list.length ? Math.round(done / list.length * 100) : 0 };
+}
+const cleanTodoPrefs = raw => ({ hideDone: !!(raw && raw.hideDone), sort: raw && raw.sort === 'priority' ? 'priority' : 'due' });
+
 return { BLOCK_TYPES, TYPE, LIMITS, CALLOUT_ICONS, newId, defaultData, isText, createBlock, cleanBlocks,
   insertAt, removeAt, move, changeType, duplicate, split, mergeBack, isList, linesOf, checksOf, listEnter, listBack, shortcut, searchTypes, numbering,
   createHistory, emptyTabs, cleanTabs, openTab, closeTab, activateTab, pruneTabs, reopenable,
-  localDay, localTime, toStamp, calendarEntries };
+  localDay, localTime, toStamp, calendarEntries,
+  PRIORITIES, priorityOf, priorityLabel, todoCards, todoProgress, cleanTodoPrefs };
 });

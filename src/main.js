@@ -319,6 +319,7 @@ app.whenReady().then(() => {
   handle('workspace:deleteProject', id => workspace.deleteProject(requireUser().id,id));
   handle('workspace:tasks', () => {const user=requireUser();return workspace.listTasks(user.id).map(task=>({...task,image:task.image_name?profileImage(user,task.image_name):null}));});
   handle('workspace:createTask', (title,dueAt,projectId,goalId,priority,icon,theme,notes,skill,imageName,skills,schedule) => {const user=requireUser();return workspace.createTask(user.id,title,dueAt,projectId,goalId,priority,icon,theme,notes,skill,validateScheduleImage(user,imageName),skills,schedule);});
+  handle('workspace:updateTask', (id,task) => {const user=requireUser();if(!task||typeof task!=='object'||Array.isArray(task))throw new Error('Invalid task.');const next={...task};if(next.imageName!==undefined)next.imageName=validateScheduleImage(user,next.imageName);return workspace.updateTask(user.id,id,next);});
   handle('workspace:deleteTask', (id,eventPolicy) => workspace.deleteTask(requireUser().id,id,eventPolicy));
   handle('workspace:complete', (entity,id,completed) => workspace.setCompleted(requireUser().id,entity,id,completed));
   function validateScheduleImage(user, name) {
