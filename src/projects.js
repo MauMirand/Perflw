@@ -25,6 +25,8 @@
     flag: '<path d="M5 17V3.5M5 4h9l-1.8 3L14 10H5"/>',
     twist: '<polyline points="8,5 13,10 8,15"/>',
     smile: '<circle cx="10" cy="10" r="7"/><path d="M7 11.8c.8 1.1 1.8 1.7 3 1.7s2.2-.6 3-1.7"/><circle cx="7.6" cy="8.4" r=".6" fill="currentColor"/><circle cx="12.4" cy="8.4" r=".6" fill="currentColor"/>',
+    more: '<g fill="currentColor" stroke="none"><circle cx="5" cy="10" r="1.4"/><circle cx="10" cy="10" r="1.4"/><circle cx="15" cy="10" r="1.4"/></g>',
+    note: '<path d="M5 3.5h7l3 3V16a.5.5 0 0 1-.5.5h-9.5A.5.5 0 0 1 4.5 16V4a.5.5 0 0 1 .5-.5z"/><path d="M7.5 9.5h5M7.5 12.5h3.5"/>',
     folderplus: '<path d="M2.5 6a1.5 1.5 0 0 1 1.5-1.5h3.2l1.6 1.8H16a1.5 1.5 0 0 1 1.5 1.5v6.7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M10 9.2v4M8 11.2h4"/>'
   };
   const ic = name => (ICONS[name] ? `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>` : H.icon(name));
@@ -412,7 +414,114 @@
         <div class="pj-blocks" role="list" aria-label="Page content">${blocksHtml(page)}</div>
         <div class="pj-tail" data-pj="tail" aria-hidden="true"></div>
       </div>
+      ${todoHtml(page)}
     </article>`;
+  }
+  // ───────────────────────── To Do panel: the project's tasks as cards (same task rows as the Tasks block and Calendar)
+  const todoKey = () => `perflw-project-todo:${P.user}`;
+  function todoPrefs() { try { return M.cleanTodoPrefs(JSON.parse(localStorage.getItem(todoKey()) || 'null')); } catch { return M.cleanTodoPrefs(null); } }
+  function setTodoPrefs(patch) { try { localStorage.setItem(todoKey(), JSON.stringify({ ...todoPrefs(), ...patch })); } catch { /* the default view is used next time */ } }
+  function todoDue(card) {
+    if (!card.day) return '';
+    const label = card.due === 'today' ? 'Today' : card.due === 'overdue' ? `Overdue · ${dayLabel(card.day)}` : dayLabel(card.day);
+    return `<span class="pj-todo-due${card.due ? ` ${card.due}` : ''}" title="Due ${esc(dayLabel(card.day))}">${H.icon('calendar')}${esc(label)}</span>`;
+  }
+  function todoCardHtml(page, card) {
+    const tf = name => `data-tf="${name}:${esc(card.id)}"`;
+    if (page.todoEdit === card.id) {
+      return `<li class="pj-todo-card editing" data-todo="${esc(card.id)}">
+        <form class="pj-todo-form" data-pjform="todo-edit" data-id="${esc(card.id)}" aria-label="Edit task">
+          <input class="field" name="title" maxlength="180" value="${esc(card.title)}" aria-label="Task title" autocomplete="off" required ${tf('title')}>
+          <div class="pj-todo-fields">
+            <select class="field" name="priority" aria-label="Priority" ${tf('priority')}>${M.PRIORITIES.map(([key, label]) => `<option value="${key}"${card.priority === key ? ' selected' : ''}>${label}</option>`).join('')}</select>
+            <input class="field field-date" type="date" name="day" value="${esc(card.day || '')}" aria-label="Due date (optional)" ${tf('day')}>
+          </div>
+          <div class="pj-todo-actions">
+            <button class="icon-btn sm danger" type="button" data-pj="todo-del" data-id="${esc(card.id)}" aria-label="Delete “${esc(card.title)}”" title="Delete" ${tf('del')}>${H.icon('trash')}</button>
+            <span class="pj-todo-gap"></span>
+            <button class="btn btn-sm btn-ghost" type="button" data-pj="todo-cancel" data-id="${esc(card.id)}" ${tf('cancel')}>Cancel</button>
+            <button class="btn btn-sm" type="submit" ${tf('save')}>Save</button>
+          </div>
+        </form>
+      </li>`;
+    }
+    const meta = [todoDue(card),
+      card.schedules ? `<span title="${card.schedules} linked schedule${card.schedules === 1 ? '' : 's'} in Calendar">${H.icon('clock')}${card.schedules}</span>` : '',
+      card.notes ? `<span title="Has notes">${ic('note')}</span>` : ''].filter(Boolean).join('');
+    return `<li class="pj-todo-card${card.done ? ' done' : ''}" data-todo="${esc(card.id)}">
+      <div class="pj-todo-top"><span class="pj-prio p-${card.priority}">${esc(card.priorityLabel)}</span></div>
+      <div class="pj-todo-row">
+        <input type="checkbox" class="check" data-pj-done="task" data-id="${esc(card.id)}" aria-label="Mark “${esc(card.title)}” done" ${card.done ? 'checked' : ''} ${tf('done')}>
+        <button class="pj-todo-name" type="button" data-pj="todo-edit" data-id="${esc(card.id)}" title="Edit task" ${tf('edit')}>${esc(card.title)}</button>
+      </div>
+      ${meta ? `<div class="pj-todo-meta">${meta}</div>` : ''}
+    </li>`;
+  }
+  function todoHtml(page) {
+    const prefs = todoPrefs();
+    const cards = M.todoCards(page.tasks, page.events, { ...prefs, today: today() });
+    const progress = M.todoProgress(page.tasks);
+    const hidden = prefs.hideDone ? progress.done : 0;
+    const add = page.todoAdd
+      ? `<form class="pj-todo-form pj-todo-new" data-pjform="todo-new" aria-label="New task"><input class="field" name="title" maxlength="180" placeholder="Task name, then Enter" aria-label="New task" autocomplete="off" data-tf="new"></form>`
+      : `<button class="pj-todo-add" type="button" data-pj="todo-add" data-tf="add">${H.icon('plus')}Add New</button>`;
+    return `<aside class="pj-todo" aria-label="To Do">
+      <header class="pj-todo-head">
+        <h2 class="pj-todo-title">To Do</h2>
+        ${progress.total ? `<span class="pj-todo-count" title="${progress.done} of ${progress.total} tasks done">${progress.done}/${progress.total}</span>` : ''}
+        <button class="icon-btn sm pj-todo-more" type="button" data-pj="todo-menu" aria-haspopup="menu" aria-label="To Do options" title="Options" data-tf="menu">${ic('more')}</button>
+      </header>
+      ${progress.total ? `<div class="pj-todo-meter" role="progressbar" aria-label="Tasks done" aria-valuemin="0" aria-valuemax="${progress.total}" aria-valuenow="${progress.done}" aria-valuetext="${progress.done} of ${progress.total} done"><i data-pj-w="${progress.pct}"></i></div>` : ''}
+      ${cards.length ? `<ul class="pj-todo-list">${cards.map(card => todoCardHtml(page, card)).join('')}</ul>`
+        : `<p class="pj-todo-empty">${hidden ? `${hidden} done task${hidden === 1 ? '' : 's'} hidden.` : 'No tasks yet.'}</p>`}
+      ${add}
+    </aside>`;
+  }
+  function paintTodo(page, focusKey = null) {
+    const el = $('.pj-todo'); if (!el || P.tabs.active !== page.id || !inView()) return;
+    const a = document.activeElement;
+    const key = focusKey || (a && a.closest && a.closest('.pj-todo') && a.dataset.tf) || null;
+    el.outerHTML = todoHtml(page);
+    const box = $('.pj-todo'); dress(box);
+    if (!key) return;
+    const target = $(`.pj-todo [data-tf="${CSS.escape(key)}"]`) || $('.pj-todo [data-tf="add"], .pj-todo [data-tf="new"]');
+    if (target) { target.focus(); if (target.select && target.matches('input:not([type="checkbox"]):not([type="date"])')) target.select(); }
+  }
+  function openTodoMenu(page, anchor) {
+    const prefs = todoPrefs();
+    const set = patch => { setTodoPrefs(patch); paintTodo(page, 'menu'); };
+    openMenu({ mode: 'block', blockId: null, label: 'To Do options', returnTo: anchor, items: [
+      { label: prefs.hideDone ? 'Show done tasks' : 'Hide done tasks', section: 'Show', run: () => set({ hideDone: !prefs.hideDone }) },
+      { label: 'Due date', hint: prefs.sort === 'due' ? '✓' : '', section: 'Sort by', run: () => set({ sort: 'due' }) },
+      { label: 'Priority', hint: prefs.sort === 'priority' ? '✓' : '', section: 'Sort by', run: () => set({ sort: 'priority' }) },
+      { label: 'Open Calendar', section: 'More', run: () => { flush(); H.openCalendar(today()); } }
+    ] }, anchor);
+  }
+  async function submitTodoNew(page, form) {
+    const input = form.elements.title;
+    const title = String(input.value || '').trim();
+    if (!title) { page.todoAdd = false; paintTodo(page, 'add'); return; }
+    input.disabled = true;
+    try {
+      await H.api(() => api.createTask(title, null, page.id));
+      await refreshLinked(page);
+      paintTodo(page, 'new');
+    } catch { input.disabled = false; input.focus(); }
+  }
+  async function submitTodoEdit(page, form) {
+    const id = form.dataset.id;
+    const data = new FormData(form);
+    const title = String(data.get('title') || '').trim();
+    if (!title) { form.elements.title.focus(); return; }
+    const day = String(data.get('day') || '');
+    const priority = M.priorityOf(String(data.get('priority') || 'normal'));
+    $$('input, select, button', form).forEach(el => { el.disabled = true; });
+    try {
+      await H.api(() => api.updateTask(id, { title, dueAt: day ? M.toStamp(day) : null, priority }));
+      page.todoEdit = null;
+      await refreshLinked(page);
+      paintTodo(page, `edit:${id}`);
+    } catch { $$('input, select, button', form).forEach(el => { el.disabled = false; }); form.elements.title.focus(); }
   }
   function defaultGradient(id) { let n = 0; for (const ch of String(id)) n = (n * 31 + ch.charCodeAt(0)) >>> 0; return GRADIENTS[n % GRADIENTS.length][0]; }
   /* null cover = a built-in gradient picked from the page id; 'none' = no cover; 'g:<name>' = a chosen gradient; otherwise an uploaded image. */
@@ -469,6 +578,7 @@
     for (const block of page.blocks) if (types.includes(block.type)) paintBlock(page, block.id);
     const deadline = $('.pj-deadline'); if (deadline) deadline.innerHTML = deadlineHtml(page);
     restoreFocus(focus);
+    paintTodo(page);
   }
   function paintSave(page, saving = false) {
     const tab = $(`.pj-tab[data-tab="${CSS.escape(page.id)}"]`);
@@ -630,7 +740,8 @@
     const menu = P.menu; if (!menu) return;
     P.menu = null;
     const el = $('#pj-menu'); if (el) el.hidden = true;
-    if (refocus) focusBlock(menu.blockId, null, true);
+    if (refocus && menu.returnTo && menu.returnTo.isConnected) menu.returnTo.focus();
+    else if (refocus) focusBlock(menu.blockId, null, true);
   }
   function paintMenu() {
     const menu = P.menu; const el = menuEl();
@@ -768,6 +879,11 @@
     const index = page && id ? indexOf(page, id) : -1;
     const block = index >= 0 ? page.blocks[index] : null;
     switch (el.dataset.pj) {
+      case 'todo-menu': if (page && page.status === 'ready') openTodoMenu(page, el); break;
+      case 'todo-add': if (page) { page.todoAdd = true; page.todoEdit = null; paintTodo(page, 'new'); } break;
+      case 'todo-edit': if (page) { page.todoEdit = el.dataset.id; page.todoAdd = false; paintTodo(page, `title:${el.dataset.id}`); } break;
+      case 'todo-cancel': if (page) { page.todoEdit = null; paintTodo(page, `edit:${el.dataset.id}`); } break;
+      case 'todo-del': if (page) { const tid = el.dataset.id; await deleteLinked(page, 'task', tid); if (!page.tasks.some(t => t.id === tid)) { page.todoEdit = null; paintTodo(page, 'add'); } } break;
       case 'cover-menu': if (page) openCoverMenu(page, el); break;
       case 'cover-add': if (page) setLook(page, { cover: null }); break;
       case 'repo-start': if (page) startRepo(page); break;
@@ -909,7 +1025,10 @@
       return;
     }
     const page = activePage();
-    if (page && page.status === 'ready') submitLinked(page, form);
+    if (!page || page.status !== 'ready') return;
+    if (form.dataset.pjform === 'todo-new') submitTodoNew(page, form);
+    else if (form.dataset.pjform === 'todo-edit') submitTodoEdit(page, form);
+    else submitLinked(page, form);
   }
   function edgeMove(event, page, index, field, direction) {
     const before = field.selectionStart;
@@ -942,6 +1061,11 @@
     const page = activePage(); if (!page || page.status !== 'ready') return;
     const lower = key.length === 1 ? key.toLowerCase() : key;
     if (mod && !event.altKey && lower === 's') { event.preventDefault(); save(page); return; }
+    if (t.closest('.pj-todo')) {
+      if (key === 'Escape' && t.closest('[data-pjform="todo-new"]')) { event.preventDefault(); event.stopPropagation(); page.todoAdd = false; paintTodo(page, 'add'); }
+      else if (key === 'Escape' && t.closest('[data-pjform="todo-edit"]')) { event.preventDefault(); event.stopPropagation(); const tid = page.todoEdit; page.todoEdit = null; paintTodo(page, `edit:${tid}`); }
+      return;
+    }
     const native = t.closest('[data-pjform]') || t.matches('input:not([type="checkbox"]), select');
     if (!native && mod && !event.altKey && lower === 'z') { event.preventDefault(); if (event.shiftKey) redo(page); else undo(page); return; }
     if (!native && mod && !event.altKey && lower === 'y') { event.preventDefault(); redo(page); return; }

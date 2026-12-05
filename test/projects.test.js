@@ -286,3 +286,56 @@ test('numbered groups count their items and continue through the next numbered g
   const n = M.numbering([a, b, c, d]);
   assert.deepEqual([n[a.id], n[b.id], n[d.id]], [1, 3, 1]);
 });
+
+// ── To Do panel: project tasks as cards
+test('To Do cards: open first by due date then priority, done last, overdue and today marked, schedules counted', () => {
+  const tasks = [
+    { id: 'late', title: 'Late', priority: 'low', due_at: '2026-12-01T12:00:00' },
+    { id: 'undated', title: 'Undated', priority: 'high' },
+    { id: 'today', title: 'Today', priority: 'normal', due_at: '2026-12-05T12:00:00', notes: 'see brief' },
+    { id: 'old', title: 'Done early', completed_at: '2026-12-01T09:00:00Z' },
+    { id: 'new', title: 'Done late', completed_at: '2026-12-04T09:00:00Z', due_at: '2026-11-01T12:00:00' },
+    { id: 'odd', title: 'Odd priority', priority: 'urgent', due_at: '2026-12-09T12:00:00' }
+  ];
+  const events = [{ task_id: 'today' }, { task_id: 'today' }, { task_id: null }];
+  const cards = M.todoCards(tasks, events, { today: '2026-12-05' });
+  assert.deepEqual(cards.map(c => c.id), ['late', 'today', 'odd', 'undated', 'new', 'old']);
+  const by = Object.fromEntries(cards.map(c => [c.id, c]));
+  assert.equal(by.late.due, 'overdue'); assert.equal(by.today.due, 'today'); assert.equal(by.odd.due, 'later');
+  assert.equal(by.new.due, null, 'a done task is never overdue'); assert.equal(by.undated.due, null);
+  assert.equal(by.today.schedules, 2); assert.equal(by.today.notes, true); assert.equal(by.late.notes, false);
+  assert.deepEqual([by.undated.priorityLabel, by.today.priorityLabel, by.late.priorityLabel, by.odd.priority], ['High', 'Medium', 'Low', 'normal']);
+  assert.deepEqual(M.todoCards(tasks, events, { today: '2026-12-05', sort: 'priority' }).slice(0, 4).map(c => c.id), ['undated', 'today', 'odd', 'late']);
+  assert.deepEqual(M.todoCards(tasks, events, { today: '2026-12-05', hideDone: true }).map(c => c.id), ['late', 'today', 'odd', 'undated']);
+  assert.deepEqual(M.todoProgress(tasks), { done: 2, total: 6, pct: 33 });
+  assert.deepEqual(M.todoProgress([]), { done: 0, total: 0, pct: 0 });
+  assert.deepEqual(M.todoCards(null), []);
+});
+
+test('To Do prefs fall back to safe defaults', () => {
+  assert.deepEqual(M.cleanTodoPrefs(null), { hideDone: false, sort: 'due' });
+  assert.deepEqual(M.cleanTodoPrefs({ hideDone: 1, sort: 'priority', extra: true }), { hideDone: true, sort: 'priority' });
+  assert.deepEqual(M.cleanTodoPrefs({ sort: 'drop table' }), { hideDone: false, sort: 'due' });
+});
+
+test('To Do panel edits persist on the project task rows: add, edit, toggle, across a restart', t => {
+  const home = tempRoot(t);
+  let store = home.open();
+  const project = store.createProject('user-a', 'Panel');
+  const id = store.createTask('user-a', 'Draft outline', null, project);
+  store.updateTask('user-a', id, { title: 'Draft the outline', dueAt: new Date(2026, 11, 8).toISOString(), priority: 'high' });
+  store.setCompleted('user-a', 'task', id, true);
+  store.close();
+  store = home.open();
+  const [task] = store.listProjectData('user-a', project).tasks;
+  assert.equal(task.title, 'Draft the outline');
+  assert.equal(task.priority, 'high');
+  assert.equal(task.project_id, project, 'editing keeps the task on its project');
+  assert.equal(M.localDay(task.due_at), '2026-12-08');
+  assert.ok(task.completed_at);
+  store.updateTask('user-a', id, { title: 'Draft the outline', dueAt: null, priority: 'low' });
+  store.setCompleted('user-a', 'task', id, false);
+  const [again] = store.listProjectData('user-a', project).tasks;
+  assert.equal(again.due_at, null); assert.equal(again.priority, 'low'); assert.equal(again.completed_at, null);
+  assert.throws(() => store.updateTask('user-b', id, { title: 'Hijack', dueAt: null, priority: 'low' }), /not found/);
+});
