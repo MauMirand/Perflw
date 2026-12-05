@@ -1958,6 +1958,19 @@ Owner asked for a first-time-student run of the app and then "fix everything". F
 
 ---
 
+### HO-051 — Claude A: Today page restyled as clean panels (branch `feature/today-panels`)
+
+**Date:** 2026-12-05 · **Status:** SUBMITTED (not reviewed) · not merged
+
+- **Owner request:** "this clean panel design" from a Notion-style reference (folder row, "Recently visited" tiles, "Upcoming events" split panel). Owner chose to restyle the existing Today page, keeping its content and drag-to-reorder.
+- **Panels** (`src/styles.css`): flat cards with a faint border; the header is a small muted icon label on a strip divided from the body; the grip sits in that strip.
+- **Tile rows** (`src/renderer.js` `renderHome`): Learn, Create and Automate show tiles (art on top, two-line title, one line of detail). Learn/Create rows scroll sideways when narrow; Automate fills three columns and scrolls in the side column or under 860 px. Learning's "Continue" rows (`learning.js` `homeBlock`) are unchanged under the tiles.
+- **Plan** is a split panel: month left, today's agenda right across a divider (stacked with a top divider in the side column or under 860 px).
+- Reduced motion turns off tile hover lift. Removed the unused `.t-auto*` styles.
+- **Checks:** `npm test` 316/316; `npm run test:electron` PASS; Home and Home-drag screenshots inspected (rendered). Not checked: real touch scrolling of tile rows, very long names beyond the smoke data.
+
+---
+
 ## 5. Review Decision Definitions
 
 ### APPROVED

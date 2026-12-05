@@ -922,18 +922,18 @@
           </div>`;
 
     const subjects = LN ? LN.list().slice().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))).slice(0, 4) : [];
-    const learn = subjects.length ? `<ul class="t-list">${subjects.map(sub => `<li><button class="t-item" type="button" data-action="home-subject" data-id="${esc(sub.id)}">
+    // Learn and Create show recent items as a row of tiles: art on top, a two-line title, one line of detail at the foot.
+    const learn = subjects.length ? `<ul class="t-tiles">${subjects.map(sub => `<li><button class="t-tile" type="button" data-action="home-subject" data-id="${esc(sub.id)}" title="${esc(sub.name)}">
         <span class="t-art${sub.image ? '' : ' none'}" ${sub.image ? `data-img="${esc(sub.image)}"` : ''} aria-hidden="true">${sub.image ? '' : esc(String(sub.name || '?').trim().charAt(0).toUpperCase())}</span>
-        <span class="t-main"><strong>${esc(sub.name)}</strong><small data-ln-summary="${esc(sub.id)}">${sub.type === 'minor' ? 'Minor' : 'Major'} · ${esc(LN.summaryText(sub))}</small></span>
+        <strong class="t-tile-title">${esc(sub.name)}</strong><small class="t-tile-meta" data-ln-summary="${esc(sub.id)}">${sub.type === 'minor' ? 'Minor' : 'Major'} · ${esc(LN.summaryText(sub))}</small>
       </button></li>`).join('')}</ul>${LN.homeBlock(subjects)}` : `<p class="t-empty">No subjects yet. Add one and upload your study files.</p>`;
 
     const projects = PJ ? PJ.list().slice(0, 4) : [];
-    const create = projects.length ? `<ul class="t-list">${projects.map(pr => {
+    const create = projects.length ? `<ul class="t-tiles">${projects.map(pr => {
       const open = Number(pr.open_tasks) || 0;
-      return `<li><button class="t-item" type="button" data-action="open-project" data-id="${esc(pr.id)}">
+      return `<li><button class="t-tile" type="button" data-action="open-project" data-id="${esc(pr.id)}" title="${esc(pr.name)}">
         <span class="t-art proj" aria-hidden="true">${pr.icon ? esc(pr.icon) : icon('folder')}</span>
-        <span class="t-main"><strong>${esc(pr.name)}</strong><small>Edited ${esc(stamp(pr.updated_at || pr.created_at))}${open ? ` · ${open} open task${open === 1 ? '' : 's'}` : ''}</small></span>
-        ${icon('right', 'class="t-go"')}
+        <strong class="t-tile-title">${esc(pr.name)}</strong><small class="t-tile-meta">${open ? `${open} open task${open === 1 ? '' : 's'} · ` : ''}${esc(stamp(pr.updated_at || pr.created_at))}</small>
       </button></li>`;
     }).join('')}</ul>` : `<p class="t-empty">No projects yet. Start one for an idea or a goal.</p>`;
 
@@ -955,7 +955,7 @@
       plan: card('plan', 'Plan', 'calendar', 'Plan', `<button class="t-link" type="button" data-go="calendar">Calendar${icon('right')}</button>`, `<div class="t-plan">${homeMonth(today)}${homeAgenda(today)}</div>`),
       learn: card('learn', 'Learn', 'learning', 'Learn', `<button class="t-link" type="button" data-go="learning">All subjects${icon('right')}</button>`, learn),
       create: card('create', 'Create', 'folder', 'Create', `<button class="t-link" type="button" data-action="new" data-value="whim">${icon('plus')}New</button>`, create),
-      automate: card('automate', 'Automate', 'flow', 'Automate', '', `<div class="t-auto">${automate.map(([v, label, ic, sub]) => `<button class="t-auto-btn" type="button" data-go="${v}"><span class="t-auto-ic">${icon(ic)}</span><span class="t-main"><strong>${label}</strong><small>${sub}</small></span></button>`).join('')}</div>`),
+      automate: card('automate', 'Automate', 'flow', 'Automate', '', `<div class="t-tiles fill">${automate.map(([v, label, ic, sub]) => `<button class="t-tile short" type="button" data-go="${v}"><span class="t-art" aria-hidden="true">${icon(ic)}</span><strong class="t-tile-title">${label}</strong><small class="t-tile-meta">${sub}</small></button>`).join('')}</div>`),
       todo: `<section class="t-card t-note" data-card="todo" aria-label="Today’s to-do">
             <header class="t-card-head">${grip('todo', 'Today’s to-do')}<h2 class="t-note-title">Today’s to-do</h2><span class="t-count">${pDone}/${plans.length}</span></header>
             <div class="progress" aria-hidden="true"><div class="progress-track"><div class="progress-fill" data-w="${pct(pDone, plans.length)}%"></div></div></div>
