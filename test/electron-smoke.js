@@ -906,6 +906,13 @@ async function run() {
   await waitFor("[...document.querySelectorAll('.today-side .t-todo.done')].some(r => r.textContent.includes('Review chapter 3'))", 'plan ticked on Today');
   // Leave the plan counts of the later restart check as they were
   await evaluate("(async () => { const row = [...document.querySelectorAll('.today-side .t-todo')].find(r => r.textContent.includes('Review chapter 3')); await window.plannerData.remove(row.dataset.id); return true; })()");
+  // The to-do also gathers project items dated today, in a group card per project, and ticks them in place
+  assert.equal(await evaluate("[...document.querySelectorAll('.today-side .td-group')].some(g => g.textContent.includes('Learn watercolor') && g.textContent.includes('Buy paints'))"), true, 'project task due today shows in its project group');
+  const paints = "[...document.querySelectorAll('.today-side .td-proj')].find(r => r.textContent.includes('Buy paints'))";
+  await evaluate(`${paints}.querySelector('input').click()`);
+  await waitFor(`${paints}?.classList.contains('done') === true`, 'project task ticked on Today');
+  await evaluate(`${paints}.querySelector('input').click()`);
+  await waitFor(`${paints}?.classList.contains('done') === false`, 'project task unticked on Today');
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.nav-expanded .nav-label')].slice(0, 4).map(e => e.textContent.trim())"), ['Plan', 'Learn', 'Create', 'Automate'], 'sidebar grouped by pillar');
   // Today cards move: arrow keys on the grip, Reset layout with Undo, and a pointer drag of the card header
   const pillars = "JSON.stringify([...document.querySelectorAll('.today-main .t-pillar')].map(e => e.textContent.trim()))";
