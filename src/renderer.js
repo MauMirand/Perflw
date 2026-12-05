@@ -37,6 +37,7 @@
     x: '<line x1="5" y1="5" x2="15" y2="15"/><line x1="15" y1="5" x2="5" y2="15"/>',
     left: '<polyline points="12,5 7,10 12,15"/>',
     right: '<polyline points="8,5 13,10 8,15"/>',
+    out: '<line x1="6" y1="14" x2="14" y2="6"/><polyline points="8,6 14,6 14,12"/>',
     down: '<polyline points="5,8 10,13 15,8"/>',
     grip: '<circle cx="7.5" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="12.5" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="7.5" cy="10" r="1.3" fill="currentColor" stroke="none"/><circle cx="12.5" cy="10" r="1.3" fill="currentColor" stroke="none"/><circle cx="7.5" cy="15" r="1.3" fill="currentColor" stroke="none"/><circle cx="12.5" cy="15" r="1.3" fill="currentColor" stroke="none"/>',
     edit: '<path d="M13.5 3.5a1.5 1.5 0 0 1 2 2L6 15l-3 .8.8-3L13.5 3.5z"/>',
@@ -939,6 +940,31 @@
 
     const automate = [['automation', 'Workflows', 'flow', 'Run repeated steps'], ['agents', 'Agents', 'agent', 'Your AI helpers'], ['chat', 'Chat', 'chat', 'Talk it through']];
     const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
+    /* Today's to-do gathers plans and every project task, milestone, schedule or deadline dated today,
+       as a stack of tinted group cards: Plans first, then one card per project. Tasks and milestones tick here. */
+    const linkedToday = linkedFor(today);
+    const checkable = e => e.kind === 'task' || e.kind === 'milestone';
+    const projGroups = [];
+    for (const e of linkedToday) {
+      let g = projGroups.find(x => x.id === e.projectId);
+      if (!g) { g = { id: e.projectId, name: e.project, items: [] }; projGroups.push(g); }
+      g.items.push(e);
+    }
+    const lDone = linkedToday.filter(e => checkable(e) && e.done).length;
+    const lTotal = linkedToday.filter(checkable).length;
+    const tone = id => { let n = 0; for (const c of String(id)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return 1 + (n % 5); };
+    const linkedRow = e => `<li class="t-todo td-proj${e.done ? ' done' : ''}" data-ref="${esc(e.id)}">
+        ${checkable(e) ? `<input type="checkbox" class="check" data-action="toggle-linked" data-kind="${e.kind}" data-id="${esc(e.id)}" aria-label="Mark “${esc(e.title)}” done" ${e.done ? 'checked' : ''}>` : `<span class="td-ic" aria-hidden="true">${icon(e.kind === 'schedule' ? 'clock' : 'calendar')}</span>`}
+        <span class="t-todo-text">${esc(e.title)}</span>
+        <span class="t-todo-time">${e.time ? esc(fmtTime(e.time)) : LINK_KIND[e.kind]}</span>
+      </li>`;
+    const group = (toneN, title, sub, done, total, open, rows, extra = '') => `<section class="td-group" data-tone="${toneN}" aria-label="${esc(title)}">
+        <header class="td-ghead">
+          <span class="td-gtitle"><strong title="${esc(title)}">${esc(title)}</strong><small>${sub}</small></span>
+          ${total ? `<span class="td-pill">${done} completed</span>` : ''}
+          ${open}
+        </header>${rows}${extra}</section>`;
+    const items = n => `${n} item${n === 1 ? '' : 's'}`;
     const todo = plans.map((pl, idx) => `<li class="t-todo${pl.doneOn ? ' done' : ''}" data-id="${pl.id}">
         <input type="checkbox" class="check" data-action="toggle-plan" data-id="${pl.id}" aria-label="Mark “${esc(pl.text)}” done" ${pl.doneOn ? 'checked' : ''}>
         <span class="t-todo-text">${esc(pl.text)}</span>
@@ -957,13 +983,24 @@
       create: card('create', 'Create', 'folder', 'Create', `<button class="t-link" type="button" data-action="new" data-value="whim">${icon('plus')}New</button>`, create),
       automate: card('automate', 'Automate', 'flow', 'Automate', '', `<div class="t-tiles fill">${automate.map(([v, label, ic, sub]) => `<button class="t-tile short" type="button" data-go="${v}"><span class="t-art" aria-hidden="true">${icon(ic)}</span><strong class="t-tile-title">${label}</strong><small class="t-tile-meta">${sub}</small></button>`).join('')}</div>`),
       todo: `<section class="t-card t-note" data-card="todo" aria-label="Today’s to-do">
-            <header class="t-card-head">${grip('todo', 'Today’s to-do')}<h2 class="t-note-title">Today’s to-do</h2><span class="t-count">${pDone}/${plans.length}</span></header>
-            <div class="progress" aria-hidden="true"><div class="progress-track"><div class="progress-fill" data-w="${pct(pDone, plans.length)}%"></div></div></div>
-            ${plans.length ? `<ul class="t-todos">${todo}</ul>` : '<p class="t-empty">Nothing planned yet. Add the first thing below.</p>'}
-            <form class="t-add" data-form="home-plan" aria-label="Add a plan for today">
+            <header class="t-card-head">${grip('todo', 'Today’s to-do')}<h2 class="t-note-title">Today’s to-do</h2><span class="t-count">${pDone + lDone}/${plans.length + lTotal}</span></header>
+            <div class="progress" aria-hidden="true"><div class="progress-track"><div class="progress-fill" data-w="${pct(pDone + lDone, plans.length + lTotal)}%"></div></div></div>
+            <div class="td-stack">
+            ${group(0, 'Plans', items(plans.length), pDone, plans.length,
+              `<button class="td-open" type="button" data-action="home-day" data-day="${today}" aria-label="Open today in the calendar" title="Open in the calendar">${icon('out')}</button>`,
+              plans.length ? `<ul class="t-todos">${todo}</ul>` : '<p class="t-empty">Nothing planned yet. Add the first thing below.</p>',
+              `<form class="t-add" data-form="home-plan" aria-label="Add a plan for today">
               <span class="t-add-ic" aria-hidden="true">${icon('plus')}</span>
               <input class="t-add-input" id="home-plan-input" name="text" maxlength="500" placeholder="Add to today… (Enter)" autocomplete="off" aria-label="Add a plan for today">
-            </form>
+            </form>`)}
+            ${projGroups.map(g => {
+              const gDone = g.items.filter(e => checkable(e) && e.done).length;
+              const gTotal = g.items.filter(checkable).length;
+              return group(tone(g.id), g.name, `${items(g.items.length)} today`, gDone, gTotal,
+                `<button class="td-open" type="button" data-action="open-project" data-id="${esc(g.id)}" aria-label="Open ${esc(g.name)}" title="Open project">${icon('out')}</button>`,
+                `<ul class="t-todos">${g.items.map(linkedRow).join('')}</ul>`);
+            }).join('')}
+            </div>
           </section>`,
       routine: `<section class="t-card t-note" data-card="routine" aria-label="Routine">
             <header class="t-card-head">${grip('routine', 'Routine')}<h2 class="t-note-title">Routine</h2><span class="t-count">${rDone}/${routine.length}</span></header>
@@ -1686,6 +1723,11 @@
       if (el.dataset.action === 'toggle-plan') {
         const plan = S.items.plan.find(p => p.id === el.dataset.id); if (!plan) return;
         await updateItem(plan.id, { doneOn: el.checked ? plan.day : null }).catch(() => { el.checked = !el.checked; });
+      } else if (el.dataset.action === 'toggle-linked') {
+        // A project task or milestone ticked on Today: saved in the project tables, then the project lists reload.
+        try { await api(() => window.workspaceData.setCompleted(el.dataset.kind, el.dataset.id, el.checked)); } catch { el.checked = !el.checked; return; }
+        if (PJ && S.user) await PJ.load(S.user.id);
+        if (S.view === 'home') rerender();
       } else if (el.dataset.action === 'toggle-routine') {
         await updateItem(el.dataset.id, { doneOn: el.checked ? todayISO() : null }).catch(() => { el.checked = !el.checked; });
       }

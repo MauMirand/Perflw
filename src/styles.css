@@ -564,7 +564,29 @@ body.home-dragging, body.home-dragging * { cursor: grabbing !important; user-sel
 .t-add:focus-within .t-add-ic svg { transform: rotate(90deg); color: var(--text); }
 .t-add-input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; }
 .t-add-input::placeholder { color: var(--dim); }
-@media (prefers-reduced-motion: reduce) { .t-card, .t-todo.item-in { animation: none; } .t-tile, .t-tile:hover { transition: none; transform: none; } }
+/* Today's to-do: a stack of tinted group cards (Plans, then one per project), each overlapping the one above. */
+.td-stack { display: flex; flex-direction: column; }
+.td-group { --td: #8B7CF6; position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 18px; border-radius: 12px; background: color-mix(in srgb, var(--td) 13%, #1C1B1B); border: 1px solid color-mix(in srgb, var(--td) 20%, transparent); }
+.td-group + .td-group { margin-top: -10px; box-shadow: 0 -6px 14px rgba(0, 0, 0, .32); }
+.td-group:last-child { padding-bottom: 10px; }
+.td-group[data-tone="1"] { --td: #5B9BF0; } .td-group[data-tone="2"] { --td: #E0A84A; } .td-group[data-tone="3"] { --td: #4FB98A; } .td-group[data-tone="4"] { --td: #E57AA8; } .td-group[data-tone="5"] { --td: #3FBFC0; }
+.td-ghead { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.td-gtitle { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.td-gtitle strong { font-size: 13px; font-weight: 650; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-gtitle small { font-size: 11px; color: color-mix(in srgb, var(--td) 45%, var(--muted)); }
+.td-pill { flex: none; height: 20px; padding: 0 8px; border-radius: 10px; background: color-mix(in srgb, var(--td) 24%, transparent); color: color-mix(in srgb, var(--td) 55%, #fff); font-size: 10.5px; font-weight: 600; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.td-open { all: unset; box-sizing: border-box; flex: none; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; color: var(--muted); cursor: pointer; transition: background 140ms ease, color 140ms ease; }
+.td-open svg { width: 14px; height: 14px; transition: transform 180ms var(--ease); }
+.td-open:hover { background: color-mix(in srgb, var(--td) 22%, transparent); color: var(--text); }
+.td-open:hover svg { transform: translate(1px, -1px); }
+.td-open:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.td-group .t-todo:hover { background: rgba(255, 255, 255, .05); }
+.td-group .t-add { background: rgba(0, 0, 0, .18); margin-top: 2px; }
+.td-group .t-add:focus-within { background: rgba(0, 0, 0, .26); }
+.td-group .t-empty { padding: 0 0 2px; }
+.td-ic { flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; color: color-mix(in srgb, var(--td) 60%, var(--muted)); }
+.td-ic svg { width: 14px; height: 14px; }
+@media (prefers-reduced-motion: reduce) { .t-card, .t-todo.item-in { animation: none; } .t-tile, .t-tile:hover, .td-open svg { transition: none; transform: none; } }
 
 /* ── Settings ── */
 .settings-wrap { display: flex; flex-direction: column; gap: 22px; max-width: 640px; }

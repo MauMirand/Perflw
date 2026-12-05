@@ -1971,6 +1971,18 @@ Owner asked for a first-time-student run of the app and then "fix everything". F
 
 ---
 
+### HO-052 — Claude A: Today's to-do gathers today's project items in stacked group cards (branch `feature/today-todo`)
+
+**Date:** 2026-12-05 · **Status:** SUBMITTED (not reviewed) · not merged
+
+- **Owner request:** enhance the Home side to-do in the style of a stacked, tinted group-card reference, and include project items scheduled today.
+- **Grouping** (`src/renderer.js` `renderHome`): a "Plans" card (today's plans plus the add field), then one card per project with a task, milestone, schedule or deadline dated today (read from `PJ.entriesFor`, never copied into plans). Each card shows the item count, an "N completed" pill and an open button (Plans opens today in Calendar; a project card opens the project). Cards are tinted per project (stable hue from the id) and overlap like a stack.
+- **Ticking project items on Today:** tasks and milestones have checkboxes (`toggle-linked`, existing `workspace:complete` IPC), then the project lists reload. Schedules and deadlines show an icon and are not counted. The header count covers plans plus project tasks and milestones.
+- `projects.js` untouched (another session is editing it). New `out` icon in `PATH`.
+- **Checks:** `npm test` 316/316; `npm run test:electron` PASS, with a new check that ticks and unticks the project task "Buy paints" on Today; Home screenshot inspected (rendered). Not checked: many projects on one day (stack height), light theme (the app has none).
+
+---
+
 ## 5. Review Decision Definitions
 
 ### APPROVED
