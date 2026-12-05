@@ -1969,6 +1969,19 @@ Owner asked for a first-time-student run of the app and then "fix everything". F
 - Reduced motion turns off tile hover lift. Removed the unused `.t-auto*` styles.
 - **Checks:** `npm test` 316/316; `npm run test:electron` PASS; Home and Home-drag screenshots inspected (rendered). Not checked: real touch scrolling of tile rows, very long names beyond the smoke data.
 
+### HO-052 — Claude B: Calendar plan panel as a day timeline (branch `feature/calendar-day-timeline`)
+
+**Date:** 2026-12-05 · **Status:** SUBMITTED (not reviewed) · committed on the branch, not merged, not pushed
+
+Owner reference: Calendar's right panel ("Today's Plan") should look like a "day at a glance" timeline.
+
+- **Panel** (`src/renderer.js` `renderPlanPanel`, `src/styles.css`): plans, the day's own schedules and project records in one time-ordered column. Each row: hour label when the hour changes, a coloured block on a vertical spine (plan colour, schedule theme, violet for project records), and a card (title, time; schedules show "start – end (duration)"). Untimed items sit in an "Anytime" group above. Sun and moon caps, a red now line with the time (today only), "End of day: N hrs M min left", "+ Create event" (opens the new-schedule popover). Card actions unchanged: edit/tick/remove plans, open schedules, open project records. Taller rows for longer schedules.
+- **Model** (`src/day-timeline.js`, new pure module): ordering, hour labels, now-line index, duration text; `test/day-timeline.test.js` (3 tests).
+- **Live:** the 60 s timer refreshes the panel (now line, time left) only when Calendar shows today and nothing in the panel is focused or being edited.
+- **Checks:** `npm test` 319/319 in this worktree. `npm run test:electron` PASS 2 of 4 runs; the 2 failures were at "folded Plan group persisted" after an app restart (localStorage lost on a slow quit, as the smoke's own comment describes), not in the panel checks. Rendered check: smoke screenshot of the week view with the new panel.
+- **Not done:** per-item icons (the reference has an icon per block; items here have no icon field, so blocks show a check for done plans, a calendar for schedules, a folder for project records); checkbox colours do not follow the block colour.
+
+
 ---
 
 ## 5. Review Decision Definitions
