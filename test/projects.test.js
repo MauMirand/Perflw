@@ -303,7 +303,7 @@ test('To Do cards: open first by due date then priority, done last, overdue and 
   const by = Object.fromEntries(cards.map(c => [c.id, c]));
   assert.equal(by.late.due, 'overdue'); assert.equal(by.today.due, 'today'); assert.equal(by.odd.due, 'later');
   assert.equal(by.new.due, null, 'a done task is never overdue'); assert.equal(by.undated.due, null);
-  assert.equal(by.today.schedules, 2); assert.equal(by.today.notes, true); assert.equal(by.late.notes, false);
+  assert.equal(by.today.schedules, 2); assert.equal(by.today.note, 'see brief'); assert.equal(by.late.note, '');
   assert.deepEqual([by.undated.priorityLabel, by.today.priorityLabel, by.late.priorityLabel, by.odd.priority], ['High', 'Medium', 'Low', 'normal']);
   assert.deepEqual(M.todoCards(tasks, events, { today: '2026-12-05', sort: 'priority' }).slice(0, 4).map(c => c.id), ['undated', 'today', 'odd', 'late']);
   assert.deepEqual(M.todoCards(tasks, events, { today: '2026-12-05', hideDone: true }).map(c => c.id), ['late', 'today', 'odd', 'undated']);
@@ -323,13 +323,14 @@ test('To Do panel edits persist on the project task rows: add, edit, toggle, acr
   let store = home.open();
   const project = store.createProject('user-a', 'Panel');
   const id = store.createTask('user-a', 'Draft outline', null, project);
-  store.updateTask('user-a', id, { title: 'Draft the outline', dueAt: new Date(2026, 11, 8).toISOString(), priority: 'high' });
+  store.updateTask('user-a', id, { title: 'Draft the outline', dueAt: new Date(2026, 11, 8).toISOString(), priority: 'high', notes: 'Ask Sam for the rubric' });
   store.setCompleted('user-a', 'task', id, true);
   store.close();
   store = home.open();
   const [task] = store.listProjectData('user-a', project).tasks;
   assert.equal(task.title, 'Draft the outline');
   assert.equal(task.priority, 'high');
+  assert.equal(task.notes, 'Ask Sam for the rubric', 'the card comment is the task note');
   assert.equal(task.project_id, project, 'editing keeps the task on its project');
   assert.equal(M.localDay(task.due_at), '2026-12-08');
   assert.ok(task.completed_at);

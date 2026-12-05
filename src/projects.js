@@ -436,6 +436,7 @@
             <select class="field" name="priority" aria-label="Priority" ${tf('priority')}>${M.PRIORITIES.map(([key, label]) => `<option value="${key}"${card.priority === key ? ' selected' : ''}>${label}</option>`).join('')}</select>
             <input class="field field-date" type="date" name="day" value="${esc(card.day || '')}" aria-label="Due date (optional)" ${tf('day')}>
           </div>
+          <textarea class="field pj-todo-notes" name="notes" maxlength="2000" rows="2" placeholder="Add a comment…" aria-label="Comment" ${tf('notes')}>${esc(card.note)}</textarea>
           <div class="pj-todo-actions">
             <button class="icon-btn sm danger" type="button" data-pj="todo-del" data-id="${esc(card.id)}" aria-label="Delete “${esc(card.title)}”" title="Delete" ${tf('del')}>${H.icon('trash')}</button>
             <span class="pj-todo-gap"></span>
@@ -447,13 +448,14 @@
     }
     const meta = [todoDue(card),
       card.schedules ? `<span title="${card.schedules} linked schedule${card.schedules === 1 ? '' : 's'} in Calendar">${H.icon('clock')}${card.schedules}</span>` : '',
-      card.notes ? `<span title="Has notes">${ic('note')}</span>` : ''].filter(Boolean).join('');
+    ].filter(Boolean).join('');
     return `<li class="pj-todo-card${card.done ? ' done' : ''}" data-todo="${esc(card.id)}">
       <div class="pj-todo-top"><span class="pj-prio p-${card.priority}">${esc(card.priorityLabel)}</span></div>
       <div class="pj-todo-row">
         <input type="checkbox" class="check" data-pj-done="task" data-id="${esc(card.id)}" aria-label="Mark “${esc(card.title)}” done" ${card.done ? 'checked' : ''} ${tf('done')}>
         <button class="pj-todo-name" type="button" data-pj="todo-edit" data-id="${esc(card.id)}" title="Edit task" ${tf('edit')}>${esc(card.title)}</button>
       </div>
+      ${card.note ? `<button class="pj-todo-comment" type="button" data-pj="todo-edit" data-id="${esc(card.id)}" title="Edit comment" ${tf('comment')}>${ic('note')}<span>${esc(card.note)}</span></button>` : ''}
       ${meta ? `<div class="pj-todo-meta">${meta}</div>` : ''}
     </li>`;
   }
@@ -477,12 +479,19 @@
       ${add}
     </aside>`;
   }
+  /* Wide pages: the panel's top lines up with the page title (the icon and chip row above the title vary). */
+  function alignTodo() {
+    const todo = $('.pj-todo'); const title = $('[data-pj-title]'); const column = $('.pj-column');
+    if (!todo || !title || !column) return;
+    const beside = getComputedStyle(todo.closest('.pj-page')).display === 'grid';
+    todo.style.marginTop = beside ? `${Math.max(0, Math.round(title.getBoundingClientRect().top - column.getBoundingClientRect().top))}px` : '';
+  }
   function paintTodo(page, focusKey = null) {
     const el = $('.pj-todo'); if (!el || P.tabs.active !== page.id || !inView()) return;
     const a = document.activeElement;
     const key = focusKey || (a && a.closest && a.closest('.pj-todo') && a.dataset.tf) || null;
     el.outerHTML = todoHtml(page);
-    const box = $('.pj-todo'); dress(box);
+    const box = $('.pj-todo'); dress(box); alignTodo();
     if (!key) return;
     const target = $(`.pj-todo [data-tf="${CSS.escape(key)}"]`) || $('.pj-todo [data-tf="add"], .pj-todo [data-tf="new"]');
     if (target) { target.focus(); if (target.select && target.matches('input:not([type="checkbox"]):not([type="date"])')) target.select(); }
@@ -515,9 +524,10 @@
     if (!title) { form.elements.title.focus(); return; }
     const day = String(data.get('day') || '');
     const priority = M.priorityOf(String(data.get('priority') || 'normal'));
+    const notes = String(data.get('notes') || '').trim();
     $$('input, select, button', form).forEach(el => { el.disabled = true; });
     try {
-      await H.api(() => api.updateTask(id, { title, dueAt: day ? M.toStamp(day) : null, priority }));
+      await H.api(() => api.updateTask(id, { title, dueAt: day ? M.toStamp(day) : null, priority, notes }));
       page.todoEdit = null;
       await refreshLinked(page);
       paintTodo(page, `edit:${id}`);
@@ -561,6 +571,7 @@
     dress(root);
     const page = activePage();
     if (page) paintSave(page);
+    alignTodo();
     const active = $('.pj-tabs .active', root); if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (P.pendingFocus === 'title') { const title = $('[data-pj-title]', root); if (title) { title.focus(); title.select(); P.pendingFocus = null; } }
   }
@@ -881,7 +892,7 @@
     switch (el.dataset.pj) {
       case 'todo-menu': if (page && page.status === 'ready') openTodoMenu(page, el); break;
       case 'todo-add': if (page) { page.todoAdd = true; page.todoEdit = null; paintTodo(page, 'new'); } break;
-      case 'todo-edit': if (page) { page.todoEdit = el.dataset.id; page.todoAdd = false; paintTodo(page, `title:${el.dataset.id}`); } break;
+      case 'todo-edit': if (page) { page.todoEdit = el.dataset.id; page.todoAdd = false; paintTodo(page, `${el.matches('.pj-todo-comment') ? 'notes' : 'title'}:${el.dataset.id}`); } break;
       case 'todo-cancel': if (page) { page.todoEdit = null; paintTodo(page, `edit:${el.dataset.id}`); } break;
       case 'todo-del': if (page) { const tid = el.dataset.id; await deleteLinked(page, 'task', tid); if (!page.tasks.some(t => t.id === tid)) { page.todoEdit = null; paintTodo(page, 'add'); } } break;
       case 'cover-menu': if (page) openCoverMenu(page, el); break;
@@ -1174,7 +1185,7 @@
     document.addEventListener('scroll', followMenu, true);
     bindDrag();
     let resize = 0;
-    window.addEventListener('resize', () => { cancelAnimationFrame(resize); resize = requestAnimationFrame(() => { const root = $('.pj-root'); if (root) { closeMenu(); $$('textarea', root).forEach(fit); } }); });
+    window.addEventListener('resize', () => { cancelAnimationFrame(resize); resize = requestAnimationFrame(() => { const root = $('.pj-root'); if (root) { closeMenu(); $$('textarea', root).forEach(fit); alignTodo(); } }); });
     window.addEventListener('beforeunload', flush);
   }
 

@@ -294,7 +294,7 @@ function todoCards(tasks = [], events = [], { hideDone = false, sort = 'due', to
     const priority = priorityOf(t.priority);
     return { id: t.id, title: String(t.title || ''), priority, priorityLabel: priorityLabel(priority), done, completedAt: t.completed_at || '',
       day, due: done || !day ? null : day < today ? 'overdue' : day === today ? 'today' : 'later',
-      schedules: schedules.get(t.id) || 0, notes: !!(t.notes && String(t.notes).trim()) };
+      schedules: schedules.get(t.id) || 0, note: String(t.notes || '').trim() };
   });
   const byDue = (a, b) => (a.day ? 0 : 1) - (b.day ? 0 : 1) || String(a.day || '').localeCompare(String(b.day || ''));
   const byPriority = (a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];

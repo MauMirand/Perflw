@@ -351,9 +351,13 @@ async function run() {
   await evaluate("[...document.querySelectorAll('.pj-todo-name')].find(b => b.textContent === 'Stretch canvas').click()");
   await waitFor("document.activeElement.matches('[data-pjform=\"todo-edit\"] [name=title]')", 'clicking a card title opens its edit form');
   await fill('[data-pjform="todo-edit"] [name=title]', 'Stretch two canvases');
+  await evaluate("document.querySelector('[data-pjform=\"todo-edit\"] [name=notes]').value = 'Use the 30x40 frames'");
   await evaluate("document.querySelector('[data-pjform=\"todo-edit\"] [name=priority]').value = 'high'");
   await submit('[data-pjform="todo-edit"]');
   await waitFor("!document.querySelector('[data-pjform=\"todo-edit\"]') && [...document.querySelectorAll('.pj-todo-card')].some(c => c.querySelector('.pj-todo-name')?.textContent === 'Stretch two canvases' && c.querySelector('.pj-prio.p-high')?.textContent === 'High') && [...document.querySelectorAll('.t-tasks .pj-lrow-text')].some(e => e.textContent === 'Stretch two canvases') && document.activeElement.matches('.pj-todo-name')", 'edit saved; Tasks block follows; focus back on the card');
+  assert.equal(await evaluate("[...document.querySelectorAll('.pj-todo-card')].find(c => c.textContent.includes('Stretch two canvases')).querySelector('.pj-todo-comment span')?.textContent"), 'Use the 30x40 frames', 'the card shows its comment');
+  await evaluate("document.querySelector('.main-panel').scrollTop = 0");
+  await screenshot('05g-todo-comment');
   await evaluate("(() => { const c = [...document.querySelectorAll('.pj-todo-card')].find(c => c.textContent.includes('Buy paints')).querySelector('[data-pj-done]'); c.focus(); c.click(); return true; })()");
   await waitFor("document.querySelectorAll('.pj-todo-card.done').length === 1 && document.querySelector('.pj-todo-count')?.textContent === '1/2' && !!document.querySelector('.t-tasks .pj-lrow.done') && document.activeElement.matches('.pj-todo [data-pj-done]')", 'ticking a card marks the task done everywhere');
   await evaluate("document.querySelector('.pj-todo-card.done [data-pj-done]').click()");
@@ -380,7 +384,7 @@ async function run() {
   // Wide page: the panel is a right-hand column over the cover's lower edge; a narrow page puts it below the document
   await evaluate("document.querySelector('.main-panel').scrollTop = 0");
   await sleep(250);
-  assert.ok(await evaluate("(() => { const t = document.querySelector('.pj-todo').getBoundingClientRect(); const c = document.querySelector('.pj-column').getBoundingClientRect(); const cv = document.querySelector('.pj-cover').getBoundingClientRect(); return t.left >= c.right - 1 && t.top < cv.bottom && t.top > cv.top && t.width < 300; })()"), 'panel sits right of the document, over the cover edge');
+  assert.ok(await evaluate("(() => { const t = document.querySelector('.pj-todo').getBoundingClientRect(); const c = document.querySelector('.pj-column').getBoundingClientRect(); const cv = document.querySelector('.pj-cover').getBoundingClientRect(); const h = document.querySelector('.pj-title').getBoundingClientRect(); return t.left >= c.right - 1 && Math.abs(t.top - h.top) <= 2 && t.top >= cv.bottom && t.width < 260; })()"), 'panel sits right of the document, level with the title');
   await evaluate("document.querySelector('.pj-root').style.maxWidth = '760px'");
   await sleep(100);
   assert.ok(await evaluate("(() => { const t = document.querySelector('.pj-todo').getBoundingClientRect(); const b = document.querySelector('.pj-blocks').getBoundingClientRect(); const c = document.querySelector('.pj-column').getBoundingClientRect(); return t.top >= b.bottom && t.left >= c.left && t.right <= c.right + 1; })()"), 'narrow page: panel collapses below the document');
