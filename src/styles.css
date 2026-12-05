@@ -371,17 +371,16 @@ body.is-auth .rail { display: none; }
 
 /* Plan panel as a day timeline: hour label, coloured block on a spine, card */
 .tl { list-style: none; margin: 0; padding: 0; position: relative; display: flex; flex-direction: column; gap: 10px; }
-.tl-timed::before { content: ''; position: absolute; left: 46px; top: 12px; bottom: 12px; width: 2px; border-radius: 1px; background: var(--raised); }
+.tl-timed::before { content: ''; position: absolute; left: 14px; top: 12px; bottom: 12px; width: 2px; border-radius: 1px; background: var(--raised); }
 .tl-label { margin: 2px 0 -2px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
-.tl-row { position: relative; display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 10px; min-height: 50px; }
+.tl-row { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; min-height: 50px; }
 .tl-row.short { min-height: 42px; }
 .tl-row.long { min-height: 78px; }
 .tl-row.anytime { min-height: 42px; }
 .tl-rail { position: relative; display: flex; justify-content: flex-end; }
-.tl-hour { position: absolute; left: 0; top: 50%; transform: translateY(-50%); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--dim); }
 .tl-block { position: relative; z-index: 1; box-sizing: border-box; width: 30px; border-radius: 8px; display: flex; justify-content: center; padding-top: 8px; color: rgba(255, 255, 255, .92); background: var(--violet-2); }
 .tl-block svg { width: 13px; height: 13px; }
-.tl-cap { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-left: 35px; border-radius: 50%; background: var(--raised); color: var(--muted); }
+.tl-cap { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-left: 3px; border-radius: 50%; background: var(--raised); color: var(--muted); }
 .tl-cap svg { width: 13px; height: 13px; }
 .tl-card { box-sizing: border-box; min-width: 0; border-radius: 10px; }
 .plan.tl-card { border-left: 0; align-items: flex-start; padding: 9px 6px 9px 11px; }
@@ -396,8 +395,8 @@ body.is-auth .rail { display: none; }
 .tl-remove { opacity: 0; transition: opacity 140ms ease; }
 .plan.tl-card:hover .tl-remove, .plan.tl-card:focus-within .tl-remove { opacity: 1; }
 .tl-now { position: relative; height: 1px; margin: -5px 0; background: #E5484D; z-index: 2; }
-.tl-now-time { position: absolute; left: 0; top: -7px; padding-right: 4px; font-size: 10px; font-weight: 600; line-height: 14px; color: #E5484D; background: var(--card); }
-.tl-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 4px 0 2px 72px; }
+.tl-now-time { position: absolute; right: 0; top: -7px; padding-left: 4px; font-size: 10px; font-weight: 600; line-height: 14px; color: #E5484D; background: var(--card); }
+.tl-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 4px 0 2px 40px; }
 .tl-eod { margin: 0; font-size: 12px; color: var(--muted); }
 .tl-create { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 7px; background: var(--raised); color: var(--text-2); font-size: 12px; cursor: pointer; transition: background 140ms ease, color 140ms ease; }
 .tl-create:hover { background: #343536; color: var(--text); }

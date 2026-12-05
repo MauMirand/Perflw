@@ -730,7 +730,7 @@
       </div>`;
   }
   /* Right-hand panel: the selected day as a timeline. Plans, schedules and project records share one column in time
-     order (anytime items above it); each row has a coloured block on the spine and a card. Ordering lives in day-timeline.js. */
+     order (anytime items above it); each row has a coloured block on the spine and a card (no hour numbers: owner call). Ordering lives in day-timeline.js. */
   const TL_THEME = { 'light-blue': '#6FB7E8', gold: '#E8B04A', 'maroon-red': '#D2566B' };
   const TL_SUN = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v1.8M10 15.7v1.8M2.5 10h1.8M15.7 10h1.8M4.7 4.7l1.3 1.3M14 14l1.3 1.3M4.7 15.3 6 14M14 6l1.3-1.3"/></svg>';
   const TL_MOON = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 12.6A6 6 0 0 1 7.4 4.5a6 6 0 1 0 8.1 8.1z"/></svg>';
@@ -777,8 +777,8 @@
     return `<button class="linked-row tl-card${e.done ? ' done' : ''}${S.calFocus === e.id ? ' focus' : ''}" type="button" data-action="open-project" data-id="${esc(e.projectId)}" data-ref="${esc(e.id)}" title="Open ${esc(e.project)}"><span class="linked-main"><strong>${esc(e.title)}</strong><small>${LINK_KIND[e.kind]}${e.time ? ` · ${esc(fmtTime(e.time))}` : ''} · ${esc(e.project)}</small></span>${icon('right')}</button>`;
   }
   const timelineGlyph = it => (it.kind === 'plan' ? (it.plan.doneOn ? '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 10.5 3.2 3L15 6.5"/></svg>' : '') : it.kind === 'schedule' ? icon('calendar') : icon('whim'));
-  function timelineRow(it, hour, size) {
-    return `<li class="tl-row${size ? ` ${size}` : ''}"><span class="tl-rail">${hour != null ? `<span class="tl-hour" aria-hidden="true">${pad(hour)}</span>` : ''}<span class="tl-block" data-dot="${it.color}" aria-hidden="true">${timelineGlyph(it)}</span></span>${timelineCard(it)}</li>`;
+  function timelineRow(it, size) {
+    return `<li class="tl-row${size ? ` ${size}` : ''}"><span class="tl-rail"><span class="tl-block" data-dot="${it.color}" aria-hidden="true">${timelineGlyph(it)}</span></span>${timelineCard(it)}</li>`;
   }
   function renderPlanPanel() {
     const plans = plansFor(S.selected);
@@ -791,9 +791,9 @@
     const tl = TL ? TL.build(items, isToday ? nowMin : null) : { anytime: items, rows: [], nowAt: -1 };
     const nowRow = `<li class="tl-now" role="presentation"><span class="tl-now-time">${esc(fmtTime(hhmmOf(nowMin)))}</span><span class="sr-only">Now</span></li>`;
     const size = r => (r.minutes == null ? '' : r.minutes <= 20 ? 'short' : r.minutes >= 50 ? 'long' : '');
-    const timed = tl.rows.map((r, i) => `${i === tl.nowAt ? nowRow : ''}${timelineRow(r.item, r.newHour ? r.hour : null, size(r))}`).join('') + (tl.nowAt === tl.rows.length && tl.rows.length ? nowRow : '');
+    const timed = tl.rows.map((r, i) => `${i === tl.nowAt ? nowRow : ''}${timelineRow(r.item, size(r))}`).join('') + (tl.nowAt === tl.rows.length && tl.rows.length ? nowRow : '');
     const body = items.length ? `
-        ${tl.anytime.length ? `<div class="tl-label">Anytime</div><ul class="tl tl-anytime" role="list">${tl.anytime.map(it => timelineRow(it, null, 'anytime')).join('')}</ul>` : ''}
+        ${tl.anytime.length ? `<div class="tl-label">Anytime</div><ul class="tl tl-anytime" role="list">${tl.anytime.map(it => timelineRow(it, 'anytime')).join('')}</ul>` : ''}
         ${tl.rows.length ? `<ol class="tl tl-timed" role="list" aria-label="Timeline"><li class="tl-cap" aria-hidden="true">${TL_SUN}</li>${timed}<li class="tl-cap" aria-hidden="true">${TL_MOON}</li></ol>` : ''}`
       : '<p class="empty">Nothing planned for this day yet.</p>';
     return `<aside class="plan-col" aria-label="Plans for ${esc(longDate(S.selected))}">

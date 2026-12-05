@@ -198,7 +198,7 @@ async function run() {
   await submit('#login-form');
   await waitFor("!document.getElementById('main-page').hidden && document.querySelectorAll('.plan').length === 4", 'seeded plans');
   assert.match(await text('.plan .plan-time'), /7:30 AM/);
-  assert.ok(await evaluate("(() => { const rows = [...document.querySelectorAll('.plan-col .tl-timed .tl-row')]; return rows.length >= 1 && rows.every(r => r.querySelector('.tl-block') && r.querySelector('.tl-card')) && !!document.querySelector('.tl-timed .tl-hour') && document.querySelectorAll('.tl-timed .tl-cap').length === 2; })()"), 'plan panel is a timeline: hour labels, blocks on a spine, cards');
+  assert.ok(await evaluate("(() => { const rows = [...document.querySelectorAll('.plan-col .tl-timed .tl-row')]; return rows.length >= 1 && rows.every(r => r.querySelector('.tl-block') && r.querySelector('.tl-card')) && !document.querySelector('.tl-hour') && document.querySelectorAll('.tl-timed .tl-cap').length === 2; })()"), 'plan panel is a timeline: blocks on a spine, cards, no hour numbers');
   assert.match(await text('.tl-eod'), /^End of day: .+ left$/);
   assert.equal(await count('.plan-col .tl-now'), 1, 'today shows the now line');
   assert.equal(await count('.plan-col [data-action="cal-new"]'), 1, 'Create event in the panel');
