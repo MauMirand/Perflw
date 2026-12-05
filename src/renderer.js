@@ -86,6 +86,7 @@
   // Project pages (upper project tabs and the block editor) live in projects.js. Calendar stays its own page.
   const PJ = window.PerflwProjects || null;
   const SB = window.PerflwSchedules || null;
+  const TL = window.PerflwDayTimeline || null;
   const LN = window.PerflwLearning || null;
   // Today page card order (pure layout rules) lives in home-layout.js.
   const HL = window.PerflwHomeLayout;
@@ -729,44 +730,95 @@
         <div class="timegrid-scroll">${hourRows([S.selected], { single: true })}</div>
       </div>`;
   }
-  function renderPlanPanel() {
-    const plans = plansFor(S.selected);
-    const isToday = S.selected === todayISO();
-    const d = parse(S.selected);
-    const done = plans.filter(p => p.doneOn).length;
-    const rows = plans.map((p, idx) => {
-      const color = PLAN_COLORS[idx % PLAN_COLORS.length];
+  /* Right-hand panel: the selected day as a timeline. Plans, schedules and project records share one column in time
+     order (anytime items above it); each row has a coloured block on the spine and a card (no hour numbers: owner call). Ordering lives in day-timeline.js. */
+  const TL_THEME = { 'light-blue': '#6FB7E8', gold: '#E8B04A', 'maroon-red': '#D2566B' };
+  const TL_SUN = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v1.8M10 15.7v1.8M2.5 10h1.8M15.7 10h1.8M4.7 4.7l1.3 1.3M14 14l1.3 1.3M4.7 15.3 6 14M14 6l1.3-1.3"/></svg>';
+  const TL_MOON = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 12.6A6 6 0 0 1 7.4 4.5a6 6 0 1 0 8.1 8.1z"/></svg>';
+  const minuteOfStamp = stamp => { const d = new Date(stamp); return Number.isFinite(d.getTime()) ? d.getHours() * 60 + d.getMinutes() : null; };
+  const hhmmOf = minutes => `${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}`;
+  function timelineItems(day) {
+    const items = [];
+    plansFor(day).forEach((p, idx) => items.push({ kind: 'plan', plan: p, color: PLAN_COLORS[idx % PLAN_COLORS.length], start: TL ? TL.minutesOf(p.time) : null, end: null }));
+    if (SB) for (const e of SB.events()) {
+      if (e.project_id || SB.dayOf(e) !== day) continue;
+      const start = minuteOfStamp(e.starts_at); if (start == null) continue;
+      const endStamp = e.ends_at ? Date.parse(e.ends_at) : NaN;
+      const end = Number.isFinite(endStamp) ? Math.min(24 * 60, start + Math.round((endStamp - Date.parse(e.starts_at)) / 60000)) : null;
+      items.push({ kind: 'schedule', event: e, color: TL_THEME[e.theme] || TL_THEME['light-blue'], start, end });
+    }
+    for (const e of linkedFor(day)) items.push({ kind: 'linked', entry: e, color: '#7360A4', start: TL ? TL.minutesOf(e.time) : null, end: null });
+    return items;
+  }
+  function timelineCard(it) {
+    if (it.kind === 'plan') {
+      const p = it.plan;
       if (S.editing === p.id) {
-        return `<form class="plan" data-form="edit-plan" data-id="${p.id}" data-accent="${color}">
+        return `<form class="plan tl-card" data-form="edit-plan" data-id="${p.id}">
           <div class="plan-main"><input class="field plan-edit" name="text" maxlength="500" value="${esc(p.text)}" aria-label="Plan text" data-autofocus>
           <input class="field plan-edit field-time" name="time" type="time" value="${esc(p.time || '')}" aria-label="Plan time"></div>
           <button class="icon-btn sm" type="submit" aria-label="Save plan">${icon('right')}</button>
         </form>`;
       }
-      return `<div class="plan${p.doneOn ? ' done' : ''}" data-id="${p.id}" data-accent="${color}">
+      return `<div class="plan tl-card${p.doneOn ? ' done' : ''}" data-id="${p.id}">
         <div class="plan-main">
           <button class="plan-text" type="button" data-action="edit" data-id="${p.id}" title="Click to edit">${esc(p.text)}</button>
           ${p.time ? `<span class="plan-time">${esc(fmtTime(p.time))}</span>` : ''}
         </div>
         <input type="checkbox" class="check" data-action="toggle-plan" data-id="${p.id}" aria-label="Mark “${esc(p.text)}” done" ${p.doneOn ? 'checked' : ''}>
-        <button class="icon-btn sm" type="button" data-action="remove" data-id="${p.id}" data-label="Plan" aria-label="Remove “${esc(p.text)}”">${icon('x')}</button>
+        <button class="icon-btn sm tl-remove" type="button" data-action="remove" data-id="${p.id}" data-label="Plan" aria-label="Remove “${esc(p.text)}”">${icon('x')}</button>
       </div>`;
-    }).join('');
+    }
+    if (it.kind === 'schedule') {
+      const e = it.event; const minutes = it.end != null && it.end > it.start ? it.end - it.start : null;
+      const when = `${fmtTime(hhmmOf(it.start))}${minutes ? ` – ${fmtTime(hhmmOf(it.end % (24 * 60)))} (${TL.duration(minutes)})` : ''}`;
+      return `<button class="tl-card tl-sched" type="button" data-sb-open="${esc(e.id)}" title="Edit schedule"><span class="linked-main"><strong>${esc(e.title)}</strong><small>${esc(when)}</small></span></button>`;
+    }
+    const e = it.entry;
+    return `<button class="linked-row tl-card${e.done ? ' done' : ''}${S.calFocus === e.id ? ' focus' : ''}" type="button" data-action="open-project" data-id="${esc(e.projectId)}" data-ref="${esc(e.id)}" title="Open ${esc(e.project)}"><span class="linked-main"><strong>${esc(e.title)}</strong><small>${LINK_KIND[e.kind]}${e.time ? ` · ${esc(fmtTime(e.time))}` : ''} · ${esc(e.project)}</small></span>${icon('right')}</button>`;
+  }
+  const timelineGlyph = it => (it.kind === 'plan' ? (it.plan.doneOn ? '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 10.5 3.2 3L15 6.5"/></svg>' : '') : it.kind === 'schedule' ? icon('calendar') : icon('whim'));
+  function timelineRow(it, size) {
+    return `<li class="tl-row${size ? ` ${size}` : ''}"><span class="tl-rail"><span class="tl-block" data-dot="${it.color}" aria-hidden="true">${timelineGlyph(it)}</span></span>${timelineCard(it)}</li>`;
+  }
+  function renderPlanPanel() {
+    const plans = plansFor(S.selected);
+    const isToday = S.selected === todayISO();
+    const d = parse(S.selected);
+    const done = plans.filter(p => p.doneOn).length;
     const pct = plans.length ? Math.round(done / plans.length * 100) : 0;
-    const linked = linkedFor(S.selected);
-    const linkedHtml = linked.length ? `<div class="linked-list" role="group" aria-label="From projects"><div class="linked-label">From projects</div>${linked.map(e => `<button class="linked-row${e.done ? ' done' : ''}${S.calFocus === e.id ? ' focus' : ''}" type="button" data-action="open-project" data-id="${esc(e.projectId)}" data-ref="${esc(e.id)}" title="Open ${esc(e.project)}"><span class="linked-main"><strong>${esc(e.title)}</strong><small>${LINK_KIND[e.kind]}${e.time ? ` · ${esc(fmtTime(e.time))}` : ''} · ${esc(e.project)}</small></span>${icon('right')}</button>`).join('')}</div>` : '';
-    const schedRows = SB ? SB.eventsFor(S.selected).filter(e => !e.project_id) : [];
-    const schedHtml = schedRows.length ? `<div class="linked-list" role="group" aria-label="Schedules"><div class="linked-label">Schedules</div>${schedRows.map(e => `<button class="linked-row" type="button" data-sb-open="${esc(e.id)}" title="Edit schedule"><span class="linked-main"><strong>${esc(e.title)}</strong><small>${esc(e.when)}</small></span>${icon('right')}</button>`).join('')}</div>` : '';
+    const now = new Date(); const nowMin = now.getHours() * 60 + now.getMinutes();
+    const items = timelineItems(S.selected);
+    const tl = TL ? TL.build(items, isToday ? nowMin : null) : { anytime: items, rows: [], nowAt: -1 };
+    const nowRow = `<li class="tl-now" role="presentation"><span class="tl-now-time">${esc(fmtTime(hhmmOf(nowMin)))}</span><span class="sr-only">Now</span></li>`;
+    const size = r => (r.minutes == null ? '' : r.minutes <= 20 ? 'short' : r.minutes >= 50 ? 'long' : '');
+    const timed = tl.rows.map((r, i) => `${i === tl.nowAt ? nowRow : ''}${timelineRow(r.item, size(r))}`).join('') + (tl.nowAt === tl.rows.length && tl.rows.length ? nowRow : '');
+    const body = items.length ? `
+        ${tl.anytime.length ? `<div class="tl-label">Anytime</div><ul class="tl tl-anytime" role="list">${tl.anytime.map(it => timelineRow(it, 'anytime')).join('')}</ul>` : ''}
+        ${tl.rows.length ? `<ol class="tl tl-timed" role="list" aria-label="Timeline"><li class="tl-cap" aria-hidden="true">${TL_SUN}</li>${timed}<li class="tl-cap" aria-hidden="true">${TL_MOON}</li></ol>` : ''}`
+      : '<p class="empty">Nothing planned for this day yet.</p>';
     return `<aside class="plan-col" aria-label="Plans for ${esc(longDate(S.selected))}">
       <h1>${isToday ? "Today's Plan" : `${DAYS[d.getDay()]}'s Plan`}</h1>
       <h2>${esc(longDate(S.selected))}</h2>
-      <div class="plan-card">
-        <div class="plan-list">${plans.length ? rows : (schedRows.length ? '' : '<p class="empty">Nothing planned for this day yet.</p>')}</div>
+      <div class="plan-card tl-card-wrap">
         ${plans.length ? `<div class="progress" aria-label="${done} of ${plans.length} plans done"><div class="progress-track"><div class="progress-fill" data-w="${pct}%"></div></div><span>${done}/${plans.length}</span></div>` : ''}
-        ${linkedHtml}
-        ${schedHtml}
+        <div class="plan-list">${body}
+          <div class="tl-foot">
+            ${isToday && TL ? `<p class="tl-eod">End of day: ${esc(TL.untilEndOfDay(nowMin))} left</p>` : ''}
+            <button class="tl-create" type="button" data-action="cal-new">${icon('plus')}Create event</button>
+          </div>
+        </div>
       </div>
     </aside>`;
+  }
+  /* Keeps the now line and "End of day" current without disturbing an edit in progress. */
+  function refreshPlanPanel() {
+    const col = $('.plan-col');
+    if (!col || S.view !== 'calendar' || S.selected !== todayISO() || S.editing || col.contains(document.activeElement)) return;
+    const list = $('.plan-list', col); const top = list ? list.scrollTop : 0;
+    col.outerHTML = renderPlanPanel();
+    const next = $('.plan-col'); applyDynamic(next);
+    const nextList = $('.plan-list', next); if (nextList) nextList.scrollTop = top;
   }
 
   // ───────────────────────── list views
@@ -1784,6 +1836,7 @@
     setInterval(() => {
       const today = todayISO();
       if (today !== S.lastToday) { S.lastToday = today; if (S.user && !document.body.classList.contains('is-auth')) rerender(); }
+      else refreshPlanPanel();
     }, 60000);
   }
 
