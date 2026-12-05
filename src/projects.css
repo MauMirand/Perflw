@@ -205,7 +205,8 @@
 }
 
 /* ── Page look: Notion-style cover, icon and a roomy centred column ── */
-.pj-column { width: 100%; max-width: 900px; margin: 0 auto; padding: 0 64px 160px; display: flex; flex-direction: column; }
+/* Left-leaning: on wide pages the column keeps a small offset (at most 48px) instead of centring; the block gutter fits in its 56px padding. */
+.pj-column { width: 100%; max-width: 900px; margin: 0 auto 0 max(0px, min(48px, calc((100% - 900px) / 2))); padding: 0 56px 160px; display: flex; flex-direction: column; }
 .pj-page.no-cover .pj-column { padding-top: 96px; }
 .pj-cover { position: relative; height: 240px; margin: 0 -28px; overflow: hidden; background-size: cover; background-position: center; }
 .pj-cover.photo { background: var(--deep); }
@@ -272,7 +273,7 @@
 @keyframes pjInD { from { opacity: 0; transform: translateY(56px); } to { opacity: 1; transform: none; } }
 
 /* ── To Do panel: the project's tasks as stacked cards beside the page (below it on narrow pages) ── */
-.pj-todo { box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; width: calc(100% - 128px); max-width: 772px; margin: -120px auto 48px; padding: 12px; border-radius: 14px; background: var(--card); border: 1px solid rgba(255, 255, 255, .05); font-family: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }
+.pj-todo { box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; --pj-lean: max(0px, min(48px, calc((100% - 900px) / 2))); width: min(788px, calc(100% - 112px - var(--pj-lean))); margin: -120px 0 48px calc(var(--pj-lean) + 56px); padding: 12px; border-radius: 14px; background: var(--card); border: 1px solid rgba(255, 255, 255, .05); font-family: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }
 .pj-todo-head { display: flex; align-items: center; gap: 8px; padding: 2px 2px 0 4px; }
 .pj-todo-title { flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .pj-todo-title::before { content: ''; width: 2px; height: 13px; border-radius: 1px; background: var(--muted); }
@@ -299,8 +300,8 @@
 .pj-todo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-left: 25px; font-size: 11px; color: var(--muted); }
 .pj-todo-meta > span { display: inline-flex; align-items: center; gap: 4px; }
 .pj-todo-meta svg { width: 11px; height: 11px; }
-.pj-todo-due.today { color: var(--text-2); }
-.pj-todo-due.overdue { color: #E59A8C; }
+.pj-todo-due.due-today { color: var(--text-2); }
+.pj-todo-due.due-overdue { color: #E59A8C; }
 .pj-todo-empty { margin: 2px 4px; font-size: 12px; color: var(--dim); }
 .pj-todo-add { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px; border-radius: 8px; font-size: 12.5px; color: var(--muted); cursor: pointer; transition: background 140ms ease, color 140ms ease; }
 .pj-todo-add:hover { background: var(--raised); color: var(--text); }
@@ -325,5 +326,5 @@
   .pj-page.no-cover .pj-todo { margin-top: 96px; }
 }
 @container (max-width: 720px) {
-  .pj-todo { width: calc(100% - 80px); }
+  .pj-todo { width: calc(100% - 80px); margin-left: 40px; }
 }

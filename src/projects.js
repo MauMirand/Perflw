@@ -424,7 +424,7 @@
   function todoDue(card) {
     if (!card.day) return '';
     const label = card.due === 'today' ? 'Today' : card.due === 'overdue' ? `Overdue · ${dayLabel(card.day)}` : dayLabel(card.day);
-    return `<span class="pj-todo-due${card.due ? ` ${card.due}` : ''}" title="Due ${esc(dayLabel(card.day))}">${H.icon('calendar')}${esc(label)}</span>`;
+    return `<span class="pj-todo-due${card.due ? ` due-${card.due}` : ''}" title="Due ${esc(dayLabel(card.day))}">${H.icon('calendar')}${esc(label)}</span>`;
   }
   function todoCardHtml(page, card) {
     const tf = name => `data-tf="${name}:${esc(card.id)}"`;

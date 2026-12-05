@@ -1967,6 +1967,7 @@ Owner reference screenshot ("Apple is great" page with a To Do column of task ca
 - **Model** (`src/project-model.js`): `todoCards`, `todoProgress`, `cleanTodoPrefs`, `PRIORITIES`, `priorityOf`, `priorityLabel` (pure, tested). Stored priority `normal` is shown as "Medium".
 - **Layout:** grid beside the page when the page area is at least 1040px wide; narrower pages show the panel below the document. Reduced motion: the global rule turns off its only transitions (meter width, card border).
 - **Not done (no data in the model):** per-card progress meter like "14/20", avatars and comment counts from the reference. The one meter is the panel-level done/total. Tasks changed on other pages while a project tab is open refresh on the next page load (same as the existing Tasks block).
+- **Follow-up (owner, via coordinator):** the page column leans left: at most 48px offset instead of centring, padding 64 → 56px (block gutter still fits); the below-document panel lines up with it. Fixed the due chip stacking its icon over the text (a global `.today` class from the Today page collided; modifiers are now `due-today` / `due-overdue`).
 - **Checks:** `npm test` 319/319 (3 new tests in `test/projects.test.js`: card order/flags, prefs, add/edit/toggle persist across a restart). `npm run test:electron` PASS, extended: panel lists the task, Add New, edit, tick/untick, Escape paths with focus return, delete, options menu, wide vs narrow layout, edit persisted across restart; the "column is centred" check now measures beside the panel.
 
 
