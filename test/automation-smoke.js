@@ -100,7 +100,7 @@ async function drag(from, to) {
 const nodeIdByType = (type, index = 0) => evaluate(`document.querySelectorAll('.af-node.type-${type}')[${index}]?.dataset.node`);
 const nodePositions = () => evaluate("[...document.querySelectorAll('.af-node')].map(n => [n.dataset.node, n.style.left, n.style.top]).sort().join(';')");
 // Agents and Skills are listed under Automate, and only while Automate is open.
-const go = async (name, check) => { if (!(await count(`#sidebar-body [data-go="${name}"]`))) { await click('#sidebar-body [data-go="automation"]'); await waitFor(`!!document.querySelector('#sidebar-body [data-go="${name}"]')`, `menu entry ${name}`); } await click(`#sidebar-body [data-go="${name}"]`); await waitFor(`!document.querySelector('#stage').classList.contains('view-out') && ${check}`, `view ${name}`); };
+const go = async (name, check) => { if (!(await count(`#sidebar-body [data-go="${name}"]`))) { await click('#sidebar-body [data-go="automation"]'); await waitFor(`!!document.querySelector('#sidebar-body [data-go="${name}"]')`, `menu entry ${name}`); } await click(`#sidebar-body [data-go="${name}"]`); await waitFor(check, `view ${name}`); };
 async function stop() {
   if (!child) return;
   const proc = child; child = null;
@@ -148,7 +148,7 @@ async function run() {
   await waitFor("!document.getElementById('profile-page').hidden", 'profile page');
   await fill('#profile-name', 'Flow Tester');
   await submit('#profile-form');
-  await waitFor("!document.getElementById('main-page').hidden && !!document.querySelector('.cal-layout')", 'workspace');
+  await waitFor("!document.getElementById('main-page').hidden && !!document.querySelector('.today-page')", 'workspace');
 
   // ── Agents page: real model list from Ollama, create two agents
   await go('agents', "document.querySelector('.page-head h1')?.textContent === 'Agents'");
@@ -462,7 +462,7 @@ async function run() {
   await waitFor("document.querySelector('.af-head h1')?.textContent === 'Haiku pipeline'", 'back on the original after deleting the copy');
 
   // ── Existing pages still work
-  await go('calendar', "!!document.querySelector('.cal-layout')");
+  await go('home', "!!document.querySelector('.today-page')");
   await go('automation', "document.querySelector('.af-head h1')?.textContent === 'Haiku pipeline'");
   assert.equal(await count('.af-node'), 5, 'editor state survives leaving and returning');
 }

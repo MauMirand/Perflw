@@ -25,7 +25,7 @@ const BLOCK_TYPES = Object.freeze([
   { type: 'bookmark', label: 'Link', hint: 'Web link with a title', keys: 'link bookmark url web', text: true },
   { type: 'image', label: 'Image', hint: 'Picture from this computer', keys: 'image picture photo', text: true },
   { type: 'table', label: 'Table', hint: 'Simple rows and columns', keys: 'table grid rows columns' },
-  { type: 'schedule', label: 'Schedule', hint: 'Calendar schedules for this project', keys: 'schedule calendar event date' },
+  { type: 'schedule', label: 'Schedule', hint: 'Dated schedules for this project', keys: 'schedule calendar event date' },
   { type: 'tasks', label: 'Task list', hint: 'Tasks linked to this project', keys: 'tasks task list work' },
   { type: 'milestones', label: 'Milestones', hint: 'Milestones linked to this project', keys: 'milestone milestones goal' },
   { type: 'related', label: 'Project data', hint: 'Status, deadline and progress', keys: 'related project data summary progress deadline' }

@@ -1,6 +1,6 @@
-/* Shared interaction motion (renderer). One place decides whether motion is allowed and holds the small moves that
-   more than one page uses: bars that continue from their last value, lists that slide to their new places, and the
-   highlight that glides between tabs and menu entries.
+/* Shared interaction motion (renderer). One place decides whether motion is allowed and holds the moves that more than
+   one page uses: the way from one screen to the next, bars that continue from their last value, lists that slide to their
+   new places, and the highlight that glides between tabs and menu entries.
 
    Rules: motion only explains a change that has already happened. State, focus and text are always correct at once,
    so nothing waits for an animation, and with reduced motion every call below just leaves the final state.
@@ -85,6 +85,63 @@
     scope.querySelectorAll('.toggle-track').forEach((track, i) => glide(track, strips.get(stripName(track, i)), track.querySelector('.toggle-pill.active')));
   }
 
+  /* From one screen to the next, with the browser's view transitions: it keeps a picture of the old screen, `update` changes
+     the page, and styles.css ("Moving between screens") moves the picture out and the new screen in. Runs `update` at once when
+     motion is off. The promise resolves when the new screen is there, not when it stops moving.
+       kind   how the screens relate, and so the way they move:
+              down, up     places in the menu            next, prev   the same thing beside it (a day, a question)
+              in, out      one level deeper, or back
+       parts  { name: selector } of what moves; everything else on screen stays live and in place
+       lead   { from, to } elements or selectors: a name on both screens that travels to its new place and size
+       box    { from, to } the same for a surface: a day of the month that grows into the day's own page
+       at     element or selector the zoom starts from or ends in (looked up in the screen that shows it) */
+  let running = null; let named = [];
+  const pick = x => (typeof x === 'string' ? document.querySelector(x) : x && x.isConnected ? x : null);
+  const name = (el, value) => { if (el) { el.style.viewTransitionName = value; named.push(el); } };
+  const unname = () => { for (const el of named) el.style.viewTransitionName = ''; named = []; };
+  function change(update, { kind = 'in', parts = { page: '#main-panel' }, lead = null, box = null, at = null } = {}) {
+    if (reduced() || document.hidden || !document.startViewTransition) { update(); return Promise.resolve(); }
+    const root = document.documentElement;
+    const label = end => { for (const [key, selector] of Object.entries(parts)) name(pick(selector), key); if (lead) name(pick(lead[end]), 'lead'); if (box) name(pick(box[end]), 'box'); };
+    // The zoom starts at the middle of the item, measured inside the moving part.
+    const aim = () => {
+      const el = pick(at); const area = pick(Object.values(parts)[0]); if (!el || !area) return false;
+      const a = el.getBoundingClientRect(); const b = area.getBoundingClientRect();
+      root.style.setProperty('--at-x', `${a.left + a.width / 2 - b.left}px`); root.style.setProperty('--at-y', `${a.top + a.height / 2 - b.top}px`);
+      return true;
+    };
+    unname(); root.style.setProperty('--at-x', '50%'); root.style.setProperty('--at-y', '30%');
+    label('from'); const aimed = aim();
+    const run = document.startViewTransition({ types: [kind], update: () => { unname(); update(); label('to'); if (!aimed) aim(); } });
+    running = run;
+    const over = () => { if (running === run) { running = null; unname(); } };
+    run.ready.catch(() => {}); run.finished.then(over, over);
+    return run.updateCallbackDone;
+  }
+  /* The moving parts are pictures, so a press on them would hit nothing. It ends the motion and goes to what is really there,
+     both the press (a drag on the hours starts with it) and the click. */
+  if (typeof document !== 'undefined') {
+    let caught = false;
+    const under = event => { const el = document.elementFromPoint(event.clientX, event.clientY); return el && el !== event.target ? el : null; };
+    const same = event => ({ bubbles: true, cancelable: true, view: window, clientX: event.clientX, clientY: event.clientY, button: event.button, buttons: event.buttons, detail: event.detail });
+    document.addEventListener('pointerdown', event => {
+      if (!event.isTrusted) return;
+      caught = Boolean(running) && named.some(el => event.target !== el && event.target.contains(el));
+      if (running) running.skipTransition();
+      const el = caught && under(event); if (!el) return;
+      event.stopImmediatePropagation();
+      if (!el.dispatchEvent(new PointerEvent('pointerdown', { ...same(event), pointerId: event.pointerId, pointerType: event.pointerType, isPrimary: event.isPrimary }))) event.preventDefault();
+    }, true);
+    document.addEventListener('dragenter', () => { if (running) running.skipTransition(); }, true); // a file dropped on the page
+    document.addEventListener('click', event => {
+      if (!caught || !event.isTrusted) return;
+      caught = false; const el = under(event); if (!el) return;
+      event.stopImmediatePropagation();
+      const stop = el.closest('button, a[href], input, select, textarea, [tabindex]'); if (stop) stop.focus({ preventScroll: true });
+      el.dispatchEvent(new MouseEvent('click', same(event)));
+    }, true);
+  }
+
   /* Plays a leaving animation (a CSS class), then calls done. Never waits longer than `max`. */
   function leave(el, className, done, max = 220) {
     if (reduced() || !el.isConnected) { done(); return; }
@@ -105,5 +162,5 @@
     else if (!event.shiftKey && at === last) { event.preventDefault(); first.focus(); }
   }
 
-  return { reduced, fill, take, settle, offset, glide, takeStrips, settleStrips, leave, holdTab, percent, forget: () => shown.clear() };
+  return { reduced, fill, take, settle, offset, glide, takeStrips, settleStrips, change, leave, holdTab, percent, forget: () => shown.clear() };
 });

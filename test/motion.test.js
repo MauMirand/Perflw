@@ -69,3 +69,12 @@ test('no page writes inline styles into markup', () => {
   const found = files.filter(name => /<[a-z][^<>]*\sstyle=\\?["'$]/i.test(fs.readFileSync(path.join(src, name), 'utf8')));
   assert.deepEqual(found, []);
 });
+
+test('moving between screens: the change happens once, at once without motion, and through the browser when there is some', async () => {
+  let runs = 0; const update = () => { runs += 1; };
+  page('motion-off'); global.document.startViewTransition = () => assert.fail('no transition without motion');
+  await MO.change(update, { kind: 'down', parts: { page: '#stage' } });
+  assert.equal(runs, 1);
+  page(); await MO.change(update, { kind: 'down', parts: { page: '#stage' } });
+  assert.equal(runs, 2, 'a browser without view transitions just shows the new screen');
+});

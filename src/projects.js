@@ -1,8 +1,8 @@
 'use strict';
 /* Projects — the upper tab strip over open project pages, and the block editor inside each page.
-   Rules (blocks, edit operations, undo, tab state, Calendar entries) live in project-model.js; this file is the DOM side.
+   Rules (blocks, edit operations, undo, tab state, dated entries) live in project-model.js; this file is the DOM side.
    Storage goes through window.workspaceData (preload → main → workspace.js), scoped to the signed-in account.
-   Calendar stays its own page: linked records are opened there with helpers.openCalendar(day, recordId). */
+   Linked records also show on Today; helpers.openDay(day, recordId) opens that day there. */
 (function () {
   const M = window.PerflwProjectModel;
   const api = window.workspaceData;
@@ -138,7 +138,7 @@
         if (page.rev === rev) page.dirty = false;
         const entry = projectOf(page.id);
         if (entry) { Object.assign(entry, { name: project.name, description: project.description, status: project.status, target_date: project.targetDate, icon: page.icon, cover: page.cover, cover_pos: page.coverPos, cover_image: page.coverImage, updated_at: result.updatedAt }); rebuildEntries(); }
-        // The deadline feeds Calendar and "Next up"; forms inside other linked blocks are left untouched.
+        // The deadline feeds Today and "Next up"; forms inside other linked blocks are left untouched.
         if (page.metaChanged) { page.metaChanged = false; paintLinked(page, ['related']); }
       } catch (error) { page.saveError = error.message || 'The page could not be saved.'; break; }
     }
@@ -168,32 +168,31 @@
   function redo(page) { const snap = page.history.redo(page.snap); if (snap) restore(page, snap); }
 
   // ───────────────────────── tabs
-  /* Tab switch: the old page fades out sideways while the new one slides in from the side the tab sits on. */
+  /* From one tab to another: projects lie side by side in the order of their tabs, and a project is a level below the overview.
+     Its name travels from the card, or from the row that was clicked elsewhere in the app, to the top of its page. */
   const tabOrder = id => (id ? P.tabs.open.indexOf(id) + 1 : 0);
-  function slidePaint() {
-    const from = P.shown; const to = P.tabs.active;
-    const oldBody = $('.pj-body');
-    const motion = oldBody && from !== undefined && from !== to && !window.PerflwMotion.reduced();
-    const ghost = motion ? oldBody.cloneNode(true) : null; const top = motion ? oldBody.offsetTop : 0;
-    const dir = tabOrder(to) >= tabOrder(from) ? 1 : -1;
-    const vertical = from === null || to === null; // the Projects overview rises into place; project-to-project slides sideways
-    paint();
-    if (!ghost) return;
-    const root = $('.pj-root'); const body = $('.pj-body'); if (!root || !body) return;
-    const scroller = root.closest('.main-panel'); if (scroller) scroller.scrollTop = 0;
-    ghost.classList.add('pj-leaving', vertical ? 'to-up' : dir > 0 ? 'to-left' : 'to-right'); ghost.style.top = `${top}px`; ghost.inert = true; ghost.setAttribute('aria-hidden', 'true');
-    root.append(ghost);
-    body.classList.add('pj-slide-in', vertical ? 'from-down' : dir > 0 ? 'from-right' : 'from-left');
-    const done = () => { ghost.remove(); body.classList.remove('pj-slide-in', 'from-right', 'from-left', 'from-down'); };
-    ghost.addEventListener('animationend', done, { once: true }); setTimeout(done, 600);
+  const cardName = id => `.proj-card[data-id="${CSS.escape(id)}"] .proj-name`;
+  const cardArt = id => `.proj-card[data-id="${CSS.escape(id)}"] .proj-art`;
+  const TITLE = '.pj-title';
+  function show(from = null) {
+    const old = P.shown; const id = P.tabs.active;
+    if (H.view() !== 'whim') {
+      const lead = id && from ? { from: from.querySelector('strong, .nav-clip') || from, to: TITLE } : null;
+      H.go('whim', id ? { how: { kind: 'in', at: from, lead } } : {}); return;
+    }
+    if (!inView()) { H.rerender(); return; }
+    if (old === undefined || old === id) { paint(); return; }
+    const how = old && id ? { kind: tabOrder(id) >= tabOrder(old) ? 'next' : 'prev' }
+      : id ? { kind: 'in', at: `.proj-card[data-id="${CSS.escape(id)}"]`, lead: { from: cardName(id), to: TITLE }, box: { from: cardArt(id), to: '.pj-cover' } }
+        : { kind: 'out', at: `.proj-card[data-id="${CSS.escape(old)}"]`, lead: { from: TITLE, to: cardName(old) }, box: { from: '.pj-cover', to: cardArt(old) } };
+    window.PerflwMotion.change(() => { paint(); const panel = $('#main-panel'); if (panel) panel.scrollTop = 0; }, { ...how, parts: { page: '#main-panel', bar: '.pj-tabs' } });
   }
-  function show() { if (inView()) slidePaint(); else if (H.view() === 'whim') H.rerender(); else H.go('whim'); }
-  function open(id, { focusTitle = false } = {}) {
+  function open(id, { focusTitle = false, from = null } = {}) {
     if (!projectOf(id)) { H.toast('That project is no longer available.', { error: true }); return; }
     flush();
     setTabs(M.openTab(P.tabs, id));
     P.pendingFocus = focusTitle ? 'title' : null;
-    show();
+    show(from);
   }
   function activate(id) {
     flush();
@@ -251,7 +250,7 @@
   function entryRow(entry, withProject) {
     const kind = { schedule: 'Schedule', task: 'Task', milestone: 'Milestone', deadline: 'Deadline' }[entry.kind];
     return `<div class="up-row pj-up${entry.done ? ' done' : ''}">
-      <button class="pj-date" type="button" data-pj="open-cal" data-day="${entry.day}" data-ref="${esc(entry.id)}" title="Open in Calendar">${H.icon('calendar')}${esc(dayLabel(entry.day))}${entry.time ? `, ${esc(H.fmtTime(entry.time))}` : ''}</button>
+      <button class="pj-date" type="button" data-pj="open-cal" data-day="${entry.day}" data-ref="${esc(entry.id)}" title="Open this day">${H.icon('calendar')}${esc(dayLabel(entry.day))}${entry.time ? `, ${esc(H.fmtTime(entry.time))}` : ''}</button>
       <span class="up-text">${esc(entry.title)}</span>
       <span class="pj-kind">${kind}</span>
       ${withProject ? `<button class="link-btn pj-up-project" type="button" data-pj="open" data-id="${esc(entry.projectId)}">${esc(entry.project)}</button>` : ''}
@@ -284,8 +283,7 @@
     const recentHtml = recent.length && P.list.length > 6 ? `<section class="proj-section" aria-label="Recently opened"><h2 class="proj-h">Recently opened</h2><div class="recent-grid">${recent.map(p => `<button class="recent-card" type="button" data-pj="open" data-id="${esc(p.id)}"><span class="recent-ic">${H.icon('folder')}</span><span class="recent-text"><strong>${esc(p.name)}</strong><small>${P.tabs.open.includes(p.id) ? 'Open in a tab' : `Edited ${esc(H.stamp(p.updated_at || p.created_at))}`}</small></span></button>`).join('')}</div></section>` : '';
     const start = today();
     const upcoming = P.entries.filter(e => e.day >= start && !e.done).slice(0, 6);
-    const upcomingHtml = `<section class="proj-section up-card" aria-label="Upcoming"><h2 class="proj-h">Upcoming</h2>${upcoming.length ? upcoming.map(e => entryRow(e, true)).join('')
-      : '<div class="up-empty"><p>Deadlines, milestones, tasks and schedules from your project pages show up here and in Calendar.</p><button class="btn btn-ghost btn-sm" type="button" data-go="calendar">Open Calendar</button></div>'}</section>`;
+    const upcomingHtml = upcoming.length ? `<section class="proj-section up-card" aria-label="Upcoming"><h2 class="proj-h">Upcoming</h2>${upcoming.map(e => entryRow(e, true)).join('')}</section>` : '';
     return `${H.pageHead('Projects', 'Keep every idea and project in one place.', `<button class="btn proj-new" type="button" data-pj="new-project">${H.icon('plus')}<span>New project</span></button>`)}
       <div class="list-wrap proj-wrap">
         ${body}${recentHtml}${upcomingHtml}
@@ -298,7 +296,7 @@
     const row = (kind, record, day, time, done) => `<div class="pj-lrow${done ? ' done' : ''}" data-ref="${esc(record.id)}">
       ${kind === 'schedule' ? `<span class="pj-lrow-ic">${H.icon('calendar')}</span>` : `<input type="checkbox" class="check" data-pj-done="${kind}" data-id="${esc(record.id)}" aria-label="Mark “${esc(record.title)}” done" ${done ? 'checked' : ''}>`}
       <span class="pj-lrow-text">${esc(record.title)}</span>
-      ${day ? `<button class="pj-date" type="button" data-pj="open-cal" data-day="${day}" data-ref="${esc(record.id)}" title="Open in Calendar">${H.icon('calendar')}${esc(dayLabel(day))}${time ? `, ${esc(H.fmtTime(time))}` : ''}</button>` : ''}
+      ${day ? `<button class="pj-date" type="button" data-pj="open-cal" data-day="${day}" data-ref="${esc(record.id)}" title="Open this day">${H.icon('calendar')}${esc(dayLabel(day))}${time ? `, ${esc(H.fmtTime(time))}` : ''}</button>` : ''}
       <button class="icon-btn sm" type="button" data-pj="del-linked" data-kind="${kind}" data-id="${esc(record.id)}" aria-label="Delete “${esc(record.title)}”">${H.icon('x')}</button>
     </div>`;
     const card = (label, iconHtml, meta, rows, empty, form) => `<section class="pj-card pj-linked" aria-label="${label}">
@@ -332,10 +330,10 @@
     const stat = (label, value) => `<div class="pj-stat"><span>${label}</span>${value}</div>`;
     return `<section class="pj-card pj-related" aria-label="Project data">
       ${stat('Status', `<strong>${esc((STATUSES.find(([key]) => key === page.pstatus) || STATUSES[1])[1])}</strong>`)}
-      ${stat('Deadline', page.targetDate ? `<button class="pj-date" type="button" data-pj="open-cal" data-day="${page.targetDate}" data-ref="deadline:${esc(page.id)}" title="Open in Calendar">${H.icon('calendar')}${esc(dayLabel(page.targetDate))}</button>` : '<strong class="muted">Not set</strong>')}
+      ${stat('Deadline', page.targetDate ? `<button class="pj-date" type="button" data-pj="open-cal" data-day="${page.targetDate}" data-ref="deadline:${esc(page.id)}" title="Open this day">${H.icon('calendar')}${esc(dayLabel(page.targetDate))}</button>` : '<strong class="muted">Not set</strong>')}
       ${stat('Tasks', `<strong>${tasksDone}/${page.tasks.length}</strong>`)}
       ${stat('Milestones', `<strong>${milestonesDone}/${page.milestones.length}</strong>`)}
-      ${stat('Next up', next ? `<button class="pj-date" type="button" data-pj="open-cal" data-day="${next.day}" data-ref="${esc(next.id)}" title="Open in Calendar">${H.icon('calendar')}${esc(dayLabel(next.day))}, ${esc(next.title)}</button>` : '<strong class="muted">Nothing scheduled</strong>')}
+      ${stat('Next up', next ? `<button class="pj-date" type="button" data-pj="open-cal" data-day="${next.day}" data-ref="${esc(next.id)}" title="Open this day">${H.icon('calendar')}${esc(dayLabel(next.day))}, ${esc(next.title)}</button>` : '<strong class="muted">Nothing scheduled</strong>')}
       <div class="progress pj-progress" aria-label="${pct}% of tasks and milestones done"><div class="progress-track"><div class="progress-fill" data-pj-w="${pct}"></div></div><span>${pct}%</span></div>
     </section>`;
   }
@@ -421,7 +419,7 @@
       ${todoHtml(page)}
     </article>`;
   }
-  // ───────────────────────── To Do panel: the project's tasks as cards (same task rows as the Tasks block and Calendar)
+  // ───────────────────────── To Do panel: the project's tasks as cards (same task rows as the Tasks block and Today)
   const todoKey = () => `perflw-project-todo:${P.user}`;
   function todoPrefs() { try { return M.cleanTodoPrefs(JSON.parse(localStorage.getItem(todoKey()) || 'null')); } catch { return M.cleanTodoPrefs(null); } }
   function setTodoPrefs(patch) { try { localStorage.setItem(todoKey(), JSON.stringify({ ...todoPrefs(), ...patch })); } catch { /* the default view is used next time */ } }
@@ -451,7 +449,7 @@
       </li>`;
     }
     const meta = [todoDue(card),
-      card.schedules ? `<span title="${card.schedules} linked schedule${card.schedules === 1 ? '' : 's'} in Calendar">${H.icon('clock')}${card.schedules}</span>` : '',
+      card.schedules ? `<span title="${card.schedules} linked schedule${card.schedules === 1 ? '' : 's'} on Today">${H.icon('clock')}${card.schedules}</span>` : '',
     ].filter(Boolean).join('');
     return `<li class="pj-todo-card p-${card.priority}${card.done ? ' done' : ''}" data-todo="${esc(card.id)}">
       <div class="pj-todo-top"><span class="pj-prio p-${card.priority}">${esc(card.priorityLabel)}</span></div>
@@ -507,7 +505,7 @@
       { label: prefs.hideDone ? 'Show done tasks' : 'Hide done tasks', section: 'Show', run: () => set({ hideDone: !prefs.hideDone }) },
       { label: 'Due date', hint: prefs.sort === 'due' ? '✓' : '', section: 'Sort by', run: () => set({ sort: 'due' }) },
       { label: 'Priority', hint: prefs.sort === 'priority' ? '✓' : '', section: 'Sort by', run: () => set({ sort: 'priority' }) },
-      { label: 'Open Calendar', section: 'More', run: () => { flush(); H.openCalendar(today()); } }
+      { label: 'Open Today', section: 'More', run: () => { flush(); H.openDay(today()); } }
     ] }, anchor);
   }
   async function submitTodoNew(page, form) {
@@ -554,7 +552,7 @@
     const art = cover.kind === 'image' ? `<img class="pj-cover-img" src="${esc(cover.src)}" alt="" draggable="false" data-pj-pos="${clampN(Number(page.coverPos) || 0, 0, 100)}">` : '';
     return `<div class="pj-cover ${cover.kind === 'image' ? 'photo' : `g-${esc(cover.name)}`}${repo ? ' repositioning' : ''}" role="img" aria-label="Page cover">${art}<div class="pj-cover-tools">${tools}</div></div>`;
   }
-  const deadlineHtml = page => (page.targetDate ? `<button class="pj-date" type="button" data-pj="open-cal" data-day="${page.targetDate}" data-ref="deadline:${esc(page.id)}">${H.icon('calendar')}Open in Calendar</button>` : '');
+  const deadlineHtml = page => (page.targetDate ? `<button class="pj-date" type="button" data-pj="open-cal" data-day="${page.targetDate}" data-ref="deadline:${esc(page.id)}">${H.icon('calendar')}Open this day</button>` : '');
   function innerHtml() {
     const id = P.tabs.active;
     return `<div class="pj-tabbar">${tabsHtml()}</div><div class="pj-body">${id ? pageHtml(ensurePage(id)) : overviewHtml()}</div>`;
@@ -836,7 +834,7 @@
     return false;
   }
 
-  // ───────────────────────── linked records (tasks, milestones, schedules) — stored once, shown here and in Calendar
+  // ───────────────────────── linked records (tasks, milestones, schedules) — stored once, shown here and on Today
   async function refreshLinked(page) {
     const data = await api.projectData(page.id);
     page.tasks = data.tasks; page.milestones = data.milestones; page.events = data.events;
@@ -866,7 +864,7 @@
   }
   async function deleteLinked(page, kind, id) {
     const label = { task: 'task', milestone: 'milestone', schedule: 'schedule' }[kind];
-    if (!(await H.confirmDialog({ title: `Delete this ${label}?`, text: `It is removed from this project and from Calendar.` }))) return;
+    if (!(await H.confirmDialog({ title: `Delete this ${label}?`, text: `It is removed from this project and from Today.` }))) return;
     try {
       if (kind === 'task') await H.api(() => api.deleteTask(id, 'delete-task-schedules'));
       else if (kind === 'milestone') await H.api(() => api.deleteMilestone(id));
@@ -916,7 +914,7 @@
       case 'reload': await load(P.user); paint(); break;
       case 'retry-page': P.pages.delete(P.tabs.active); paint(); break;
       case 'save-now': if (page) save(page); break;
-      case 'open-cal': flush(); H.openCalendar(el.dataset.day, el.dataset.ref); break;
+      case 'open-cal': flush(); H.openDay(el.dataset.day, el.dataset.ref); break;
       case 'open-link': if (block && window.chatData) H.api(() => window.chatData.openExternal(block.data.url)).catch(() => {}); break;
       case 'add-end': if (page) insertAfter(page, page.blocks.length - 1); break;
       case 'tail': if (page) {

@@ -121,17 +121,23 @@ const text = selector => evaluate(`(document.querySelector(${q(selector)})?.text
 const count = selector => evaluate(`document.querySelectorAll(${q(selector)}).length`);
 const press = (selector, init) => evaluate(`(() => { const el = document.querySelector(${q(selector)}); if (!el) throw new Error('Missing ' + ${q(selector)}); el.focus(); el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...${JSON.stringify(init)} })); return true; })()`);
 const valueOf = selector => evaluate(`document.querySelector(${q(selector)})?.value`);
+/* Runs `js` in the page and says which screen changes it started: down, up, next, prev, in or out (src/motion.js, change()). */
+const moves = js => evaluate(`(async () => { const kinds = []; const start = Document.prototype.startViewTransition; document.startViewTransition = o => { kinds.push(o.types.join()); return start.call(document, o); }; const until = async s => { for (let i = 0; i < 100 && !document.querySelector(s); i++) await new Promise(r => setTimeout(r, 20)); }; ${js}; await new Promise(r => setTimeout(r, 60)); delete document.startViewTransition; return kinds; })()`);
+/* The motion between two screens is over (a mouse is faster than a person, so drags wait for it). */
+const still = () => waitFor("!document.getAnimations().some(a => a.effect.pseudoElement?.startsWith('::view-transition'))", 'the motion is over');
 /* Opens a page the way a person does. Pages without their own entry in the menu are reached through the area they belong to. */
 const VIA = { routine: ['home', '.today-page .t-open[data-go="routine"]'], agents: ['automation', '#sidebar .nav-sub[data-go="agents"]'], skills: ['automation', '#sidebar .nav-sub[data-go="skills"]'], settings: [null, '#sidebar .side-settings'] };
+const range = async (value, ready) => { await click(`.today-page [data-action="range"][data-value="${value}"]`); await waitFor(`!!document.querySelector('.range-${value}')${ready ? ` && ${ready}` : ''}`, `${value} on Today`); };
 const view = async name => {
   const [area, link] = VIA[name] || [null, `#sidebar-body [data-go="${name}"]`];
   if (area) await view(area);
+  if (name === 'routine' && !(await count('.today-page.range-day'))) await range('day');
   await waitFor(`!!document.querySelector(${q(link)})`, `${name} navigation ready`);
   await click(link);
-  await waitFor(`!document.querySelector('#stage').classList.contains('view-out') && ${viewCheck(name)}`, `view ${name}`);
+  await waitFor(viewCheck(name), `view ${name}`);
 };
 function viewCheck(name) {
-  const map = { calendar: "!!document.querySelector('.cal-layout')", whim: "!!document.querySelector('.pj-root')", routine: "document.querySelector('.page-head h1')?.textContent === 'Routine'", learning: "!!document.querySelector('.ln-root')", activities: "document.querySelector('.page-head h1')?.textContent === 'Activities'", analytics: "!!document.querySelector('.stats')", chat: "!!document.querySelector('.chat-layout')", home: "!!document.querySelector('.today-page')", automation: "document.querySelector('.page-head h1')?.textContent === 'Agentic Automation'", settings: "!!document.querySelector('.settings-wrap')" };
+  const map = { whim: "!!document.querySelector('.pj-root')", routine: "document.querySelector('.page-head h1')?.textContent === 'Routine'", learning: "!!document.querySelector('.ln-root')", activities: "document.querySelector('.page-head h1')?.textContent === 'Activities'", analytics: "!!document.querySelector('.stats')", chat: "!!document.querySelector('.chat-layout')", home: "!!document.querySelector('.today-page')", automation: "document.querySelector('.page-head h1')?.textContent === 'Agentic Automation'", settings: "!!document.querySelector('.settings-wrap')" };
   return map[name];
 }
 async function stop() {
@@ -188,13 +194,14 @@ async function run() {
   await waitFor("!document.getElementById('main-page').hidden && !!document.querySelector('.today-page')", 'the first page is Today');
   assert.equal(await evaluate("document.querySelector('#sidebar [aria-current=\"page\"]')?.dataset.go"), 'home', 'Today is marked in the menu');
   await screenshot('02a-today-empty');
-  await view('calendar');
-  await click('[data-action="cal-view"][data-value="month"]');
-  await waitFor("!!document.querySelector('.month-grid')", 'month view');
-  await screenshot('02-calendar-month');
+  // One page for time: Today shows the day, the week or the month, and there is no second Calendar page
+  assert.equal(await count('[data-go="calendar"]'), 0, 'Calendar is not a page of its own');
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.today-actions .toggle-pill')].map(e => [e.textContent, e.getAttribute('aria-pressed')].join())"), ['Day,true', 'Week,false', 'Month,false'], 'Today opens on the day');
+  await range('month', "!!document.querySelector('.month-grid')");
+  await screenshot('02-today-month');
+  await range('day', "!!document.querySelector('.day-line')");
 
-  // Calendar: the add-plan forms are gone; plans are seeded through the API, then shown in the right panel
-  assert.equal(await count('.plan-form'), 0, 'no add-plan form in the right panel');
+  // To-dos are seeded through the API, one of them with a time, then shown after signing in again
   await evaluate("(async () => { const d = new Date(); const day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); for (const [text, time] of [['Morning run', '07:30'], ['Read a chapter', null], ['Design review', null], ['Call mom', null]]) await window.plannerData.create({ kind: 'plan', text, day, time }); return true; })()");
   await sleep(1500);
   await waitFor("['login','main'].some(p => !document.getElementById(p + '-page').hidden)", 'page after reload');
@@ -210,29 +217,28 @@ async function run() {
   await fill('#login-password', 'Sm0ke-test-pass');
   await submit('#login-form');
   await waitFor("!document.getElementById('main-page').hidden && !!document.querySelector('#sidebar-body .nav-item')", 'signed in again');
-  await view('calendar');
-  await waitFor("document.querySelectorAll('.plan').length === 4", 'seeded plans');
-  assert.match(await text('.plan .plan-time'), /7:30 AM/);
-  assert.ok(await evaluate("(() => { const rows = [...document.querySelectorAll('.plan-col .tl-timed .tl-row')]; return rows.length >= 1 && rows.every(r => r.querySelector('.tl-block') && r.querySelector('.tl-card')) && !document.querySelector('.tl-hour') && document.querySelectorAll('.tl-timed .tl-cap').length === 2; })()"), 'plan panel is a timeline: blocks on a spine, cards, no hour numbers');
-  assert.match(await text('.tl-eod'), /^End of day: .+ left$/);
-  assert.equal(await count('.plan-col .tl-now'), 1, 'today shows the now line');
-  assert.equal(await count('.plan-col [data-action="cal-new"]'), 1, 'Create event in the panel');
-  await click('.plan .check');
-  await waitFor("document.querySelector('.progress span')?.textContent === '1/4'", 'plan progress');
-  // Edit a plan inline
-  await evaluate("document.querySelectorAll('.plan .plan-text')[1].click()");
-  await waitFor("!!document.querySelector('[data-form=\"edit-plan\"]')");
-  await evaluate("document.querySelector('[data-form=\"edit-plan\"] [name=text]').value = 'Read two chapters'");
+  await view('home');
+  await waitFor("document.querySelectorAll('[data-card=\"todo\"] .t-todo').length === 4", 'seeded to-dos');
+  assert.match(await text('.t-todo .t-todo-time'), /7:30 AM/);
+  assert.equal(await count('.dl-now'), 1, 'today shows the now mark');
+  assert.equal(await count('.dl-dot'), 1, 'a to-do with a time is a dot on the line');
+  await click('[data-card="todo"] .check');
+  await waitFor("document.querySelector('[data-card=\"todo\"] .t-count')?.textContent === '1 of 4'", 'to-do progress');
+  // A to-do is edited where it stands, with its time
+  await evaluate("[...document.querySelectorAll('button.t-todo-text')].find(e => e.textContent === 'Read a chapter').click()");
+  await waitFor("!!document.querySelector('[data-form=\"edit-plan\"]') && document.activeElement?.name === 'text'", 'a click on the text edits it');
+  await evaluate("(() => { const f = document.querySelector('[data-form=\"edit-plan\"]'); f.elements.text.value = 'Read two chapters'; return true; })()");
   await submit('[data-form="edit-plan"]');
-  await waitFor("[...document.querySelectorAll('.plan-text')].some(e => e.textContent === 'Read two chapters')", 'edited plan');
+  await waitFor("[...document.querySelectorAll('.t-todo-text')].some(e => e.textContent === 'Read two chapters')", 'edited to-do');
 
-  // Day view: the hour grid
-  await click('[data-action="cal-view"][data-value="day"]');
-  await waitFor("!!document.querySelector('.day-strip') && document.querySelectorAll('.event-chip').length === 4", 'day view chips');
+  // The day as one line of hours
   const today = await evaluate("(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })()");
   // Schedule time blocks: click, drag, right-click and edit, each through the panel at the cursor.
   const mouse = (type, x, y, button = 'left') => cdp('Input.dispatchMouseEvent', { type, x, y, button, buttons: type === 'mouseReleased' ? 0 : (button === 'right' ? 2 : 1), clickCount: 1 });
-  const at = async (selector, dy = 10) => { await evaluate(`document.querySelector(${q(selector)}).scrollIntoView({ block: 'center' })`); return evaluate(`(() => { const r = document.querySelector(${q(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + ${dy} }; })()`); };
+  // The place at `part` of the hour (or block) from its left end.
+  const at = async (selector, part = 0.2) => { await evaluate(`document.querySelector(${q(selector)}).scrollIntoView({ block: 'center' })`); return evaluate(`(() => { const r = document.querySelector(${q(selector)}).getBoundingClientRect(); return { x: r.left + r.width * ${part}, y: r.top + r.height / 2 }; })()`); };
+  // How a block stands on the line of hours: its start and length in hours.
+  const spanOf = title => evaluate(`(() => { const b = [...document.querySelectorAll('.tblock[data-sb-block]')].find(e => e.title.startsWith(${q(title)})); const s = b.closest('[data-day]').querySelector('.slot').getBoundingClientRect(); const r = b.getBoundingClientRect(); const from = Number(b.closest('.tg-col').dataset.from); return [from + (r.left - 2 - s.left) / s.width, (r.width + 4) / s.width].map(n => Math.round(n * 20) / 20); })()`);
   const popOpen = "!document.getElementById('sb-pop')?.hidden";
   let p = await at(`.slot[data-time="14:00"][data-day="${today}"]`);
   await mouse('mousePressed', p.x, p.y); await mouse('mouseReleased', p.x, p.y);
@@ -251,14 +257,11 @@ async function run() {
   await waitFor("document.getElementById('sb-pop').hidden && document.querySelectorAll('.tblock[data-sb-block]').length === 1 && !document.querySelector('.tblock.ghost')", 'schedule block saved');
   assert.match(await text('.tblock[data-sb-block]'), /Design review/);
   assert.equal(await evaluate("document.querySelector('.tblock[data-sb-block]').classList.contains('has-img') && document.querySelector('.tblock[data-sb-block]').style.backgroundImage.includes('url(')"), true, 'imported image is shown on the time block');
-  assert.equal(await count('.plan-col [data-sb-open]'), 1, 'schedule listed in the right panel');
-  assert.equal(await evaluate("document.querySelector('.tblock[data-sb-block]').style.top"), '700px');
-  assert.equal(await evaluate("document.querySelector('.tblock[data-sb-block]').style.height"), '48px');
+  assert.deepEqual(await spanOf('Design review'), [14, 1], 'the block stands at 2 PM and is one hour long');
   // Drag from 10:06 to 11:42 → 10:00–11:45
-  const a = await at(`.slot[data-time="10:00"][data-day="${today}"]`, 5);
-  const b = await evaluate(`(() => { const r = document.querySelector('.slot[data-time="11:00"][data-day="${today}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 35 }; })()`);
+  const a = await at(`.slot[data-time="10:00"][data-day="${today}"]`, 0.1); const b = await at(`.slot[data-time="11:00"][data-day="${today}"]`, 0.7);
   await mouse('mousePressed', a.x, a.y);
-  for (let i = 1; i <= 6; i++) await mouse('mouseMoved', a.x, a.y + (b.y - a.y) * i / 6);
+  for (let i = 1; i <= 6; i++) await mouse('mouseMoved', a.x + (b.x - a.x) * i / 6, a.y);
   await waitFor("!!document.querySelector('.tblock.ghost')", 'drag ghost');
   await mouse('mouseReleased', b.x, b.y);
   await waitFor(`${popOpen} && document.querySelector('#sb-pop [name=start]').value === '10:00' && document.querySelector('#sb-pop [name=end]').value === '11:45'`, 'drag sets start and end');
@@ -266,21 +269,22 @@ async function run() {
   await submit('#sb-pop');
   await waitFor("document.querySelectorAll('.tblock[data-sb-block]').length === 2", 'dragged block saved');
   // Click a block to edit it
-  p = await at('.tblock[data-sb-block][title^="Design review"]', 10);
+  p = await at('.tblock[data-sb-block][title^="Design review"]', 0.5);
   await mouse('mousePressed', p.x, p.y); await mouse('mouseReleased', p.x, p.y);
   await waitFor(`${popOpen} && document.getElementById('sb-heading').textContent === 'Edit schedule' && document.querySelector('#sb-pop [name=title]').value === 'Design review' && document.querySelector('#sb-pop [name=location]').value === 'Room 4' && document.querySelector('#sb-pop .sb-cover').classList.contains('custom')`, 'edit panel filled in');
   await fill('#sb-pop [name=end]', '15:30');
   await submit('#sb-pop');
-  await waitFor("document.querySelector('.tblock[data-sb-block][title^=\"Design review\"]')?.style.height === '73px'", 'edited block resized');
+  for (let i = 0; i < 100 && (await spanOf('Design review'))[1] === 1; i++) await sleep(50);
+  assert.deepEqual(await spanOf('Design review'), [14, 1.5], 'the edited block is longer');
   // Right-click empty time → new schedule there; Cancel removes the ghost
-  p = await at(`.slot[data-time="17:00"][data-day="${today}"]`, 30);
+  p = await at(`.slot[data-time="17:00"][data-day="${today}"]`, 0.6);
   await mouse('mousePressed', p.x, p.y, 'right'); await mouse('mouseReleased', p.x, p.y, 'right');
   await evaluate(`document.elementFromPoint(${p.x}, ${p.y}).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ${p.x}, clientY: ${p.y}, button: 2 }))`);
   await waitFor(`${popOpen} && document.getElementById('sb-heading').textContent === 'New schedule' && document.querySelector('#sb-pop [name=start]').value === '17:30'`, 'right-click opens a new schedule');
   await click('#sb-pop .sb-cancel');
   await waitFor("document.getElementById('sb-pop').hidden && !document.querySelector('.tblock.ghost')", 'cancel closes');
   // Right-click a block → edit → delete
-  p = await at('.tblock[data-sb-block][title^="Deep work"]', 10);
+  p = await at('.tblock[data-sb-block][title^="Deep work"]', 0.5);
   await evaluate(`document.elementFromPoint(${p.x}, ${p.y}).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ${p.x}, clientY: ${p.y}, button: 2 }))`);
   await waitFor(`${popOpen} && document.querySelector('#sb-pop [name=title]').value === 'Deep work'`, 'right-click a block edits it');
   await click('#sb-pop [data-sb="delete"]');
@@ -288,23 +292,23 @@ async function run() {
   await click('#confirm-ok');
   await waitFor("document.querySelectorAll('.tblock[data-sb-block]').length === 1", 'block deleted');
   await screenshot('03c-schedule-blocks');
-  // Timer: the clock button opens the panel; a started timer draws a live block that grows
-  assert.equal(await count('[data-action="focus-plan"]'), 0, 'plus button replaced');
-  await click('[data-action="timer"]');
+  // Timer: Start focus names it by itself; a timer with its own name, project or start is one search away
+  await click('#side-search'); await fill('#search-input', 'timer');
+  await waitFor("document.querySelector('#search-results .search-result .sr-text')?.textContent === 'Start a timer'", 'the timer is in Search or add');
+  await click('#search-results .search-result');
   await waitFor("!document.getElementById('tm-pop').hidden && !!document.querySelector('#tm-pop [name=title]') && !!document.querySelector('#tm-pop [name=projectId]') && !!document.querySelector('#tm-pop [name=start]')", 'timer panel');
   await fill('#tm-pop [name=title]', 'Timer test');
   await evaluate("(() => { const d = new Date(new Date().getTime() - 45 * 60000); const same = d.getDate() === new Date().getDate(); const v = same ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : '00:00'; document.querySelector('#tm-pop [name=start]').value = v; return v; })()");
   await submit('#tm-pop');
-  await waitFor("document.getElementById('tm-pop').hidden && !!document.querySelector('.tblock.timer-live') && document.querySelector('[data-action=\"timer\"]').classList.contains('running')", 'timer started and live block drawn');
-  const h1 = await evaluate("parseFloat(document.querySelector('.tblock.timer-live').style.height)");
-  assert.ok(h1 >= 14, 'live block has height');
+  await waitFor("document.getElementById('tm-pop').hidden && !!document.querySelector('.tblock.timer-live') && !!document.querySelector('.focus-btn.running')", 'timer started and live block drawn');
+  assert.ok(await evaluate("document.querySelector('.tblock.timer-live').getBoundingClientRect().width > 4"), 'the live block has a length');
   await screenshot('03d-timer-running');
-  await evaluate("document.querySelector('[data-action=\"timer\"]').click()");
+  await click('.tblock.timer-live');
   await waitFor("!document.getElementById('tm-pop').hidden && !!document.getElementById('tm-elapsed') && /^0:[0-4]\\d:\\d\\d$/.test(document.getElementById('tm-elapsed').textContent)", 'running timer panel shows elapsed');
   await click('#tm-pop [data-tm="stop"]');
-  await waitFor("!document.querySelector('.tblock.timer-live') && [...document.querySelectorAll('.tblock[data-sb-block]')].some(b => b.title.startsWith('Timer test'))", 'stopped timer stays on the calendar');
-  assert.equal(await evaluate("document.querySelector('[data-action=\"timer\"]').classList.contains('running')"), false);
-  p = await at('.tblock[data-sb-block][title^="Timer test"]', 5);
+  await waitFor("!document.querySelector('.tblock.timer-live') && [...document.querySelectorAll('.tblock[data-sb-block]')].some(b => b.title.startsWith('Timer test'))", 'stopped timer stays in the day');
+  assert.equal(await count('.focus-btn.running'), 0, 'the button offers Start again');
+  p = await at('.tblock[data-sb-block][title^="Timer test"]', 0.3);
   await mouse('mousePressed', p.x, p.y); await mouse('mouseReleased', p.x, p.y);
   await waitFor(`${popOpen} && document.querySelector('#sb-pop [name=title]').value === 'Timer test'`, 'timer block opens for editing');
   await click('#sb-pop [data-sb="delete"]');
@@ -312,12 +316,11 @@ async function run() {
   await click('#confirm-ok');
   await waitFor("document.querySelectorAll('.tblock[data-sb-block]').length === 1", 'timer block deleted');
   // Week view: one row per day, hours running across; drag along a row to add a schedule
-  await click('[data-action="cal-view"][data-value="week"]');
+  await range('week');
   await waitFor("document.querySelectorAll('.wk-row').length === 7 && !!document.querySelector('.wk-row.today .tblock[data-sb-block]')", 'week view rows');
-  assert.equal(await count('.wk-row.today .event-chip'), 3, 'the open plans of today stand at the end of its row');
-  assert.equal(await count('.plan-col'), 0, 'the week uses the full width');
+  assert.deepEqual([await count('.wk-row.today .event-chip'), await text('.wk-row.today .wk-more')], [1, '+2'], 'the week names one open to-do per day and counts the rest');
   assert.ok(await evaluate("(() => { const b = document.querySelector('.wk-row.today .tblock').getBoundingClientRect(); const s = document.querySelector('.wk-row.today .slot[data-time=\"14:00\"]').getBoundingClientRect(); return Math.abs(b.left - s.left) <= 4 && Math.abs(b.width - s.width * 1.5) <= 8; })()"), 'a schedule stands at its hours, at its length');
-  await screenshot('03-calendar-week');
+  await screenshot('03-today-week');
   const other = await evaluate("document.querySelector('.wk-row:not(.today)').dataset.day");
   const w = await evaluate(`(() => { const r = document.querySelector('.wk-row[data-day="${other}"] .slot[data-time="10:00"]').getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, hour: r.width }; })()`);
   await mouse('mousePressed', w.x + w.hour * 0.1, w.y);
@@ -328,17 +331,32 @@ async function run() {
   await click('#sb-pop .sb-cancel');
   await waitFor("document.getElementById('sb-pop').hidden && !document.querySelector('.tblock.ghost')", 'cancel closes');
   await click('.wk-row.today .wk-day');
-  await waitFor("!!document.querySelector('.day-strip') && document.querySelector('.day-pill.selected').classList.contains('today')", 'a day name opens the day view');
-  assert.equal(await count('.day-add'), 0, 'no add-plan bar under the day grid');
-  await screenshot('04-calendar-day');
-  const before = await text('.cal-label');
-  await click('[data-action="cal-next"]');
-  await waitFor(`document.querySelector('.cal-label').textContent !== ${q(before)}`, 'next day');
-  assert.equal(await count('.plan'), 0, 'Next day has no plans');
-  await click('[data-action="cal-today"]');
-  await waitFor("document.querySelectorAll('.plan').length === 4", 'back to today');
-  await click('[data-action="cal-view"][data-value="month"]');
-  await waitFor("!!document.querySelector('.month-grid')");
+  await waitFor("!!document.querySelector('.range-day .day-line') && document.querySelectorAll('[data-card]').length === 3", 'a day name opens that day');
+  await screenshot('04-today-day');
+  const before = await text('.today-head h1');
+  await click('[data-action="time-next"]');
+  await waitFor(`document.querySelector('.today-head h1').textContent !== ${q(before)}`, 'next day');
+  assert.deepEqual([await text('.today-date'), await count('.t-todo'), await count('[data-card]')], ['Tomorrow', 0, 1], 'another day has only its own to-dos');
+  await fill('#home-plan-input', 'Pack the bag'); await submit('[data-form="home-plan"]');
+  await waitFor("[...document.querySelectorAll('.t-todo-text')].some(e => e.textContent === 'Pack the bag')", 'a to-do is added to the day on screen');
+  await click('.t-todo-x');
+  await waitFor("document.querySelectorAll('.t-todo').length === 0", 'and removed from it');
+  await click('[data-action="time-today"]');
+  await waitFor("document.querySelectorAll('[data-card=\"todo\"] .t-todo').length === 4 && !document.querySelector('[data-action=\"time-today\"]')", 'back to today');
+  // Every day of the month is a button that opens it
+  await range('month');
+  await evaluate(`document.querySelector('.cell[data-day="${today}"]').click()`);
+  await waitFor("!!document.querySelector('.range-day .day-line')", 'a day of the month opens');
+
+  // Moving between screens: the browser's view transitions carry the change, and nothing waits for them
+  const steps = [['[data-value="week"]', '.range-week'], ['[data-action="time-next"]', '[data-action="time-today"]'], ['[data-action="time-today"]', '.wk-row.today'], ['.wk-row.today .wk-day', '.range-day'], ['#sidebar [data-go="learning"]', '.ln-root'], ['#sidebar [data-go="home"]', '.today-page']];
+  assert.deepEqual(await moves(`for (const [press, ready] of ${JSON.stringify(steps)}) { document.querySelector(press).click(); await until(ready); }`),
+    ['out', 'next', 'prev', 'in', 'down', 'up'], 'each change of screen moves the way the screens relate');
+  await evaluate("document.querySelector('[data-value=\"week\"]').click()"); await waitFor("!!document.querySelector('.range-week')", 'the week while it still moves');
+  p = await evaluate("(() => { const r = document.querySelector('.wk-row.today .wk-day').getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()");
+  await mouse('mousePressed', p.x, p.y); await mouse('mouseReleased', p.x, p.y);
+  await waitFor("!!document.querySelector('.range-day')", 'a click that lands while the page still moves is not lost');
+  await still();
 
   // Projects: upper project tabs, block pages, linked records and the Calendar link
   await view('whim');
@@ -505,9 +523,7 @@ async function run() {
   await evaluate("document.querySelector('.main-panel').scrollTop = 0");
   await screenshot('05-project-page');
   // A second project in its own tab; switching keeps each page
-  assert.deepEqual(await evaluate("(() => { document.querySelector('[data-pj=\"tab-home\"]').click(); const old = document.querySelector('.pj-leaving'); const fresh = document.querySelector('.pj-slide-in'); return [!!old && old.classList.contains('to-up'), !!fresh && fresh.classList.contains('from-down')]; })()"), [true, true], 'going to the Projects overview rises into place from below');
-  await sleep(700);
-  assert.equal(await count('.pj-leaving'), 0, 'old page removed after the slide');
+  assert.deepEqual(await moves(`document.querySelector('[data-pj="tab-home"]').click()`), ['out'], 'the Projects overview is one level out');
   await waitFor("!!document.querySelector('.proj-grid') && document.querySelectorAll('.proj-card').length === 1 && document.querySelector('.proj-name')?.textContent === 'Learn watercolor'", 'overview lists the project');
   assert.ok(await evaluate("(() => { const t = document.querySelector('.proj-card .proj-art'); return t.classList.contains('has-img') && t.style.backgroundImage.includes('url(') && !!t.dataset.pjTile; })()"), 'uploaded banner shows on the project card');
   assert.ok(await evaluate("(() => { const t = document.querySelector('.pj-tabs').getBoundingClientRect(); const h = document.querySelector('.page-head h1').getBoundingClientRect(); return h.top >= t.bottom + 12; })()"), 'overview title clears the tabs');
@@ -518,17 +534,18 @@ async function run() {
   await waitFor("document.querySelectorAll('.pj-tab').length === 2 && document.querySelector('.pj-title')?.value.startsWith('Plan a beach day')", 'second tab');
   assert.ok(await evaluate("(() => { const l = document.querySelector('.pj-tab.active .proj-tab-label'); return l.scrollWidth > l.clientWidth && l.clientWidth <= 140; })()"), 'long tab names are truncated');
   assert.ok(await evaluate("(() => { const t = document.querySelector('.pj-tabs').getBoundingClientRect(); const p = document.querySelector('.main-panel').getBoundingClientRect(); return t.top - p.top <= 14; })()"), 'tabs sit close to the panel edge');
-  assert.deepEqual(await evaluate("(() => { document.querySelector('.pj-tab:not(.active) .pj-tab-main').click(); const old = document.querySelector('.pj-leaving'); const fresh = document.querySelector('.pj-slide-in'); return [!!old && old.classList.contains('to-right'), !!fresh && fresh.classList.contains('from-left')]; })()"), [true, true], 'second to first tab slides from the left');
+  assert.deepEqual(await moves("document.querySelector('.pj-tab:not(.active) .pj-tab-main').click()"), ['prev'], 'the first tab stands before the second');
   await waitFor("document.querySelector('.pj-title')?.value === 'Learn watercolor' && document.querySelectorAll('.pj-block').length === 4", 'switched back to the first tab');
   await sleep(500);
-  // Calendar stays its own page; a project action opens the linked date there and Calendar links back
+  // A date in a project opens that day on Today, with the task marked, and the task links back
   await click('.t-tasks .pj-lrow .pj-date');
-  await waitFor("!!document.querySelector('.cal-layout') && !document.querySelector('.pj-root') && document.querySelector('.linked-row.focus strong')?.textContent === 'Buy paints'", 'calendar opened on the linked task');
-  assert.ok(await count('.cell.selected .cell-dot.linked') === 1, 'linked record marked on its day');
-  assert.equal(await count('.plan'), 0 + await count('.plan'), 'plans untouched');
-  await screenshot('05b-calendar-linked');
-  await click('.linked-row');
-  await waitFor("document.querySelector('.pj-title')?.value === 'Learn watercolor'", 'calendar links back to the project tab');
+  await waitFor("!!document.querySelector('.today-page.range-day') && !document.querySelector('.pj-root') && document.querySelector('.t-todo.focus .t-todo-text')?.firstChild.textContent === 'Buy paints'", 'the day opened on the linked task');
+  await screenshot('05b-day-linked');
+  await range('month', "!!document.querySelector('.month-grid')");
+  assert.match(await text('.cell.selected .cell-foot'), /to do$/, 'the month counts the linked record on its day');
+  await range('day', "!!document.querySelector('.t-todo .td-from')");
+  await click('.t-todo .td-from');
+  await waitFor("document.querySelector('.pj-title')?.value === 'Learn watercolor'", 'the to-do links back to the project tab');
   await click('.pj-tab:not(.active) .pj-tab-x');
   await waitFor("document.querySelectorAll('.pj-tab').length === 1 && document.querySelector('.pj-title')?.value === 'Learn watercolor'", 'closed the other tab');
   await click('[data-pj="tab-home"]');
@@ -609,6 +626,7 @@ async function run() {
   await waitFor("document.querySelectorAll('.ln-file').length === 1", 'uploaded file listed');
   assert.equal(await topicNums(), '1 Week 1 notes', 'one file, one topic');
   // Drop a second file on the card: a real drag from the operating system, so the path comes from webUtils
+  await still();
   const card = await evaluate("(() => { const r = document.querySelector('.ln-topics').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
   const fileDrag = { items: [], files: [droppedPath], dragOperationsMask: 1 };
   await cdp('Input.dispatchDragEvent', { type: 'dragEnter', x: card.x, y: card.y, data: fileDrag });
@@ -896,12 +914,13 @@ async function run() {
 
   // Chat (ChatSessionUI design: category tabs, start composer, output panel, sidebar sessions)
   await view('chat');
-  await waitFor("!!document.querySelector('.chat-start') && !!document.querySelector('.chat-output')", 'chat start state');
+  await waitFor("!!document.querySelector('.chat-start') && !document.querySelector('.chat-output')", 'chat start state, without an output panel that has nothing to show');
   await click('[data-action="chat-cat"][data-value="learning"]');
   await waitFor("document.querySelector('[data-action=\"chat-cat\"][data-value=\"learning\"]').classList.contains('active')", 'learning tab');
   await fill('#chat-input', 'Remember to plan Friday');
   await submit('[data-form="chat-start"]');
   await waitFor("!!document.querySelector('.chat-head') && document.querySelectorAll('.msg.user').length === 1", 'start composer created a session');
+  assert.equal(await count('.chat-output'), 1, 'a session has its output panel');
   assert.equal(await evaluate("document.querySelector('[data-chat-move]').value"), 'learning');
   await waitFor("document.querySelectorAll('.sidebar [data-action=\"side-chat\"]').length === 1", 'session in sidebar');
   await click('[data-action="rename-chat"]');
@@ -986,12 +1005,12 @@ async function run() {
   await waitFor("!document.querySelector('[data-form=\"profile\"]') && document.activeElement?.id === 'profile-edit-btn'", 'Escape leaves edit mode and focuses the pencil');
   // Today: one line that says what is going on, the day as a timeline, and three columns
   await view('home');
-  assert.ok((await text('.today-now h1')).length > 3 && (await text('.today-date')).length > 5, 'Today opens with what is going on now');
+  assert.ok((await text('.today-head h1')).length > 3 && (await text('.today-date')).length > 5, 'Today opens with what is going on now');
   assert.equal(await count('.profile-card'), 0, 'no banner on Today');
-  assert.equal(await count('.dl-block'), 1, 'the schedule is a block on the timeline');
-  assert.equal(await count('.dl-flag'), 1, 'a plan with a time is a flag');
+  assert.equal(await count('.day-line .tblock'), 1, 'the schedule is a block on the line of hours');
+  assert.equal(await count('.dl-dot'), 1, 'a to-do with a time is a dot');
   assert.equal(await count('.dl-now'), 1, 'the timeline marks now');
-  assert.ok(await evaluate("(() => { const t = document.querySelector('.dl-track').getBoundingClientRect(); const b = document.querySelector('.dl-block').getBoundingClientRect(); return b.left >= t.left - 1 && b.right <= t.right + 1 && b.width > 20; })()"), 'the block stands inside the line');
+  assert.ok(await evaluate("(() => { const t = document.querySelector('.day-line .tg-col').getBoundingClientRect(); const b = document.querySelector('.day-line .tblock').getBoundingClientRect(); return b.left >= t.left - 1 && b.right <= t.right + 1 && b.width > 20; })()"), 'the block stands inside the line');
   const cols = "JSON.stringify([...document.querySelectorAll('.today-cols [data-card]')].map(e => e.dataset.card))";
   assert.equal(await evaluate(cols), '["todo","learn","routine"]', 'three columns');
   const todoCard = '[data-card="todo"]';
@@ -1019,11 +1038,11 @@ async function run() {
   await sleep(1100); // a focus session needs at least one second
   await click('[data-action="focus-stop"]');
   await waitFor("!!document.querySelector('[data-action=\"focus-start\"]')", 'focus timer stopped');
-  await waitFor("document.querySelectorAll('.dl-block').length === 2", 'the time is kept on the day');
+  await waitFor("document.querySelectorAll('.day-line .tblock').length === 2", 'the time is kept on the day');
   assert.equal(await evaluate("(async () => { const list = await window.workspaceData.events(); const mine = list.filter(e => !e.title.startsWith('Design review')); for (const e of mine) await window.workspaceData.deleteEvent(e.id); return mine.length; })()"), 1, 'one schedule from the focus timer (removed again)');
   // The menu: one entry per area, shortcuts below it, a pin that keeps a shortcut on top
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('.nav-main > .nav-item > span')].map(e => e.textContent)"), ['Today', 'Calendar', 'Learning', 'Projects', 'Chat', 'Automate'], 'six areas in the menu');
-  const pinned = "[...document.querySelectorAll('.side-group[aria-label=\"Pinned\"] .nav-clip')].map(e => e.textContent).join()";
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.nav-main > .nav-item > span')].map(e => e.textContent)"), ['Today', 'Learning', 'Projects', 'Chat', 'Automate'], 'five areas in the menu');
+  const pinned = "[...document.querySelectorAll('.side-group[aria-label=\"Shortcuts\"] .side-pin')].filter(e => e.querySelector('.side-pin-btn.on')).map(e => e.querySelector('.nav-clip').textContent).join()";
   await evaluate("[...document.querySelectorAll('.side-pin')].find(e => e.textContent.includes('Learn watercolor')).querySelector('.side-pin-btn').click()");
   await waitFor(`${pinned} === 'Learn watercolor'`, 'shortcut pinned');
   assert.equal(await evaluate("document.activeElement?.matches('.side-pin-btn.on')"), true, 'focus stays on the pin');
@@ -1075,9 +1094,10 @@ async function run() {
   await click('[data-action="cover-theme"][data-value="tide"]');
   await waitFor("document.querySelector('[data-action=\"cover-theme\"][data-value=\"tide\"]')?.classList.contains('active')", 'cover theme saved');
   await screenshot('11-settings');
-  await view('calendar');
+  await view('home');
+  assert.match(await text('.t-todo .t-todo-time'), /07:30/);
+  await range('month', "!!document.querySelector('.month-grid')");
   assert.equal(await text('.dow'), 'Mon', 'Week starts Monday');
-  assert.match(await text('.plan .plan-time'), /07:30/);
 
   // Search
   await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))");
@@ -1105,7 +1125,7 @@ async function run() {
   // Collapsed menu: icons only, every area still there
   await click('#sidebar-toggle');
   await waitFor("document.getElementById('sidebar').classList.contains('collapsed') && !!document.querySelector('.nav-collapsed')");
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('.nav-collapsed [data-go]')].map(e => e.dataset.go)"), ['home', 'calendar', 'learning', 'whim', 'chat', 'automation'], 'the collapsed menu still shows every area');
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.nav-collapsed [data-go]')].map(e => e.dataset.go)"), ['home', 'learning', 'whim', 'chat', 'automation'], 'the collapsed menu still shows every area');
   await screenshot('14-collapsed');
   await click('#sidebar-toggle');
   await waitFor("!document.getElementById('sidebar').classList.contains('collapsed') && !!document.querySelector('.nav-expanded')");
@@ -1117,15 +1137,15 @@ async function run() {
   await waitFor(viewCheck('settings'), 'opens on the page it was closed on');
   await view('home');
   await waitFor(`${pinned} === 'Learn watercolor'`, 'pinned shortcut persisted');
+  assert.equal(await count('.today-page.range-month'), 1, 'the range it was closed on persisted');
+  await range('day', "!!document.querySelector('.today-cols')");
   assert.equal(await evaluate(cols), '["routine","todo","learn"]', 'column order persisted');
   await click('[data-action="home-reset"]');
   await waitFor(`${cols} === '["todo","learn","routine"]' && !document.querySelector('[data-action="home-reset"]')`, 'layout reset after restart');
-  await view('calendar');
-  await waitFor("document.querySelectorAll('.plan').length === 4", 'plans persisted');
-  await waitFor("document.querySelectorAll('.linked-row:not([data-sb-open])').length === 1", 'linked task still on the calendar');
-  await click('[data-action="cal-view"][data-value="day"]');
-  await waitFor("document.querySelectorAll('.tblock[data-sb-block]').length === 1 && document.querySelector('.tblock[data-sb-block]').title.startsWith('Design review') && document.querySelector('.tblock[data-sb-block]').style.height === '73px'", 'schedule block persisted');
-  await click('[data-action="cal-view"][data-value="month"]');
+  await waitFor("document.querySelectorAll('[data-card=\"todo\"] .t-todo[data-id]').length === 4 && document.querySelectorAll('[data-card=\"todo\"] .t-todo[data-ref]').length === 1", 'to-dos and the linked task persisted');
+  await waitFor("document.querySelectorAll('.tblock[data-sb-block]').length === 1", 'one schedule');
+  assert.deepEqual(await spanOf('Design review'), [14, 1.5], 'schedule block persisted');
+  await range('month');
   await waitFor("!!document.querySelector('.month-grid') && [...document.querySelectorAll('.cell.today .cell-ev')].some(e => e.textContent.startsWith('Design review'))", 'month view shows the schedule by title');
   await view('whim');
   await waitFor("document.querySelectorAll('.pj-tab').length === 2", 'open project tabs restored (the project added from Search included)');
@@ -1139,7 +1159,7 @@ async function run() {
   await waitFor("document.querySelector('.progress span')?.textContent === '1 of 3 done today'", 'routine tick persisted');
 
   // Two quick page changes end on the second page, with one highlighted menu entry
-  await evaluate("document.querySelector('#sidebar [data-go=\"calendar\"]').click(); document.querySelector('#sidebar [data-go=\"home\"]').click(); true");
+  await evaluate("document.querySelector('#sidebar [data-go=\"learning\"]').click(); document.querySelector('#sidebar [data-go=\"home\"]').click(); true");
   await sleep(600);
   assert.deepEqual(await evaluate("[String(!!document.querySelector('.today-page')), ...[...document.querySelectorAll('#sidebar [aria-current=\"page\"]')].map(e => e.dataset.go)]"), ['true', 'home'], 'the last page asked for is the page shown');
 

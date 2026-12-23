@@ -169,9 +169,27 @@
   }
   /* Focus: the sidebar steps aside and the page fills the window (styles.css, body.focus-quiz). */
   const syncFocus = S => document.body.classList.toggle('focus-quiz', Boolean(S.expanded && FOCUS_MODES.includes(S.mode) && hostOf(S)));
+  /* Benchmarks, the question bank and the schedule stand side by side (the tabs in the bar). A test, its setup and the notes are
+     a level below them, and the workspace itself is a level below the subject page. Returns how a change of screen moves (motion.js). */
+  const SIDES = ['home', 'bank', 'schedule'];
+  const WHOLE = { page: '#main-panel', side: '#sidebar' };
+  function wayTo(S) {
+    if (S.entering) return { kind: 'in', parts: WHOLE };
+    const from = SIDES.indexOf(S.shown); const to = SIDES.indexOf(S.mode);
+    if (from >= 0 && to >= 0) return { kind: from < to ? 'next' : 'prev', parts: { page: '[data-qz-content]' } };
+    return { kind: to >= 0 ? 'out' : from >= 0 ? 'in' : 'next', parts: WHOLE };
+  }
+  /* Draws the screen. Another screen than the one shown comes in with its movement; what is painted meanwhile is drawn with it. */
   function paint(S) {
+    if (S.moving) return;
+    if (!S.expanded || !hostOf(S) || (S.shown === S.mode && !S.entering)) { draw(S); return; }
+    S.moving = true;
+    window.PerflwMotion.change(() => { S.moving = false; draw(S); }, wayTo(S));
+  }
+  function draw(S) {
     paintSessions(S);
     const host = hostOf(S); if (!host) return;
+    const entered = S.entering; S.entering = false;
     const body = (VIEWS[S.mode] || homeView)(S);
     host.hidden = !S.expanded; syncFocus(S);
     if (S.expanded) placeOverlay(host);
@@ -187,7 +205,7 @@
     if (S.mode === 'quiz') { const key = main.querySelector('.qz-choice.right'); if (key) key.scrollIntoView({ block: 'nearest' }); } // the sheet below may cover it in a low window
     runFx(S);
     // The page was drawn again: focus goes to what the view asks for, else back to where it was, else to the title.
-    const focus = host.querySelector('[data-qz-focus]') || (held !== null && ((held && main.querySelector(held)) || main.querySelector('#qz-cycle-title')));
+    const focus = host.querySelector('[data-qz-focus]') || ((held !== null || entered) && ((held && main.querySelector(held)) || main.querySelector('#qz-cycle-title')));
     if (focus) focus.focus({ preventScroll: true });
     if (S.mode === 'home' || S.mode === 'results') paintEval(S).catch(() => {});
   }
@@ -344,16 +362,16 @@
       const mins = minutesOf(x);
       return `<li class="qz-sched-row${x.id === S.schedEdit ? ' editing' : ''}"><div><p class="qz-q-prompt">${esc(SCHED_KIND[x.kind] || x.kind)}</p><p class="ln-soon">${esc(when(x.startsAt))}${mins ? `, ${mins} min` : ''}</p></div>
         <span class="qz-row">${due && x.kind !== 'session' ? btn('sched-start', 'Start', `data-kind="${esc(x.kind)}"`) : ''}${ghost('sched-edit', 'Edit', `data-id="${esc(x.id)}"`)}${ghost('sched-cancel', 'Remove', `data-id="${esc(x.id)}"`)}</span>
-        ${S.confirmSched === x.id ? `<span class="qz-confirm" role="alert">Remove this from your calendar? ${btn('sched-remove-yes', 'Remove', `data-id="${esc(x.id)}"`)} ${ghost('sched-remove-no', 'Keep')}</span>` : ''}</li>`;
+        ${S.confirmSched === x.id ? `<span class="qz-confirm" role="alert">Remove this from your schedule? ${btn('sched-remove-yes', 'Remove', `data-id="${esc(x.id)}"`)} ${ghost('sched-remove-no', 'Keep')}</span>` : ''}</li>`;
     };
     const upcoming = S.schedule.filter(x => Date.parse(x.endsAt || x.startsAt) >= nowMs);
     const past = S.schedule.filter(x => Date.parse(x.endsAt || x.startsAt) < nowMs);
-    return `${head({ kicker: esc(S.name || ''), title: 'Schedule', sub: 'Plan study sessions, practice, retention checks and the final. Each one is also in your calendar.' })}
+    return `${head({ kicker: esc(S.name || ''), title: 'Schedule', sub: 'Plan study sessions, practice, retention checks and the final. Each one also shows on Today.' })}
       <form class="qz-form qz-sched-form" data-qz-form="schedule" novalidate><p class="qz-journey-title"><strong>${edit ? 'Edit scheduled item' : 'Add to the schedule'}</strong></p><span class="qz-opt-row">
         <label class="ln-field"><span>What</span><select class="field" name="kind">${Object.entries(SCHED_KIND).map(([k, v]) => `<option value="${k}"${k === kind ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
         <label class="ln-field"><span>Starts</span><input class="field" name="startsAt" type="datetime-local" required value="${edit ? esc(localInput(edit.startsAt)) : ''}" data-qz-focus></label>
         <label class="ln-field"><span>Duration (minutes)</span><input class="field" name="minutes" type="number" min="5" max="600" step="5" value="${edit ? esc(minutesOf(edit) || 45) : 45}"></label></span>
-        <div class="qz-row"><button class="btn btn-sm" type="submit">${edit ? 'Save changes' : 'Add to calendar'}</button>${edit ? ghost('sched-new', 'Cancel') : ''}</div></form>
+        <div class="qz-row"><button class="btn btn-sm" type="submit">${edit ? 'Save changes' : 'Add to schedule'}</button>${edit ? ghost('sched-new', 'Cancel') : ''}</div></form>
       <p class="qz-journey-title"><strong>Upcoming</strong></p>${upcoming.length ? `<ul class="qz-list qz-sched-list" aria-label="Upcoming">${upcoming.map(rowOf).join('')}</ul>` : '<p class="ln-soon">Nothing scheduled.</p>'}
       ${past.length ? `<p class="qz-journey-title"><strong>Past</strong></p><ul class="qz-list qz-sched-list" aria-label="Past">${past.map(rowOf).join('')}</ul>` : ''}`;
   }
@@ -667,7 +685,7 @@
       ? `<span class="qz-pill ok${fx === 'right' ? ' bump' : ''}">${ICON.check}${rights} correct</span><span class="qz-pill no${fx === 'wrong' ? ' bump' : ''}">${ICON.cross}${wrongs} missed</span>`
       : `<span class="qz-pill">${answered} answered</span>`;
     const timer = Q.left != null ? `<span class="qz-timer" data-qz-timer role="timer" aria-label="Time left">${clock(Q.left)}</span>` : '';
-    const enter = Q.shownIndex === Q.index ? '' : Q.shownIndex == null || Q.shownIndex < Q.index ? ' enter-next' : ' enter-prev';
+    const enter = Q.shownIndex == null || Q.shownIndex === Q.index ? '' : Q.shownIndex < Q.index ? ' enter-next' : ' enter-prev';
     Q.shownIndex = Q.index;
     const verdict = checked && checked.status === 'graded' ? (isRight(checked) ? 'right' : 'wrong') : '';
     const onward = last ? big('submit', practice ? 'See results' : 'Submit') : big('next', `Next question${ICON.next}`);
@@ -1231,7 +1249,7 @@
         else {
           if (!S.journey) S.journey = await D().journeyCreate({ subjectId: S.subjectId });
           S.schedForm = { kind: f.kind.value };
-          await D().scheduleCreate({ journeyId: S.journey.id, ...times }); await load(S); paint(S); H.toast('Added to your calendar.');
+          await D().scheduleCreate({ journeyId: S.journey.id, ...times }); await load(S); paint(S); H.toast('Added to your schedule.');
         }
       } else if (kind === 'note') {
         const text = form.elements.text.value;
@@ -1316,17 +1334,16 @@
     else open(() => resumeOrTake(S, id)); // diagnostic, practice, final
   }
   function collapse(S) {
-    stopTimer(S); S.expanded = false; S.scopeOpen = false; const host = hostOf(S); if (host) host.hidden = true;
+    stopTimer(S); S.expanded = false; S.scopeOpen = false; S.entering = false;
     if (['quiz', 'notes'].includes(S.mode)) S.mode = 'home';
-    document.body.classList.remove('focus-quiz');
+    window.PerflwMotion.change(() => { const host = hostOf(S); if (host) host.hidden = !S.expanded; syncFocus(S); }, { kind: 'out', parts: WHOLE });
     if (H.refreshPage) H.refreshPage(S.subjectId); // levels and missed questions may have changed
     paintEval(S).then(() => { const b = document.querySelector('.ln-page-head h1'); if (b) b.focus({ preventScroll: true }); });
   }
   /* Opens the workspace over the subject page and runs `then`. A failure is shown there, not lost. */
   function expand(S, then) {
-    S.expanded = true; S.errors = ''; watchPanel(); const host = hostOf(S); if (host) { host.hidden = false; placeOverlay(host); }
-    setTimeout(() => { const box = hostOf(S); const t = box && !box.contains(document.activeElement) && box.querySelector('#qz-cycle-title'); if (t) t.focus({ preventScroll: true }); }, 0);
-    return Promise.resolve(then ? then() : null).catch(error => { if (!hostOf(S) || !hostOf(S).querySelector('.qz-cycle-content section')) S.mode = 'home'; fail(S, error); });
+    S.entering = !S.expanded; S.expanded = true; S.errors = ''; watchPanel(); // the first paint brings it in
+    return Promise.resolve(then ? then() : null).then(() => { if (S.entering) paint(S); }).catch(error => { if (!hostOf(S) || !hostOf(S).querySelector('.qz-cycle-content section')) S.mode = 'home'; fail(S, error); });
   }
   function mountEval(el, subject) {
     if (!el || !D() || typeof D().journeyList !== 'function') return;

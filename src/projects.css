@@ -178,20 +178,6 @@
 .pj-menu-label { padding: 8px 10px 4px; font-size: 12px; font-weight: 600;  color: var(--dim); }
 .pj-menu-empty { margin: 0; padding: 10px; color: var(--muted); font-size: 13px; }
 
-/* ── Calendar: records that belong to a project ── */
-.cell .cell-dot.linked { border-radius: 2px; background: var(--now); }
-.event-chip.linked { background: rgba(187, 169, 255, 0.15); border-left-color: var(--now); }
-.event-chip.focus, .linked-row.focus { outline: 2px solid #BBA9FF; outline-offset: 1px; }
-.linked-list { flex: none; display: flex; flex-direction: column; gap: 6px; }
-.linked-label { font-size: 12px; font-weight: 600;  color: var(--dim); }
-.linked-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 9px; border-radius: 9px; background: var(--raised); border-left: 3px solid var(--now); cursor: pointer; transition: filter 120ms ease; }
-.linked-row:hover { filter: brightness(1.12); }
-.linked-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.linked-main strong { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.linked-main small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.linked-row.done strong { color: var(--dim); text-decoration: line-through; }
-.linked-row svg { width: 12px; height: 12px; color: var(--dim); }
-
 /* ── Narrow windows: measured on the page area, because the sidebar takes a share of the window ── */
 @container (max-width: 720px) {
   .pj-column { padding-inline: 40px; }
@@ -271,21 +257,8 @@
 .proj-none p { font-size: 15px; font-weight: 600; color: var(--text); }
 .proj-none small { font-size: 13.5px; }
 
-/* Tab switch motion */
+
 .pj-root { position: relative; }
-.pj-leaving { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 1; }
-.pj-leaving.to-left { animation: pjOutL 190ms cubic-bezier(.4, 0, 1, 1) both; }
-.pj-leaving.to-right { animation: pjOutR 190ms cubic-bezier(.4, 0, 1, 1) both; }
-.pj-slide-in.from-right { animation: pjInR 360ms cubic-bezier(.22, .8, .3, 1) 130ms both; }
-.pj-slide-in.from-left { animation: pjInL 360ms cubic-bezier(.22, .8, .3, 1) 130ms both; }
-@keyframes pjOutL { to { opacity: 0; transform: translateX(-44px); } }
-@keyframes pjOutR { to { opacity: 0; transform: translateX(44px); } }
-@keyframes pjInR { from { opacity: 0; transform: translateX(56px); } to { opacity: 1; transform: none; } }
-@keyframes pjInL { from { opacity: 0; transform: translateX(-56px); } to { opacity: 1; transform: none; } }
-.pj-leaving.to-up { animation: pjOutU 200ms cubic-bezier(.4, 0, 1, 1) both; }
-.pj-slide-in.from-down { animation: pjInD 420ms cubic-bezier(.22, .8, .3, 1) 140ms both; }
-@keyframes pjOutU { to { opacity: 0; transform: translateY(-28px); } }
-@keyframes pjInD { from { opacity: 0; transform: translateY(56px); } to { opacity: 1; transform: none; } }
 
 /* ── To Do panel: the project's tasks as stacked cards beside the page (below it on narrow pages) ── */
 .pj-todo { box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; --pj-lean: max(0px, min(48px, calc((100% - 900px) / 2))); width: min(788px, calc(100% - 112px - var(--pj-lean))); margin: -120px 0 48px calc(var(--pj-lean) + 56px); padding: 10px; border-radius: 12px; background: var(--card); border: 1px solid rgba(255, 255, 255, .05); font-family: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }

@@ -1,30 +1,21 @@
 /* Calendar time blocks and the schedule panel. Uses the tokens from styles.css. */
 
-/* ── Hour area: fixed 50px rows so a block's height maps to its duration ── */
-.tg-hours { position: relative; border-top: 1px solid var(--line); }
-.tg-hours .time-row { box-sizing: border-box; height: 50px; min-height: 50px; }
-.tg-hours .time-row:first-child { border-top: none; }
-.tg-hours .slot { min-height: 0; overflow: hidden; cursor: crosshair; user-select: none; }
-.tg-layer { position: absolute; top: 0; bottom: 0; left: 62px; right: 0; display: flex; pointer-events: none; }
-.tg-col { position: relative; flex: 1; min-width: 0; }
+/* ── A line of hours: the day on Today, or one row of the week ── */
+.tg-hours { position: relative; }
 
-.tblock { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; padding: 4px 7px; overflow: hidden; border-radius: 9px;
-  background: var(--tone-bg); color: var(--tone-fg); font-size: 12px; line-height: 1.3;
+/* A block shows its name and place; the time is where it stands. One that is too short for a word shows none (tooltip, screen reader). */
+.tblock { position: absolute; box-sizing: border-box; container-type: inline-size; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 11px; overflow: hidden; border-radius: 11px;
+  background: var(--tone-bg); color: var(--tone-fg); line-height: 1.3;
   pointer-events: auto; cursor: pointer; transition: filter 120ms ease, box-shadow 120ms ease; }
 .tblock:hover { filter: brightness(1.15); }
 .tblock:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
-.tblock strong { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tblock small { color: inherit; opacity: .85; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tblock.short { flex-direction: row; align-items: center; gap: 6px; padding-top: 1px; padding-bottom: 1px; }
+.tblock > strong, .tblock > small { position: relative; z-index: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tblock strong { font-weight: 600; font-size: 13.5px; }
+.tblock small { color: inherit; opacity: .85; font-size: 12.5px; }
+@container (max-width: 26px) { .tblock > strong, .tblock > small { opacity: 0; } }
 .tblock.running { background: var(--tone-live); color: var(--live-ink); }
-.tb-gone { position: absolute; left: 0; top: 0; right: 0; bottom: auto; background: rgba(8, 8, 14, .34); pointer-events: none; }
-.wk-lane .tb-gone { right: auto; bottom: 0; }
-.tblock > strong, .tblock > small { position: relative; z-index: 2; }
-/* In a week row a block shows its name and place; the time is where it stands. */
-.wk-lane .tblock { justify-content: center; gap: 2px; padding: 0 11px; border-radius: 11px; }
-.wk-lane .tblock strong { font-size: 13.5px; font-weight: 500; }
-.wk-lane .tblock small { font-size: 12.5px; }
-.wk-lane .tblock[data-lanes]:not([data-lanes="1"]) { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; border-radius: 8px; }
+.tb-gone { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(8, 8, 14, .34); pointer-events: none; }
+.tblock[data-lanes]:not([data-lanes="1"]) { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; border-radius: 8px; }
 .tblock.focus { outline: 2px solid #BBA9FF; outline-offset: 1px; }
 .tblock.ghost { pointer-events: none; border: 1px dashed rgba(239, 239, 241, .55); background: rgba(239, 239, 241, .1); color: var(--text); z-index: 3; }
 
@@ -90,7 +81,6 @@
   .sb-foot { flex-wrap: wrap; }
   .sb-time { flex: 1 1 100px; }
 }
-.cell .cell-dot.sched { border-radius: 2px; background: #6FB7E8; }
 
 /* event image behind a time block */
 .tblock.has-img { background-size: cover; background-position: center; background-repeat: no-repeat; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
@@ -100,8 +90,6 @@
 .tblock.timer-live { border-left-color: var(--now); background: var(--tone-live, var(--live)); box-shadow: 0 0 0 1px rgba(187, 169, 255, .4); }
 .tblock.timer-live::before { content: ''; position: absolute; right: 6px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--now); animation: tmPulse 1.6s ease-in-out infinite; }
 @keyframes tmPulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
-.timer-btn.running { background: var(--now); color: var(--ink); }
-.timer-btn.running:hover { background: #95E3A6; color: #14301B; }
 
 /* timer panel */
 .tm-pop { width: min(380px, calc(100vw - 20px)); }
@@ -112,4 +100,3 @@
 .tm-project-label { font-size: 13.5px; color: var(--text-2); }
 .tm-start-label { font-size: 13.5px; color: var(--text-2); }
 .tm-stop { background: #8A3F4A; color: #FBE9EC; }
-.cal-body .plan-card .linked-list { margin-top: 12px; }

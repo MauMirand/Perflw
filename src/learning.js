@@ -98,6 +98,11 @@
     mount();
   }
 
+  /* Between the subjects, a subject and its study page: a level deeper or back, and the subject's name travels along. */
+  const PAGE_NAME = '.ln-page-head h1';
+  const pocketName = id => `[data-ln-subject="${CSS.escape(id)}"] .ln-pocket-title`;
+  const move = (kind, id, lead) => (visible() ? window.PerflwMotion.change(paint, { kind, lead, at: `[data-ln-subject="${CSS.escape(id)}"]`, parts: { page: '#main-panel', side: '#sidebar' } }) : null);
+
   // ───────── rendering
   function pocket(s) {
     const selected = L.panel && L.preview === s.id;
@@ -593,7 +598,7 @@
       if (before && t && before.fileId === t.fileId && info && !info.url && $('.ln-reader')) settleDoc();
       else paintViewer('doc');
       syncStudy();
-    } else paint();
+    } else await move('in', subjectId, { from: PAGE_NAME, to: '.ln-subject-chip span' });
     await ensureTopics(subjectId);
     const t = currentTopic(); paintCallout(); mountSession();
     if (t && t.fileId) loadFile(t.fileId);
@@ -627,8 +632,8 @@
   function closeViewer(to) {
     const id = L.viewer ? L.viewer.subjectId : null;
     L.viewer = null;
-    if (to === 'subject' && id && subject(id)) { L.page = id; L.focus = '.ln-page-head h1'; paint(); ensureTopics(id); }
-    else { L.page = null; L.focus = id ? `[data-ln-subject="${CSS.escape(id)}"]` : null; paint(); }
+    if (to === 'subject' && id && subject(id)) { L.page = id; L.focus = '.ln-page-head h1'; move('out', id, { from: '.ln-subject-chip span', to: PAGE_NAME }); ensureTopics(id); }
+    else { L.page = null; L.focus = id ? `[data-ln-subject="${CSS.escape(id)}"]` : null; move('out', id || ''); }
   }
 
   // ───────── topics: data and actions
@@ -893,18 +898,19 @@
     aside.classList.remove('opening'); aside.classList.add('closing');
     closeTimer = setTimeout(finish, 170);
   }
-  function openPage(id) {
+  /* `still`: something else opens over the page right away, and that is the move to show. */
+  function openPage(id, { still = false } = {}) {
     if (!subject(id)) return;
     closeMenu();
     if (L.page !== id) { L.topic = null; L.allMissed = false; }
     L.page = id; L.preview = id; L.viewer = null; L.focus = '.ln-page-head h1'; // the subject page, never a topic left open earlier
     TS.editing = null; TS.sel.clear(); TS.anchor = null;
-    paint();
+    if (still) paint(); else move('in', id, { from: pocketName(id), to: PAGE_NAME });
     ensureTopics(id);
   }
   function back() {
     const id = L.page; L.page = null; L.focus = id ? `[data-ln-subject="${CSS.escape(id)}"]` : null;
-    paint();
+    move('out', id || '', { from: PAGE_NAME, to: pocketName(id || '') });
   }
   async function switchProfile() {
     L.profile = L.profile === 'study' ? 'personal' : 'study';
@@ -1110,10 +1116,10 @@
         case 'practice-missed': openQuiz(L.page, 'missed', missedOf(L.page, id).missed.map(q => q.questionId).filter(Boolean)); return;
         case 'missed-all': { L.allMissed = true; const box = $('[data-ln-missed]'); if (box) box.innerHTML = missedHtml(subject(L.page)); return; }
         case 'source': openSource({ subjectId: id, fileId: control.dataset.file, page: Number(control.dataset.page) || null, text: control.dataset.text }); return;
-        case 'quiz-me': { const v = L.viewer; if (v) { openPage(v.subjectId); openQuiz(v.subjectId, 'practice', v.topicId); } return; }
+        case 'quiz-me': { const v = L.viewer; if (v) { openPage(v.subjectId, { still: true }); openQuiz(v.subjectId, 'practice', v.topicId); } return; }
         case 'miss-next': L.viewer.missAt = (L.viewer.missAt || 0) + 1; paintCallout(); return;
         case 'miss-close': { const t = currentTopic(); if (t) quietTopics.add(t.id); paintCallout(); return; }
-        case 'miss-retry': { const v = L.viewer; const list = missedOf(v.subjectId, v.topicId).missed; const q = list[(v.missAt || 0) % list.length]; if (q) { openPage(v.subjectId); openQuiz(v.subjectId, 'missed', [q.questionId]); } return; }
+        case 'miss-retry': { const v = L.viewer; const list = missedOf(v.subjectId, v.topicId).missed; const q = list[(v.missAt || 0) % list.length]; if (q) { openPage(v.subjectId, { still: true }); openQuiz(v.subjectId, 'missed', [q.questionId]); } return; }
         case 'upload': upload(id); return;
         case 'milestone-menu': openMilestoneMenu(control, id); return;
         case 'add-milestone': closeMenu(); addMilestone(id, control.dataset.value); return;
@@ -1266,8 +1272,9 @@
   function home() {
     closeMenu(); closeDialog({ instant: true });
     if (!L.page && !L.viewer) return;
+    const id = L.page || ''; const lead = L.viewer ? null : { from: PAGE_NAME, to: pocketName(id) };
     L.page = null; L.viewer = null; TS.editing = null;
-    if (visible()) paint();
+    move('out', id, lead);
   }
 
   window.PerflwLearning = {
