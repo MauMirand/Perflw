@@ -2045,6 +2045,19 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 359/359. `test:electron`, `test:ml1`, `test:learning`, `test:pdf` and `test:startup` PASS. Pages looked at in the running app at 1440×900 and 960×620.
 - **Not done:** not run on Windows. `test:automation` was adapted to the new menu but not run (needs Ollama), so the AI paths with a real model were not checked. `docs/ui-baseline` still holds the old pictures. Activities and Analytics stay out of the menu (PF-019).
 
+### HO-055 — Claude: Today and Calendar as one page, and transitions between screens (branch `feature/black-redesign`)
+
+**Date:** 2026-12-23 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-054 on the same branch, first commit `c8057cc`
+
+- **Owner request (after trying HO-054):** "today and calendar should be one, and it needs to be less complex, and we need a proper and better transition per page or features" (PF-024, ADR-010).
+- **One page:** Today shows the day, the week or the month. The period, the arrows, the switch, New schedule and Start focus stand in one row at the top and stay in place. Date links in projects and search results open the day.
+- **Removed from the screen:** the Calendar entry in the menu, the plan panel, the vertical hour grid, the day strip, the flags with labels, the timer button of the calendar, the "Calendar view" setting, the separate Pinned and Recent lists (now one list of up to four shortcuts), the empty Upcoming card on Projects and the empty Output panel of a new chat. The functions behind them are kept: a timer with its own name is in Search or add.
+- **Transitions:** `PerflwMotion.change()` in `src/motion.js` and "Moving between screens" in `src/styles.css`. Used for the menu, day, week and month, projects and their tabs, subjects, study, benchmarks, tests and their questions, and chat sessions.
+- **Bugs found on the way and fixed:** after a timer was started from its panel, the button still said Start focus; a drag that began while a page was still moving was lost.
+- **Tests:** the app test follows the one page and also checks the kind of each move, a click during the motion, adding and removing a to-do on another day, and the saved range. Unit tests of removed functions (`build`, `lanes`, `dayLine`, `duration`) were removed with them; `change` and `place` have new ones.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 357/357. `test:electron`, `test:ml1`, `test:learning`, `test:pdf` and `test:startup` PASS. Looked at in the running app at 1440×900 and 960×620.
+- **Not done:** `test:automation` was adapted but not run (needs Ollama).
+
 ---
 
 ## 5. Review Decision Definitions

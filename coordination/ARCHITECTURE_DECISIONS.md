@@ -339,6 +339,24 @@ Do not implement major proposed changes until they are approved.
   added (`learning:mistakes`).
 - **Consequences**: Activities and Analytics stay unreachable from the menu, as before (PF-019 is still the owner's decision).
 
+### ADR-010 — One page for time, and one way to move between screens
+
+**Date:** 2026-12-23 · **Status:** Direction ACCEPTED (owner, 2026-12-23); implementation SUBMITTED, not reviewed · **Author:** Claude · **Related:** HO-055, amends ADR-009 (menu)
+
+- **Context**: after trying the black design the owner asked that Today and Calendar be one page, that the app be less complex, and
+  that pages and features get proper transitions.
+- **Decision, time**: `home` (Today) is the only page for time and shows a day, a week or a month (`prefs.range`). The `calendar`
+  view, the plan panel, the vertical hour grid, the day strip and the flags are removed. Time always runs from left to right. A
+  schedule is a block, a to-do with a time is a dot, and the whole list of to-dos stands only on its day.
+- **Decision, motion**: every change of screen uses the browser's View Transition API through `PerflwMotion.change()`. Reasons: old
+  and new screen can move together without two live copies of a page, a name or a surface can travel from one screen to the other,
+  and nothing in the page has to wait for the motion. The earlier page animations and the cloned project page are removed.
+- **Alternatives**: keeping two pages with a shared component (still two places for one question); an animation library (a new
+  dependency for what Chromium has).
+- **Compatibility**: no data or IPC change. A saved `calendar` page or calendar view opens Today.
+- **Consequences**: the app relies on Chromium 125 or newer for transition types (Electron 38 has 140). Without it, or with reduced
+  motion, screens change at once.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.
