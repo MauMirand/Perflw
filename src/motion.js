@@ -102,7 +102,7 @@
   function change(update, { kind = 'in', parts = { page: '#main-panel' }, lead = null, box = null, at = null } = {}) {
     if (reduced() || document.hidden || !document.startViewTransition) { update(); return Promise.resolve(); }
     const root = document.documentElement;
-    const label = end => { for (const [key, selector] of Object.entries(parts)) name(pick(selector), key); if (lead) name(pick(lead[end]), 'lead'); if (box) name(pick(box[end]), 'box'); };
+    const label = end => { name(pick('.wm-bar'), 'window'); for (const [key, selector] of Object.entries(parts)) name(pick(selector), key); if (lead) name(pick(lead[end]), 'lead'); if (box) name(pick(box[end]), 'box'); };
     // The zoom starts at the middle of the item, measured inside the moving part.
     const aim = () => {
       const el = pick(at); const area = pick(Object.values(parts)[0]); if (!el || !area) return false;

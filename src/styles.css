@@ -345,8 +345,8 @@ select.field { appearance: none; padding-right: 36px; background: var(--card) ur
 ::view-transition-old(*), ::view-transition-new(*) { mix-blend-mode: normal; }
 ::view-transition-group(page) { overflow: clip; }
 ::view-transition-group(time) { overflow-x: clip; }
-::view-transition-old(page), ::view-transition-old(time) { animation: vtLeave 120ms cubic-bezier(.4, 0, 1, 1) both; transform-origin: var(--at-x) var(--at-y); }
-::view-transition-new(page), ::view-transition-new(time) { animation: vtArrive 380ms var(--settle) 90ms both; transform-origin: var(--at-x) var(--at-y); }
+::view-transition-old(page), ::view-transition-old(time) { animation: vtLeave 100ms cubic-bezier(.4, 0, 1, 1) both; transform-origin: var(--at-x) var(--at-y); }
+::view-transition-new(page), ::view-transition-new(time) { animation: vtArrive 380ms var(--settle) 95ms both; transform-origin: var(--at-x) var(--at-y); }
 :root:active-view-transition-type(down) { --off: 0 -28px; --on: 0 64px; }
 :root:active-view-transition-type(up) { --off: 0 28px; --on: 0 -64px; }
 :root:active-view-transition-type(next) { --off: -56px 0; --on: 110px 0; }
@@ -370,6 +370,10 @@ select.field { appearance: none; padding-right: 36px; background: var(--card) ur
 ::view-transition-old(lead), ::view-transition-new(lead) { height: 100%; width: auto; max-width: none; }
 ::view-transition-old(lead) { animation-duration: 120ms; }
 ::view-transition-new(lead) { animation-duration: 200ms; animation-delay: 40ms; }
+/* The window buttons stand still, on top. */
+::view-transition-group(window) { animation: none; z-index: 4; }
+::view-transition-old(window) { display: none; }
+::view-transition-new(window) { animation: none; }
 /* The sidebar steps aside for the study page and a test, and comes back after it. */
 ::view-transition-old(side):only-child { animation: vtAside 260ms var(--settle) both; }
 ::view-transition-new(side):only-child { animation: vtAside 340ms var(--settle) reverse both; }
@@ -418,7 +422,7 @@ select.field { appearance: none; padding-right: 36px; background: var(--card) ur
 .wk-hours { position: relative; height: 18px; }
 .wk-hours span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wk-rows { flex: 1; display: flex; flex-direction: column; border: 0; }
-.wk-row { flex: 1 1 92px; min-height: 64px; max-height: 112px; }
+.wk-row { flex: 1 1 64px; min-height: 64px; max-height: 112px; }
 .wk-row.today { background: var(--band); }
 .wk-day { all: unset; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; cursor: pointer; border-radius: 8px; }
 .wk-day strong { font-size: 15.5px; font-weight: 600; }
@@ -509,20 +513,21 @@ select.field { appearance: none; padding-right: 36px; background: var(--card) ur
 /* ── Today ── one page for the day, the week and the month. The head stays, only the time below it changes. ── */
 .today-page { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .today-page.range-day { flex: none; }
-.today-head { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 32px; align-items: end; padding-bottom: 30px; }
-.today-when { grid-column: 1 / -1; display: flex; align-items: center; gap: 2px; min-height: 36px; margin: 0 0 4px -8px; font-size: 14px; color: var(--muted); }
+.today-head { flex: none; display: grid; grid-template: "when actions" auto "title title" auto / minmax(0, 1fr) auto; column-gap: 24px; align-items: center; padding-bottom: 30px; }
+.today-when { grid-area: when; display: flex; align-items: center; gap: 2px; min-height: 36px; margin-left: -8px; font-size: 14px; color: var(--muted); }
 .today-when .icon-btn svg { width: 16px; height: 16px; }
-.today-date { padding: 0 2px; }
+.today-date { padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-when .icon-btn, .today-when .t-link { flex: none; }
 .today-when .t-link { height: 32px; margin-left: 6px; }
-.today-title { min-width: 0; }
+.today-title { grid-area: title; min-width: 0; margin-top: 14px; }
 .today-head h1 { overflow-wrap: anywhere; }
 .today-next { margin: 8px 0 0; font-size: 16px; line-height: 1.45; color: var(--muted); }
-.today-actions { display: flex; align-items: center; gap: 10px; }
+.today-actions { grid-area: actions; display: flex; align-items: center; gap: 10px; }
 .today-actions .today-add { width: 40px; height: 40px; }
 .today-add svg { width: 18px; height: 18px; }
 /* As wide as the page, so what slides in or out of it is cut at the edge of the page. */
 .time-body { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 calc(8px - var(--page-x)) 0 calc(0px - var(--page-x)); padding: 0 calc(var(--page-x) - 8px) 0 var(--page-x); }
-.focus-btn { height: 44px; padding: 0 20px 0 16px; border-radius: 11px; font-size: 14.5px; }
+.focus-btn { height: 40px; padding: 0 20px 0 16px; border-radius: 11px; font-size: 14.5px; }
 .focus-btn svg { width: 15px; height: 15px; }
 .btn-quiet { background: var(--raised); color: var(--text); }
 .btn-quiet:hover { background: var(--chip); }
@@ -709,6 +714,12 @@ kbd { font-family: inherit; font-size: 12px; color: var(--muted); background: va
   .analytics-grid { grid-template-columns: minmax(0, 1fr); }
   .page-head h1, .today-head h1 { font-size: 32px; }
   .today-cols { gap: 32px 40px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+}
+@media (max-width: 1080px) {
+  .wk-head, .wk-row { grid-template-columns: 104px minmax(0, 1fr); min-width: 0; }
+  .wk-head > span:last-child, .wk-tasks { display: none; }
+  .focus-btn.running { padding: 0 14px; }
+  .focus-btn.running > span:not(.focus-time) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }
 @media (max-width: 860px) {
   .main-panel { --page-x: 22px; }
