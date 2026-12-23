@@ -385,11 +385,12 @@
     toast(`${label} removed.`, { action: { label: 'Undo', run: () => restoreItem(item) } });
   }
   async function restoreItem(item) {
-    const created = await api(() => window.plannerData.create({ kind: item.kind, text: item.text, day: item.day, time: item.time, at: item.kind === 'activity' ? item.createdAt : undefined }));
+    const created = await api(() => window.plannerData.create({ kind: item.kind, text: item.text, day: item.day, time: item.time, at: item.createdAt, position: item.position }));
     if (item.doneOn) {
       const updated = await api(() => window.plannerData.update(created.id, { doneOn: item.doneOn }));
       S.items[updated.kind].push(updated);
     } else S.items[created.kind].push(created);
+    S.items[created.kind].sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt)); // back in its old place, as the store lists it
     rerender();
   }
 

@@ -865,8 +865,10 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
     const day = plannerDay(item.day, 'date', kind !== 'plan');
     const time = kind === 'plan' ? plannerTime(item.time) : null;
     const timestamp = now();
-    const createdAt = kind === 'activity' && item.at ? date(item.at, 'time') : timestamp;
-    const position = kind === 'routine' ? (db.prepare("SELECT COALESCE(MAX(position),0)+1 AS next FROM planner_items WHERE user_id=? AND kind='routine'").get(userId).next) : 0;
+    // Undo sends the removed item's own time and place, so it returns to where it was.
+    const createdAt = item.at ? date(item.at, 'time') : timestamp;
+    const place = Number.isSafeInteger(item.position) && item.position > 0 ? item.position : null;
+    const position = kind === 'routine' ? place || (db.prepare("SELECT COALESCE(MAX(position),0)+1 AS next FROM planner_items WHERE user_id=? AND kind='routine'").get(userId).next) : 0;
     const itemId = id();
     insert('planner_items', ['id','user_id','kind','text','day','time','done_on','position','created_at','updated_at'],
       [itemId, userId, kind, body, day, time, null, position, createdAt, timestamp]);
