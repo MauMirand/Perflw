@@ -451,6 +451,11 @@ async function main() {
   await shoot('quiz-6c-wrong');
   assert.ok(await evaluate("!document.querySelector('[data-qz=\"check\"]')"), 'no Check button for a single-answer question');
   await waitFor("!!document.querySelector('[data-qz=\"retry\"]')", 'a wrong answer offers a second try');
+  // Leaving and coming back does not hide what was already revealed, so the answer cannot be quietly changed.
+  await click('[data-qz="leave"]');
+  await waitFor("!!document.querySelector('.qz-top [data-qz=\"resume\"]')", 'the set can be resumed');
+  await click('.qz-top [data-qz="resume"]');
+  await waitFor("document.querySelector('.qz-head')?.textContent === 'Retry' && !!document.querySelector('.qz-choice.wrong') && [...document.querySelectorAll('.qz-card input')].every(i => i.disabled) && !!document.querySelector('[data-qz=\"retry\"]')", 'still marked, locked, with its second try');
   await click('[data-qz="retry"]');
   await waitFor("!document.querySelector('.qz-feedback')", 'the question unlocks');
   await evaluate("(() => { const el = [...document.querySelectorAll('input[name=\"choice\"]')].find(i => i.parentElement.textContent.includes('NaCl')); el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); })()");

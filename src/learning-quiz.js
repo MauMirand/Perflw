@@ -931,7 +931,17 @@
     const answers = {}; for (const i of assessment.items) if (i.answer) answers[i.id] = i.answer;
     const first = assessment.items.findIndex(i => !hasAnswer(i.answer));
     S.quiz = { assessment, index: index || Math.max(0, first), answers, dirty: null, saveText: '', confirm: false, flags: new Set(), checked: {}, left: assessment.secondsLeft == null ? null : assessment.secondsLeft };
+    if (assessment.kind === 'practice') await recheck(S.quiz);
     S.mode = 'quiz'; S.errors = ''; paint(S); startTimer(S);
+  }
+  /* A practice set that was left and is opened again: what was already revealed stays revealed and locked. A second try that is not
+     right yet stays open. Written answers are left alone, since they may not have been checked. */
+  async function recheck(Q) {
+    for (const item of Q.assessment.items) {
+      const a = Q.answers[item.id]; if (!hasAnswer(a) || !instantType(item) || !completeNow(item, { ...(a.response || {}), dontKnow: a.dontKnow })) continue;
+      const c = await D().assessmentCheck({ assessmentId: Q.assessment.id, itemId: item.id }).catch(() => null);
+      if (c && (c.attempt !== 2 || isRight(c))) Q.checked[item.id] = c;
+    }
   }
   async function showResults(S, assessmentId) {
     stopTimer(S);

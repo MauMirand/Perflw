@@ -98,6 +98,13 @@ instruction.
    error, so markup carries data attributes (`data-pct`, `data-depth`) and `PerflwMotion.fill()` applies them; a unit
    test guards this. Styles that need motion sit under `body.moves`. An entrance that moves the page uses
    `animation-fill-mode: backwards`, because a kept transform shifts fixed layers inside it.
+9. **Look (ADR-009).** Colours, page margins and sizes are tokens in `:root` of `src/styles.css`. A subject or project gets its
+   colour from `src/tones.js` (`data-tone="0"` to `"8"`), never from a hex value in a page. Lilac (`--now`) is only for now and
+   next, green and red (`--right`, `--wrong`) only for right and wrong. A page has one light button at most.
+10. **Words about progress come from pure modules.** `src/cycle-phases.js` turns the 13 stored stages into the four phases and
+   their next step; `src/benchmarks.js` turns levels and skill scores into sentences with the limits of `mastery-model.js`.
+   `src/benchmark-charts.js` draws them and has no numbers of its own. Reading `journey:evaluation` for display uses `peek`.
+11. **Study and tests fill the window** through `body.focus-study` and `body.focus-quiz`; both hide the menu.
 
 ## 5. Multi-agent workflow
 

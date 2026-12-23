@@ -59,6 +59,9 @@ prototype stage. In the code, package, README, data folder and GitHub repo it is
 
 ---
 
+> **Update 2026-12-23:** the table above is the audit of 2026-11-23. Branch `feature/black-redesign` (HO-053 and HO-054) waits for a
+> review and the owner's decision to merge. It changes the UI/UX row (one menu, new look, ADR-009). `main` is still `76c2055`.
+
 ## 3. Current Milestones
 
 ### Milestone 1 — Development Foundation
@@ -208,6 +211,8 @@ large libraries, packaging and installer, the behavior of the Office PDF-convers
 | 2026-11-23 | Initial coordination documentation | `e9cc8ae` |
 | 2026-11-23 | Baseline repository audit (Milestone 2) | this file; HANDOFF_LOG HO-002 |
 | 2026-11-23 | Learning System specification proposed | `docs/LEARNING_SYSTEM_SPEC.md`; HO-003 |
+| 2026-12-23 | Bug check, fixes and interaction motion, submitted on a branch, not merged | HANDOFF_LOG HO-053 |
+| 2026-12-23 | Combined black design in the whole app, submitted on a branch, not merged | HANDOFF_LOG HO-054; ADR-009 |
 
 ---
 

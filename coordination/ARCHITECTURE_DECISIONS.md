@@ -322,6 +322,23 @@ Do not implement major proposed changes until they are approved.
 
 ---
 
+### ADR-009 — One black look, one menu, and the learning cycle shown as four phases
+
+**Date:** 2026-12-23 · **Status:** Direction ACCEPTED (owner, 2026-12-23); implementation SUBMITTED, not reviewed · **Author:** Claude · **Related:** HO-054, ADR-006
+
+- **Context**: the owner asked for a better and cleaner UI. Three directions were drawn. The owner chose the black one with parts
+  of the light one (the day as a line of time, the week as rows), asked for study, quiz and benchmark screens, and then chose
+  "Build it" for the combined design.
+- **Decision**: near-black surfaces without nested boxes; the icon rail and the sidebar become one menu with Today, Calendar,
+  Learning, Projects, Chat and Automate; one accent (lilac) for now and next; one colour per subject or project from
+  `src/tones.js`; study and tests fill the window.
+- **Learning**: the 13 stages stay in the database unchanged. The screen shows four phases (`src/cycle-phases.js`). The gauge and
+  the score ring are replaced by Benchmarks: per topic, pre-test against now against what Proficient needs. No single score for a
+  subject, as ADR-006 says.
+- **Not changed**: data model, IPC rules, mastery model, exam rules, keyboard paths, offline behaviour. One read-only channel was
+  added (`learning:mistakes`).
+- **Consequences**: Activities and Analytics stay unreachable from the menu, as before (PF-019 is still the owner's decision).
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

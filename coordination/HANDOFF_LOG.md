@@ -2030,6 +2030,23 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ---
 
+### HO-054 — Claude: the combined black design in the whole app (branch `feature/black-redesign`)
+
+**Date:** 2026-12-23 · **Status:** SUBMITTED (not reviewed) · not merged · base `feature/ui-motion-and-fixes` `c6b7e5f` (HO-053), so merging this branch brings HO-053 too
+
+- **Owner request:** a better and cleaner UI. The owner picked the black direction with parts of the light one, asked for study, quiz and benchmark screens, and chose "Build it" (ADR-009, PF-023).
+- **Shell:** the icon rail and the sidebar are one menu: Today, Calendar, Learning, Projects, Chat, Automate. *Search or add* replaces the New menu. Subjects and projects can be pinned in the menu. Colours come from tokens in `src/styles.css` and `src/tones.js` (new).
+- **Today and Calendar:** Today opens with what is on now and next, the day as a line of time (`src/day-timeline.js`), then To do, Continue learning and Routine. The week shows one row per day. A new account starts on Today.
+- **Learning:** the subject page shows four phases with the next step (`src/cycle-phases.js`, new). A topic shows the questions missed in it with the place in the file (`learning:mistakes`, new read-only channel). Study, notes and tests fill the window. Benchmarks (`src/benchmarks.js`, `src/benchmark-charts.js`, new) replace the gauge, the score ring and the 13-step track. Results open the missed questions.
+- **Other pages:** Projects as cards with covers; Chat, Automate and Settings without nested boxes; the profile banner moved to Settings.
+- **Bugs fixed on the way:** targeted notes left out what the file says about a missed question; a practice set that was left and resumed forgot which answers were already revealed; a right second try was marked as missed.
+- **Removed from the screen:** the month, Create and Automate cards on the old Home page, the folding menu groups, the purple date card. The menu and *Search or add* reach the same things.
+- **Tests:** new `tones`, `cycle-phases` and `benchmarks` unit tests; `home-layout`, `day-timeline`, `learning-insight` and `learning-ipc` extended; all app tests follow the new pages and keep their function checks (validation, no answer key in an open test, contrast, names, timer, pass mark, next cycle, offline proof, database checks).
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 359/359. `test:electron`, `test:ml1`, `test:learning`, `test:pdf` and `test:startup` PASS. Pages looked at in the running app at 1440×900 and 960×620.
+- **Not done:** not run on Windows. `test:automation` was adapted to the new menu but not run (needs Ollama), so the AI paths with a real model were not checked. `docs/ui-baseline` still holds the old pictures. Activities and Analytics stay out of the menu (PF-019).
+
+---
+
 ## 5. Review Decision Definitions
 
 ### APPROVED
