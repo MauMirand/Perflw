@@ -99,7 +99,8 @@ async function drag(from, to) {
 }
 const nodeIdByType = (type, index = 0) => evaluate(`document.querySelectorAll('.af-node.type-${type}')[${index}]?.dataset.node`);
 const nodePositions = () => evaluate("[...document.querySelectorAll('.af-node')].map(n => [n.dataset.node, n.style.left, n.style.top]).sort().join(';')");
-const go = async (name, check) => { await click(`.nav-item[data-go="${name}"], .nav-icon-btn[data-go="${name}"]`); await waitFor(`!document.querySelector('#stage').classList.contains('view-out') && ${check}`, `view ${name}`); };
+// Agents and Skills are listed under Automate, and only while Automate is open.
+const go = async (name, check) => { if (!(await count(`#sidebar-body [data-go="${name}"]`))) { await click('#sidebar-body [data-go="automation"]'); await waitFor(`!!document.querySelector('#sidebar-body [data-go="${name}"]')`, `menu entry ${name}`); } await click(`#sidebar-body [data-go="${name}"]`); await waitFor(`!document.querySelector('#stage').classList.contains('view-out') && ${check}`, `view ${name}`); };
 async function stop() {
   if (!child) return;
   const proc = child; child = null;

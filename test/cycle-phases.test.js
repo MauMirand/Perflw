@@ -51,6 +51,9 @@ test('Prove opens after a Review session, or without a pre-test once practice st
   const open = CP.boxes({ stage: 'final_learning', questions: 9, pre, ready: true });
   assert.equal(states(open), 'done done done now'); assert.equal(open[3].action.id, 'final');
   assert.equal(box({ stage: 'practice', questions: 9 }, 'prove').text, 'The final exam is open');
+  // After a test final the cycle is in its last stages, and the real exam still needs its Review session.
+  assert.equal(box({ stage: 'report', questions: 9, pre }, 'prove').action.id, 'review');
+  assert.equal(box({ stage: 'report', questions: 9, pre, ready: true }, 'prove').action.id, 'final');
 });
 
 test('Prove after the exam: result, report and the retention check', () => {

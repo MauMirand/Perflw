@@ -57,6 +57,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 h1, h2, h3, p { margin: 0; }
 svg { flex: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* The announcer sits at the end of the page: pinned to the top, so it never makes the window one pixel too tall. */
+body > .sr-only { top: 0; left: 0; }
 
 /* ── Subject and project colors ──
    tones.js gives every subject and project one tone; data-tone turns it into these four colors everywhere. Tone 0 is "no subject". */

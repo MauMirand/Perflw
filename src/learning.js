@@ -36,11 +36,11 @@
     const m = Math.round((seconds || 0) / 60); if (!m) return 'No timed study yet';
     const h = Math.floor(m / 60), r = m % 60; return `${h ? `${h}h` : ''}${h && r ? ' ' : ''}${r ? `${r}m` : ''} studied`;
   }
-  function earlierEstimate(s) { return s.mastery || s.minutes ? `Earlier self-estimate (entered manually): ${s.mastery}% mastery · ${spent(s.minutes)}` : 'Not assessed yet · No timed study yet'; }
+  function earlierEstimate(s) { return s.mastery || s.minutes ? `Earlier self-estimate (entered manually): ${s.mastery}% mastery, ${spent(s.minutes)}` : 'Not assessed yet. No timed study yet'; }
   function summaryText(s) {
     const c = summaries.get(s.id);
     if (!c) return earlierEstimate(s);
-    return c.hasEvidence ? `${c.proficientPlus} of ${c.total} topic${c.total === 1 ? '' : 's'} Proficient or better · ${studyTime(c.studySeconds)}` : `${earlierEstimate(s)}${c.studySeconds ? ` · ${studyTime(c.studySeconds)}` : ''}`;
+    return c.hasEvidence ? `${c.proficientPlus} of ${c.total} topic${c.total === 1 ? '' : 's'} Proficient or better, ${studyTime(c.studySeconds)}` : `${earlierEstimate(s)}${c.studySeconds ? `, ${studyTime(c.studySeconds)}` : ''}`;
   }
   const NEXT_WORDS = { session: 'Study session', practice: 'Practice', retention: 'Retention check', final: 'Final exam' };
   /* Continue learning on Today: what comes next in each subject's cycle. Known texts show at once; loadNext() fills in the rest. */

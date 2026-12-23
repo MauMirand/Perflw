@@ -61,6 +61,7 @@ async function screenshot(name) {
 }
 const q = s => JSON.stringify(s);
 const click = s => evaluate(`(() => { const el = document.querySelector(${q(s)}); if (!el) throw new Error('Missing ' + ${q(s)}); el.click(); return true; })()`);
+const study = pick => evaluate(`(() => { const all = [...document.querySelectorAll('.ln-topic .ln-topic-title')]; const el = (${pick})(all); if (!el) throw new Error('No such topic'); el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 })); return true; })()`); // a double click opens the study page
 const fill = (s, v) => evaluate(`(() => { const el = document.querySelector(${q(s)}); el.value = ${q(v)}; el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
 const text = s => evaluate(`(document.querySelector(${q(s)})?.textContent || '').trim()`);
 async function stop() {
@@ -115,7 +116,7 @@ async function run() {
   await click('.ln-topics [data-ln="upload"]');
   await waitFor("document.querySelectorAll('.ln-topic').length === 1", 'the Word file became one topic', 15000);
   assert.equal(await text('.ln-topic .ln-topic-title'), 'Cell Biology Lecture 1', 'the topic is named after the file');
-  await click('.ln-topic .ln-topic-title');
+  await study('all => all[0]');
   await waitFor("!!document.querySelector('.ln-viewer')", 'viewer opened');
   await waitFor("document.querySelector('.ls-doc-title')?.textContent === 'Cell Biology'", 'notes panel title header', 30000);
   const numbers = await evaluate("[...document.querySelectorAll('.ls-sec .ls-num')].map(e => e.textContent).join(' ')");
@@ -200,7 +201,7 @@ async function run() {
   const mdFiles = []; (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith('.md')) mdFiles.push(path.relative(mdDir, p)); } })(mdDir);
   report.push(`.md files: ${mdFiles.join(', ')}`);
   assert.equal(mdFiles.filter(f => f.includes(`${path.sep}docs${path.sep}`)).length, 2, 'two document .md files');
-  await evaluate("[...document.querySelectorAll('.ln-topic .ln-topic-title')].find(e => e.textContent === 'Photosynthesis').click(); true");
+  await study("all => all.find(e => e.textContent === 'Photosynthesis')");
   await waitFor("document.querySelector('.ls-doc-title')?.textContent === 'Photosynthesis'", 'PowerPoint key points', 30000);
   const slideNums = await evaluate("[...document.querySelectorAll('.ls-sec .ls-num')].map(e => e.textContent).join(' ')");
   report.push(`PowerPoint notes panel: ${slideNums}`);
@@ -222,7 +223,7 @@ async function run() {
     await waitFor(`document.querySelectorAll('.ln-file').length === ${files + 1}`, 'real PDF uploaded', 20000);
     const realId = await evaluate(`(async () => { const t = await window.learningData.topics(${q(subjectId)}); return t.files.at(-1).id; })()`);
     await waitFor(`window.learningData.analysis(${q(realId)}).then(a => a.status === 'ready')`, 'real PDF analyzed', 90000);
-    await evaluate(`(() => { const rows = [...document.querySelectorAll('.ln-topic')]; rows.at(-1).querySelector('.ln-topic-title').click(); return true; })()`);
+    await study('all => all.at(-1)');
     await waitFor("!!document.querySelector('.ln-viewer') && !!document.querySelector('.ls-sec')", 'real PDF key points', 30000);
     const outline = await evaluate("[...document.querySelectorAll('.ls-sec')].slice(0, 8).map(e => e.querySelector('.ls-sec-head').textContent.trim()).join(' | ')");
     report.push(`real PDF notes panel: ${await text('.ls-doc-title')} — ${outline}`);

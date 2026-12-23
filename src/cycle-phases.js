@@ -68,9 +68,11 @@
           if (ctx.retention && ctx.retention.eligible && stage !== 'retention') return { text: 'See what you still know', action: act('retention', 'Retention check') };
           return { text: ctx.retention && ctx.retention.on && stage !== 'retention' ? `${passed}. Check again on ${ctx.retention.on}` : passed, action: act('final-results', 'See report') };
         }
-        // Without a pre-test there is nothing to review against, so the exam is open once practice starts (D9).
-        if (ctx.ready || (!ctx.pre && PHASES[2].stages.includes(stage))) return { text: 'The final exam is open', action: act('final', 'Set up exam') };
-        return { text: PHASES[2].stages.includes(stage) ? 'Opens after a Review session' : 'Final exam and report', action: PHASES[2].stages.includes(stage) ? act('review', 'Start review') : null };
+        // Without a pre-test there is nothing to review against, so the exam is open once practice starts (D9). A test final moves
+        // the cycle to its last stages too, while the real exam is still to come.
+        const late = PHASES[2].stages.includes(stage) || PHASES[3].stages.includes(stage);
+        if (ctx.ready || (!ctx.pre && late)) return { text: 'The final exam is open', action: act('final', 'Set up exam') };
+        return { text: late ? 'Opens after a Review session' : 'Final exam and report', action: late ? act('review', 'Start review') : null };
       },
     };
     const now = states.findIndex(p => p.state === 'now');

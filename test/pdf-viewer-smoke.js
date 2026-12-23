@@ -82,6 +82,7 @@ async function screenshot(name) {
 }
 const q = s => JSON.stringify(s);
 const click = s => evaluate(`(() => { const el = document.querySelector(${q(s)}); if (!el) throw new Error('Missing ' + ${q(s)}); el.click(); return true; })()`);
+const study = pick => evaluate(`(() => { const all = [...document.querySelectorAll('.ln-topic .ln-topic-title')]; const el = (${pick})(all); if (!el) throw new Error('No such topic'); el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 })); return true; })()`); // a double click opens the study page
 const fill = (s, v) => evaluate(`(() => { const el = document.querySelector(${q(s)}); el.value = ${q(v)}; el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
 async function stop() {
   if (!child) return;
@@ -168,7 +169,7 @@ async function run() {
   // 1. Open the topic: no plugin frame; pages drawn by pdf.js. Its headings are sections in the key points:
   //    clicking one highlights that heading on its page.
   const t0 = Date.now();
-  await click('.ln-topic .ln-topic-title');
+  await study('all => all[0]');
   await waitFor("!!document.querySelector('.ln-pdfv-page canvas')", 'PDF drawn in the app', 15000);
   report.push(`first page drawn in ${Date.now() - t0} ms`);
   assert.equal(await evaluate("document.querySelectorAll('iframe.ln-pdf').length"), 0, 'no Chromium plugin frame');
@@ -215,11 +216,11 @@ async function run() {
 
   // 5b. A multi-page slide deck: every key point lands on its own slide
   await click('[data-ln="viewer-subject"]');
-  await waitFor("!!document.querySelector('.ln-topics [data-ln=\"upload\"]')", 'subject page');
+  await waitFor("!!document.querySelector('.ln-page-head [data-ln=\"upload\"]')", 'subject page');
   const before = await evaluate("document.querySelectorAll('.ln-file').length");
   await dropFile(slides);
   await waitFor(`document.querySelectorAll('.ln-file').length === ${before + 1}`, 'slides uploaded', 20000);
-  await evaluate("[...document.querySelectorAll('.ln-topic .ln-topic-title')].at(-1).click(); true");
+  await study('all => all.at(-1)');
   await waitFor("!!document.querySelector('.ln-pdfv-page canvas') && document.querySelectorAll('.ln-pdfv-page').length > 1", 'slides drawn', 20000);
   await waitFor("document.querySelector('.ls-doc-title') && /Photosynthesis/i.test(document.querySelector('.ls-doc-title').textContent) && document.querySelectorAll('.ls-point').length >= 3", 'slide key points', 30000);
   report.push(`slides: ${await evaluate("document.querySelectorAll('.ln-pdfv-page').length")} pages`);

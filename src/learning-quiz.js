@@ -286,7 +286,7 @@
           ${past.length ? BC.testBars(past.slice(-8).map(a => ({ id: a.id, label: testLabel(a), date: day(a.submittedAt), percent: Math.round(a.percent) })), mark) : '<p class="ln-soon">Your tests show here, one column each.</p>'}</section>
         <section class="bm-exam" aria-labelledby="bm-h4"><h2 id="bm-h4">Final exam</h2>${examBox(S, O)}</section>
       </div>
-      <div class="bm-more">${S.journey && S.targeted.length ? ghost('notes', `Targeted notes (${new Set(S.targeted.map(n => String(n.topicId))).size})`) : ''}${tested ? ghost('report', 'Compare as a table') : ''}${S.assessments.length ? ghost('history', 'All tests') : ''}${E ? `<span class="ln-soon">${BM.plural(E.studySessions, 'study session')}, ${BM.plural(E.studyMinutes, 'minute')}, ${BM.plural(E.notes, 'note')} this cycle</span>` : ''}</div>`;
+      <div class="bm-more">${S.journey && S.targeted.length ? ghost('notes', `Targeted notes (${new Set(S.targeted.map(n => String(n.topicId))).size})`) : ''}${tested ? ghost('report', 'Compare as a table') : ''}${S.assessments.length ? ghost('history', 'All tests') : ''}${cycleDone(S) && !(O && O.final) ? ghost('newcycle', 'Start the next cycle', 'title="The numbers start at zero; this cycle stays as it was"') : ''}${E ? `<span class="ln-soon">${BM.plural(E.studySessions, 'study session')}, ${BM.plural(E.studyMinutes, 'minute')}, ${BM.plural(E.notes, 'note')} this cycle</span>` : ''}</div>`;
   }
   /* The final exam: what it asks for, or how it went, with the one step that comes next. */
   function examBox(S, O) {
@@ -304,6 +304,8 @@
     }
     return `<p>${BM.plural(count, 'question')}${P.timeLimitSeconds ? ` in ${Math.round(P.timeLimitSeconds / 60)} minutes` : ''}. ${ready ? 'It is open now.' : 'It opens after a Review session.'} Mastered needs 80% on a topic here, and 70% recall a week later.</p><div class="qz-row">${ready ? quiet('exam', 'Set up the exam') : quiet('review', 'Start a Review session')}</div>`;
   }
+  /* A cycle can end once a final was handed in, a test final included (a subject may have fewer than 50 questions). */
+  const cycleDone = S => Boolean(S.journey && ['report', 'final_exam', 'retention'].includes(S.journey.stage) && S.assessments.some(a => a.kind === 'final' && ['submitted', 'graded'].includes(a.status)));
   /* The final opens after a Review session (D9); without a pre-test there is nothing to review against. */
   const examOpen = (S, O) => Boolean((O && O.evaluation && O.evaluation.ready) || !S.assessments.some(a => a.kind === 'diagnostic' && ['submitted', 'graded'].includes(a.status)));
   const fmt = n => (Number.isInteger(n) ? String(n) : (Math.round(n * 10) / 10).toString());
@@ -340,7 +342,7 @@
     const rowOf = x => {
       const due = Date.parse(x.startsAt) <= nowMs + 15 * 60000 && Date.parse(x.endsAt || x.startsAt) >= nowMs;
       const mins = minutesOf(x);
-      return `<li class="qz-sched-row${x.id === S.schedEdit ? ' editing' : ''}"><div><p class="qz-q-prompt">${esc(SCHED_KIND[x.kind] || x.kind)}</p><p class="ln-soon">${esc(when(x.startsAt))}${mins ? ` · ${mins} min` : ''}</p></div>
+      return `<li class="qz-sched-row${x.id === S.schedEdit ? ' editing' : ''}"><div><p class="qz-q-prompt">${esc(SCHED_KIND[x.kind] || x.kind)}</p><p class="ln-soon">${esc(when(x.startsAt))}${mins ? `, ${mins} min` : ''}</p></div>
         <span class="qz-row">${due && x.kind !== 'session' ? btn('sched-start', 'Start', `data-kind="${esc(x.kind)}"`) : ''}${ghost('sched-edit', 'Edit', `data-id="${esc(x.id)}"`)}${ghost('sched-cancel', 'Remove', `data-id="${esc(x.id)}"`)}</span>
         ${S.confirmSched === x.id ? `<span class="qz-confirm" role="alert">Remove this from your calendar? ${btn('sched-remove-yes', 'Remove', `data-id="${esc(x.id)}"`)} ${ghost('sched-remove-no', 'Keep')}</span>` : ''}</li>`;
     };
@@ -409,8 +411,8 @@
   }
   function historyView(S) {
     const blocks = S.history.map(j => {
-      const rows = j.assessments.map(x => `<tr${x.excluded ? ' class="qz-excluded"' : ''}><th scope="row">${esc((x.submittedAt || x.startedAt || '').slice(0, 10) || '—')}</th><td>${esc(KIND_LABEL[x.kind] || x.kind)}${x.attempt > 1 ? ` (attempt ${x.attempt})` : ''}</td><td>${x.excluded ? `${esc(x.status.replace('_', ' '))} · not counted` : `${x.score} of ${x.max} (${x.percent}%)`}</td><td>${x.levels ? x.levels.map(l => `${esc(l.title || l.topicId)}: ${esc(LEVELS[l.level])}`).join(' · ') : '—'}</td></tr>`).join('');
-      return `<section aria-label="Cycle ${j.cycle}"><p class="qz-journey-title"><strong>Cycle ${j.cycle}</strong> · ${esc(j.title)} · ${esc(j.status)}</p>${rows ? `<table class="qz-table" tabindex="0"><caption>Every assessment, with your levels right after it</caption><thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Score</th><th scope="col">Levels after it</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="ln-soon">Nothing taken in this cycle yet.</p>'}</section>`;
+      const rows = j.assessments.map(x => `<tr${x.excluded ? ' class="qz-excluded"' : ''}><th scope="row">${esc((x.submittedAt || x.startedAt || '').slice(0, 10) || '—')}</th><td>${esc(KIND_LABEL[x.kind] || x.kind)}${x.attempt > 1 ? ` (attempt ${x.attempt})` : ''}</td><td>${x.excluded ? `${esc(x.status.replace('_', ' '))}, not counted` : `${x.score} of ${x.max} (${x.percent}%)`}</td><td>${x.levels ? x.levels.map(l => `${esc(l.title || l.topicId)}: ${esc(LEVELS[l.level])}`).join(', ') : '—'}</td></tr>`).join('');
+      return `<section aria-label="Cycle ${j.cycle}"><p class="qz-journey-title"><strong>Cycle ${j.cycle}</strong>, ${esc(j.title)}, ${esc(j.status)}</p>${rows ? `<table class="qz-table" tabindex="0"><caption>Every assessment, with your levels right after it</caption><thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Score</th><th scope="col">Levels after it</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="ln-soon">Nothing taken in this cycle yet.</p>'}</section>`;
     }).join('');
     return `${head({ kicker: esc(S.name || ''), title: 'All tests', sub: "Earlier cycles stay as they were. Each cycle's numbers start at zero.", actions: quiet('home', 'Back to Benchmarks'), focus: true })}${blocks || '<p class="ln-soon">Nothing taken yet.</p>'}`;
   }
@@ -449,10 +451,10 @@
   }
   function genBanner(S) {
     const g = S.gen; if (!g) return '';
-    if (g.running) return `<p class="qz-gen-status" role="status" data-qz-gen-status>Writing questions · topic ${g.i} of ${g.total}${g.topic ? ` · ${esc(g.topic)}` : ''}. You can keep working.</p>`;
+    if (g.running) return `<p class="qz-gen-status" role="status" data-qz-gen-status>Writing questions, topic ${g.i} of ${g.total}${g.topic ? `: ${esc(g.topic)}` : ''}. You can keep working.</p>`;
     if (!g.saved.length) return `<p class="qz-gen-status" role="status">${g.exhausted === g.total && !g.error ? 'Every fact in these topics already has a question. Add a file or notes for more.' : `No usable questions this time${g.error ? `: ${esc(g.error)}` : ''}. Try again, or add a file or notes to the topic.`}</p>`;
     const left = S.allQuestions.filter(q => g.saved.includes(q.id) && q.review === 'unreviewed').length;
-    return `<div class="qz-gen-done" role="status"><span><strong>${g.saved.length} new question${g.saved.length === 1 ? '' : 's'}</strong>${left ? ` · ${left} waiting for your review (practice can use them now; tests need approval)` : ' · all reviewed'}</span>${left ? `<span class="qz-row">${btn('ai-approve-all', `Approve all ${left}`)}${S.mode === 'bank' ? '' : ghost('bank', 'Review')}</span>` : ''}</div>`;
+    return `<div class="qz-gen-done" role="status"><span><strong>${g.saved.length} new question${g.saved.length === 1 ? '' : 's'}</strong>${left ? `, ${left} waiting for your review (practice can use them now; tests need approval)` : ', all reviewed'}</span>${left ? `<span class="qz-row">${btn('ai-approve-all', `Approve all ${left}`)}${S.mode === 'bank' ? '' : ghost('bank', 'Review')}</span>` : ''}</div>`;
   }
   function startDots(S) {
     clearInterval(S.genTick);
@@ -469,7 +471,7 @@
     startDots(S); paint(S); say('Writing questions.');
     for (const id of ids) {
       S.gen.i++; S.gen.topic = (S.topics.find(t => String(t.id) === id) || {}).title || '';
-      const st = hostOf(S) && hostOf(S).querySelector('[data-qz-gen-status]'); if (st) st.textContent = `Writing questions · topic ${S.gen.i} of ${S.gen.total} · ${S.gen.topic}. You can keep working.`;
+      const st = hostOf(S) && hostOf(S).querySelector('[data-qz-gen-status]'); if (st) st.textContent = `Writing questions, topic ${S.gen.i} of ${S.gen.total}: ${S.gen.topic}. You can keep working.`;
       try { const out = await D().questionsGenerate({ subjectId: S.subjectId, topicId: id, types: GEN_TYPES, dimensions: GEN_DIMS, count: 25 }); S.gen.saved.push(...out.saved.map(q => q.id)); S.gen.rejected += out.rejected.length; if (out.exhausted) S.gen.exhausted = (S.gen.exhausted || 0) + 1; }
       catch (error) { S.gen.error = error.message; }
     }
@@ -491,7 +493,7 @@
       return '';
     };
     const rows = list.map(x => `<li class="qz-q"><p class="qz-q-prompt">${esc(plainTf(x) ? x.payload.statement : x.prompt)}</p>${preview(x)}<p class="ln-soon">${[esc(TYPES[x.type] || x.type), esc(topicTitle(x.topicId)), esc(x.dimension), ['', 'easy', 'medium', 'hard'][x.difficulty] || '', x.used ? 'used in an assessment' : '', x.status === 'retired' ? 'retired' : '', x.review !== 'approved' ? esc(x.review) : ''].filter(Boolean).join(', ')}</p>
-      <span class="qz-row">${x.review === 'unreviewed' ? `<span class="qz-chip">AI · not reviewed</span>${btn('q-approve', 'Approve', `data-id="${esc(x.id)}"`)}${ghost('q-reject', 'Reject', `data-id="${esc(x.id)}"`)}` : x.review === 'rejected' ? `<span class="qz-chip">Rejected</span>${ghost('q-approve', 'Approve instead', `data-id="${esc(x.id)}"`)}` : ''}${ghost('edit', 'Edit', `data-id="${esc(x.id)}"`)}${x.status === 'active' ? ghost('retire', 'Retire', `data-id="${esc(x.id)}"`) : ghost('restore', 'Restore', `data-id="${esc(x.id)}"`)}${x.used ? '' : ghost('delete', 'Delete', `data-id="${esc(x.id)}"`)}</span>${S.confirmDelete === x.id ? `<span class="qz-confirm" role="alert">Delete this question for good? ${btn('delete-yes', 'Delete', `data-id="${esc(x.id)}"`)} ${ghost('delete-no', 'Keep')}</span>` : ''}</li>`).join('');
+      <span class="qz-row">${x.review === 'unreviewed' ? `<span class="qz-chip">AI, not reviewed</span>${btn('q-approve', 'Approve', `data-id="${esc(x.id)}"`)}${ghost('q-reject', 'Reject', `data-id="${esc(x.id)}"`)}` : x.review === 'rejected' ? `<span class="qz-chip">Rejected</span>${ghost('q-approve', 'Approve instead', `data-id="${esc(x.id)}"`)}` : ''}${ghost('edit', 'Edit', `data-id="${esc(x.id)}"`)}${x.status === 'active' ? ghost('retire', 'Retire', `data-id="${esc(x.id)}"`) : ghost('restore', 'Restore', `data-id="${esc(x.id)}"`)}${x.used ? '' : ghost('delete', 'Delete', `data-id="${esc(x.id)}"`)}</span>${S.confirmDelete === x.id ? `<span class="qz-confirm" role="alert">Delete this question for good? ${btn('delete-yes', 'Delete', `data-id="${esc(x.id)}"`)} ${ghost('delete-no', 'Keep')}</span>` : ''}</li>`).join('');
     const topics = S.topics.map(t => `<option value="${esc(t.id)}"${String(f.topicId) === String(t.id) ? ' selected' : ''}>${esc(t.title)}</option>`).join('');
     const types = Object.keys(TYPES).map(k => `<option value="${k}"${f.type === k ? ' selected' : ''}>${TYPES[k]}</option>`).join('');
     const topicOpts = S.topics.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('');
@@ -503,7 +505,7 @@
 
   function templatesView(S) {
     const T = S.templates || { drafts: [], analysed: 0, files: 0 };
-    const rows = T.drafts.map(d => `<li class="qz-q"><p class="qz-q-prompt">${esc(d.prompt)}</p><p class="ln-soon">${esc(TYPES[d.type] || d.type)} · from "${esc((d.source[0] || {}).section || '')}" · “${esc((d.source[0] || {}).quote || '')}”</p>
+    const rows = T.drafts.map(d => `<li class="qz-q"><p class="qz-q-prompt">${esc(d.prompt)}</p><p class="ln-soon">${esc(TYPES[d.type] || d.type)}, from "${esc((d.source[0] || {}).section || '')}": “${esc((d.source[0] || {}).quote || '')}”</p>
       <span class="qz-row">${btn('tpl-accept', 'Accept', `data-id="${esc(d.id)}"`)}${ghost('tpl-skip', 'Skip', `data-id="${esc(d.id)}"`)}</span></li>`).join('');
     const empty = !T.files ? 'These topics have no file yet. Upload a file as a topic and its analysis will give drafts here.' : !T.analysed ? 'Your files are still being analysed. Try again in a moment.' : 'No more drafts: everything useful is already in your bank.';
     return `${head({ kicker: 'Question bank', title: 'Template drafts', sub: "Built from your files' sections and key points, with no AI. Nothing is saved until you accept it." })}
@@ -603,9 +605,11 @@
   }
 
   /* What the sheet under a checked answer says: the verdict, why, and where it is in the student's file. */
+  /* A right second try scores half of the points; it is still right. */
+  const isRight = f => f.status === 'graded' && f.score >= f.max * (f.attempt === 2 ? 0.5 : 1);
   function verdictOf(f) {
     if (f.status === 'pending') return { tone: 'wait', word: 'Compare with the model answer' };
-    if (f.score >= f.max) return { tone: 'right', word: f.attempt === 2 ? 'Right on the second try' : 'Correct' };
+    if (isRight(f)) return { tone: 'right', word: f.attempt === 2 ? 'Right on the second try' : 'Correct' };
     return { tone: 'wrong', word: f.category === 'not_known' ? 'Now you know' : f.score > 0 ? 'Partly right' : 'Not quite' };
   }
   function feedbackView(S, item, f) {
@@ -632,14 +636,14 @@
     if (q.type === 'matching') return (response.pairs || []).length === ((q.payload && q.payload.left) || []).length;
     return false;
   };
-  const markFx = (S, item) => { const c = S.quiz.checked[item.id]; if (c && c.status === 'graded') S.quiz.fx = { id: item.id, kind: c.score >= c.max ? 'right' : 'wrong' }; };
+  const markFx = (S, item) => { const c = S.quiz.checked[item.id]; if (c && c.status === 'graded') S.quiz.fx = { id: item.id, kind: isRight(c) ? 'right' : 'wrong' }; };
   async function autoCheck(S) {
     const Q = S.quiz; if (!Q || Q.checking) return; Q.checking = true;
     try {
       if (!(await saveNow(S))) { paint(S); return; }
       const item = Q.assessment.items[Q.index];
       Q.checked[item.id] = await D().assessmentCheck({ assessmentId: Q.assessment.id, itemId: item.id }); markFx(S, item); paint(S);
-      say(Q.checked[item.id].status === 'graded' ? (Q.checked[item.id].score >= Q.checked[item.id].max ? 'Correct.' : 'Not quite.') : 'Compare with the model answer.');
+      say(Q.checked[item.id].status === 'graded' ? (isRight(Q.checked[item.id]) ? 'Correct.' : 'Not quite.') : 'Compare with the model answer.');
     } catch (error) { fail(S, error); } finally { Q.checking = false; }
   }
   function quizView(S) {
@@ -648,7 +652,7 @@
     const last = Q.index === items.length - 1; const kind = Q.assessment.kind;
     const practice = kind === 'practice'; const checked = Q.checked[item.id];
     const topic = (S.topics.find(t => String(t.id) === String(item.topicId)) || {}).title || '';
-    const result = it => { const c = Q.checked[it.id]; return !c ? null : c.status !== 'graded' ? 'pending' : c.score >= c.max ? 'right' : 'wrong'; };
+    const result = it => { const c = Q.checked[it.id]; return !c ? null : c.status !== 'graded' ? 'pending' : isRight(c) ? 'right' : 'wrong'; };
     const rights = items.filter(it => result(it) === 'right').length; const wrongs = items.filter(it => result(it) === 'wrong').length;
     let streak = 0; if (practice) for (let i = Q.index; i >= 0 && result(items[i]) === 'right'; i--) streak++;
     const fx = Q.fx && Q.fx.id === item.id ? Q.fx.kind : ''; // 'right' | 'wrong' just now: play the motion once
@@ -665,7 +669,7 @@
     const timer = Q.left != null ? `<span class="qz-timer" data-qz-timer role="timer" aria-label="Time left">${clock(Q.left)}</span>` : '';
     const enter = Q.shownIndex === Q.index ? '' : Q.shownIndex == null || Q.shownIndex < Q.index ? ' enter-next' : ' enter-prev';
     Q.shownIndex = Q.index;
-    const verdict = checked && checked.status === 'graded' ? (checked.score >= checked.max ? 'right' : 'wrong') : '';
+    const verdict = checked && checked.status === 'graded' ? (isRight(checked) ? 'right' : 'wrong') : '';
     const onward = last ? big('submit', practice ? 'See results' : 'Submit') : big('next', `Next question${ICON.next}`);
     const primary = practice && !checked ? (instantType(item) ? '' : big('check', 'Check')) : onward;
     const prev = Q.index ? btn('prev', 'Back', '', 'btn btn-quiet') : '';
@@ -751,7 +755,7 @@
   }
   function attemptsTable(R) {
     if (!R.attempts || !R.attempts.length) return '';
-    const rows = R.attempts.map(a => `<tr><th scope="row">${a.attempt}${a.result.test ? ' (test)' : ''}</th><td>${a.result.percent}%</td><td>${a.result.passMarkPercent == null ? '—' : `${a.result.passMarkPercent}%`}</td><td>${a.result.passed === null ? '—' : a.result.passed ? 'Passed' : 'Not passed'}</td><td>${a.result.timeUsedSeconds == null ? '—' : clock(a.result.timeUsedSeconds)}</td><td>${a.topics.map(t => `${esc(t.title || t.topicId)} ${t.percent == null ? '—' : `${t.percent}%`}`).join(' · ')}</td></tr>`).join('');
+    const rows = R.attempts.map(a => `<tr><th scope="row">${a.attempt}${a.result.test ? ' (test)' : ''}</th><td>${a.result.percent}%</td><td>${a.result.passMarkPercent == null ? '—' : `${a.result.passMarkPercent}%`}</td><td>${a.result.passed === null ? '—' : a.result.passed ? 'Passed' : 'Not passed'}</td><td>${a.result.timeUsedSeconds == null ? '—' : clock(a.result.timeUsedSeconds)}</td><td>${a.topics.map(t => `${esc(t.title || t.topicId)} ${t.percent == null ? '—' : `${t.percent}%`}`).join(', ')}</td></tr>`).join('');
     return `<table class="qz-table" tabindex="0"><caption>Every final attempt, side by side</caption><thead><tr><th scope="col">Attempt</th><th scope="col">Score</th><th scope="col">Pass mark</th><th scope="col">Result</th><th scope="col">Time</th><th scope="col">By topic</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
   /* The kinds of mistakes, in words and counts. (Which topics are weak is in "By topic" beside it.) */
@@ -767,14 +771,15 @@
   }
   function aiGradeBlock(i, a) {
     const f = a.feedback || {}; const reasons = f.reasons || {};
-    const crit = (a.criteria || []).map(c => `<li>${esc((i.snapshot.payload.rubric || []).find(r => r.id === c.id)?.criterion || c.id)}: <strong>${esc(c.verdict)}</strong>${reasons[c.id] ? ` · ${esc(reasons[c.id])}` : ''}</li>`).join('');
-    return `<div class="qz-feedback"><p><span class="qz-chip">AI grade · provisional</span> confidence ${esc(f.confidence || 'low')}${f.provenance ? ` · ${esc(f.provenance.model)}` : ''}</p><ul class="qz-cats">${crit}</ul>
+    const crit = (a.criteria || []).map(c => `<li>${esc((i.snapshot.payload.rubric || []).find(r => r.id === c.id)?.criterion || c.id)}: <strong>${esc(c.verdict)}</strong>${reasons[c.id] ? `. ${esc(reasons[c.id])}` : ''}</li>`).join('');
+    return `<div class="qz-feedback"><p><span class="qz-chip">AI grade, provisional</span> confidence ${esc(f.confidence || 'low')}${f.provenance ? `, ${esc(f.provenance.model)}` : ''}</p><ul class="qz-cats">${crit}</ul>
       <p class="qz-row">${btn('accept-grade', 'Accept', `data-item="${esc(i.id)}"`)}${ghost('adjust-grade', 'Adjust', `data-item="${esc(i.id)}"`)}</p></div>`;
   }
   /* Results: what was right, the missed questions opened with their answers, and what it changed. */
   function resultsView(S) {
     const R = S.results; const items = R.assessment.items; const t = R.assessment.totals; const kind = R.assessment.kind; const e = R.assessment.exam;
-    const right = items.filter(i => i.answer && i.answer.score != null && i.answer.score >= i.maxScore).length;
+    const secondTry = i => Boolean(i.answer && i.answer.attempt === 2 && i.answer.score != null && i.answer.score >= i.maxScore * 0.5); // right, for half of the points
+    const right = items.filter(i => i.answer && i.answer.score != null && (i.answer.score >= i.maxScore || secondTry(i))).length;
     const pct = t.max ? Math.round((t.score / t.max) * 100) : 0;
     const state = i => { const a = i.answer || {}; return a.gradeStatus === 'pending' ? 'pending' : a.score >= i.maxScore ? 'ok' : a.dontKnow ? 'dk' : a.score > 0 ? 'part' : 'no'; };
     const missed = R.analysis ? R.analysis.items.filter(i => i.category && i.category !== 'guess' && i.questionId) : [];
@@ -785,7 +790,7 @@
     const byTopic = topics.length > 1 ? `<ul class="rs-topics" aria-label="By topic">${topics.map(x => { const on = x === chosen; const p = x.max ? Math.round((x.score / x.max) * 100) : 0; return `<li><button class="rs-topic${on ? ' on' : ''}" type="button" data-qz="result-topic" data-id="${esc(x.topicId)}" aria-pressed="${on}"><span class="rs-topic-name">${esc(x.title)}</span><span class="rs-topic-n">${fmt(x.score)} of ${fmt(x.max)}</span><span class="qz-ov-bar" aria-hidden="true"><i data-pct="${p}" data-bar="qz-result:${esc(R.assessment.id)}:${esc(x.topicId)}"></i></span><span class="rs-topic-level">${esc(LEVELS[x.post.level])}</span></button></li>`; }).join('')}</ul>` : '';
     const review = items.map(i => {
       const a = i.answer || {}; const st = state(i); const q = i.snapshot; const open = st !== 'ok';
-      const word = { pending: 'Waiting for a grade', dk: 'You did not know this one', ok: 'Correct', part: 'Partly correct', no: 'Missed' }[st];
+      const word = { pending: 'Waiting for a grade', dk: 'You did not know this one', ok: 'Correct', part: secondTry(i) ? 'Right on the second try' : 'Partly correct', no: 'Missed' }[st];
       const title = q.type === 'truefalse' && q.payload && q.payload.statement ? q.payload.statement : q.prompt;
       return `<li class="qz-rev ${st}"><details${open ? ' open' : ''}><summary><span class="qz-rev-mark" role="img" aria-label="${word}">${{ pending: ICON.wait, dk: ICON.cross, ok: ICON.check, part: ICON.part, no: ICON.cross }[st]}</span><span class="qz-rev-q">${esc(title)}</span><span class="qz-rev-skill">${esc(BM.SKILLS[i.dimension] || '')}</span></summary>
         <div class="qz-rev-body">${a.gradeStatus === 'provisional' ? aiGradeBlock(i, a) : ''}<p class="qa"><span>${st === 'dk' ? 'You did not know' : `You answered <b>${esc(answerText(q, a.response))}</b>`}</span><span>${['explain', 'essay'].includes(q.type) ? 'Model answer' : 'Correct'} <b>${esc(correctText(q))}</b></span></p>${st === 'part' ? `<p class="ln-soon">${fmt(a.score)} of ${fmt(i.maxScore)} points${a.attempt === 2 ? ', second try' : ''}</p>` : ''}${q.explanation ? `<p class="why">${esc(q.explanation)}</p>` : ''}${srcLink(S, (q.source || [])[0])}</div></details></li>`;
@@ -814,14 +819,14 @@
     const stat = (k, v) => `<div class="qz-sheet-stat"><span>${k}</span><strong>${v}</strong></div>`;
     const preview = !P ? '<p class="qz-sheet-note" role="status">Checking the questions…</p>'
       : P.ok ? `<div class="qz-sheet-stats" aria-hidden="true">${stat('Questions', `${P.count} <small>of ${P.available}</small>`)}${stat('Time limit', P.timeLimitSeconds == null ? 'None' : minutes(P.timeLimitSeconds))}${stat('Pass mark', `${Math.round(P.passMark * 1000) / 10}%`)}${stat('Difficulty', P.meanDifficulty)}</div>
-        <p class="qz-sheet-note sr-only" role="status">${P.count} question${P.count === 1 ? '' : 's'} (${P.available} available) · time limit ${P.timeLimitSeconds == null ? 'none' : minutes(P.timeLimitSeconds)} · pass mark ${Math.round(P.passMark * 1000) / 10}% · average difficulty ${P.meanDifficulty}</p>`
+        <p class="qz-sheet-note sr-only" role="status">${P.count} question${P.count === 1 ? '' : 's'} (${P.available} available), time limit ${P.timeLimitSeconds == null ? 'none' : minutes(P.timeLimitSeconds)}, pass mark ${Math.round(P.passMark * 1000) / 10}%, average difficulty ${P.meanDifficulty}</p>`
         : `<p class="qz-error" role="status">${esc(P.problem)}</p>`;
     const time = [[1, 'Normal'], [1.5, '×1.5'], [2, '×2'], [0, 'No limit']].map(([v, l]) => `<option value="${v}"${Number(E.multiplier) === v ? ' selected' : ''}>${l === '×1.5' || l === '×2' ? `Extra time ${l}` : l === 'No limit' ? 'No time limit' : l}</option>`).join('');
     return `<form class="qz-form qz-sheet" data-qz-form="exam" novalidate>
       ${head({ kicker: `Final exam${E.retakeOf ? ', retake' : ''}${scopeIds(S) ? `, ${esc(scopeLabel(S))}` : ''}`, title: E.retakeOf ? 'Second chance' : 'Show what you know', sub: `${E.retakeOf ? 'Questions from earlier finals are avoided when enough others exist.' : 'Questions you saw in your pre-test are avoided.'} The clock starts when you press Start and cannot be paused.` })}
       <div class="qz-sheet-row"><span class="qz-sheet-label">Questions</span><div class="qz-sheet-ctl"><input class="field qz-num" name="count" type="number" min="1" max="100" value="${esc(E.count)}" aria-label="Questions (${P ? P.min : 50}–${P ? P.max : 100})"><span class="qz-sheet-hint">${P ? P.min : 50}–${P ? P.max : 100}${E.test ? ', any number for a test final' : ''}</span></div></div>
       <div class="qz-sheet-row"><span class="qz-sheet-label">Time</span><div class="qz-sheet-ctl"><select class="field" name="multiplier" aria-label="Time">${time}</select></div></div>
-      <div class="qz-sheet-row"><span class="qz-sheet-label">Mode</span><div class="qz-sheet-ctl"><label class="qz-toggle${E.test ? ' on' : ''}"><input type="checkbox" name="test"${E.test ? ' checked' : ''}><span>Test final · a short practice run</span></label></div></div>
+      <div class="qz-sheet-row"><span class="qz-sheet-label">Mode</span><div class="qz-sheet-ctl"><label class="qz-toggle${E.test ? ' on' : ''}"><input type="checkbox" name="test"${E.test ? ' checked' : ''}><span>Test final, a short practice run</span></label></div></div>
       ${preview}
       <div class="qz-sheet-foot">${ghost('home', 'Cancel')}<button class="btn qz-go" type="submit" data-qz-focus${P && P.ok ? '' : ' disabled'}>Start</button></div>
     </form>`;
@@ -962,7 +967,7 @@
   }
   async function begin(S, kind, title, config, extra = {}) {
     if (['diagnostic', 'practice', 'final'].includes(kind) && !config.only && !config.topicIds && scopeIds(S)) {
-      config = { ...config, topicIds: scopeIds(S) }; title = `${title} · ${scopeLabel(S)}`.slice(0, 120);
+      config = { ...config, topicIds: scopeIds(S) }; title = `${title}: ${scopeLabel(S)}`.slice(0, 120);
     }
     const journey = S.journey || await D().journeyCreate({ subjectId: S.subjectId });
     const made = await D().assessmentCreate({ subjectId: S.subjectId, journeyId: journey.id, kind, title, config, ...extra });
