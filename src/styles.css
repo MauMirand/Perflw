@@ -595,6 +595,9 @@ select.field { appearance: none; padding-right: 36px; background: var(--card) ur
 .dl-block { all: unset; box-sizing: border-box; position: absolute; top: calc(var(--flags) + 2px + var(--lane) * (80px / var(--lanes))); height: calc(80px / var(--lanes) - 2px); min-width: 26px; margin-left: 1px; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 12px; border-radius: 12px; overflow: hidden; background: var(--tone-bg); color: var(--tone-fg); font-size: 13px; line-height: 1.3; cursor: pointer; transition: filter 140ms ease; }
 .dl-block strong { position: relative; font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
 .dl-block strong, .dl-block span:not(.dl-gone) { position: relative; z-index: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A block too short for even two letters shows none; its name is in the tooltip and for screen readers. */
+.dl-block { container-type: inline-size; }
+@container (max-width: 26px) { .dl-block strong, .dl-block span:not(.dl-gone) { opacity: 0; } }
 .dl-block.tight { flex-direction: row; justify-content: flex-start; align-items: center; gap: 8px; border-radius: 9px; }
 .dl-block.running { background: var(--tone-live); color: var(--live-ink); }
 .dl-gone { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(8, 8, 14, .36); }
