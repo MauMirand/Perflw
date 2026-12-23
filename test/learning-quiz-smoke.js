@@ -93,7 +93,7 @@ async function submitAndGrade(ticks) {
 
 async function main() {
   const port = await freePort();
-  child = spawn(exe, ['.', `--remote-debugging-port=${port}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows'], {
+  child = spawn(exe, ['.', `--remote-debugging-port=${port}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], {
     cwd: appDir, env: { ...process.env, PERFLW_TEST_USER_DATA: root }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
   child.stderr.on('data', c => { stderr += c.toString(); });
   let endpoint;
@@ -296,11 +296,22 @@ async function main() {
   assert.ok(await evaluate("document.querySelectorAll('.qz-rev').length === " + n), 'every question is reviewed');
   assert.ok(await evaluate("/Not assessed|Emerging|Developing|Proficient|Mastered/.test(document.querySelector('.qz-table').textContent)"), 'a level per topic');
   step(`results: ${score}${graded ? ' (self-graded)' : ''}`);
+  // Bars and the ring show the real score. They were always full while the page's CSP dropped their inline styles.
+  await sleep(900);
+  const drawn = await evaluate(`(() => {
+    const bars = [...document.querySelectorAll('.qz-results .qz-ov-bar i[data-pct]')].map(i => [Number(i.dataset.pct), Math.round(i.getBoundingClientRect().width / i.parentElement.getBoundingClientRect().width * 100)]);
+    const fill = document.querySelector('.qz-ring .fill'); const dash = parseFloat(getComputedStyle(fill).strokeDashoffset);
+    return { bars, dash, to: Number(fill.dataset.ringTo) };
+  })()`);
+  assert.ok(drawn.bars.length > 0, 'a bar per topic');
+  for (const [want, got] of drawn.bars) assert.ok(Math.abs(want - got) <= 2, `bar shows ${want}%, drawn ${got}%`);
+  assert.ok(Math.abs(drawn.dash - drawn.to) <= 1, `ring drawn to its score (${JSON.stringify(drawn)})`);
   await shoot('quiz-5-results');
   // Mistake analysis and deterministic targeted notes (no AI).
   await waitFor("!!document.querySelector('.qz-analysis') && /Did not know/.test(document.querySelector('.qz-analysis').textContent)", 'analysis names the mistake category');
   await click('[data-qz="notes-make"]');
-  await waitFor("/Targeted note: /.test(document.querySelector('.qz-md') ? document.querySelector('.qz-md').textContent : '')", 'targeted note written');
+  await waitFor("/Targeted note: /.test(document.querySelector('.qz-q-prompt')?.textContent || '') && !!document.querySelector('.qz-md')", 'targeted note written');
+  assert.ok(await evaluate("!!document.querySelector('.qz-md .md-h') && !/^#|\\*\\*/m.test(document.querySelector('.qz-md').innerText)"), 'the note is formatted, not raw Markdown');
   assert.ok(await evaluate("/You answered/.test(document.querySelector('.qz-md').textContent)"), 'the note quotes the mistake');
   step('analysis: mistake categories, weak topics, targeted notes written without AI');
   await shoot('quiz-5b-notes');

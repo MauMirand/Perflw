@@ -179,6 +179,7 @@ async function run() {
   report.push(`topic open → page ${opened.page}, highlight over "${opened.text}" (${opened.fromTop}px from top of ${opened.boxH}px)`);
   assert.match(opened.text, /Membrane Proteins/i);
   assert.ok(opened.visible, 'highlight on screen');
+  assert.ok(await evaluate("document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollTop === 0 && document.body.scrollTop === 0"), 'opening a PDF leaves the window itself unscrolled');
   await evaluate("window.__view = document.querySelector('.ln-pdfv'); window.__canvas = document.querySelector('.ln-pdfv-page canvas'); true");
   await waitFor("document.querySelectorAll('.ls-point').length >= 4", 'key points listed', 30000);
   await screenshot('P1-topic-open');
@@ -246,7 +247,10 @@ async function run() {
   const ask = await evaluate("(window.__ask.done = true, { ...window.__ask, answer: [...document.querySelectorAll('.ls-turn')].at(-1).querySelector('.ls-a').textContent.trim().slice(0, 140) })");
   report.push(`ask: ${ask.frames} frames while streaming; turns redrawn while streaming: ${mid.removed}; animations: ${ask.anims} (${(ask.names || []).join(', ')}); label shown: ${ask.labels} frames; answer: "${ask.answer}"`);
   assert.equal(mid.removed, 0, 'no turn is redrawn while the reply streams');
-  assert.ok(ask.anims <= 1, 'only the new question animates in');
+  // The activity block (Thinking, one row per task) has its own entrances: each task row comes in once, never again on a token.
+  const names = ask.names || []; const rows = names.filter(n => n.startsWith('ag-in:')).length;
+  assert.ok(names.filter(n => !n.startsWith('ag-')).length <= 1, 'only the new question animates in');
+  assert.ok(rows <= await evaluate("[...document.querySelectorAll('.ls-turn')].at(-1).querySelectorAll('.ag-task').length"), `each task row animates in once (${names.join(', ')})`);
   assert.equal(ask.labels, 0, 'the ANSWER: label never shows');
   assert.ok(ask.removed <= 1, 'only the finished turn is swapped in');
   await screenshot('P4-ask-done');

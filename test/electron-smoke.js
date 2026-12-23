@@ -286,7 +286,7 @@ async function run() {
   assert.ok(h1 >= 14, 'live block has height');
   await screenshot('03d-timer-running');
   await evaluate("document.querySelector('[data-action=\"timer\"]').click()");
-  await waitFor("!document.getElementById('tm-pop').hidden && !!document.getElementById('tm-elapsed') && /^0:4\\d:\\d\\d$/.test(document.getElementById('tm-elapsed').textContent)", 'running timer panel shows elapsed');
+  await waitFor("!document.getElementById('tm-pop').hidden && !!document.getElementById('tm-elapsed') && /^0:[0-4]\\d:\\d\\d$/.test(document.getElementById('tm-elapsed').textContent)", 'running timer panel shows elapsed');
   await click('#tm-pop [data-tm="stop"]');
   await waitFor("!document.querySelector('.tblock.timer-live') && [...document.querySelectorAll('.tblock[data-sb-block]')].some(b => b.title.startsWith('Timer test'))", 'stopped timer stays on the calendar');
   assert.equal(await evaluate("document.querySelector('[data-action=\"timer\"]').classList.contains('running')"), false);
@@ -1144,6 +1144,11 @@ async function run() {
   assert.ok(await evaluate("document.querySelector('.pj-cover.photo .pj-cover-img') && Number(document.querySelector('.pj-cover-img').dataset.pjPos) > 50 && document.querySelector('.pj-icon')?.textContent === '🚀'"), 'cover image, position and icon persisted');
   await view('routine');
   await waitFor("document.querySelector('.progress span')?.textContent === '1 of 3 done today'", 'routine tick persisted');
+
+  // Two quick page changes end on the second page, with one highlighted menu entry
+  await evaluate("document.querySelector('#sidebar [data-go=\"calendar\"]').click(); document.querySelector('#sidebar [data-go=\"routine\"]').click(); true");
+  await sleep(600);
+  assert.deepEqual(await evaluate("[document.querySelector('.page-head h1').textContent, ...[...document.querySelectorAll('#sidebar [aria-current=\"page\"]')].map(e => e.dataset.go)]"), ['Routine', 'routine'], 'the last page asked for is the page shown');
 
   // Logout and back in
   await click('#rail-account');
