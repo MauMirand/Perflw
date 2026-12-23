@@ -195,6 +195,11 @@
     else if (kind === 'practice') await begin(S, 'practice', 'Practice', { count: Math.min(10, Math.max(5, nTopics * 3)) });
     else { S.exam = { ...S.exam, retakeOf: undefined, preview: null }; S.mode = 'examSetup'; paint(S); await refreshPreview(S); }
   }
+  /* Bar widths and the score ring: set here because the page's CSP blocks style="…" in markup. */
+  function dress(root) {
+    window.PerflwMotion.fill(root);
+    root.querySelectorAll('[data-ring-len]').forEach(el => { el.style.setProperty('--len', el.dataset.ringLen); el.style.setProperty('--to', el.dataset.ringTo); });
+  }
   function paint(S) {
     const host = hostOf(S); if (!host) return;
     const body = (VIEWS[S.mode] || homeView)(S);
@@ -208,6 +213,7 @@
     paintBar(S);
     const main = host.querySelector('[data-qz-content]');
     main.innerHTML = `<section class="qz" aria-label="Quizzes and exams">${S.errors ? `<p class="qz-error" role="alert">${esc(S.errors)}</p>` : ''}${body}</section>`;
+    dress(main);
     if (S.shown !== S.mode) { S.shown = S.mode; main.scrollTop = 0; }
     runFx(S);
     paintSide(S).catch(() => {});
@@ -330,7 +336,7 @@
     else if (!L) latest = card('Latest result', '', waiting);
     else {
       const verdict = L.exam && L.exam.passed !== null && L.exam.passed !== undefined ? `<span class="${L.exam.passed ? 'qz-pass' : 'qz-fail'}">${L.exam.passed ? '✓ Passed' : '✗ Not passed'}</span> · ` : '';
-      const rows = L.topics.map(t => `<li><span>${esc(t.title)}</span><span class="qz-ov-bar" aria-hidden="true"><i style="width:${pct(t.score, t.max)}%"></i></span><span class="qz-ov-num">${fmt(t.score)}/${fmt(t.max)} · ${pct(t.score, t.max)}%</span></li>`).join('');
+      const rows = L.topics.map(t => `<li><span>${esc(t.title)}</span><span class="qz-ov-bar" aria-hidden="true"><i data-pct="${pct(t.score, t.max)}" data-bar="qz-latest:${esc(L.id)}:${esc(t.topicId)}"></i></span><span class="qz-ov-num">${fmt(t.score)}/${fmt(t.max)} · ${pct(t.score, t.max)}%</span></li>`).join('');
       latest = card('Latest result', KIND_LABEL[L.kind] || L.kind, `<p class="qz-ov-line"><strong>${esc(L.title)}</strong> · ${esc(date(L.submittedAt))} · ${verdict}${fmt(L.score)} of ${fmt(L.max)} points (${pct(L.score, L.max)}%)</p>
         <p class="qz-ov-h">Topics</p><ul class="qz-ov-topics">${rows || '<li>—</li>'}</ul>`,
         `<span class="qz-row">${S.targeted.length ? ghost('notes', `Targeted notes (${S.targeted.length})`) : ''}${ghost('results', 'Open results', `data-id="${esc(L.id)}"`)}</span>`);
@@ -475,9 +481,17 @@
     }).join('');
     return `<p class="qz-score" tabindex="-1" data-qz-focus>History</p>${blocks || '<p class="ln-soon">No journey yet.</p>'}<p class="ln-soon">Earlier cycles stay as they were; each cycle's statistics start at zero.</p><div class="qz-row">${ghost('home', 'Back')}</div>`;
   }
+  /* A targeted note is Markdown the app wrote. chat-render.js escapes everything before it adds tags; charts and embeds are
+     off. The note's own "# title" is dropped because the title is already shown above it. */
+  function noteHtml(text) {
+    const body = String(text || '').replace(/^\s*#\s+[^\n]*\n+/, '');
+    if (!body.trim()) return '<p>(empty)</p>';
+    const R = window.PerflwRender;
+    return R ? R.markdown(body, { visuals: false }).html : `<p>${esc(body)}</p>`;
+  }
   function notesView(S) {
     const notes = S.notesShown || [];
-    const items = notes.map(n => `<li class="qz-q"><p class="qz-q-prompt">${esc(n.title)}</p><pre class="qz-md">${esc(n.text || '(empty)')}</pre></li>`).join('');
+    const items = notes.map(n => `<li class="qz-q"><p class="qz-q-prompt">${esc(n.title)}</p><div class="qz-md md">${noteHtml(n.text)}</div></li>`).join('');
     return `<p class="ln-soon" role="status">Built from your own mistakes, with no AI. Each note says what you answered, the right answer and why.</p><ul class="qz-qlist">${items || '<li>No notes yet.</li>'}</ul><div class="qz-row">${ghost('home', 'Back', 'data-qz-focus')}</div>`;
   }
 
@@ -695,7 +709,7 @@
   /* Motion after a check (owner: "addicting and satisfying" when right, "intense" when wrong). Runs once per check; reduced motion
      keeps only the colours. Right: the row pops, a check draws itself, a burst of sparks, the segment fills, the counter bumps.
      Wrong: the row and card shake, a red flash pulses over the screen, the counter bumps; the right answer is then outlined. */
-  const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+  const calm = () => window.PerflwMotion.reduced(); // the setting in Perflw wins over the system's
   function countUp(S) {
     const el = S.mode === 'results' && hostOf(S) && hostOf(S).querySelector('[data-qz-count-to]'); if (!el || el.dataset.done || calm()) return;
     el.dataset.done = '1'; const to = Number(el.dataset.qzCountTo); const t0 = performance.now();
@@ -791,10 +805,10 @@
     const e = R.assessment.exam; const passed = e && e.passed !== null && e.passed !== undefined ? e.passed : null;
     const tone = passed === false ? 'no' : passed === true || pct >= 75 ? 'ok' : pct >= 50 ? 'mid' : 'no';
     const C = 2 * Math.PI * 52;
-    const ring = `<svg class="qz-ring ${tone}" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="track"/><circle cx="60" cy="60" r="52" class="fill" style="--len:${C.toFixed(1)};--to:${(C * (1 - pct / 100)).toFixed(1)}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - pct / 100)).toFixed(1)}"/></svg>`;
+    const ring = `<svg class="qz-ring ${tone}" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="track"/><circle cx="60" cy="60" r="52" class="fill" data-ring-len="${C.toFixed(1)}" data-ring-to="${(C * (1 - pct / 100)).toFixed(1)}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - pct / 100)).toFixed(1)}"/></svg>`;
     const topicRows = (R.mastery.topics || []).map(x => {
       const its = items.filter(i => String(i.topicId) === String(x.topicId)); const sc = its.reduce((a, i) => a + ((i.answer && i.answer.score) || 0), 0); const mx = its.reduce((a, i) => a + i.maxScore, 0);
-      return `<tr><th scope="row">${esc(x.title || x.topicId)}</th><td class="qz-bar-cell">${mx ? `<span class="qz-ov-bar"><i style="width:${Math.round((sc / mx) * 100)}%"></i></span> <span class="qz-bar-pct">${Math.round((sc / mx) * 100)}%</span>` : ''}</td><td><span class="qz-chip lv-${esc(x.level)}">${esc(LEVELS[x.level] || x.level)}</span></td><td>${x.items} item${x.items === 1 ? '' : 's'}</td></tr>`;
+      return `<tr><th scope="row">${esc(x.title || x.topicId)}</th><td class="qz-bar-cell">${mx ? `<span class="qz-ov-bar"><i data-pct="${Math.round((sc / mx) * 100)}" data-bar="qz-result:${esc(R.assessment.id)}:${esc(x.topicId)}"></i></span> <span class="qz-bar-pct">${Math.round((sc / mx) * 100)}%</span>` : ''}</td><td><span class="qz-chip lv-${esc(x.level)}">${esc(LEVELS[x.level] || x.level)}</span></td><td>${x.items} item${x.items === 1 ? '' : 's'}</td></tr>`;
     }).join('');
     const review = items.map((i, n) => {
       const a = i.answer || {}; const ok = a.score >= i.maxScore;

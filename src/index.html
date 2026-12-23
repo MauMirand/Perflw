@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="projects.css">
   <link rel="stylesheet" href="schedule-blocks.css">
   <link rel="stylesheet" href="learning.css">
+  <script src="motion.js" defer></script>
   <script src="automation/engine.js" defer></script>
   <script src="ecosystem-ui.js" defer></script>
   <script src="automation.js" defer></script>
@@ -197,7 +198,7 @@
     <div class="search-box" role="dialog" aria-modal="true" aria-label="Search">
       <div class="search-input-row">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5"/><line x1="13" y1="13" x2="17.5" y2="17.5"/></svg>
-        <input id="search-input" type="search" placeholder="Search schedules, to-dos, subjects, projects, routine, chats…" aria-label="Search" autocomplete="off">
+        <input id="search-input" type="search" role="combobox" aria-expanded="true" aria-controls="search-results" aria-autocomplete="list" placeholder="Search schedules, to-dos, subjects, projects, routine, chats…" aria-label="Search" autocomplete="off">
         <kbd>Esc</kbd>
       </div>
       <ul class="search-results" id="search-results" role="listbox" aria-label="Results"></ul>

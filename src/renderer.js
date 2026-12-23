@@ -64,11 +64,15 @@
   try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { /* storage unavailable */ }
   if (!prefs.navGroups || typeof prefs.navGroups !== 'object' || Array.isArray(prefs.navGroups)) prefs.navGroups = {};
   const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* ignore */ } };
-  const reduceMotion = () => prefs.motion === 'on' || (prefs.motion === 'auto' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // Shared motion helpers and the one "is motion allowed" check live in motion.js.
+  const MO = window.PerflwMotion;
+  const reduceMotion = () => MO.reduced();
   function applyMotionPref() {
     document.body.classList.toggle('motion-off', prefs.motion === 'on');
     document.body.classList.toggle('motion-on', prefs.motion === 'off');
+    document.body.classList.toggle('moves', !reduceMotion()); // styles that only make sense with their animation
   }
+  window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', applyMotionPref);
   const fmtTime = hhmm => {
     if (!hhmm) return '';
     const [h, m] = hhmm.split(':').map(Number);
@@ -98,25 +102,41 @@
     view: 'calendar', selected: iso(now), year: now.getFullYear(), month: now.getMonth(),
     items: { plan: [], whim: [], routine: [], activity: [], learning: [] },
     chats: [], archivedChats: [], showArchived: false, activeChat: null, messages: {},
-    editing: null, renamingChat: false, editingProfile: false, justAdded: null, planTime: '', scrollToMorning: true,
+    pending: null, // the page being opened while the old one fades (120 ms); the menu already shows it
+    justTicked: null, editing: null, renamingChat: false, editingProfile: false, justAdded: null, planTime: '', scrollToMorning: true,
     lastToday: iso(now)
   };
 
   // ───────────────────────── toasts / confirm
+  const TOASTS_MAX = 3;
   function toast(message, { error = false, action = null, timeout = 4200 } = {}) {
+    const stack = $('#toasts');
+    // The same message again replaces the old one; more than three at once would cover the page.
+    const open = () => $$('.toast:not(.leaving)', stack);
+    for (const old of open()) if (!action && old.firstChild.textContent === String(message) && !old.querySelector('button')) old.dispatchEvent(new Event('toast-drop'));
+    for (const old of open().slice(0, Math.max(0, open().length - (TOASTS_MAX - 1)))) old.dispatchEvent(new Event('toast-drop'));
     const box = document.createElement('div');
     box.className = `toast${error ? ' error' : ''}`;
     box.setAttribute('role', error ? 'alert' : 'status');
     const text = document.createElement('span'); text.textContent = message; box.append(text);
     let timer;
-    const close = () => { clearTimeout(timer); box.remove(); };
+    const close = () => { clearTimeout(timer); if (!box.classList.contains('leaving')) MO.leave(box, 'leaving', () => box.remove()); };
+    const wait = ms => { clearTimeout(timer); timer = setTimeout(close, ms); };
     if (action) {
       const button = document.createElement('button'); button.type = 'button'; button.textContent = action.label;
-      button.addEventListener('click', () => { close(); action.run(); });
+      button.addEventListener('click', async () => {
+        if (box.classList.contains('leaving')) return;
+        close();
+        try { await action.run(); } catch { /* api() has already shown why */ }
+      });
       box.append(button);
     }
-    $('#toasts').append(box);
-    timer = setTimeout(close, timeout);
+    box.addEventListener('toast-drop', close);
+    // Reading it or reaching for Undo keeps it open.
+    for (const type of ['mouseenter', 'focusin']) box.addEventListener(type, () => clearTimeout(timer));
+    for (const type of ['mouseleave', 'focusout']) box.addEventListener(type, () => wait(1600));
+    stack.append(box);
+    wait(timeout);
   }
   async function api(task, quiet = false) {
     try { return await task(); }
@@ -125,7 +145,9 @@
       throw error;
     }
   }
+  let dropConfirm = null; // answers "no" to the question on screen
   function confirmDialog({ title, text, ok = 'Delete' }) {
+    if (dropConfirm) dropConfirm(); // a second question replaces the first instead of leaving it unanswered
     return new Promise(resolve => {
       const overlay = $('#confirm-overlay');
       $('#confirm-title').textContent = title;
@@ -135,13 +157,15 @@
       const previous = document.activeElement;
       $('#confirm-cancel').focus();
       const finish = value => {
+        dropConfirm = null;
         overlay.hidden = true; overlay.onclick = null; $('#confirm-ok').onclick = null; $('#confirm-cancel').onclick = null;
         document.removeEventListener('keydown', onKey, true);
         if (previous && previous.isConnected) previous.focus();
         resolve(value);
       };
-      const onKey = event => { if (event.key === 'Escape') { event.stopPropagation(); finish(false); } };
+      const onKey = event => { if (event.key === 'Escape') { event.stopPropagation(); finish(false); } else MO.holdTab(event, overlay); };
       document.addEventListener('keydown', onKey, true);
+      dropConfirm = () => finish(false);
       $('#confirm-ok').onclick = () => finish(true);
       $('#confirm-cancel').onclick = () => finish(false);
       overlay.onclick = event => { if (event.target === overlay) finish(false); };
@@ -298,8 +322,11 @@
     if (PJ && !(await PJ.settleAll())) return;
     // Study marks still waiting to be saved are written while the account is still signed in.
     if (window.PerflwAnnotate) await window.PerflwAnnotate.flush();
-    try { await route(await window.account.logout()); }
-    catch (error) { toast(error.message, { error: true }); }
+    let state;
+    try { state = await window.account.logout(); }
+    catch (error) { toast(error.message || 'You could not be signed out. Try again.', { error: true }); return; } // still signed in: keep the page as it is
+    await route(state);
+    MO.forget();
     S.items = { plan: [], whim: [], routine: [], activity: [], learning: [] }; S.chats = []; S.archivedChats = []; S.messages = {}; S.activeChat = null;
     if (AF) AF.reset();
     if (CH) CH.reset();
@@ -341,6 +368,7 @@
   }
   async function updateItem(id, changes) {
     const updated = await api(() => window.plannerData.update(id, changes));
+    if (changes.doneOn) S.justTicked = id;
     const list = S.items[updated.kind];
     const index = list.findIndex(x => x.id === id);
     if (index >= 0) list[index] = updated;
@@ -367,38 +395,51 @@
 
   // ───────────────────────── navigation & rendering
   let swapTimer = null;
-  function go(view, { focus, force = false } = {}) {
+  const PAGE_ORDER = ['home', 'calendar', 'routine', 'activities', 'analytics', 'learning', 'whim', 'automation', 'agents', 'skills', 'chat', 'settings'];
+  const navView = () => S.pending || S.view;
+  /* Opens a page. `then` runs once the page is on screen, for anything that opens on top of it. */
+  function go(view, { focus, force = false, then = null } = {}) {
     // Leaving the Agents or Skills page with unsaved file or settings edits asks first.
     if (!force && AF && view !== S.view && (S.view === 'agents' || S.view === 'skills') && AF.hasUnsaved()) {
-      confirmDialog({ title: 'Discard unsaved changes?', text: 'Your edits have not been saved.' }).then(ok => { if (ok) { AF.discardUnsaved(); go(view, { focus, force: true }); } });
+      confirmDialog({ title: 'Discard unsaved changes?', text: 'Your edits have not been saved.' }).then(ok => { if (ok) { AF.discardUnsaved(); go(view, { focus, force: true, then }); } });
       return;
     }
     closeLayers();
     cancelHomeDrag(true); // a Today card held mid-drag goes back without saving
-    if (view === S.view && !focus) return;
-    if (PJ && S.view === 'whim' && view !== 'whim') PJ.flush(); // project edits stay in their tab; this only saves them
-    clearTimeout(swapTimer);
     const stage = $('#stage');
+    clearTimeout(swapTimer);
+    if (view === S.view && !focus) {
+      // Back to the page still on screen before the other one opened: stay here.
+      if (S.pending) { S.pending = null; stage.className = 'stage'; renderRail(); renderSidebar(); }
+      if (then) then();
+      return;
+    }
+    if (PJ && S.view === 'whim' && view !== 'whim') PJ.flush(); // project edits stay in their tab; this only saves them
+    const from = PAGE_ORDER.indexOf(S.view); const to = PAGE_ORDER.indexOf(view);
     const apply = () => {
       if (SB) SB.close();
+      S.pending = null;
       S.view = view; S.editing = null; S.renamingChat = false; S.editingProfile = false;
       prefs.view = view; savePrefs();
       if (view === 'calendar') S.scrollToMorning = true;
-      renderAll(true);
+      renderAll(true, from === to ? '' : from < to ? 'from-below' : 'from-above');
       revealNavGroupOf(view);
       $('#main-panel').scrollTop = 0;
       if (focus) focusLater(focus);
+      if (then) then();
     };
     if (view === S.view || reduceMotion()) { apply(); return; }
+    // The menu answers the click at once; the page follows after its short fade.
+    S.pending = view; renderRail(); renderSidebar();
     stage.className = 'stage view-out';
     swapTimer = setTimeout(apply, 120);
   }
   function focusLater(id) { requestAnimationFrame(() => { const el = document.getElementById(id); if (el) el.focus(); }); }
 
-  function renderAll(animate = false) {
+  function renderAll(animate = false, direction = '') {
     renderRail();
     renderSidebar();
-    renderStage(animate);
+    renderStage(animate, direction);
   }
   function rerender({ focus } = {}) {
     const panel = $('#main-panel');
@@ -406,16 +447,18 @@
     const active = document.activeElement;
     const restore = active && active.dataset && active.dataset.action && active.dataset.id ? `[data-action="${active.dataset.action}"][data-id="${CSS.escape(active.dataset.id)}"]` : null;
     const keep = { main: panel.scrollTop, grid: grid ? grid.scrollTop : null, list: $('.plan-list') ? $('.plan-list').scrollTop : null, msgs: $('.chat-messages') ? $('.chat-messages').scrollTop : null };
+    const stage = $('#stage'); const rows = MO.take(stage); const strips = MO.takeStrips(stage);
     renderSidebar(false);
     renderStage(false);
     panel.scrollTop = keep.main;
     const newGrid = $('.timegrid-scroll'); if (newGrid && keep.grid !== null) newGrid.scrollTop = keep.grid;
     const newList = $('.plan-list'); if (newList && keep.list !== null) newList.scrollTop = keep.list;
+    MO.settle(stage, rows); MO.settleStrips(stage, strips);
     if (focus) { const el = document.getElementById(focus); if (el) el.focus(); }
     else if (restore && !document.querySelector('[data-autofocus]')) { const el = document.querySelector(restore); if (el) el.focus(); }
   }
   function applyDynamic(root) {
-    $$('[data-w]', root).forEach(el => { el.style.width = el.dataset.w; });
+    MO.fill(root);
     $$('[data-h]', root).forEach(el => { el.style.height = el.dataset.h; });
     $$('[data-accent]', root).forEach(el => { el.style.borderLeftColor = el.dataset.accent; });
     $$('[data-dot]', root).forEach(el => { el.style.background = el.dataset.dot; });
@@ -424,19 +467,20 @@
   }
 
   function renderRail() {
-    $$('.rail [data-go]').forEach(button => button.classList.toggle('active', button.dataset.go === S.view));
+    $$('.rail [data-go]').forEach(button => button.classList.toggle('active', button.dataset.go === navView()));
     const avatar = $('#rail-avatar');
     if (S.user) paintAvatar(avatar, S.user.image, S.user.displayName);
   }
 
   function navItem(view, label, iconName, tag = '') {
-    const active = S.view === view;
+    const active = navView() === view;
     return `<button class="nav-item${active ? ' active' : ''}" type="button" data-go="${view}"${active ? ' aria-current="page"' : ''}>${icon(iconName)}<span>${esc(label)}</span>${tag ? `<small class="nav-item-tag">(${esc(tag)})</small>` : ''}</button>`;
   }
   function navIcon(view, label, iconName) {
-    const active = S.view === view;
+    const active = navView() === view;
     return `<button class="nav-icon-btn${active ? ' active' : ''}" type="button" data-go="${view}" data-tip="${esc(label)}" aria-label="${esc(label)}"${active ? ' aria-current="page"' : ''}>${icon(iconName)}</button>`;
   }
+  let sidebarHtml = '';
   function renderSidebar(animate = false) {
     const sel = parse(S.selected);
     const nav = $('#sidebar');
@@ -445,7 +489,7 @@
     toggle.setAttribute('aria-label', prefs.collapsed ? 'Expand sidebar' : 'Collapse sidebar');
     toggle.setAttribute('aria-expanded', String(!prefs.collapsed));
     const swoop = animate ? ' swoop-in' : '';
-    $('#sidebar-body').innerHTML = prefs.collapsed ? `
+    const html = prefs.collapsed ? `
       <div class="nav-collapsed${swoop}">
         <div class="nav-divider" aria-hidden="true"></div>
         ${navIcon('calendar', 'Calendar', 'calendar')}
@@ -479,7 +523,7 @@
         <button class="nav-item" type="button" data-action="new-chat">${icon('chatplus')}<span>New session</span></button>
         ${(() => {
           const pool = (S.showArchived ? S.archivedChats : S.chats).filter(c => catOf(c) === chatCat());
-          const rows = pool.slice(0, 6).map(c => `<button class="nav-item${S.view === 'chat' && S.activeChat === c.id ? ' active' : ''}" type="button" data-action="side-chat" data-id="${c.id}" title="${esc(c.title)}">${icon('chat')}<span class="nav-clip">${esc(c.title)}</span></button>`).join('');
+          const rows = pool.slice(0, 6).map(c => `<button class="nav-item${navView() === 'chat' && S.activeChat === c.id ? ' active' : ''}" type="button" data-action="side-chat" data-id="${c.id}" title="${esc(c.title)}">${icon('chat')}<span class="nav-clip">${esc(c.title)}</span></button>`).join('');
           const more = pool.length > 6 ? `<p class="nav-empty">+${pool.length - 6} more · use Search (Ctrl+K)</p>` : '';
           const none = pool.length ? '' : `<p class="nav-empty">No ${S.showArchived ? 'archived ' : ''}${esc(catLabel(chatCat()).toLowerCase())} sessions yet.</p>`;
           const archivedCount = S.archivedChats.filter(c => catOf(c) === chatCat()).length;
@@ -487,13 +531,19 @@
           return rows + more + none + toggle;
         })()}`, `<span class="nav-tag">${esc(catLabel(chatCat()))}</span>`)}
       </div>`;
+    const body = $('#sidebar-body');
+    if (html === sidebarHtml && body.firstElementChild) return; // nothing new: keep focus and running motion
+    sidebarHtml = html;
+    const old = $('.nav-item.active, .nav-icon-btn.active', body); const from = old && !animate ? old.getBoundingClientRect() : null;
+    body.innerHTML = html;
+    if (from) MO.glide(body.firstElementChild, from, $('.nav-item.active, .nav-icon-btn.active', body));
   }
   // Expanded sidebar groups fold away under their label. Open or closed is saved per device; the collapsed rail is not grouped.
   const NAV_GROUPS = { plan: ['calendar', 'routine'], learn: ['learning'], create: ['whim'], automate: ['automation', 'agents', 'skills'], chat: ['chat'] };
   const navGroupOpen = id => prefs.navGroups[id] !== false;
   function navGroup(id, label, items, extra = '') {
     const open = navGroupOpen(id);
-    const hasActive = !open && NAV_GROUPS[id].includes(S.view);
+    const hasActive = !open && NAV_GROUPS[id].includes(navView());
     return `<div class="nav-group" data-group="${id}"><button class="nav-label${hasActive ? ' has-active' : ''}" type="button" data-action="nav-group" data-id="${id}" aria-expanded="${open}" aria-controls="nav-g-${id}"${hasActive ? ' title="Current page is in this group"' : ''}>${esc(label)}${extra}${icon('down', 'class="nav-chev"')}</button><div class="nav-group-body" id="nav-g-${id}" role="group" aria-label="${esc(label)}"${open ? '' : ' hidden'}>${items}</div></div>`;
   }
   /* Opens or closes one group in place (no sidebar repaint), with the same swoop as the sidebar toggle. */
@@ -505,7 +555,7 @@
     const body = document.getElementById(`nav-g-${id}`);
     if (!label || !body) return;
     label.setAttribute('aria-expanded', String(open));
-    const active = !open && NAV_GROUPS[id].includes(S.view);
+    const active = !open && NAV_GROUPS[id].includes(navView());
     label.classList.toggle('has-active', active);
     if (active) label.title = 'Current page is in this group'; else label.removeAttribute('title');
     const wasHidden = body.hidden;
@@ -556,17 +606,18 @@
     settings: { title: 'Settings', subtitle: 'Manage your preferences for this workspace.', render: renderSettings },
     ...(AF ? AF.views : {})
   };
-  function renderStage(animate) {
+  function renderStage(animate, direction = '') {
     const stage = $('#stage');
     const view = VIEWS[S.view] || VIEWS.calendar;
     // A Today card is held or settling: repaint after the drop instead of pulling the page out from under it.
     if (homeDrag && homeDrag.lifted && S.view === 'home') { homeDrag.dirty = true; return; }
-    stage.className = `stage${animate && !reduceMotion() ? ' view-in' : ''}`;
+    stage.className = `stage${animate && !reduceMotion() ? ` view-in ${direction}` : ''}`.trim();
     stage.innerHTML = view.render();
     if (view.mount) view.mount(stage);
     applyDynamic(stage);
     if (SB && S.view === 'calendar') SB.mount(stage);
     if (S.justAdded) { const el = stage.querySelector(`[data-id="${CSS.escape(S.justAdded)}"]`); if (el) el.classList.add('item-in'); S.justAdded = null; }
+    if (S.justTicked) { const el = stage.querySelector(`.check[data-id="${CSS.escape(S.justTicked)}"]`); if (el) el.classList.add('just-ticked'); S.justTicked = null; }
     if (S.view === 'calendar' && S.scrollToMorning) {
       const grid = $('.timegrid-scroll', stage);
       if (grid) { const row = grid.querySelector('[data-hour="6"]'); const allDay = grid.querySelector('[data-hour="all"]'); if (row && allDay) grid.scrollTop += row.getBoundingClientRect().top - grid.getBoundingClientRect().top; S.scrollToMorning = false; }
@@ -619,6 +670,7 @@
       }
     } else selectDate(addDays(S.selected, direction * (cv === 'week' ? 7 : 1)));
     rerenderCalendar();
+    const body = $('.cal-body'); if (body && !reduceMotion()) body.className = `cal-body ${direction > 0 ? 'cal-next' : 'cal-prev'}`;
   }
   let calTimer = null;
   function switchCalView(cv) {
@@ -630,7 +682,7 @@
     body.className = 'cal-body cal-out';
     calTimer = setTimeout(() => { apply(); const next = $('.cal-body'); if (next && !reduceMotion()) next.className = 'cal-body cal-in'; }, 100);
   }
-  function rerenderCalendar() { rerender(); renderSidebar(false); }
+  function rerenderCalendar() { rerender(); }
 
   function renderCalendar() {
     const cv = prefs.calView;
@@ -779,7 +831,8 @@
   }
   const timelineGlyph = it => (it.kind === 'plan' ? (it.plan.doneOn ? '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 10.5 3.2 3L15 6.5"/></svg>' : '') : it.kind === 'schedule' ? icon('calendar') : icon('whim'));
   function timelineRow(it, size) {
-    return `<li class="tl-row${size ? ` ${size}` : ''}"><span class="tl-rail"><span class="tl-block" data-dot="${it.color}" aria-hidden="true">${timelineGlyph(it)}</span></span>${timelineCard(it)}</li>`;
+    const key = it.kind === 'plan' ? it.plan.id : it.kind === 'schedule' ? it.event.id : it.entry.id;
+    return `<li class="tl-row${size ? ` ${size}` : ''}" data-flip="${esc(key)}"><span class="tl-rail"><span class="tl-block" data-dot="${it.color}" aria-hidden="true">${timelineGlyph(it)}</span></span>${timelineCard(it)}</li>`;
   }
   function renderPlanPanel() {
     const plans = plansFor(S.selected);
@@ -801,7 +854,7 @@
       <h1>${isToday ? "Today's Plan" : `${DAYS[d.getDay()]}'s Plan`}</h1>
       <h2>${esc(longDate(S.selected))}</h2>
       <div class="plan-card tl-card-wrap">
-        ${plans.length ? `<div class="progress" aria-label="${done} of ${plans.length} plans done"><div class="progress-track"><div class="progress-fill" data-w="${pct}%"></div></div><span>${done}/${plans.length}</span></div>` : ''}
+        ${plans.length ? `<div class="progress" aria-label="${done} of ${plans.length} plans done"><div class="progress-track"><div class="progress-fill" data-pct="${pct}" data-bar="plans:${S.selected}"></div></div><span>${done}/${plans.length}</span></div>` : ''}
         <div class="plan-list">${body}
           <div class="tl-foot">
             ${isToday && TL ? `<p class="tl-eod">End of day: ${esc(TL.untilEndOfDay(nowMin))} left</p>` : ''}
@@ -834,7 +887,7 @@
     }
     const done = kind === 'routine' && routineDone(item);
     const meta = kind === 'whim' ? stamp(item.createdAt) : kind === 'activity' ? clockOf(item.createdAt) : '';
-    return `<div class="row${done ? ' done' : ''}" data-id="${item.id}">
+    return `<div class="row${done ? ' done' : ''}" data-id="${item.id}" data-flip="${item.id}">
       ${kind === 'routine' ? `<input type="checkbox" class="check" data-action="toggle-${kind}" data-id="${item.id}" aria-label="Mark “${esc(item.text)}” done" ${done ? 'checked' : ''}>` : ''}
       <span class="row-text">${esc(item.text)}</span>
       ${meta ? `<span class="row-meta">${esc(meta)}</span>` : ''}
@@ -867,7 +920,7 @@
     let progress = '';
     if (kind === 'routine' && items.length) {
       const done = items.filter(routineDone).length;
-      progress = `<div class="progress lg" aria-label="${done} of ${items.length} routine steps done today"><div class="progress-track"><div class="progress-fill" data-w="${Math.round(done / items.length * 100)}%"></div></div><span>${done} of ${items.length} done today</span></div>`;
+      progress = `<div class="progress lg" aria-label="${done} of ${items.length} routine steps done today"><div class="progress-track"><div class="progress-fill" data-pct="${Math.round(done / items.length * 100)}" data-bar="routine"></div></div><span>${done} of ${items.length} done today</span></div>`;
     }
     return `${pageHead(view.title, view.subtitle)}
       <div class="list-wrap">
@@ -1017,12 +1070,12 @@
           ${open}
         </header>${rows}${extra}</section>`;
     const items = n => `${n} item${n === 1 ? '' : 's'}`;
-    const todo = plans.map((pl, idx) => `<li class="t-todo${pl.doneOn ? ' done' : ''}" data-id="${pl.id}">
+    const todo = plans.map((pl, idx) => `<li class="t-todo${pl.doneOn ? ' done' : ''}" data-id="${pl.id}" data-flip="${pl.id}">
         <input type="checkbox" class="check" data-action="toggle-plan" data-id="${pl.id}" aria-label="Mark “${esc(pl.text)}” done" ${pl.doneOn ? 'checked' : ''}>
         <span class="t-todo-text">${esc(pl.text)}</span>
         ${pl.time ? `<span class="t-todo-time">${esc(fmtTime(pl.time))}</span>` : `<span class="t-todo-dot" data-dot="${PLAN_COLORS[idx % PLAN_COLORS.length]}" aria-hidden="true"></span>`}
       </li>`).join('');
-    const routineRows = routine.map(r => `<li class="t-todo${routineDone(r) ? ' done' : ''}" data-id="${r.id}">
+    const routineRows = routine.map(r => `<li class="t-todo${routineDone(r) ? ' done' : ''}" data-id="${r.id}" data-flip="${r.id}">
         <input type="checkbox" class="check" data-action="toggle-routine" data-id="${r.id}" aria-label="Mark “${esc(r.text)}” done" ${routineDone(r) ? 'checked' : ''}>
         <span class="t-todo-text">${esc(r.text)}</span>
       </li>`).join('');
@@ -1036,7 +1089,7 @@
       automate: card('automate', 'Automate', 'flow', 'Automate', '', `<div class="t-tiles fill">${automate.map(([v, label, ic, sub]) => `<button class="t-tile short" type="button" data-go="${v}"><span class="t-art" aria-hidden="true">${icon(ic)}</span><strong class="t-tile-title">${label}</strong><small class="t-tile-meta">${sub}</small></button>`).join('')}</div>`),
       todo: `<section class="t-card t-note" data-card="todo" aria-label="Today’s to-do">
             <header class="t-card-head">${grip('todo', 'Today’s to-do')}<h2 class="t-note-title">Today’s to-do</h2><span class="t-count">${pDone + lDone}/${plans.length + lTotal}</span></header>
-            <div class="progress" aria-hidden="true"><div class="progress-track"><div class="progress-fill" data-w="${pct(pDone + lDone, plans.length + lTotal)}%"></div></div></div>
+            <div class="progress" aria-hidden="true"><div class="progress-track"><div class="progress-fill" data-pct="${pct(pDone + lDone, plans.length + lTotal)}" data-bar="today"></div></div></div>
             <div class="td-stack">
             ${group(0, 'Plans', items(plans.length), pDone, plans.length,
               `<button class="td-open" type="button" data-action="home-day" data-day="${today}" aria-label="Open today in the calendar" title="Open in the calendar">${icon('out')}</button>`,
@@ -1056,7 +1109,7 @@
           </section>`,
       routine: `<section class="t-card t-note" data-card="routine" aria-label="Routine">
             <header class="t-card-head">${grip('routine', 'Routine')}<h2 class="t-note-title">Routine</h2><span class="t-count">${rDone}/${routine.length}</span></header>
-            <div class="progress" aria-hidden="true"><div class="progress-track"><div class="progress-fill" data-w="${pct(rDone, routine.length)}%"></div></div></div>
+            <div class="progress" aria-hidden="true"><div class="progress-track"><div class="progress-fill" data-pct="${pct(rDone, routine.length)}" data-bar="routine"></div></div></div>
             ${routine.length ? `<ul class="t-todos">${routineRows}</ul>` : `<p class="t-empty">No routine yet. <button class="link-btn" type="button" data-action="new" data-value="routine">Add a step</button></p>`}
           </section>`
     };
@@ -1476,7 +1529,7 @@
   async function openChat(id) {
     S.activeChat = id; S.renamingChat = false; followCat(id);
     if (!S.messages[id]) {
-      try { S.messages[id] = await api(() => window.workspaceData.chatMessages(id)); } catch { S.messages[id] = []; }
+      try { S.messages[id] = await api(() => window.workspaceData.chatMessages(id)); } catch { /* shown; not kept, so opening the chat again tries again */ }
     }
     rerender({ focus: 'chat-input' });
     const msgs = $('.chat-messages'); if (msgs) msgs.scrollTop = msgs.scrollHeight;
@@ -1495,7 +1548,11 @@
   }
 
   // ───────────────────────── menus & search
-  function closeLayers() {
+  let layerOpener = null; // what had focus before search or a rail menu opened
+  /* `refocus` is for Escape and clicks beside the layer: focus returns to where the person was. */
+  function closeLayers({ refocus = false } = {}) {
+    const back = layerOpener; layerOpener = null;
+    if (refocus && back && back.isConnected) back.focus({ preventScroll: true });
     for (const id of ['account-menu', 'new-menu']) { const m = $(`#${id}`); if (m) m.hidden = true; }
     $$('.rail [aria-expanded]').forEach(button => button.setAttribute('aria-expanded', 'false'));
     const overlay = $('#search-overlay'); if (overlay) overlay.hidden = true;
@@ -1505,7 +1562,8 @@
     const menu = $(`#${menuId}`);
     const wasOpen = !menu.hidden;
     closeLayers();
-    if (wasOpen) return;
+    if (wasOpen) { anchor.focus({ preventScroll: true }); return; }
+    layerOpener = anchor;
     menu.innerHTML = html;
     const rect = anchor.getBoundingClientRect();
     menu.style.left = `${rect.right + 12}px`;
@@ -1533,23 +1591,35 @@
   }
   function startNew(kind) {
     closeLayers();
-    if (kind === 'plan') { selectDate(todayISO()); S.planTime = ''; if (S.view === 'calendar') rerenderCalendar(); else go('calendar'); if (SB) setTimeout(() => SB.create(todayISO()), 60); return; }
+    if (kind === 'plan') { selectDate(todayISO()); S.planTime = ''; const open = () => { if (SB) SB.create(todayISO()); }; if (S.view === 'calendar' && !S.pending) { rerenderCalendar(); open(); } else go('calendar', { then: open }); return; }
     if (kind === 'chat') { newChat(); return; }
     if (kind === 'whim' && PJ) { PJ.create(); return; }
-    if (kind === 'learning') { if (S.view !== 'learning') go('learning'); if (LN) setTimeout(() => LN.create(), 60); return; }
+    if (kind === 'learning') { go('learning', { then: () => { if (LN) LN.create(); } }); return; }
     const view = LIST[kind].view;
-    if (S.view === view) focusLater('list-input'); else go(view, { focus: 'list-input' });
+    if (S.view === view && !S.pending) focusLater('list-input'); else go(view, { focus: 'list-input' });
   }
 
   let searchResults = []; let searchIndex = 0;
   function openSearch() {
-    closeLayers();
+    if (dropConfirm) return; // a question on screen is answered first
     const overlay = $('#search-overlay');
+    if (!overlay.hidden) { $('#search-input').select(); return; }
+    const opener = document.activeElement;
+    closeLayers();
+    layerOpener = opener;
     overlay.hidden = false;
     const input = $('#search-input');
     input.value = '';
     runSearch('');
     input.focus();
+  }
+  /* Moves the marked result without rebuilding the list, wraps at both ends and keeps it in view. */
+  function moveSearch(step) { markSearch(searchIndex + step); $('#search-results .search-result.active')?.scrollIntoView({ block: 'nearest' }); }
+  function markSearch(index) {
+    const rows = $$('#search-results .search-result'); if (!rows.length) return;
+    searchIndex = (index + rows.length) % rows.length;
+    rows.forEach((row, i) => { row.classList.toggle('active', i === searchIndex); row.setAttribute('aria-selected', String(i === searchIndex)); });
+    $('#search-input').setAttribute('aria-activedescendant', rows[searchIndex].id);
   }
   function runSearch(query) {
     const q = query.trim().toLowerCase();
@@ -1579,8 +1649,10 @@
     paintSearch(q);
   }
   function paintSearch(q) {
-    const list = $('#search-results');
-    list.innerHTML = searchResults.length ? searchResults.map((r, i) => `<li><button class="search-result${i === searchIndex ? ' active' : ''}" type="button" role="option" aria-selected="${i === searchIndex}" data-index="${i}">${icon(r.icon)}<span class="sr-text">${esc(r.text)}</span><span class="sr-kind">${esc(r.kind)}</span></button></li>`).join('')
+    const list = $('#search-results'); const input = $('#search-input');
+    if (searchResults.length) input.setAttribute('aria-activedescendant', `search-result-${searchIndex}`); else input.removeAttribute('aria-activedescendant');
+    list.scrollTop = 0;
+    list.innerHTML = searchResults.length ? searchResults.map((r, i) => `<li role="presentation"><button class="search-result${i === searchIndex ? ' active' : ''}" id="search-result-${i}" type="button" tabindex="-1" role="option" aria-selected="${i === searchIndex}" data-index="${i}">${icon(r.icon)}<span class="sr-text">${esc(r.text)}</span><span class="sr-kind">${esc(r.kind)}</span></button></li>`).join('')
       : `<li class="search-empty">No results for “${esc(q)}”.</li>`;
   }
   function chooseResult(index) {
@@ -1657,7 +1729,7 @@
       case 'toggle-output': prefs.chatOutput = prefs.chatOutput === false; savePrefs(); rerender(); break;
       case 'side-archived': S.showArchived = !S.showArchived; renderSidebar(false); break;
       case 'start-pop': { try { const chatId = await startChat(); if (CH) { await CH.open(chatId); CH.openPop(button.dataset.pop); } } catch { /* shown */ } break; }
-      case 'side-chat': followCat(id); S.activeChat = id; if (!S.messages[id]) { try { S.messages[id] = await api(() => window.workspaceData.chatMessages(id)); } catch { S.messages[id] = []; } } go('chat', { focus: 'chat-input', force: true }); break;
+      case 'side-chat': followCat(id); S.activeChat = id; if (!S.messages[id]) { try { S.messages[id] = await api(() => window.workspaceData.chatMessages(id)); } catch { /* shown */ } } go('chat', { focus: 'chat-input', force: true }); break;
       case 'new-chat': await newChat().catch(() => {}); break;
       case 'open-chat': await openChat(id); break;
       case 'chat-filter': S.showArchived = button.dataset.value === 'archived'; rerender(); break;
@@ -1722,7 +1794,7 @@
     } else if (kind === 'edit-item') {
       if (!textValue) { form.querySelector('[name=text]').focus(); return; }
       S.editing = null;
-      await updateItem(form.dataset.id, { text: textValue }).catch(() => {});
+      await updateItem(form.dataset.id, { text: textValue }).catch(() => { S.editing = form.dataset.id; }); // the form keeps what was typed
     } else if (kind === 'profile') {
       const name = String(data.get('displayName') || '').trim();
       if (!name) { form.displayName.focus(); return; }
@@ -1796,7 +1868,7 @@
       if (t.id === 'chat-input' && event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); t.form.requestSubmit(); return; }
       if (S.view === 'home' && homeKey(event)) return;
       if (event.key === 'Escape') {
-        if (!$('#search-overlay').hidden || !$('#account-menu').hidden || !$('#new-menu').hidden) { closeLayers(); return; }
+        if (!$('#search-overlay').hidden || !$('#account-menu').hidden || !$('#new-menu').hidden) { closeLayers({ refocus: true }); return; }
         if (S.editingProfile && !S.editing && !S.renamingChat) { S.editingProfile = false; rerender({ focus: 'profile-edit-btn' }); return; }
         if (S.editing || S.renamingChat || S.editingProfile) { S.editing = null; S.renamingChat = false; S.editingProfile = false; rerender(); return; }
       }
@@ -1821,23 +1893,40 @@
         const index = items.indexOf(document.activeElement);
         if (event.key === 'ArrowDown') { event.preventDefault(); items[(index + 1) % items.length].focus(); }
         if (event.key === 'ArrowUp') { event.preventDefault(); items[(index - 1 + items.length) % items.length].focus(); }
+        if (event.key === 'Home') { event.preventDefault(); items[0].focus(); }
+        if (event.key === 'End') { event.preventDefault(); items[items.length - 1].focus(); }
+        if (event.key === 'Tab') closeLayers({ refocus: true }); // Tab leaves the menu from the button that opened it
       });
     }
     const input = $('#search-input');
     input.addEventListener('input', () => runSearch(input.value));
     input.addEventListener('keydown', event => {
-      if (event.key === 'ArrowDown') { event.preventDefault(); searchIndex = Math.min(searchResults.length - 1, searchIndex + 1); paintSearch(input.value); }
-      else if (event.key === 'ArrowUp') { event.preventDefault(); searchIndex = Math.max(0, searchIndex - 1); paintSearch(input.value); }
+      if (event.key === 'ArrowDown') { event.preventDefault(); moveSearch(1); }
+      else if (event.key === 'ArrowUp') { event.preventDefault(); moveSearch(-1); }
+      else if (event.key === 'Tab') event.preventDefault(); // the field is the only stop; arrows choose a result
       else if (event.key === 'Enter') { event.preventDefault(); chooseResult(searchIndex); }
     });
+    // Moving the pointer moves the one marked result, so Enter always opens the row that looks chosen.
+    $('#search-results').addEventListener('pointermove', event => { const r = event.target.closest('.search-result'); if (r && Number(r.dataset.index) !== searchIndex) markSearch(Number(r.dataset.index)); });
     $('#search-results').addEventListener('click', event => { const r = event.target.closest('.search-result'); if (r) chooseResult(Number(r.dataset.index)); });
-    $('#search-overlay').addEventListener('click', event => { if (event.target.id === 'search-overlay') closeLayers(); });
+    $('#search-overlay').addEventListener('click', event => { if (event.target.id === 'search-overlay') closeLayers({ refocus: true }); });
     // Day rollover: refresh routine ticks, Today labels and analytics after midnight.
-    setInterval(() => {
-      const today = todayISO();
-      if (today !== S.lastToday) { S.lastToday = today; if (S.user && !document.body.classList.contains('is-auth')) rerender(); }
-      else refreshPlanPanel();
-    }, 60000);
+    setInterval(() => { if (!dayTurned()) refreshPlanPanel(); }, 60000);
+  }
+  /* A new day: the date card, ticks and Today move on. Text being typed is never repainted away; the next minute tries again.
+     Returns true when the day changed (or is waiting to). */
+  const DATED = ['calendar', 'home', 'routine', 'activities', 'analytics', 'whim'];
+  function dayTurned() {
+    const today = todayISO();
+    if (today === S.lastToday) return false;
+    if (!S.user || document.body.classList.contains('is-auth')) { S.lastToday = today; return true; }
+    const at = document.activeElement; const stage = $('#stage'); const inside = !!at && stage.contains(at);
+    const writing = inside && (at.isContentEditable || (at.matches('input:not([type="checkbox"]):not([type="radio"]), textarea') && at.value !== at.defaultValue));
+    if (writing || S.editing || S.editingProfile || S.pending || homeDrag || dropConfirm || (SB && SB.isOpen())) return true;
+    const followed = S.selected === S.lastToday; S.lastToday = today;
+    if (followed) selectDate(today); // looking at "today" keeps showing today
+    if (DATED.includes(S.view)) rerender({ focus: (inside && at.id) || undefined }); else renderSidebar();
+    return true;
   }
 
   // ───────────────────────── boot

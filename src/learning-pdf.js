@@ -15,7 +15,7 @@
   const GAP = 14;          // between pages
   const MAX_DOCS = 3;      // parsed documents kept for quick switching
   const norm = text => String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const reduceMotion = () => document.body.classList.contains('motion-off') || (!document.body.classList.contains('motion-on') && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const reduceMotion = () => window.PerflwMotion.reduced();
 
   let lib = null;
   async function pdfjs() {
@@ -63,7 +63,7 @@
     return entry.text.get(n);
   }
   /* Item range [from, to] on the page that holds the text, or null. Exact prefix first, then the best run of its words. */
-  function findOn(index, text) {
+  function findOn(index, text, exact = false) {
     const want = norm(text); if (!want || !index.str) return null;
     for (const len of [80, 48, 28]) {
       const probe = want.slice(0, len).replace(/\s\S*$/, (m) => (want.length > len ? '' : m)).trim();
@@ -76,6 +76,7 @@
         return { from, to, score: 1, head: (at - index.start[from]) / (index.len[from] || 1), tail: (tail + 1 - index.start[to]) / (index.len[to] || 1) };
       }
     }
+    if (exact) return null;
     const words = [...new Set(want.split(' ').filter(w => w.length > 3))].slice(0, 10);
     if (words.length < 2) return null;
     let best = null;
@@ -212,7 +213,10 @@
       const order = want ? [want, want + 1, want - 1, want + 2, want - 2] : [];
       for (let n = 1; n <= view.pages.length; n++) if (!order.includes(n)) order.push(n);
       for (const n of order.filter(n => n >= 1 && n <= view.pages.length)) {
-        const found = findOn(await pageIndex(view.entry, n), target.text);
+        const index = await pageIndex(view.entry, n);
+        // A section's heading and first sentence stand together in the file: found as one, the mark starts at the heading.
+        const headed = target.heading && target.heading !== target.text ? findOn(index, `${target.heading} ${target.text}`, true) : null;
+        const found = headed || findOn(index, target.text);
         if (view.jumpTicket !== ticket) return;
         if (found) { page = n; hit = { page: n, ...found }; break; }
         if (!want && n > 40) break; // without a page, stop searching very long files after 40 pages

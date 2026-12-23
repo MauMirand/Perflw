@@ -85,7 +85,7 @@
   function reset() {
     closeMenu(); closeDialog({ instant: true }); T.clear(); if (window.PerflwAnnotate) window.PerflwAnnotate.reset();
     Object.assign(TS, { editing: null, uploading: false, fileOver: false, drag: null, anchor: null }); TS.fresh.clear(); TS.sel.clear();
-    Object.assign(L, { status: 'idle', error: '', subjects: [], preview: null, panel: false, page: null, viewer: null }); FP.clear(); if (PDFV) PDFV.reset();
+    Object.assign(L, { status: 'idle', error: '', subjects: [], preview: null, panel: false, page: null, viewer: null }); FP.clear(); standings.clear(); if (PDFV) PDFV.reset();
     if (window.PerflwLearningStudy) window.PerflwLearningStudy.reset();
   }
   const visible = () => H && H.view() === 'learning' && $('.ln-root');
@@ -185,14 +185,28 @@
     }
     return `<section class="ln-block" aria-labelledby="ln-topics-panel"><h3 class="ln-block-title" id="ln-topics-panel">Topics</h3>${body}</section>`;
   }
-  function placeholders(big = false) {
-    return `<section class="ln-block" aria-labelledby="ln-stats-${big ? 'page' : 'panel'}">
-        <h3 class="ln-block-title" id="ln-stats-${big ? 'page' : 'panel'}">Mastery Statistics</h3>
-        <p class="ln-soon">Charts arrive with topics and study sessions.</p>
-        <div class="ln-skel-charts" aria-hidden="true">
-          <svg class="ln-skel-pie" viewBox="0 0 120 120"><circle cx="60" cy="60" r="44"/><path d="M60 16 A44 44 0 0 1 102 47 L60 60 Z"/><path d="M60 60 L102 47 A44 44 0 0 1 72 102 Z"/></svg>
-          <svg class="ln-skel-bars" viewBox="0 0 140 90"><path d="M8 4 V84 H136"/><rect x="18" y="64" width="12" height="18"/><rect x="36" y="58" width="12" height="24"/><rect x="54" y="50" width="12" height="32"/><rect x="72" y="42" width="12" height="40"/><rect x="90" y="32" width="12" height="50"/><rect x="108" y="18" width="12" height="64"/></svg>
-        </div>
+  /* Where the newest cycle's topics stand, from graded answers only (mastery-model.js). Counts per level, never an average (ADR-006). */
+  const LEVEL_WORDS = [['mastered', 'Mastered'], ['proficient', 'Proficient'], ['developing', 'Developing'], ['emerging', 'Emerging'], ['not_assessed', 'Not assessed']];
+  const standings = new Map(); // subjectId → [{ level, items }]
+  function standingHtml(id) {
+    const rows = standings.get(id);
+    if (!rows) return '<p class="ln-soon">Loading…</p>';
+    if (!rows.some(r => r.items > 0)) return '<p class="ln-soon">Take a pre-test to see where you stand.</p>';
+    const counts = LEVEL_WORDS.map(([level, word]) => ({ level, word, n: rows.filter(r => r.level === level).length })).filter(x => x.n);
+    return `<div class="ln-levels" aria-hidden="true">${counts.map(x => `<i class="lv-${x.level}" data-pct="${x.n / rows.length * 100}"></i>`).join('')}</div>
+      <ul class="ln-level-key" aria-label="Topics by level">${counts.map(x => `<li class="lv-${x.level}">${x.word}<b>${x.n} topic${x.n === 1 ? '' : 's'}</b></li>`).join('')}</ul>`;
+  }
+  async function loadStanding(box) {
+    const id = box.dataset.lnStanding;
+    try { standings.set(id, await api.masterySubject({ subjectId: id })); }
+    catch { if (!standings.has(id)) { box.innerHTML = '<p class="ln-soon">Levels could not be loaded.</p>'; return; } }
+    if (!box.isConnected) return;
+    box.innerHTML = standingHtml(id); window.PerflwMotion.fill(box);
+  }
+  function masteryBlock(s) {
+    return `<section class="ln-block" aria-labelledby="ln-stats-panel">
+        <h3 class="ln-block-title" id="ln-stats-panel">Mastery Statistics</h3>
+        <div data-ln-standing="${esc(s.id)}">${standingHtml(s.id)}</div>
       </section>`;
   }
   /* Preview panel info: name with its type label and the Learn button on one row, time spent under it, then the description. */
@@ -218,7 +232,7 @@
         ${panelInfo(s)}
         <hr class="ln-rule">
         ${topicsPreview(s)}
-        ${placeholders(false)}
+        ${masteryBlock(s)}
       </div>
     </aside>`;
   }
@@ -282,6 +296,8 @@
     $$('[data-ln-img]', root).forEach(el => { el.style.backgroundImage = `url("${el.dataset.lnImg}")`; });
     $$('[data-ln-w]', root).forEach(el => { el.style.width = `${el.dataset.lnW}%`; });
     for (const el of $$('[data-ln-summary]', root)) loadSummary(el.dataset.lnSummary);
+    window.PerflwMotion.fill(root);
+    for (const el of $$('[data-ln-standing]', root)) loadStanding(el);
     const quiz = $('[data-qz-host]', root); const quizSubject = quiz && L.page ? subject(L.page) : null;
     if (quiz && quizSubject && window.PerflwQuiz) window.PerflwQuiz.mount(quiz, quizSubject);
     const evalCard = $('[data-qz-eval]', root); if (evalCard && quizSubject && window.PerflwQuiz) window.PerflwQuiz.mountEval(evalCard, quizSubject);
@@ -421,7 +437,7 @@
     const hit = topics.find(r => norm(r.title) === key)
       || (page ? topics.filter(r => Number.isInteger(r.page) && r.page <= page).sort((a, b) => b.page - a.page)[0] : null)
       || (t && t.fileId === fileId ? t : topics[0]);
-    L.viewer.jump = { fileId, page, text: String(match.text || match.title || '') };
+    L.viewer.jump = { fileId, page, text: String(match.text || match.title || ''), heading: String(match.heading || '') };
     if (hit.id !== L.viewer.topicId) openViewer(L.viewer.subjectId, hit.id, true);
     else { paintViewer('doc'); syncStudy(); }
   }
@@ -472,7 +488,7 @@
     if (PDFV && info && info.url && !info.error) {
       const j = L.viewer.jump; const jumped = j && j.fileId === t.fileId;
       // A notes/source click lands on its exact text; a topic click on the topic's heading on its page.
-      PDFV.show(box, t.fileId, { page: shownPage(t), text: jumped && j.text ? j.text : t.title });
+      PDFV.show(box, t.fileId, { page: shownPage(t), text: jumped && j.text ? j.text : t.title, heading: jumped ? j.heading : '' });
       annotate();
       return;
     }
@@ -760,6 +776,10 @@
     const aside = holder.firstElementChild;
     if (old) old.replaceWith(aside); else root.append(aside);
     $$('[data-ln-img]', aside).forEach(el => { el.style.backgroundImage = `url("${el.dataset.lnImg}")`; });
+    // The panel is painted on its own (no mount), so its evidence is read here: study summary and topic levels.
+    window.PerflwMotion.fill(aside);
+    for (const el of $$('[data-ln-summary]', aside)) loadSummary(el.dataset.lnSummary);
+    for (const el of $$('[data-ln-standing]', aside)) loadStanding(el);
     if (animate && !old && !H.reduceMotion()) aside.classList.add('opening');
   }
   let closeTimer = null;

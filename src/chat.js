@@ -31,7 +31,7 @@
   const seconds = ms => (ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s` : `${(ms / 1000).toFixed(1)}s`);
   const count = value => Number(value || 0).toLocaleString('en-US');
   const activeId = () => { const S = H.state(); return S.view === 'chat' ? S.activeChat : null; };
-  const messagesOf = chatId => { const S = H.state(); return S.messages[chatId] || (S.messages[chatId] = []); };
+  const messagesOf = chatId => { const S = H.state(); return S.messages[chatId] || []; }; // reading never stores a list: a missing one means "not loaded"
   const q = selector => document.querySelector(selector);
 
   // ───────────────────────── messages
@@ -447,11 +447,16 @@
     input.value = ''; grow(input);
     run(chatId, content);
   }
+  /* A chat whose messages could not be loaded is read again when something new arrives in it. */
+  function recover(chatId) {
+    const S = H.state();
+    window.workspaceData.chatMessages(chatId).then(list => { if (!S.messages[chatId]) S.messages[chatId] = list; if (chatId === activeId()) syncMessages({ scroll: 'bottom' }); }).catch(() => { /* the next message tries again */ });
+  }
   function onEvent(event) {
     const chatId = event.chatId; const S = H.state(); const visible = chatId === activeId();
     const live = C.live.get(chatId) || (['turn-start', 'status', 'delta', 'plan', 'workflow'].includes(event.type) ? (startLive(chatId, 'Thinking…'), C.live.get(chatId)) : null);
     switch (event.type) {
-      case 'message': if (S.messages[chatId]) { S.messages[chatId].push(event.message); if (visible) syncMessages({ scroll: event.message.role === 'user' ? 'bottom' : 'keep' }); } break;
+      case 'message': if (S.messages[chatId]) { S.messages[chatId].push(event.message); if (visible) syncMessages({ scroll: event.message.role === 'user' ? 'bottom' : 'keep' }); } else if (visible) recover(chatId); break;
       case 'messages-removed': if (S.messages[chatId]) { const index = S.messages[chatId].findIndex(message => message.id === event.after); if (index >= 0) S.messages[chatId].length = index + 1; if (visible) syncMessages(); } break;
       case 'settings': C.sessions.set(chatId, event.session); loadResources(true).then(() => repaintFoot(chatId)); break;
       case 'title': H.repaintLists(); break;

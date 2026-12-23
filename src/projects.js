@@ -173,7 +173,7 @@
   function slidePaint() {
     const from = P.shown; const to = P.tabs.active;
     const oldBody = $('.pj-body');
-    const motion = oldBody && from !== undefined && from !== to && !document.body.classList.contains('motion-off') && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const motion = oldBody && from !== undefined && from !== to && !window.PerflwMotion.reduced();
     const ghost = motion ? oldBody.cloneNode(true) : null; const top = motion ? oldBody.offsetTop : 0;
     const dir = tabOrder(to) >= tabOrder(from) ? 1 : -1;
     const vertical = from === null || to === null; // the Projects overview rises into place; project-to-project slides sideways

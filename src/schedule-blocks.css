@@ -25,12 +25,12 @@
 /* ── Schedule panel (opens at the cursor) ── */
 .sb-pop { position: fixed; z-index: 60; width: min(520px, calc(100vw - 20px)); margin: 0; padding: 0; border-radius: 14px; overflow: hidden;
   background: #1F2021; border: 1px solid #343536; box-shadow: 0 18px 50px rgba(0, 0, 0, .55); color: var(--text); }
-.sb-pop[hidden] { display: none; }
+.sb-pop { transition: opacity 110ms ease, display 110ms allow-discrete; }
+.sb-pop[hidden] { opacity: 0; pointer-events: none; animation: none; }
 .sb-pop.sb-in { animation: sbIn 150ms var(--ease, ease) both; }
 .sb-pop.sb-nudge { animation: sbNudge 260ms ease; }
 @keyframes sbIn { from { opacity: 0; transform: translateY(4px) scale(.985); } to { opacity: 1; transform: none; } }
 @keyframes sbNudge { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
-.motion-off .sb-pop.sb-in, .motion-off .sb-pop.sb-nudge { animation: none; }
 
 .sb-cover { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; height: 92px; padding: 14px 12px 0 18px;
   background: url('../assets/schedule-cover.svg') center 60% / cover no-repeat; }
@@ -94,7 +94,6 @@
 .tblock.timer-live { border-left-color: #7BD88F; background: rgba(70, 150, 95, .34); box-shadow: 0 0 0 1px rgba(123, 216, 143, .45); }
 .tblock.timer-live::before { content: ''; position: absolute; right: 6px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: #7BD88F; animation: tmPulse 1.6s ease-in-out infinite; }
 @keyframes tmPulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
-.motion-off .tblock.timer-live::before { animation: none; }
 .timer-btn.running { background: #7BD88F; color: #14301B; }
 .timer-btn.running:hover { background: #95E3A6; color: #14301B; }
 
