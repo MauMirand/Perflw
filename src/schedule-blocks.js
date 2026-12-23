@@ -1,5 +1,6 @@
 'use strict';
-/* Calendar time blocks — schedules (the `events` table) drawn at their real length in the Days and Weeks grids.
+/* Calendar time blocks — schedules (the `events` table) drawn at their real length. In Day view time runs down a column;
+   in Week view every day is a row and time runs across it (a .tg-col with data-from and data-to, in hours).
    Click an empty time for a 1-hour block, drag for any length (15-minute snap), right-click empty time to set a
    schedule there, click or right-click a block to edit it. Each opens the schedule panel at the cursor.
    Storage goes through window.workspaceData (createEvent / updateEvent / deleteEvent), scoped to the signed-in account. */
@@ -64,9 +65,9 @@
   }
   const eventsOn = day => { const list = D.events.filter(e => dayOf(e) === day); const live = liveOn(day); return live ? [...list, live] : list; };
   const whenOf = e => { const { start, end } = spanOf(e); return `${H.fmtTime(hhmm(start))} – ${H.fmtTime(hhmm(end % DAY_MIN))}`; };
-  const eventsFor = day => D.events.filter(e => dayOf(e) === day).sort((a, b) => spanOf(a).start - spanOf(b).start).map(e => ({ id: e.id, title: e.title, project_id: e.project_id, when: whenOf(e) }));
+  const eventsFor = day => D.events.filter(e => dayOf(e) === day).sort((a, b) => spanOf(a).start - spanOf(b).start).map(e => ({ id: e.id, title: e.title, project_id: e.project_id, theme: e.theme, when: whenOf(e) }));
 
-  /* Overlapping blocks share the column side by side: each cluster of overlaps gets as many lanes as it needs. */
+  /* Overlapping blocks share the space: each cluster of overlaps gets as many lanes as it needs. */
   function layout(day) {
     const items = eventsOn(day).map(e => ({ e, ...spanOf(e) })).sort((a, b) => a.start - b.start || b.end - a.end);
     let cluster = []; let clusterEnd = -1;
@@ -80,45 +81,65 @@
     if (cluster.length) finish();
     return items;
   }
-  function blocksHtml(day) {
+  const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+  const isNow = (day, start, end) => day === iso(new Date()) && nowMin() >= start && nowMin() < end;
+  function blocksHtml(day, across = false) {
     const focus = H && H.calFocus ? H.calFocus() : null;
     return layout(day).map(({ e, start, end, lane, lanes }) => {
       const short = end - start < 45;
       const when = e.live ? `${H.fmtTime(hhmm(start))} – now` : `${H.fmtTime(hhmm(start))} – ${H.fmtTime(hhmm(end % DAY_MIN))}`;
-      return `<div class="tblock theme-${esc(e.theme || 'light-blue')}${e.project_id ? ' linked' : ''}${e.live ? ' timer-live' : ''}${short ? ' short' : ''}${focus === e.id ? ' focus' : ''}" role="button" tabindex="0"
-        data-sb-block="${esc(e.id)}" data-top="${start / 60 * HOUR}" data-height="${(end - start) / 60 * HOUR}" data-lane="${lane}" data-lanes="${lanes}"
+      return `<div class="tblock${isNow(day, start, end) ? ' running' : ''}${e.project_id ? ' linked' : ''}${e.live ? ' timer-live' : ''}${short ? ' short' : ''}${focus === e.id ? ' focus' : ''}" role="button" tabindex="0"
+        data-sb-block="${esc(e.id)}" data-tone="${H.tone ? H.tone(e) : 2}" data-start="${start}" data-end="${end}" data-lane="${lane}" data-lanes="${lanes}"
         title="${esc(`${e.title} · ${when}${e.location ? ` · ${e.location}` : ''}`)}" aria-label="${esc(`${e.title}, ${when}. ${e.live ? 'Running timer. Click to open.' : 'Click to edit.'}`)}">
-        <strong>${esc(e.title)}</strong><small>${esc(when)}${e.location && !short ? ` · ${esc(e.location)}` : ''}</small>
+        ${isNow(day, start, end) ? `<span class="tb-gone" data-gone="${(nowMin() - start) / (end - start) * 100}" aria-hidden="true"></span>` : ''}<strong>${esc(e.title)}</strong><small>${across ? esc(e.location || when) : `${esc(when)}${e.location && !short ? ` · ${esc(e.location)}` : ''}`}</small>
       </div>`;
     }).join('');
   }
   /* The overlay that sits over the hour rows, one column per day. */
   const layerHtml = days => `<div class="tg-layer" aria-label="Schedules">${days.map(day => `<div class="tg-col" data-sb-day="${day}">${blocksHtml(day)}</div>`).join('')}</div>`;
+  /* One day of Week view: `from` and `to` are the hours at the two ends of the row. */
+  const rowHtml = (day, { from, to }) => `<div class="tg-col" data-sb-day="${day}" data-from="${from}" data-to="${to}">${blocksHtml(day, true)}</div>`;
+  const across = col => (col && col.dataset.from ? { from: Number(col.dataset.from) * 60, to: Number(col.dataset.to) * 60 } : null);
   function place(el) {
     const lanes = Number(el.dataset.lanes) || 1; const lane = Number(el.dataset.lane) || 0;
-    el.style.top = `${el.dataset.top}px`;
-    el.style.height = `${Math.max(14, Number(el.dataset.height) - 2)}px`;
-    el.style.left = `calc(${lane / lanes * 100}% + 2px)`;
-    el.style.width = `calc(${100 / lanes}% - 4px)`;
+    const start = Number(el.dataset.start); const end = Number(el.dataset.end); const row = across(el.closest('.tg-col'));
+    if (row) {
+      const at = m => (clamp(m, row.from, row.to) - row.from) / (row.to - row.from) * 100;
+      el.style.left = `calc(${at(start)}% + 2px)`;
+      el.style.width = `calc(${at(end) - at(start)}% - 4px)`;
+      el.style.top = `calc(${lane / lanes * 100}% + 1px)`;
+      el.style.height = `calc(${100 / lanes}% - 2px)`;
+    } else {
+      el.style.top = `${start / 60 * HOUR}px`;
+      el.style.height = `${Math.max(14, (end - start) / 60 * HOUR - 2)}px`;
+      el.style.left = `calc(${lane / lanes * 100}% + 2px)`;
+      el.style.width = `calc(${100 / lanes}% - 4px)`;
+    }
+    const gone = $('.tb-gone', el); if (gone) gone.style[row ? 'width' : 'height'] = `${gone.dataset.gone}%`;
     const e = el.dataset.sbBlock ? D.events.find(ev => ev.id === el.dataset.sbBlock) : null;
     if (e && e.image) { el.classList.add('has-img'); el.style.backgroundImage = `linear-gradient(90deg, rgba(18, 18, 19, .8), rgba(18, 18, 19, .42)), url("${e.image}")`; }
   }
   function mount(root = document) {
-    $$('.tblock[data-top]', root).forEach(place);
+    $$('.tblock[data-start]', root).forEach(place);
     if (P.ghost && P.open) showGhost(P.ghost.day, P.ghost.start, P.ghost.end);
   }
   const unlinkedCount = day => D.events.filter(e => dayOf(e) === day && !e.project_id).length;
 
   // ───────────────────────── creating by click / drag on the grid
   const P = { drag: null, open: null, ghost: null, dirty: false, imageName: null, image: null };
-  function minuteAt(layer, clientY) { return clamp((clientY - layer.getBoundingClientRect().top) / HOUR * 60, 0, DAY_MIN - 1); }
+  /* The minute under the pointer: down the column in Day view, across the day's row in Week view. */
+  function minuteAt(hours, day, event) {
+    const col = colAt(hours, day); const row = across(col); const r = (col || $('.tg-layer', hours)).getBoundingClientRect();
+    if (row) return clamp(row.from + (event.clientX - r.left) / r.width * (row.to - row.from), row.from, row.to - 1);
+    return clamp((event.clientY - r.top) / HOUR * 60, 0, DAY_MIN - 1);
+  }
   function colAt(hours, day) { return $(`.tg-col[data-sb-day="${CSS.escape(day)}"]`, hours); }
   function showGhost(day, start, end) {
     clearGhost(false);
     const hours = $('.tg-hours'); const col = hours && colAt(hours, day); if (!col) return;
     const el = document.createElement('div');
     el.className = 'tblock ghost';
-    el.dataset.top = String(start / 60 * HOUR); el.dataset.height = String((end - start) / 60 * HOUR);
+    el.dataset.start = String(start); el.dataset.end = String(end);
     el.innerHTML = `<strong>${esc(P.open && P.open.title ? P.open.title : 'New schedule')}</strong><small>${esc(`${H.fmtTime(hhmm(start))} – ${H.fmtTime(hhmm(end % DAY_MIN))}`)}</small>`;
     col.append(el); place(el);
   }
@@ -127,7 +148,7 @@
   const snapUp = m => Math.ceil(m / SNAP) * SNAP;
 
   function onPointerDown(event) {
-    if (TP.open && !event.target.closest('#tm-pop, [data-action="timer"], .tblock.timer-live')) closeTimer();
+    if (TP.open && !event.target.closest('#tm-pop, [data-action="timer"], .focus-btn, .tblock.timer-live')) closeTimer();
     if (P.open && !event.target.closest('#sb-pop')) {
       // A panel with edits stays open until it is saved or cancelled; an untouched one closes.
       if (P.dirty) { nudge(); if (event.target.closest('.tg-hours')) event.preventDefault(); return; }
@@ -136,9 +157,9 @@
     if (event.button !== 0) return;
     const slot = event.target.closest('.tg-hours .slot');
     if (!slot || event.target.closest('.event-chip, .tblock')) return;
-    const hours = slot.closest('.tg-hours'); const layer = $('.tg-layer', hours);
-    const at = minuteAt(layer, event.clientY);
-    P.drag = { hours, layer, day: slot.dataset.day, anchor: at, now: at, x: event.clientX, y: event.clientY, moved: false };
+    const hours = slot.closest('.tg-hours');
+    const at = minuteAt(hours, slot.dataset.day, event);
+    P.drag = { hours, day: slot.dataset.day, anchor: at, now: at, x: event.clientX, y: event.clientY, moved: false };
     event.preventDefault();
   }
   function dragRange(d = P.drag) { return { start: snapDown(Math.min(d.anchor, d.now)), end: Math.max(snapUp(Math.max(d.anchor, d.now)), snapDown(Math.min(d.anchor, d.now)) + SNAP) }; }
@@ -146,7 +167,7 @@
     const d = P.drag; if (!d) return;
     if (!d.moved && Math.hypot(event.clientX - d.x, event.clientY - d.y) < 5) return;
     d.moved = true;
-    d.now = minuteAt(d.layer, event.clientY);
+    d.now = minuteAt(d.hours, d.day, event);
     const { start, end } = dragRange();
     P.ghost = { day: d.day, start, end }; showGhost(d.day, start, end);
     // Keep dragging past the visible hours by scrolling the grid.
@@ -180,7 +201,7 @@
     }
     if (slot) {
       event.preventDefault();
-      const start = snapDown(minuteAt($('.tg-layer', slot.closest('.tg-hours')), event.clientY));
+      const start = snapDown(minuteAt(slot.closest('.tg-hours'), slot.dataset.day, event));
       openNew({ day: slot.dataset.day, start, end: Math.min(DAY_MIN, start + 60) }, event.clientX, event.clientY);
       return;
     }
@@ -192,7 +213,7 @@
   }
   function onClick(event) {
     const row = event.target.closest('[data-sb-open]');
-    if (row) { const r = row.getBoundingClientRect(); openEdit(row.dataset.sbOpen, r.left - 20, r.top); return; }
+    if (row) { const r = row.getBoundingClientRect(); const today = row.classList.contains('dl-block'); openEdit(row.dataset.sbOpen, today ? event.clientX || r.left + r.width / 2 : r.left - 20, today ? r.bottom + 50 : r.top); return; }
     const block = event.target.closest('.cal-body .tblock[data-sb-block]');
     if (block && !(P.open && P.dirty)) { event.preventDefault(); openEdit(block.dataset.sbBlock, event.clientX, event.clientY); }
   }
@@ -419,7 +440,17 @@
     const el = $('#tm-pop'); TP.open = false; if (el) el.hidden = true;
     if (refocus) { const b = $('[data-action="timer"]'); if (b) b.focus({ preventScroll: true }); }
   }
-  function toggleTimer() { if (TP.open) closeTimer(); else openTimer(); }
+  function toggleTimer(button) {
+    if (TP.open) { closeTimer(); return; }
+    const r = button && !button.matches('[data-action="timer"]') ? button.getBoundingClientRect() : null;
+    if (r) openTimer(r.left - 120, r.bottom + 50); else openTimer();
+  }
+  /* Start focus on Today: the same timer, started at once with a name the page already knows. */
+  async function startFocus({ title, projectId = null }) {
+    if (TP.busy || T.timer) return false;
+    TP.busy = true;
+    try { await H.api(() => api.startTimer(title, projectId, null, '', '', null)); await loadTimer(); refreshLive(true); if (H.timerChanged) H.timerChanged(); return true; } catch { return false; /* toast shown */ } finally { TP.busy = false; }
+  }
   function paintTimerBtn() { const b = $('[data-action="timer"]'); if (b) b.classList.toggle('running', !!T.timer); }
   function tmError(text) { const p = $('#tm-pop .sb-error'); if (p) { p.textContent = text; p.hidden = !text; } }
   async function startTimerFromPanel(event) {
@@ -447,6 +478,10 @@
   }
   async function stopTimerFromPanel() {
     const t = T.timer; if (!t || TP.busy) return;
+    await stopTimer().catch(error => tmError(error.message || 'The timer could not be stopped.'));
+  }
+  async function stopTimer() {
+    const t = T.timer; if (!t || TP.busy) return false;
     TP.busy = true;
     try {
       await H.api(() => api.stopTimer());
@@ -456,9 +491,10 @@
       closeTimer();
       await load();
       await H.changed(iso(new Date(t.started_at)));
+      if (H.timerChanged) H.timerChanged();
       H.toast('Timer stopped and saved to the calendar.');
-    } catch (error) { tmError(error.message || 'The timer could not be stopped.'); }
-    finally { TP.busy = false; }
+      return true;
+    } finally { TP.busy = false; }
   }
   function onTimerClick(event) {
     const btn = event.target.closest('#tm-pop [data-tm]'); if (!btn) return;
@@ -474,10 +510,11 @@
   function refreshLive(force = false) {
     paintTimerBtn();
     const el = $('#tm-elapsed'); if (el) el.textContent = elapsedText();
-    if (!T.timer) { if ($('.tblock.timer-live')) $$('.tg-col').forEach(col => { col.innerHTML = blocksHtml(col.dataset.sbDay); }), mount(); return; }
+    const mark = $('[data-focus-time]'); if (mark && T.timer) mark.textContent = elapsedText();
+    if (!T.timer) { if ($('.tblock.timer-live')) $$('.tg-col').forEach(col => { col.innerHTML = blocksHtml(col.dataset.sbDay, !!col.dataset.from); }), mount(); return; }
     if (!force && T.ticks % 15) return;
     if (!$('.tg-hours')) return;
-    $$('.tg-col').forEach(col => { col.innerHTML = blocksHtml(col.dataset.sbDay); });
+    $$('.tg-col').forEach(col => { col.innerHTML = blocksHtml(col.dataset.sbDay, !!col.dataset.from); });
     mount();
   }
   function tick() { T.ticks++; refreshLive(false); }
@@ -510,5 +547,5 @@
     window.addEventListener('resize', () => { if (P.open) closePanel(); if (TP.open) closeTimer(); });
   }
 
-  window.PerflwSchedules = { init, load, reset, layerHtml, mount, unlinkedCount, eventsFor, create, toggleTimer, timerRunning: () => !!T.timer, close: closePanel, isOpen: () => !!P.open, events: () => D.events, dayOf };
+  window.PerflwSchedules = { init, load, reset, layerHtml, rowHtml, mount, spanOf, liveOn, startFocus, stopFocus: () => stopTimer().catch(() => false), elapsed: elapsedText, unlinkedCount, eventsFor, create, toggleTimer, timerRunning: () => !!T.timer, close: closePanel, isOpen: () => !!P.open, events: () => D.events, dayOf };
 })();

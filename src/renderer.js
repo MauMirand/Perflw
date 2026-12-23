@@ -8,7 +8,6 @@
   const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   const MON3 = MONTHS.map(m => m.slice(0, 3));
   const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-  const PLAN_COLORS = ['#FF4F6B','#3B82F6','#F5A524','#A855F7','#2DD4BF'];
   const PREFS_KEY = 'perflw-ui-v2';
   const pad = n => String(n).padStart(2, '0');
   const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -30,7 +29,10 @@
     activities: '<path d="M17.5 3.5a5 5 0 0 0-7 0L10 4.6l-.5-.6a5 5 0 0 0-7 7L10 18l7.5-7a5 5 0 0 0 0-7.5z"/>',
     analytics: '<path d="M2 2v16h16M6 13l3.5-5 3.5 3.5 4-6"/>',
     chat: '<path d="M3.5 4.5h13v9h-8l-4 3v-3h-1z"/>',
-    home: '<path d="M3 9.5 10 3l7 6.5V17a1 1 0 0 1-1 1h-4v-5H8v5H4a1 1 0 0 1-1-1z"/>',
+    home: '<circle cx="10" cy="10" r="3.2"/><path d="M10 2.6v1.7M10 15.7v1.7M2.6 10h1.7M15.7 10h1.7M4.8 4.8 6 6M14 14l1.2 1.2M15.2 4.8 14 6M6 14l-1.2 1.2"/>',
+    pin: '<path d="M7 3.5h6l-.8 5 2.3 2.6H5.5L7.8 8.5z"/><path d="M10 11.1V17"/>',
+    play: '<path d="M7 4.6v10.8L15.6 10z" fill="currentColor"/>',
+    stop: '<rect x="6" y="6" width="8" height="8" rx="1.4" fill="currentColor"/>',
     settings: '<circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M2.5 10h2M15.5 10h2M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/>',
     clock: '<circle cx="10" cy="10" r="7.2"/><path d="M10 5.8V10l2.8 1.8"/>',
     plus: '<line x1="10" y1="4" x2="10" y2="16"/><line x1="4" y1="10" x2="16" y2="10"/>',
@@ -59,10 +61,13 @@
   const icon = (name, extra = '') => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${PATH[name] || ''}</svg>`;
 
   // ───────────────────────── preferences
-  const DEFAULT_PREFS = { collapsed: false, calView: 'month', weekStart: 0, timeFormat: '12', motion: 'auto', view: 'calendar', chatCat: 'work', chatOutput: true, homeLayout: null, navGroups: {} };
+  const DEFAULT_PREFS = { collapsed: false, calView: 'week', weekStart: 0, timeFormat: '12', motion: 'auto', view: 'home', chatCat: 'work', chatOutput: true, homeLayout: null, pins: [], tones: {} };
   let prefs = { ...DEFAULT_PREFS };
   try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { /* storage unavailable */ }
-  if (!prefs.navGroups || typeof prefs.navGroups !== 'object' || Array.isArray(prefs.navGroups)) prefs.navGroups = {};
+  delete prefs.navGroups; // the folding menu groups of the earlier sidebar
+  const TN = window.PerflwTones;
+  prefs.tones = TN.clean(prefs.tones);
+  prefs.pins = Array.isArray(prefs.pins) ? prefs.pins.filter(p => p && typeof p.id === 'string' && ['subject', 'project'].includes(p.kind)) : [];
   const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* ignore */ } };
   // Shared motion helpers and the one "is motion allowed" check live in motion.js.
   const MO = window.PerflwMotion;
@@ -411,7 +416,7 @@
     clearTimeout(swapTimer);
     if (view === S.view && !focus) {
       // Back to the page still on screen before the other one opened: stay here.
-      if (S.pending) { S.pending = null; stage.className = 'stage'; renderRail(); renderSidebar(); }
+      if (S.pending) { S.pending = null; stage.className = 'stage'; renderSidebar(); }
       if (then) then();
       return;
     }
@@ -424,21 +429,19 @@
       prefs.view = view; savePrefs();
       if (view === 'calendar') S.scrollToMorning = true;
       renderAll(true, from === to ? '' : from < to ? 'from-below' : 'from-above');
-      revealNavGroupOf(view);
       $('#main-panel').scrollTop = 0;
       if (focus) focusLater(focus);
       if (then) then();
     };
     if (view === S.view || reduceMotion()) { apply(); return; }
     // The menu answers the click at once; the page follows after its short fade.
-    S.pending = view; renderRail(); renderSidebar();
+    S.pending = view; renderSidebar();
     stage.className = 'stage view-out';
     swapTimer = setTimeout(apply, 120);
   }
   function focusLater(id) { requestAnimationFrame(() => { const el = document.getElementById(id); if (el) el.focus(); }); }
 
   function renderAll(animate = false, direction = '') {
-    renderRail();
     renderSidebar();
     renderStage(animate, direction);
   }
@@ -461,129 +464,110 @@
   function applyDynamic(root) {
     MO.fill(root);
     $$('[data-h]', root).forEach(el => { el.style.height = el.dataset.h; });
+    $$('[data-x]', root).forEach(el => { el.style.left = `${el.dataset.x}%`; });
+    $$('[data-w]', root).forEach(el => { el.style.width = `${el.dataset.w}%`; });
+    $$('[data-lanes]:not(.tblock)', root).forEach(el => { el.style.setProperty('--lane', el.dataset.lane); el.style.setProperty('--lanes', el.dataset.lanes); });
     $$('[data-accent]', root).forEach(el => { el.style.borderLeftColor = el.dataset.accent; });
     $$('[data-dot]', root).forEach(el => { el.style.background = el.dataset.dot; });
     $$('[data-img]', root).forEach(el => { el.style.backgroundImage = el.dataset.img ? `url("${el.dataset.img}")` : ''; });
     $$('[data-bgpos]', root).forEach(el => { el.style.backgroundPosition = el.dataset.bgpos; });
   }
 
-  function renderRail() {
-    $$('.rail [data-go]').forEach(button => button.classList.toggle('active', button.dataset.go === navView()));
-    const avatar = $('#rail-avatar');
-    if (S.user) paintAvatar(avatar, S.user.image, S.user.displayName);
+  // ───────────────────────── sidebar
+  /* One color per subject and project (tones.js). Asking for a color gives one to anything new and saves it. */
+  function toneOf(id) {
+    if (!(id in prefs.tones)) { prefs.tones = TN.assign(prefs.tones, [id]); savePrefs(); }
+    return prefs.tones[id];
   }
-
-  function navItem(view, label, iconName, tag = '') {
-    const active = navView() === view;
-    return `<button class="nav-item${active ? ' active' : ''}" type="button" data-go="${view}"${active ? ' aria-current="page"' : ''}>${icon(iconName)}<span>${esc(label)}</span>${tag ? `<small class="nav-item-tag">(${esc(tag)})</small>` : ''}</button>`;
+  const dot = id => `<span class="dot" data-tone="${toneOf(id)}" aria-hidden="true"></span>`;
+  /* The menu has one entry per area. Pages that belong to an area light its entry, and the open area lists its own pages below it. */
+  const AREAS = { home: ['home', 'routine'], calendar: ['calendar', 'activities', 'analytics'], learning: ['learning'], whim: ['whim'], chat: ['chat'], automation: ['automation', 'agents', 'skills'] };
+  const areaOf = view => Object.keys(AREAS).find(a => AREAS[a].includes(view)) || view;
+  function navItem(view, label, iconName, { tag = '', sub = false } = {}) {
+    const here = navView() === view; const active = sub ? here : areaOf(navView()) === view;
+    return `<button class="nav-item${sub ? ' nav-sub' : ''}${active ? ' active' : ''}" type="button" data-go="${view}"${here ? ' aria-current="page"' : ''}>${sub ? '' : icon(iconName)}<span>${esc(label)}</span>${tag ? `<small class="nav-item-tag">${esc(tag)}</small>` : ''}</button>`;
   }
   function navIcon(view, label, iconName) {
-    const active = navView() === view;
-    return `<button class="nav-icon-btn${active ? ' active' : ''}" type="button" data-go="${view}" data-tip="${esc(label)}" aria-label="${esc(label)}"${active ? ' aria-current="page"' : ''}>${icon(iconName)}</button>`;
+    const here = navView() === view; const active = areaOf(navView()) === view || here;
+    return `<button class="nav-icon-btn${active ? ' active' : ''}" type="button" data-go="${view}" data-tip="${esc(label)}" aria-label="${esc(label)}"${here ? ' aria-current="page"' : ''}>${icon(iconName)}</button>`;
+  }
+  function chatRows() {
+    const pool = (S.showArchived ? S.archivedChats : S.chats).filter(c => catOf(c) === chatCat());
+    const archivedCount = S.archivedChats.filter(c => catOf(c) === chatCat()).length;
+    return `<button class="nav-item nav-sub" type="button" data-action="new-chat"><span>New session</span>${icon('plus', 'class="nav-end"')}</button>
+      ${pool.slice(0, 6).map(c => `<button class="nav-item nav-sub${navView() === 'chat' && S.activeChat === c.id ? ' active' : ''}" type="button" data-action="side-chat" data-id="${c.id}" title="${esc(c.title)}"><span class="nav-clip">${esc(c.title)}</span></button>`).join('')}
+      ${pool.length > 6 ? `<p class="nav-empty">${pool.length - 6} more in Search</p>` : ''}
+      ${pool.length ? '' : `<p class="nav-empty">No ${S.showArchived ? 'archived ' : ''}${esc(catLabel(chatCat()).toLowerCase())} sessions yet.</p>`}
+      ${S.showArchived || archivedCount ? `<button class="nav-item nav-sub nav-quiet" type="button" data-action="side-archived"><span>${S.showArchived ? 'Back to active' : `Archived (${archivedCount})`}</span></button>` : ''}`;
+  }
+  /* Pinned subjects and projects first, then the ones worked on last. */
+  function shortcuts() {
+    const all = [
+      ...(LN ? LN.list() : []).map(s => ({ kind: 'subject', id: s.id, name: s.name, at: s.updatedAt || s.createdAt || '' })),
+      ...(PJ ? PJ.list() : []).map(p => ({ kind: 'project', id: p.id, name: p.name, at: p.updated_at || p.created_at || '' }))
+    ];
+    const tones = TN.assign(prefs.tones, all.map(x => x.id));
+    if (tones !== prefs.tones) { prefs.tones = tones; savePrefs(); }
+    const pinned = prefs.pins.map(p => all.find(x => x.id === p.id && x.kind === p.kind)).filter(Boolean);
+    const recent = all.filter(x => !pinned.includes(x)).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, Math.max(0, 5 - pinned.length));
+    return { pinned, recent };
+  }
+  function shortcutRow(x, pinned) {
+    return `<li class="side-pin" data-flip="pin-${esc(x.id)}"><button class="nav-item" type="button" data-action="${x.kind === 'subject' ? 'home-subject' : 'open-project'}" data-id="${esc(x.id)}" title="${esc(x.name)}">${dot(x.id)}<span class="nav-clip">${esc(x.name)}</span></button>
+      <button class="icon-btn sm side-pin-btn${pinned ? ' on' : ''}" type="button" data-action="pin" data-kind="${x.kind}" data-id="${esc(x.id)}" aria-pressed="${pinned}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${esc(x.name)}" title="${pinned ? 'Unpin' : 'Pin'}">${icon('pin')}</button></li>`;
+  }
+  function togglePin(kind, id) {
+    const on = prefs.pins.some(p => p.kind === kind && p.id === id);
+    prefs.pins = on ? prefs.pins.filter(p => !(p.kind === kind && p.id === id)) : [...prefs.pins, { kind, id }];
+    savePrefs();
+    const body = $('#sidebar-body'); const rows = MO.take(body);
+    renderSidebar();
+    MO.settle(body, rows);
+    const again = body.querySelector(`.side-pin-btn[data-id="${CSS.escape(id)}"]`); if (again) again.focus({ preventScroll: true });
+    announce(on ? 'Unpinned.' : 'Pinned to the sidebar.');
   }
   let sidebarHtml = '';
   function renderSidebar(animate = false) {
-    const sel = parse(S.selected);
-    const nav = $('#sidebar');
+    const nav = $('#sidebar'); const area = areaOf(navView());
     nav.classList.toggle('collapsed', prefs.collapsed);
     const toggle = $('#sidebar-toggle');
     toggle.setAttribute('aria-label', prefs.collapsed ? 'Expand sidebar' : 'Collapse sidebar');
     toggle.setAttribute('aria-expanded', String(!prefs.collapsed));
+    toggle.title = `${prefs.collapsed ? 'Expand' : 'Collapse'} sidebar (Ctrl+B)`;
+    $('.side-settings', nav).classList.toggle('active', navView() === 'settings');
+    if (S.user) { paintAvatar($('#side-avatar'), S.user.image, S.user.displayName); $('#side-user').textContent = S.user.displayName || ''; }
     const swoop = animate ? ' swoop-in' : '';
+    const { pinned, recent } = shortcuts();
+    const automate = [['automation', 'Workflows', 'flow'], ['agents', 'Agents', 'agent'], ['skills', 'Skills', 'skill']];
     const html = prefs.collapsed ? `
       <div class="nav-collapsed${swoop}">
-        <div class="nav-divider" aria-hidden="true"></div>
+        ${navIcon('home', 'Today', 'home')}
         ${navIcon('calendar', 'Calendar', 'calendar')}
-        <button class="date-card mini" type="button" data-action="date-card" aria-label="Selected date ${esc(longDate(S.selected))}. Open calendar">
-          <span class="dc-day">${sel.getDate()}</span><span class="dc-weekday">${DAYS[sel.getDay()].slice(0, 3)}</span><span class="dc-month">${MON3[sel.getMonth()]}</span>
-        </button>
-        ${navIcon('routine', 'Routine', 'routine')}
-        <div class="nav-divider" aria-hidden="true"></div>
         ${navIcon('learning', 'Learning', 'learning')}
-        <div class="nav-divider" aria-hidden="true"></div>
         ${navIcon('whim', 'Projects', 'folder')}
-        <div class="nav-divider" aria-hidden="true"></div>
-        ${navIcon('automation', 'Workflows', 'flow')}
-        ${navIcon('agents', 'Agents', 'agent')}
-        ${navIcon('skills', 'Skills', 'skill')}
-        <div class="nav-divider" aria-hidden="true"></div>
-        ${navIcon('chat', 'Chat sessions', 'chat')}
+        ${navIcon('chat', 'Chat', 'chat')}
+        ${area === 'automation' ? automate.map(([v, label, ic]) => `<button class="nav-icon-btn${navView() === v ? ' active' : ''}" type="button" data-go="${v}" data-tip="${label}" aria-label="${label}"${navView() === v ? ' aria-current="page"' : ''}>${icon(ic)}</button>`).join('') : navIcon('automation', 'Automate', 'flow')}
       </div>` : `
       <div class="nav-expanded${swoop}">
-        ${navGroup('plan', 'Plan', `
-        ${navItem('calendar', 'Calendar', 'calendar')}
-        <button class="date-card" type="button" data-action="date-card" aria-label="Selected date ${esc(longDate(S.selected))}. Open calendar">
-          <span class="dc-day">${sel.getDate()}</span>
-          <span class="dc-meta"><span class="dc-weekday">${S.selected === todayISO() ? `Today · ${DAYS[sel.getDay()].slice(0, 3)}` : `${DAYS[sel.getDay()]} · selected`}</span><span class="dc-month">${MON3[sel.getMonth()]} ${sel.getFullYear()}</span></span>
-        </button>
-        ${navItem('routine', 'Routine', 'routine')}`)}
-        ${navGroup('learn', 'Learn', navItem('learning', 'Learning', 'learning', LN ? LN.profile() : ''))}
-        ${navGroup('create', 'Create', navItem('whim', 'Projects', 'folder'))}
-        ${navGroup('automate', 'Automate', `${navItem('automation', 'Workflows', 'flow')}${navItem('agents', 'Agents', 'agent')}${navItem('skills', 'Skills', 'skill')}`)}
-        ${navGroup('chat', 'Chat sessions', `
-        <button class="nav-item" type="button" data-action="new-chat">${icon('chatplus')}<span>New session</span></button>
-        ${(() => {
-          const pool = (S.showArchived ? S.archivedChats : S.chats).filter(c => catOf(c) === chatCat());
-          const rows = pool.slice(0, 6).map(c => `<button class="nav-item${navView() === 'chat' && S.activeChat === c.id ? ' active' : ''}" type="button" data-action="side-chat" data-id="${c.id}" title="${esc(c.title)}">${icon('chat')}<span class="nav-clip">${esc(c.title)}</span></button>`).join('');
-          const more = pool.length > 6 ? `<p class="nav-empty">+${pool.length - 6} more · use Search (Ctrl+K)</p>` : '';
-          const none = pool.length ? '' : `<p class="nav-empty">No ${S.showArchived ? 'archived ' : ''}${esc(catLabel(chatCat()).toLowerCase())} sessions yet.</p>`;
-          const archivedCount = S.archivedChats.filter(c => catOf(c) === chatCat()).length;
-          const toggle = S.showArchived || archivedCount ? `<button class="nav-item nav-sub" type="button" data-action="side-archived">${icon(S.showArchived ? 'unarchive' : 'archive')}<span>${S.showArchived ? 'Back to active' : `Archived (${archivedCount})`}</span></button>` : '';
-          return rows + more + none + toggle;
-        })()}`, `<span class="nav-tag">${esc(catLabel(chatCat()))}</span>`)}
+        <div class="nav-main">
+          ${navItem('home', 'Today', 'home')}
+          ${navItem('calendar', 'Calendar', 'calendar')}
+          ${navItem('learning', 'Learning', 'learning', { tag: LN && LN.profile() !== 'study' ? LN.profile() : '' })}
+          ${navItem('whim', 'Projects', 'folder')}
+          ${navItem('chat', 'Chat', 'chat')}
+          ${area === 'chat' ? `<div class="nav-subs" role="group" aria-label="Chat sessions">${chatRows()}</div>` : ''}
+          ${navItem('automation', 'Automate', 'flow')}
+          ${area === 'automation' ? `<div class="nav-subs" role="group" aria-label="Automate">${automate.map(([v, label]) => navItem(v, label, '', { sub: true })).join('')}</div>` : ''}
+        </div>
+        ${pinned.length ? `<section class="side-group" aria-label="Pinned"><h2 class="side-label">Pinned</h2><ul>${pinned.map(x => shortcutRow(x, true)).join('')}</ul></section>` : ''}
+        ${recent.length ? `<section class="side-group" aria-label="Recent"><h2 class="side-label">Recent</h2><ul>${recent.map(x => shortcutRow(x, false)).join('')}</ul></section>` : ''}
       </div>`;
     const body = $('#sidebar-body');
     if (html === sidebarHtml && body.firstElementChild) return; // nothing new: keep focus and running motion
     sidebarHtml = html;
-    const old = $('.nav-item.active, .nav-icon-btn.active', body); const from = old && !animate ? old.getBoundingClientRect() : null;
+    const old = $('.nav-item.active:not(.nav-sub), .nav-icon-btn.active', body); const from = old && !animate ? old.getBoundingClientRect() : null;
     body.innerHTML = html;
-    if (from) MO.glide(body.firstElementChild, from, $('.nav-item.active, .nav-icon-btn.active', body));
-  }
-  // Expanded sidebar groups fold away under their label. Open or closed is saved per device; the collapsed rail is not grouped.
-  const NAV_GROUPS = { plan: ['calendar', 'routine'], learn: ['learning'], create: ['whim'], automate: ['automation', 'agents', 'skills'], chat: ['chat'] };
-  const navGroupOpen = id => prefs.navGroups[id] !== false;
-  function navGroup(id, label, items, extra = '') {
-    const open = navGroupOpen(id);
-    const hasActive = !open && NAV_GROUPS[id].includes(navView());
-    return `<div class="nav-group" data-group="${id}"><button class="nav-label${hasActive ? ' has-active' : ''}" type="button" data-action="nav-group" data-id="${id}" aria-expanded="${open}" aria-controls="nav-g-${id}"${hasActive ? ' title="Current page is in this group"' : ''}>${esc(label)}${extra}${icon('down', 'class="nav-chev"')}</button><div class="nav-group-body" id="nav-g-${id}" role="group" aria-label="${esc(label)}"${open ? '' : ' hidden'}>${items}</div></div>`;
-  }
-  /* Opens or closes one group in place (no sidebar repaint), with the same swoop as the sidebar toggle. */
-  function setNavGroup(id, open, { save = true } = {}) {
-    if (!NAV_GROUPS[id]) return;
-    prefs.navGroups = { ...prefs.navGroups, [id]: open };
-    if (save) savePrefs();
-    const label = document.querySelector(`.nav-label[data-id="${id}"]`);
-    const body = document.getElementById(`nav-g-${id}`);
-    if (!label || !body) return;
-    label.setAttribute('aria-expanded', String(open));
-    const active = !open && NAV_GROUPS[id].includes(navView());
-    label.classList.toggle('has-active', active);
-    if (active) label.title = 'Current page is in this group'; else label.removeAttribute('title');
-    const wasHidden = body.hidden;
-    const height = wasHidden ? 0 : body.getBoundingClientRect().height;
-    const opacity = wasHidden ? 0 : Number(getComputedStyle(body).opacity);
-    const margin = wasHidden ? '0px' : getComputedStyle(body).marginTop;
-    body.getAnimations().forEach(a => a.cancel());
-    body.classList.remove('anim');
-    if (!open && body.contains(document.activeElement)) label.focus({ preventScroll: true }); // focus must not fall to the page
-    if (reduceMotion()) { body.hidden = !open; return; }
-    body.classList.add('anim');
-    if (open) {
-      body.hidden = false;
-      const target = { height: `${body.scrollHeight}px`, marginTop: getComputedStyle(body).marginTop };
-      const run = body.animate([{ height: `${height}px`, opacity, marginTop: margin, transform: wasHidden ? 'translateX(-12px)' : 'none' }, { height: target.height, opacity: 1, marginTop: target.marginTop, transform: 'none' }], { duration: 160, easing: 'ease' });
-      run.onfinish = () => { body.classList.remove('anim'); };
-    } else {
-      if (wasHidden) { body.classList.remove('anim'); return; }
-      const run = body.animate([{ height: `${height}px`, opacity, marginTop: margin, transform: 'none' }, { height: '0px', opacity: 0, marginTop: '0px', transform: 'translateX(-16px)' }], { duration: 120, easing: 'ease-in', fill: 'forwards' });
-      run.onfinish = () => { body.hidden = true; run.cancel(); body.classList.remove('anim'); };
-    }
-  }
-  /* Going to a page inside a folded group opens that group so the current page is visible. */
-  function revealNavGroupOf(view) {
-    if (prefs.collapsed) return;
-    const id = Object.keys(NAV_GROUPS).find(g => NAV_GROUPS[g].includes(view));
-    if (id && !navGroupOpen(id)) setNavGroup(id, true);
+    if (from) MO.glide(body.firstElementChild, from, $('.nav-item.active:not(.nav-sub), .nav-icon-btn.active', body));
   }
   let sidebarTimer = null;
   function toggleSidebar() {
@@ -603,7 +587,7 @@
     activities: { title: 'Activities', subtitle: 'Log what you did and when.', render: () => renderList('activity') },
     analytics: { title: 'Analytics', subtitle: 'A quick look at how your days are going.', render: renderAnalytics },
     chat: { title: 'Chat', subtitle: 'Conversations with their own model, workflow and skills.', render: renderChat, mount: () => { if (CH) CH.mount(); } },
-    home: { title: 'Today', subtitle: 'Plan, learn, create and automate from one page.', render: renderHome },
+    home: { title: 'Today', render: renderHome },
     settings: { title: 'Settings', subtitle: 'Manage your preferences for this workspace.', render: renderSettings },
     ...(AF ? AF.views : {})
   };
@@ -633,9 +617,11 @@
   function calLabel() {
     const cv = prefs.calView;
     if (cv === 'month') return `${MONTHS[S.month]} ${S.year}`;
-    if (cv === 'day') { const d = parse(S.selected); return `${MON3[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; }
+    if (cv === 'day') return longDate(S.selected);
     const days = weekDays(); const a = parse(days[0]); const b = parse(days[6]);
-    return a.getMonth() === b.getMonth() ? `${MON3[a.getMonth()]} ${a.getDate()} – ${b.getDate()}, ${b.getFullYear()}` : `${MON3[a.getMonth()]} ${a.getDate()} – ${MON3[b.getMonth()]} ${b.getDate()}, ${b.getFullYear()}`;
+    // The year only shows when it is not this one.
+    const year = b.getFullYear() === new Date().getFullYear() ? '' : `, ${b.getFullYear()}`;
+    return a.getMonth() === b.getMonth() ? `${MONTHS[a.getMonth()]} ${a.getDate()} to ${b.getDate()}${year}` : `${MON3[a.getMonth()]} ${a.getDate()} to ${MON3[b.getMonth()]} ${b.getDate()}${year}`;
   }
   function weekDays() {
     const sel = parse(S.selected);
@@ -692,26 +678,24 @@
     if (cv === 'month') body = renderMonth();
     else if (cv === 'week') body = renderWeek();
     else body = renderDay();
+    const away = cv === 'month' ? !(S.year === new Date().getFullYear() && S.month === new Date().getMonth()) : cv === 'week' ? !weekDays().includes(todayISO()) : S.selected !== todayISO();
     return `
-      <div class="cal-layout">
-        <section class="cal-area" aria-label="Calendar">
-          <header class="page-head cal-head"><div><h1 tabindex="-1">Calendar</h1><p class="subtitle">See commitments in time and manage schedule details.</p></div></header>
-          <div class="cal-toolbar">
-            <div class="cal-nav">
-              <button class="icon-btn" type="button" data-action="cal-prev" aria-label="Previous ${cv}">${icon('left')}</button>
-              <span class="cal-label" aria-live="polite">${esc(calLabel())}</span>
-              <button class="icon-btn" type="button" data-action="cal-next" aria-label="Next ${cv}">${icon('right')}</button>
-              <button class="today-btn" type="button" data-action="cal-today">Today</button>
-              <button class="today-btn cal-new-btn" type="button" data-action="cal-new" title="New schedule on the selected day (or drag across hours in Days view)">${icon('plus')}New</button>
-            </div>
-            <div class="cal-toolbar-right">
-              <button class="icon-btn sm solid timer-btn${SB && SB.timerRunning() ? ' running' : ''}" type="button" data-action="timer" aria-label="Timer" aria-haspopup="dialog" title="Timer">${icon('clock')}</button>
-              <div class="toggle-track" role="group" aria-label="Calendar view">${pill('day', 'Days')}${pill('week', 'Weeks')}${pill('month', 'Months')}</div>
-            </div>
+      <div class="cal-layout cal-${cv}">
+        <header class="cal-head">
+          <h1 class="cal-label" tabindex="-1" aria-live="polite">${esc(calLabel())}</h1>
+          <div class="cal-nav">
+            <button class="icon-btn" type="button" data-action="cal-prev" aria-label="Previous ${cv}">${icon('left')}</button>
+            <button class="icon-btn" type="button" data-action="cal-next" aria-label="Next ${cv}">${icon('right')}</button>
+            <button class="today-btn${away ? '' : ' here'}" type="button" data-action="cal-today">Today</button>
           </div>
-          <div class="cal-body">${body}</div>
-        </section>
-        ${renderPlanPanel()}
+          <div class="cal-toolbar-right">
+            <button class="icon-btn timer-btn${SB && SB.timerRunning() ? ' running' : ''}" type="button" data-action="timer" aria-label="Timer" aria-haspopup="dialog" title="Timer">${icon('clock')}</button>
+            <div class="toggle-track" role="group" aria-label="Calendar view">${pill('day', 'Day')}${pill('week', 'Week')}${pill('month', 'Month')}</div>
+            <button class="btn cal-new-btn" type="button" data-action="cal-new" title="New schedule on the selected day (or drag across empty hours)">${icon('plus')}New</button>
+          </div>
+        </header>
+        <section class="cal-area" aria-label="Calendar"><div class="cal-body">${body}</div></section>
+        ${cv === 'week' ? '' : renderPlanPanel()}
       </div>`;
   }
   function dowOrder() { return Array.from({ length: 7 }, (_, i) => (i + prefs.weekStart) % 7); }
@@ -727,49 +711,66 @@
       const n = plans.length;
       const linked = linkedFor(key);
       const cls = ['cell', d.getMonth() !== S.month ? 'outside' : '', key === today ? 'today' : '', key === S.selected ? 'selected' : ''].filter(Boolean).join(' ');
-      const dots = plans.slice(0, 5).map((p, idx) => `<span class="cell-dot" data-dot="${PLAN_COLORS[idx % PLAN_COLORS.length]}"></span>`).join('')
-        + linked.slice(0, 3).map(() => '<span class="cell-dot linked"></span>').join('')
+      const dots = plans.slice(0, 5).map(() => '<span class="cell-dot"></span>').join('')
+        + linked.slice(0, 3).map(e => `<span class="cell-dot linked" data-tone="${toneOf(e.projectId)}"></span>`).join('')
         // Schedules show by title (below); only those beyond the two titles get a dot each.
         + Array.from({ length: Math.min(3, Math.max(0, (SB ? SB.unlinkedCount(key) : 0) - 2)) }, () => '<span class="cell-dot sched"></span>').join('');
       cells.push(`<button class="${cls}" type="button" data-action="pick-day" data-day="${key}" aria-label="${esc(`${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}${n ? `, ${n} ${n === 1 ? 'plan' : 'plans'}` : ''}${linked.length ? `, ${linked.length} from projects` : ''}`)}" aria-pressed="${key === S.selected}">
         <span>${d.getDate()}</span>
-        ${SB ? SB.eventsFor(key).filter(e => !e.live).slice(0, 2).map(e => `<span class="cell-ev" title="${esc(e.title)}">${esc(e.title)}</span>`).join('') : ''}
+        ${SB ? SB.eventsFor(key).slice(0, 2).map(e => `<span class="cell-ev" data-tone="${eventTone(e)}" title="${esc(e.title)}">${esc(e.title)}</span>`).join('') : ''}
         <span class="cell-foot"><span class="cell-count">${n ? `${n} ${n === 1 ? 'plan' : 'plans'}` : ''}</span><span class="cell-dots">${dots}</span></span>
       </button>`);
     }
     return `<div class="dow-row" aria-hidden="true">${dowOrder().map(i => `<div class="dow">${DAYS[i].slice(0, 3)}</div>`).join('')}</div>
       <div class="month-grid">${cells.join('')}</div>
-      <p class="hint month-hint">Tip: double-click a day to open it in Days view, or use New to add a schedule.</p>`;
+      <p class="hint month-hint">Tip: double-click a day to open it in Day view, or use New to add a schedule.</p>`;
   }
-  function chip(plan, idx) {
-    return `<span class="event-chip${plan.doneOn ? ' done' : ''}" role="button" tabindex="0" data-action="chip" data-id="${plan.id}" data-day="${plan.day}" data-accent="${PLAN_COLORS[idx % PLAN_COLORS.length]}" title="${esc(`${plan.time ? fmtTime(plan.time) + ' · ' : ''}${plan.text}`)}">${plan.time ? `${esc(fmtTime(plan.time))} ` : ''}${esc(plan.text)}</span>`;
+  function chip(plan) {
+    return `<span class="event-chip${plan.doneOn ? ' done' : ''}" role="button" tabindex="0" data-action="chip" data-id="${plan.id}" data-day="${plan.day}" title="${esc(`${plan.time ? fmtTime(plan.time) + ' · ' : ''}${plan.text}`)}">${plan.time ? `${esc(fmtTime(plan.time))} ` : ''}${esc(plan.text)}</span>`;
   }
   function hourRows(days, { single = false } = {}) {
     const rows = [];
     const sorted = Object.fromEntries(days.map(day => [day, plansFor(day)]));
     rows.push(`<div class="time-row" data-hour="all"><div class="time-label">All day</div>${days.map(day => {
-      const list = sorted[day].map((p, idx) => ({ p, idx })).filter(x => !x.p.time);
-      return `<div class="slot" role="button" tabindex="-1" data-action="slot" data-day="${day}" data-time="" aria-label="Add an all-day plan on ${esc(longDate(day))}">${list.map(x => chip(x.p, x.idx)).join('')}${linkedFor(day).filter(e => !e.time).map(linkChip).join('')}</div>`;
+      const list = sorted[day].filter(p => !p.time);
+      return `<div class="slot" role="button" tabindex="-1" data-action="slot" data-day="${day}" data-time="" aria-label="Add an all-day plan on ${esc(longDate(day))}">${list.map(chip).join('')}${linkedFor(day).filter(e => !e.time).map(linkChip).join('')}</div>`;
     }).join('')}</div>`);
     // Timed hours: click for a 1-hour schedule, drag for any length, right-click to set one (schedule-blocks.js).
     const hours = [];
     for (let h = 0; h < 24; h++) {
       hours.push(`<div class="time-row" data-hour="${h}"><div class="time-label">${hourLabel(h)}</div>${days.map(day => {
-        const list = sorted[day].map((p, idx) => ({ p, idx })).filter(x => x.p.time && Number(x.p.time.slice(0, 2)) === h);
+        const list = sorted[day].filter(p => p.time && Number(p.time.slice(0, 2)) === h);
         const linked = linkedFor(day).filter(e => e.time && Number(e.time.slice(0, 2)) === h && !(SB && e.kind === 'schedule'));
-        return `<div class="slot" role="button" tabindex="-1" data-action="${SB ? 'tslot' : 'slot'}" data-day="${day}" data-time="${pad(h)}:00" aria-label="${SB ? 'Add a schedule' : 'Add a plan'} at ${hourLabel(h)} on ${esc(longDate(day))}">${list.map(x => chip(x.p, x.idx)).join('')}${linked.map(linkChip).join('')}</div>`;
+        return `<div class="slot" role="button" tabindex="-1" data-action="${SB ? 'tslot' : 'slot'}" data-day="${day}" data-time="${pad(h)}:00" aria-label="${SB ? 'Add a schedule' : 'Add a plan'} at ${hourLabel(h)} on ${esc(longDate(day))}">${list.map(chip).join('')}${linked.map(linkChip).join('')}</div>`;
       }).join('')}</div>`);
     }
     rows.push(`<div class="tg-hours">${hours.join('')}${SB ? SB.layerHtml(days) : ''}</div>`);
     return rows.join('');
   }
+  /* Week view: seven rows, one per day, with the hours running across. The hours fit what is planned (8 AM to 5 PM or more). */
   function renderWeek() {
-    const days = weekDays(); const today = todayISO();
-    const heads = days.map(day => {
-      const d = parse(day);
-      return `<button class="week-day-head${day === S.selected ? ' selected' : ''}${day === today ? ' today' : ''}" type="button" data-action="pick-day" data-day="${day}" aria-pressed="${day === S.selected}" aria-label="${esc(longDate(day))}"><span class="wd-dow">${DAYS[d.getDay()].slice(0, 3)}</span><span class="wd-num">${d.getDate()}</span></button>`;
-    }).join('');
-    return `<div class="timegrid"><div class="timegrid-head"><div class="gutter"></div>${heads}</div><div class="timegrid-scroll">${hourRows(days)}</div></div>`;
+    const days = weekDays(); const today = todayISO(); const now = nowMinutes(); const here = days.includes(today);
+    const live = SB && here ? SB.liveOn(today) : null;
+    const timed = days.flatMap(day => timedItems(day).filter(i => i.end != null)); if (live) timed.push(SB.spanOf(live));
+    const ax = TL.axis(timed, { from: 8, to: 17, now: here ? now : null });
+    const hours = Array.from({ length: ax.to - ax.from }, (_, i) => ax.from + i);
+    const labels = TL.ticks(ax, 12).map(t => `<span data-x="${t.at}">${hourLabel(t.hour)}</span>`).join('');
+    const row = day => {
+      const d = parse(day); const on = day === today;
+      const todos = todoToday(day); const open = todos.filter(r => !r.done); const list = open.length ? open : todos;
+      const chipOf = r => (r.plan ? `<span class="event-chip${r.done ? ' done' : ''}" role="button" tabindex="0" data-action="chip" data-id="${esc(r.id)}" data-day="${day}" title="${esc(`${r.time ? `${fmtTime(r.time)} · ` : ''}${r.title}`)}">${r.time ? `<small>${esc(fmtTime(r.time))}</small> ` : ''}${esc(r.title)}</span>`
+        : `<span class="event-chip linked${r.done ? ' done' : ''}${S.calFocus === r.id ? ' focus' : ''}" role="button" tabindex="0" data-action="open-project" data-id="${esc(r.entry.projectId)}" title="${esc(`${LINK_KIND[r.entry.kind]} · ${r.entry.project}`)}">${dot(r.entry.projectId)}${r.time ? `<small>${esc(fmtTime(r.time))}</small> ` : ''}${esc(r.title)}</span>`);
+      const shown = list.length > 3 ? 2 : 3; const busy = timedItems(day).some(i => i.end != null) || (on && live);
+      return `<div class="wk-row${on ? ' today' : ''}${day === S.selected ? ' selected' : ''}" data-day="${day}">
+          <button class="wk-day" type="button" data-action="open-day" data-day="${day}" aria-label="Open ${esc(longDate(day))}"><strong>${DAYS[d.getDay()]}</strong><span>${on ? 'Today' : `${MONTHS[d.getMonth()]} ${d.getDate()}`}</span></button>
+          <div class="wk-lane">${hours.map(h => `<div class="slot" role="button" tabindex="-1" data-action="tslot" data-day="${day}" data-time="${pad(h)}:00" aria-label="Add a schedule at ${hourLabel(h)} on ${esc(longDate(day))}"></div>`).join('')}
+            ${busy || todos.length ? '' : '<span class="wk-none">Nothing planned</span>'}${SB ? SB.rowHtml(day, ax) : ''}
+            ${on ? `<div class="wk-now" data-x="${TL.place(now, ax)}"><span class="now-pill">${esc(fmtTime(hhmmOf(now)).replace(/ [AP]M$/, ''))}</span><span class="sr-only">Now</span></div>` : ''}</div>
+          <div class="wk-tasks">${list.slice(0, shown).map(chipOf).join('')}${list.length > shown ? `<button class="wk-more" type="button" data-action="open-day" data-day="${day}">and ${list.length - shown} more</button>` : ''}</div>
+        </div>`;
+    };
+    return `<div class="wk"><div class="wk-head" aria-hidden="true"><span></span><div class="wk-hours">${labels}</div><span>Tasks</span></div>
+      <div class="tg-hours wk-rows">${days.map(row).join('')}</div></div>`;
   }
   function renderDay() {
     const today = todayISO();
@@ -779,28 +780,26 @@
     }).join('');
     return `<div class="day-strip">${strip}</div>
       <div class="timegrid day-grid">
-        <div class="day-head">${esc(longDate(S.selected))}</div>
         <div class="timegrid-scroll">${hourRows([S.selected], { single: true })}</div>
       </div>`;
   }
   /* Right-hand panel: the selected day as a timeline. Plans, schedules and project records share one column in time
      order (anytime items above it); each row has a coloured block on the spine and a card (no hour numbers: owner call). Ordering lives in day-timeline.js. */
-  const TL_THEME = { 'light-blue': '#6FB7E8', gold: '#E8B04A', 'maroon-red': '#D2566B' };
   const TL_SUN = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v1.8M10 15.7v1.8M2.5 10h1.8M15.7 10h1.8M4.7 4.7l1.3 1.3M14 14l1.3 1.3M4.7 15.3 6 14M14 6l1.3-1.3"/></svg>';
   const TL_MOON = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 12.6A6 6 0 0 1 7.4 4.5a6 6 0 1 0 8.1 8.1z"/></svg>';
   const minuteOfStamp = stamp => { const d = new Date(stamp); return Number.isFinite(d.getTime()) ? d.getHours() * 60 + d.getMinutes() : null; };
   const hhmmOf = minutes => `${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}`;
   function timelineItems(day) {
     const items = [];
-    plansFor(day).forEach((p, idx) => items.push({ kind: 'plan', plan: p, color: PLAN_COLORS[idx % PLAN_COLORS.length], start: TL ? TL.minutesOf(p.time) : null, end: null }));
+    plansFor(day).forEach(p => items.push({ kind: 'plan', plan: p, tone: 0, start: TL ? TL.minutesOf(p.time) : null, end: null }));
     if (SB) for (const e of SB.events()) {
       if (e.project_id || SB.dayOf(e) !== day) continue;
       const start = minuteOfStamp(e.starts_at); if (start == null) continue;
       const endStamp = e.ends_at ? Date.parse(e.ends_at) : NaN;
       const end = Number.isFinite(endStamp) ? Math.min(24 * 60, start + Math.round((endStamp - Date.parse(e.starts_at)) / 60000)) : null;
-      items.push({ kind: 'schedule', event: e, color: TL_THEME[e.theme] || TL_THEME['light-blue'], start, end });
+      items.push({ kind: 'schedule', event: e, tone: eventTone(e), start, end });
     }
-    for (const e of linkedFor(day)) items.push({ kind: 'linked', entry: e, color: '#7360A4', start: TL ? TL.minutesOf(e.time) : null, end: null });
+    for (const e of linkedFor(day)) items.push({ kind: 'linked', entry: e, tone: toneOf(e.projectId), start: TL ? TL.minutesOf(e.time) : null, end: null });
     return items;
   }
   function timelineCard(it) {
@@ -833,7 +832,7 @@
   const timelineGlyph = it => (it.kind === 'plan' ? (it.plan.doneOn ? '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 10.5 3.2 3L15 6.5"/></svg>' : '') : it.kind === 'schedule' ? icon('calendar') : icon('whim'));
   function timelineRow(it, size) {
     const key = it.kind === 'plan' ? it.plan.id : it.kind === 'schedule' ? it.event.id : it.entry.id;
-    return `<li class="tl-row${size ? ` ${size}` : ''}" data-flip="${esc(key)}"><span class="tl-rail"><span class="tl-block" data-dot="${it.color}" aria-hidden="true">${timelineGlyph(it)}</span></span>${timelineCard(it)}</li>`;
+    return `<li class="tl-row${size ? ` ${size}` : ''}" data-flip="${esc(key)}"><span class="tl-rail"><span class="tl-block" data-tone="${it.tone}" aria-hidden="true">${timelineGlyph(it)}</span></span>${timelineCard(it)}</li>`;
   }
   function renderPlanPanel() {
     const plans = plansFor(S.selected);
@@ -852,8 +851,8 @@
         ${tl.rows.length ? `<ol class="tl tl-timed" role="list" aria-label="Timeline"><li class="tl-cap" aria-hidden="true">${TL_SUN}</li>${timed}<li class="tl-cap" aria-hidden="true">${TL_MOON}</li></ol>` : ''}`
       : '<p class="empty">Nothing planned for this day yet.</p>';
     return `<aside class="plan-col" aria-label="Plans for ${esc(longDate(S.selected))}">
-      <h1>${isToday ? "Today's Plan" : `${DAYS[d.getDay()]}'s Plan`}</h1>
-      <h2>${esc(longDate(S.selected))}</h2>
+      <h2>${isToday ? 'Today’s plan' : `${DAYS[d.getDay()]}’s plan`}</h2>
+      <p class="plan-date">${esc(longDate(S.selected))}</p>
       <div class="plan-card tl-card-wrap">
         ${plans.length ? `<div class="progress" aria-label="${done} of ${plans.length} plans done"><div class="progress-track"><div class="progress-fill" data-pct="${pct}" data-bar="plans:${S.selected}"></div></div><span>${done}/${plans.length}</span></div>` : ''}
         <div class="plan-list">${body}
@@ -970,183 +969,126 @@
       </section>`;
   }
 
-  // ───────────────────────── home
-  /* Home is the Today page: the four pillars on one screen, built only from data the app already has.
-     Plan: a month at a glance and today's agenda. Learn: subjects to continue. Create: recently edited projects.
-     Automate: workflows, agents and chat. The right column is today's to-do (plans) and routine, done in place. */
-  function greeting() { const h = new Date().getHours(); return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }
-  function homeMonth(today) {
-    const t = parse(today);
-    const first = new Date(t.getFullYear(), t.getMonth(), 1);
-    const offset = (first.getDay() - prefs.weekStart + 7) % 7;
-    const weeks = Math.ceil((offset + new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()) / 7);
-    const head = dowOrder().map(i => `<span class="hm-dow">${DAYS[i].slice(0, 1)}</span>`).join('');
-    const cells = [];
-    for (let i = 0; i < weeks * 7; i++) {
-      const d = new Date(t.getFullYear(), t.getMonth(), 1 - offset + i);
-      const key = iso(d);
-      const busy = S.items.plan.some(x => x.day === key) || linkedFor(key).length > 0 || (SB ? SB.unlinkedCount(key) > 0 : false);
-      const cls = ['hm-day', d.getMonth() !== t.getMonth() ? 'outside' : '', key === today ? 'today' : '', busy ? 'busy' : ''].filter(Boolean).join(' ');
-      cells.push(`<button class="${cls}" type="button" data-action="home-day" data-day="${key}" aria-label="${esc(longDate(key))}${busy ? ', has plans' : ''}">${d.getDate()}</button>`);
-    }
-    return `<div class="hm" role="group" aria-label="${esc(MONTHS[t.getMonth()])} ${t.getFullYear()}">
-      <div class="hm-title">${esc(MONTHS[t.getMonth()])} <span>${t.getFullYear()}</span></div>
-      <div class="hm-grid">${head}${cells.join('')}</div>
-    </div>`;
+  // ───────────────────────── Today
+  /* Today answers "what is going on and what is next" in one line, shows the day as one timeline and lists what to do.
+     The columns below (To do, Continue learning, Routine) keep the order the person gives them. */
+  const THEME_TONE = { 'light-blue': 2, gold: 1, 'maroon-red': 4 };
+  /* A schedule takes the color of its project, else of the subject it is named after, else of its own theme. */
+  function eventTone(e) {
+    if (e.project_id) return toneOf(e.project_id);
+    const title = String(e.title || '').toLowerCase();
+    const subject = LN && LN.list().find(x => x.name && title.includes(x.name.toLowerCase()));
+    return subject ? toneOf(subject.id) : THEME_TONE[e.theme] || 2;
   }
-  function homeAgenda(today) {
-    const sched = SB ? SB.eventsFor(today) : [];
-    const linked = linkedFor(today);
+  /* Everything on a day that has a time: schedules (with a length) and timed plans, tasks and milestones (moments). */
+  function timedItems(day) {
+    const items = [];
+    if (SB) for (const e of SB.events()) {
+      if (SB.dayOf(e) !== day) continue;
+      const { start, end } = SB.spanOf(e);
+      const project = e.project_id && PJ ? PJ.list().find(x => x.id === e.project_id) : null;
+      items.push({ kind: 'schedule', id: e.id, title: e.title, sub: e.location || (project && project.name) || '', start, end, tone: eventTone(e) });
+    }
+    for (const p of plansFor(day)) if (p.time) items.push({ kind: 'plan', id: p.id, title: p.text, sub: '', start: TL.minutesOf(p.time), end: null, done: !!p.doneOn, tone: 0 });
+    for (const e of linkedFor(day)) if (e.time && e.kind !== 'schedule') items.push({ kind: 'linked', id: e.id, projectId: e.projectId, title: e.title, sub: e.project, start: TL.minutesOf(e.time), end: null, done: !!e.done, tone: toneOf(e.projectId) });
+    return items.filter(x => x.start != null);
+  }
+  const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+  const checkable = e => e.kind === 'task' || e.kind === 'milestone';
+  function todoToday(today) {
     const rows = [
-      ...sched.map(e => `<li><button class="ha-row" type="button" data-action="home-day" data-day="${today}" title="Open in the calendar"><span class="ha-bar sched" aria-hidden="true"></span><span class="ha-main"><strong>${esc(e.title)}</strong><small>${esc(e.when)}</small></span></button></li>`),
-      ...linked.map(e => `<li><button class="ha-row${e.done ? ' done' : ''}" type="button" data-action="open-project" data-id="${esc(e.projectId)}" title="Open ${esc(e.project)}"><span class="ha-bar proj" aria-hidden="true"></span><span class="ha-main"><strong>${esc(e.title)}</strong><small>${LINK_KIND[e.kind]}${e.time ? ` · ${esc(fmtTime(e.time))}` : ''} · ${esc(e.project)}</small></span></button></li>`)
+      ...plansFor(today).map(p => ({ plan: p, id: p.id, title: p.text, time: p.time || '', done: !!p.doneOn, tick: true })),
+      ...linkedFor(today).filter(e => e.kind !== 'schedule').map(e => ({ entry: e, id: e.id, title: e.title, time: e.time || '', done: !!e.done, tick: checkable(e) }))
     ];
-    return `<div class="ha">
-      <div class="ha-head"><span>${esc(DAYS[parse(today).getDay()])}</span><button class="t-link" type="button" data-action="new" data-value="plan">${icon('plus')}Schedule</button></div>
-      ${rows.length ? `<ul class="ha-list">${rows.join('')}</ul>` : '<p class="t-empty">No schedules today. Your day is open.</p>'}
-    </div>`;
+    // Open things first, the timed ones in time order; what is done moves below.
+    return rows.map((r, i) => ({ r, i })).sort((a, b) => a.r.done - b.r.done || (a.r.time ? 0 : 1) - (b.r.time ? 0 : 1) || a.r.time.localeCompare(b.r.time) || a.i - b.i).map(x => x.r);
+  }
+  function rightNow(today) {
+    const open = todoToday(today).filter(r => r.tick && !r.done).length;
+    return TL.rightNow(timedItems(today), nowMinutes(), { open, clock: m => fmtTime(hhmmOf(m)) });
+  }
+  function focusButton() {
+    const running = SB && SB.timerRunning();
+    return running
+      ? `<button class="btn btn-quiet focus-btn running" type="button" data-action="focus-stop" title="Stop the timer and keep the time">${icon('stop')}<span>Stop focus</span><span class="focus-time" data-focus-time>${esc(SB.elapsed())}</span></button>`
+      : `<button class="btn focus-btn" type="button" data-action="focus-start" title="Start a timer for what is going on now">${icon('play')}<span>Start focus</span></button>`;
+  }
+  function todayHead(today) {
+    const at = rightNow(today);
+    return `<header class="today-head"><div class="today-now"><p class="today-date">${esc(longDate(today))}</p><h1 tabindex="-1">${esc(at.title)}</h1><p class="today-next">${esc(at.line)}</p></div>
+        <div class="today-actions">${HL.isDefault(prefs.homeLayout) ? '' : HOME_RESET}${SB ? focusButton() : ''}</div></header>`;
+  }
+  /* The day as one line. Schedules are blocks at their real length, moments are flags; the lilac mark is now. */
+  function dayLine(today) {
+    const items = timedItems(today); const now = nowMinutes();
+    const room = Math.max(720, ($('#main-panel').clientWidth || 1100) - 96);
+    const label = i => Math.min(34, (Math.max(i.title.length * 7.6, (i.sub.length + 9) * 6.8) + 30) / room * 100);
+    const d = TL.dayLine(items, now, { label });
+    const block = b => `<button class="dl-block${b.running ? ' running' : ''}${b.lanes > 1 ? ' tight' : ''}" type="button" data-tone="${b.item.tone}" data-sb-open="${esc(b.item.id)}" data-x="${b.left}" data-w="${b.width}" data-lane="${b.lane}" data-lanes="${b.lanes}" title="${esc(`${b.item.title}, ${fmtTime(hhmmOf(b.item.start))} to ${fmtTime(hhmmOf(b.item.end % 1440))}${b.item.sub ? `, ${b.item.sub}` : ''}`)}">${b.running ? `<span class="dl-gone" data-w="${b.gone * 100}" aria-hidden="true"></span>` : ''}<strong>${esc(b.item.title)}</strong>${b.item.sub ? `<span>${esc(b.item.sub)}</span>` : ''}</button>`;
+    const flag = f => `<button class="dl-flag${f.item.done ? ' done' : ''}${f.flip ? ' flip' : ''}" type="button" data-tone="${f.item.tone}" data-level="${Math.min(2, f.level)}" ${f.item.kind === 'linked' ? `data-action="open-project" data-id="${esc(f.item.projectId)}"` : `data-action="home-day" data-day="${today}"`} data-x="${f.left}"><span class="dl-label"><strong>${esc(f.item.title)}</strong><span>${esc(fmtTime(hhmmOf(f.item.start)))}${f.item.done ? ', done' : f.item.sub ? `, ${esc(f.item.sub)}` : ''}</span></span></button>`;
+    const covered = d.flags.some(f => f.level === d.levels - 1 && d.now >= f.from - 3 && d.now <= f.to + 3);
+    return `<section class="day-line lv-${Math.min(3, d.levels)}" aria-label="Your day from ${hourLabel(d.axis.from)} to ${hourLabel(d.axis.to % 24)}"><div class="dl-in"><div class="dl-track">
+        <div class="dl-base" aria-hidden="true"><span data-w="${d.now}"></span></div>
+        ${d.flags.map(flag).join('')}${d.blocks.map(block).join('')}
+        <div class="dl-now${covered ? ' low' : ''}" data-x="${d.now}"><span class="now-pill">${esc(fmtTime(hhmmOf(now)).replace(/ [AP]M$/, ''))}</span><span class="sr-only">Now</span></div>
+        <div class="dl-hours" aria-hidden="true">${TL.ticks(d.axis, 8).map(t => `<span data-x="${t.at}">${hourLabel(t.hour)}</span>`).join('')}</div>
+        ${items.length ? '' : '<p class="dl-empty">Nothing is scheduled today.</p>'}
+      </div></div></section>`;
   }
   function renderHome() {
-    const u = S.user || {};
     const today = todayISO();
-    const plans = plansFor(today); const pDone = plans.filter(p => p.doneOn).length;
+    const rows = todoToday(today); const ticks = rows.filter(r => r.tick);
     const routine = S.items.routine; const rDone = routine.filter(routineDone).length;
-    const editing = S.editingProfile;
-    const profile = editing ? `
-      <form class="profile-edit" data-form="profile">
-        <input class="field profile-edit-name" name="displayName" maxlength="80" value="${esc(u.displayName)}" aria-label="Your name" data-autofocus required>
-        <div class="profile-edit-row">
-          <input class="field" name="bio" maxlength="500" value="${esc(u.bio)}" aria-label="Your bio" placeholder="Add a short bio about yourself">
-          <button class="btn btn-sm" type="submit">Save</button><button class="btn btn-sm btn-ghost" type="button" data-action="cancel-profile">Cancel</button>
-        </div>
-      </form>` : `
-      <div class="profile-name-row"><h1 class="profile-name" title="${esc(u.displayName)}">${esc(u.displayName)}</h1><button class="icon-btn" id="profile-edit-btn" type="button" data-action="edit-profile" aria-label="Edit profile" title="Edit profile">${icon('edit')}</button></div>
-      ${u.bio ? `<p class="profile-bio" title="${esc(u.bio)}">${esc(u.bio)}</p>` : `<button class="link-btn profile-bio-add" type="button" data-action="edit-profile">Add a short bio</button>`}`;
-    const focusLabel = { 'center 20%': 'Top', 'center 52%': 'Middle', 'center 85%': 'Bottom' }[u.coverPosition || 'center 52%'] || 'Middle';
-    const coverTools = editing ? '' : `<div class="cover-tools">
-            <button class="cover-btn" id="cover-image-btn" type="button" data-action="cover-image" aria-label="Change banner" title="Change banner">${icon('image')}<span>Change banner</span></button>
-            ${u.coverImage ? `<button class="cover-btn" id="cover-position-btn" type="button" data-action="cover-position" aria-label="Reposition banner" title="Focus: ${focusLabel}"><span>Reposition</span></button>` : ''}
-          </div>`;
-
-    const subjects = LN ? LN.list().slice().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))).slice(0, 4) : [];
-    // Learn and Create show recent items as a row of tiles: art on top, a two-line title, one line of detail at the foot.
-    const learn = subjects.length ? `<ul class="t-tiles">${subjects.map(sub => `<li><button class="t-tile" type="button" data-action="home-subject" data-id="${esc(sub.id)}" title="${esc(sub.name)}">
-        <span class="t-art${sub.image ? '' : ' none'}" ${sub.image ? `data-img="${esc(sub.image)}"` : ''} aria-hidden="true">${sub.image ? '' : esc(String(sub.name || '?').trim().charAt(0).toUpperCase())}</span>
-        <strong class="t-tile-title">${esc(sub.name)}</strong><small class="t-tile-meta" data-ln-summary="${esc(sub.id)}">${sub.type === 'minor' ? 'Minor' : 'Major'} · ${esc(LN.summaryText(sub))}</small>
-      </button></li>`).join('')}</ul>${LN.homeBlock(subjects)}` : `<p class="t-empty">No subjects yet. Add one and upload your study files.</p>`;
-
-    const projects = PJ ? PJ.list().slice(0, 4) : [];
-    const create = projects.length ? `<ul class="t-tiles">${projects.map(pr => {
-      const open = Number(pr.open_tasks) || 0;
-      return `<li><button class="t-tile" type="button" data-action="open-project" data-id="${esc(pr.id)}" title="${esc(pr.name)}">
-        <span class="t-art proj" aria-hidden="true">${pr.icon ? esc(pr.icon) : icon('folder')}</span>
-        <strong class="t-tile-title">${esc(pr.name)}</strong><small class="t-tile-meta">${open ? `${open} open task${open === 1 ? '' : 's'} · ` : ''}${esc(stamp(pr.updated_at || pr.created_at))}</small>
-      </button></li>`;
-    }).join('')}</ul>` : `<p class="t-empty">No projects yet. Start one for an idea or a goal.</p>`;
-
-    const automate = [['automation', 'Workflows', 'flow', 'Run repeated steps'], ['agents', 'Agents', 'agent', 'Your AI helpers'], ['chat', 'Chat', 'chat', 'Talk it through']];
-    const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
-    /* Today's to-do gathers plans and every project task, milestone, schedule or deadline dated today,
-       as a stack of tinted group cards: Plans first, then one card per project. Tasks and milestones tick here. */
-    const linkedToday = linkedFor(today);
-    const checkable = e => e.kind === 'task' || e.kind === 'milestone';
-    const projGroups = [];
-    for (const e of linkedToday) {
-      let g = projGroups.find(x => x.id === e.projectId);
-      if (!g) { g = { id: e.projectId, name: e.project, items: [] }; projGroups.push(g); }
-      g.items.push(e);
-    }
-    const lDone = linkedToday.filter(e => checkable(e) && e.done).length;
-    const lTotal = linkedToday.filter(checkable).length;
-    const tone = id => { let n = 0; for (const c of String(id)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return 1 + (n % 5); };
-    const linkedRow = e => `<li class="t-todo td-proj${e.done ? ' done' : ''}" data-ref="${esc(e.id)}">
-        ${checkable(e) ? `<input type="checkbox" class="check" data-action="toggle-linked" data-kind="${e.kind}" data-id="${esc(e.id)}" aria-label="Mark “${esc(e.title)}” done" ${e.done ? 'checked' : ''}>` : `<span class="td-ic" aria-hidden="true">${icon(e.kind === 'schedule' ? 'clock' : 'calendar')}</span>`}
-        <span class="t-todo-text">${esc(e.title)}</span>
-        <span class="t-todo-time">${e.time ? esc(fmtTime(e.time)) : LINK_KIND[e.kind]}</span>
+    const todoRow = r => `<li class="t-todo${r.done ? ' done' : ''}${r.entry ? ' td-proj' : ''}" ${r.entry ? `data-ref="${esc(r.id)}"` : `data-id="${esc(r.id)}"`} data-flip="${esc(r.id)}">
+        ${r.tick ? `<input type="checkbox" class="check" ${r.entry ? `data-action="toggle-linked" data-kind="${r.entry.kind}"` : 'data-action="toggle-plan"'} data-id="${esc(r.id)}" aria-label="Mark “${esc(r.title)}” done" ${r.done ? 'checked' : ''}>` : `<span class="td-ic" aria-hidden="true">${icon('calendar')}</span>`}
+        <span class="t-todo-text">${esc(r.title)}${r.entry ? `<button class="td-from" type="button" data-action="open-project" data-id="${esc(r.entry.projectId)}" title="Open project">${dot(r.entry.projectId)}${esc(r.entry.project)}</button>` : ''}</span>
+        ${r.time ? `<span class="t-todo-time">${esc(fmtTime(r.time))}</span>` : r.tick ? '' : `<span class="t-todo-time">${LINK_KIND[r.entry.kind]}</span>`}
       </li>`;
-    const group = (toneN, title, sub, done, total, open, rows, extra = '') => `<section class="td-group" data-tone="${toneN}" aria-label="${esc(title)}">
-        <header class="td-ghead">
-          <span class="td-gtitle"><strong title="${esc(title)}">${esc(title)}</strong><small>${sub}</small></span>
-          ${total ? `<span class="td-pill">${done} completed</span>` : ''}
-          ${open}
-        </header>${rows}${extra}</section>`;
-    const items = n => `${n} item${n === 1 ? '' : 's'}`;
-    const todo = plans.map((pl, idx) => `<li class="t-todo${pl.doneOn ? ' done' : ''}" data-id="${pl.id}" data-flip="${pl.id}">
-        <input type="checkbox" class="check" data-action="toggle-plan" data-id="${pl.id}" aria-label="Mark “${esc(pl.text)}” done" ${pl.doneOn ? 'checked' : ''}>
-        <span class="t-todo-text">${esc(pl.text)}</span>
-        ${pl.time ? `<span class="t-todo-time">${esc(fmtTime(pl.time))}</span>` : `<span class="t-todo-dot" data-dot="${PLAN_COLORS[idx % PLAN_COLORS.length]}" aria-hidden="true"></span>`}
-      </li>`).join('');
-    const routineRows = routine.map(r => `<li class="t-todo${routineDone(r) ? ' done' : ''}" data-id="${r.id}" data-flip="${r.id}">
-        <input type="checkbox" class="check" data-action="toggle-routine" data-id="${r.id}" aria-label="Mark “${esc(r.text)}” done" ${routineDone(r) ? 'checked' : ''}>
-        <span class="t-todo-text">${esc(r.text)}</span>
-      </li>`).join('');
-    const grip = (id, title) => `<button class="t-grip" type="button" data-action="home-grip" data-id="${id}" aria-label="Move ${esc(title)} card" aria-describedby="home-move-hint">${icon('grip')}</button>`;
-    const card = (id, pillar, ic, title, action, body) => `<section class="t-card" data-card="${id}" aria-label="${esc(title)}">
-        <header class="t-card-head">${grip(id, title)}<span class="t-pillar">${icon(ic)}${esc(pillar)}</span>${action}</header>${body}</section>`;
-    const cards = {
-      plan: card('plan', 'Plan', 'calendar', 'Plan', `<button class="t-link" type="button" data-go="calendar">Calendar${icon('right')}</button>`, `<div class="t-plan">${homeMonth(today)}${homeAgenda(today)}</div>`),
-      learn: card('learn', 'Learn', 'learning', 'Learn', `<button class="t-link" type="button" data-go="learning">All subjects${icon('right')}</button>`, learn),
-      create: card('create', 'Create', 'folder', 'Create', `<button class="t-link" type="button" data-action="new" data-value="whim">${icon('plus')}New</button>`, create),
-      automate: card('automate', 'Automate', 'flow', 'Automate', '', `<div class="t-tiles fill">${automate.map(([v, label, ic, sub]) => `<button class="t-tile short" type="button" data-go="${v}"><span class="t-art" aria-hidden="true">${icon(ic)}</span><strong class="t-tile-title">${label}</strong><small class="t-tile-meta">${sub}</small></button>`).join('')}</div>`),
-      todo: `<section class="t-card t-note" data-card="todo" aria-label="Today’s to-do">
-            <header class="t-card-head">${grip('todo', 'Today’s to-do')}<h2 class="t-note-title">Today’s to-do</h2><span class="t-count">${pDone + lDone}/${plans.length + lTotal}</span></header>
-            <div class="progress" aria-hidden="true"><div class="progress-track"><div class="progress-fill" data-pct="${pct(pDone + lDone, plans.length + lTotal)}" data-bar="today"></div></div></div>
-            <div class="td-stack">
-            ${group(0, 'Plans', items(plans.length), pDone, plans.length,
-              `<button class="td-open" type="button" data-action="home-day" data-day="${today}" aria-label="Open today in the calendar" title="Open in the calendar">${icon('out')}</button>`,
-              plans.length ? `<ul class="t-todos">${todo}</ul>` : '<p class="t-empty">Nothing planned yet. Add the first thing below.</p>',
-              `<form class="t-add" data-form="home-plan" aria-label="Add a plan for today">
-              <span class="t-add-ic" aria-hidden="true">${icon('plus')}</span>
-              <input class="t-add-input" id="home-plan-input" name="text" maxlength="500" placeholder="Add to today… (Enter)" autocomplete="off" aria-label="Add a plan for today">
-            </form>`)}
-            ${projGroups.map(g => {
-              const gDone = g.items.filter(e => checkable(e) && e.done).length;
-              const gTotal = g.items.filter(checkable).length;
-              return group(tone(g.id), g.name, `${items(g.items.length)} today`, gDone, gTotal,
-                `<button class="td-open" type="button" data-action="open-project" data-id="${esc(g.id)}" aria-label="Open ${esc(g.name)}" title="Open project">${icon('out')}</button>`,
-                `<ul class="t-todos">${g.items.map(linkedRow).join('')}</ul>`);
-            }).join('')}
-            </div>
-          </section>`,
-      routine: `<section class="t-card t-note" data-card="routine" aria-label="Routine">
-            <header class="t-card-head">${grip('routine', 'Routine')}<h2 class="t-note-title">Routine</h2><span class="t-count">${rDone}/${routine.length}</span></header>
-            <div class="progress" aria-hidden="true"><div class="progress-track"><div class="progress-fill" data-pct="${pct(rDone, routine.length)}" data-bar="routine"></div></div></div>
-            ${routine.length ? `<ul class="t-todos">${routineRows}</ul>` : `<p class="t-empty">No routine yet. <button class="link-btn" type="button" data-action="new" data-value="routine">Add a step</button></p>`}
-          </section>`
+    const subjects = LN ? LN.list().slice().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))).slice(0, 4) : [];
+    const count = (done, total) => (total ? `<span class="t-count">${done} of ${total}</span>` : '');
+    const col = (id, title, extra, body, open = '') => `<section class="t-card" data-card="${id}" aria-label="${title}">
+        <header class="t-card-head"><button class="t-grip" type="button" data-action="home-grip" data-id="${id}" aria-label="Move ${title} column" aria-describedby="home-move-hint">${icon('grip')}</button><h2>${open ? `<button class="t-open" type="button" data-go="${open}">${title}${icon('right')}</button>` : title}</h2>${extra}</header>${body}</section>`;
+    const cols = {
+      todo: col('todo', 'To do', count(ticks.filter(r => r.done).length, ticks.length), `
+          <ul class="t-todos">${rows.map(todoRow).join('')}</ul>
+          <form class="t-add" data-form="home-plan" aria-label="Add a to-do for today"><span class="t-add-ic" aria-hidden="true">${icon('plus')}</span><input class="t-add-input" id="home-plan-input" name="text" maxlength="500" placeholder="Add to today" autocomplete="off" aria-label="Add a to-do for today"></form>`),
+      learn: col('learn', 'Continue learning', '', subjects.length ? `<ul class="t-next">${subjects.map(sub => `<li><button class="t-next-row" type="button" data-action="home-subject" data-id="${esc(sub.id)}">${dot(sub.id)}<span class="t-next-main"><strong>${esc(sub.name)}</strong><small data-ln-next="${esc(sub.id)}">${esc(LN.nextText(sub.id))}</small></span>${icon('right')}</button></li>`).join('')}</ul>${LN.loadNext(subjects.map(x => x.id))}`
+        : '<p class="t-empty">No subjects yet. <button class="link-btn" type="button" data-action="new" data-value="learning">Add one</button> and upload your study files.</p>', 'learning'),
+      routine: col('routine', 'Routine', count(rDone, routine.length), routine.length ? `<ul class="t-todos">${routine.map(r => `<li class="t-todo${routineDone(r) ? ' done' : ''}" data-id="${r.id}" data-flip="${r.id}">
+          <input type="checkbox" class="check" data-action="toggle-routine" data-id="${r.id}" aria-label="Mark “${esc(r.text)}” done" ${routineDone(r) ? 'checked' : ''}><span class="t-todo-text">${esc(r.text)}</span></li>`).join('')}</ul>`
+        : '<p class="t-empty">No routine yet. <button class="link-btn" type="button" data-action="new" data-value="routine">Add a step</button></p>', 'routine')
     };
-    const layout = HL.normalize(prefs.homeLayout);
-    const wide = HL.spans(layout.main);
-    const zoneHtml = zone => layout[zone].map(id => (zone === 'main' && wide.has(id) ? cards[id].replace('class="t-card', 'class="t-card t-wide') : cards[id])).join('');
-
-    return `<div class="today">
-      <div class="profile-card today-head">
-        <div class="cover${u.coverImage ? ' has-image' : ''}" data-theme="${esc(u.coverTheme || 'aurora')}" ${u.coverImage ? `data-img="${esc(u.coverImage)}" data-bgpos="${esc(u.coverPosition || 'center 52%')}"` : ''}>${coverTools}</div>
-        <div class="profile-body">
-          <button class="profile-avatar" id="profile-avatar-btn" type="button" data-action="change-photo" aria-label="Change photo" title="Change photo" data-img="${esc(u.image || '')}"${editing ? ' disabled' : ''}>${u.image ? '' : `<span class="profile-initials">${esc(initials(u.displayName))}</span>`}<span class="profile-avatar-scrim" aria-hidden="true">${icon('camera')}</span></button>
-          <div class="profile-info">${profile}</div>
-          <div class="today-meta">
-            <p class="today-hello">${greeting()} · ${esc(longDate(today))}</p>
-            <div class="today-stats" aria-label="Today">
-              ${HL.isDefault(prefs.homeLayout) ? '' : HOME_RESET}<span><strong>${pDone}/${plans.length}</strong>plans</span><span><strong>${rDone}/${routine.length}</strong>routine</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <p id="home-move-hint" class="sr-only">Arrow up or down to reorder, left or right to change column. Moves save at once.</p>
-      <div class="${homeGridClass(layout)}">
-        <div class="today-main" data-zone="main">${zoneHtml('main')}</div>
-        <aside class="today-side" data-zone="side" aria-label="Side column">${zoneHtml('side')}</aside>
-      </div>
+    return `<div class="today-page">${todayHead(today)}${dayLine(today)}
+      <p id="home-move-hint" class="sr-only">Arrow keys change the place of this column. Moves save at once.</p>
+      <div class="today-cols">${HL.normalize(prefs.homeLayout).map(id => cols[id]).join('')}</div>
     </div>`;
   }
+  /* The headline, the now mark and the timer follow the clock without touching the lists. */
+  function refreshToday() {
+    const page = $('.today-page'); if (!page || S.view !== 'home' || homeDrag) return;
+    for (const [selector, html] of [['.today-head', todayHead(todayISO())], ['.day-line', dayLine(todayISO())]]) {
+      const old = $(selector, page); if (!old || old.contains(document.activeElement)) continue;
+      const left = selector === '.day-line' ? old.scrollLeft : 0;
+      old.outerHTML = html; const next = $(selector, page); applyDynamic(next); next.scrollLeft = left;
+    }
+  }
+  /* Start focus: a timer named after the running schedule, else the next open to-do. With nothing to name it, the timer panel asks. */
+  async function startFocus(button) {
+    if (!SB) return;
+    const today = todayISO(); const at = rightNow(today);
+    const event = at.kind === 'running' ? SB.events().find(e => e.id === at.item.id) : null;
+    const next = event ? null : todoToday(today).find(r => r.tick && !r.done);
+    if (!event && !next) { SB.toggleTimer(button); return; }
+    const started = await SB.startFocus(event ? { title: event.title, projectId: event.project_id || null } : { title: next.title, projectId: next.entry ? next.entry.projectId : null });
+    if (started) toast(`Focus on “${event ? event.title : next.title}” started.`);
+  }
 
-  // ───────────────────────── Today card layout: pointer drag, keyboard moves, reset
-  // Cards are moved in place (no page repaint) and the new order is saved per device in prefs.homeLayout.
+  // ───────────────────────── Today columns: pointer drag, keyboard moves, reset
+  // Columns are moved in place (no page repaint) and the new order is saved per device in prefs.homeLayout.
   const HOME_RESET = '<button class="t-link today-reset" type="button" data-action="home-reset">Reset layout</button>';
-  const HOME_TITLES = { plan: 'Plan', learn: 'Learn', create: 'Create', automate: 'Automate', todo: 'Today’s to-do', routine: 'Routine' };
+  const HOME_TITLES = { todo: 'To do', learn: 'Continue learning', routine: 'Routine' };
   const HOME_EASE = 'cubic-bezier(0.4, 0, 0.2, 1)';
   const HOME_SKIP = 'button:not(.t-grip), a, input, select, textarea, label, [contenteditable="true"]';
-  const homeGridClass = l => `today-grid${l.main.length ? '' : ' main-empty'}${l.side.length ? '' : ' side-empty'}`;
   let homeDrag = null;
   const homeRects = new WeakMap(); // settled layout boxes, read while siblings are still sliding
 
@@ -1155,36 +1097,19 @@
     live.textContent = '';
     setTimeout(() => { live.textContent = message; }, 40);
   }
-  const zoneEl = zone => $(`.today [data-zone="${zone}"]`);
+  const homeCols = () => $('.today-page .today-cols');
   const isCard = el => !!(el && el.dataset && el.dataset.card && !el.classList.contains('t-lifted'));
-  const cardsIn = node => [...node.children].filter(isCard);
-  const idOf = el => (el.classList.contains('t-ph') ? (homeDrag && homeDrag.id) : isCard(el) ? el.dataset.card : null);
-  const zoneName = zone => (zone === 'main' ? 'main' : 'side');
-  function domLayout() {
-    const read = zone => { const node = zoneEl(zone); return node ? [...node.children].map(idOf).filter(Boolean) : []; };
-    return { main: read('main'), side: read('side') };
-  }
-  /* Keeps full-row spans, empty-column targets, the grid shape and the Reset link in step with the order on screen. */
+  /* Keeps the Reset link in step with the saved order. */
   function syncHomeChrome() {
-    const l = domLayout();
-    const wide = HL.spans(l.main);
-    for (const zone of HL.ZONES) {
-      const node = zoneEl(zone); if (!node) continue;
-      for (const el of node.children) { const id = idOf(el); if (id) el.classList.toggle('t-wide', zone === 'main' && wide.has(id)); }
-      const empty = node.querySelector(':scope > .t-zone-empty');
-      if (empty) empty.classList.toggle('show', !l[zone].length);
-    }
-    if (homeDrag) return; // the grid keeps its shape while a card is held
-    const grid = $('.today-grid'); if (grid) grid.className = homeGridClass(l);
-    const meta = $('.today-meta .today-stats'); if (!meta) return;
-    const link = meta.querySelector('[data-action="home-reset"]');
-    const plain = HL.isDefault(prefs.homeLayout);
+    if (homeDrag) return;
+    const box = $('.today-actions'); if (!box) return;
+    const link = box.querySelector('[data-action="home-reset"]'); const plain = HL.isDefault(prefs.homeLayout);
     if (plain && link) link.remove();
-    else if (!plain && !link) meta.insertAdjacentHTML('afterbegin', HOME_RESET);
+    else if (!plain && !link) box.insertAdjacentHTML('afterbegin', HOME_RESET);
   }
-  /* FLIP: record boxes, change the order, then slide every card from its old box to its new one. */
+  /* FLIP: record boxes, change the order, then slide every column from its old box to its new one. */
   function flipHome(mutate) {
-    const today = $('.today'); if (!today) { mutate(); return; }
+    const today = $('.today-page'); if (!today) { mutate(); return; }
     const pick = () => $$('[data-card]:not(.t-lifted), .t-ph', today);
     const first = new Map(pick().map(el => [el, el.getBoundingClientRect()]));
     first.forEach((_, el) => el.getAnimations().forEach(a => { if (a.id === 'home-flip') a.cancel(); }));
@@ -1201,7 +1126,7 @@
       el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 200, easing: HOME_EASE }).id = 'home-flip';
     }
   }
-  /* The box a card will rest in, ignoring a slide still in progress. */
+  /* The box a column will rest in, ignoring a slide still in progress. */
   function layoutRect(el) {
     const sliding = el.getAnimations().some(a => a.id === 'home-flip' && a.playState === 'running');
     const cached = homeRects.get(el);
@@ -1211,67 +1136,46 @@
     return { left: r.left, right: r.right, width: r.width, height: r.height, top: r.top + dy, bottom: r.bottom + dy };
   }
   const nextCard = el => { let n = el.nextElementSibling; while (n && !isCard(n)) n = n.nextElementSibling; return n; };
-  /* Where the held card would land under the pointer. 8px of slack stops the order flickering at a boundary. */
+  /* Where the held column would land under the pointer. 8px of slack stops the order flickering at a boundary. */
   function homeTarget(x, y) {
-    const ph = homeDrag.ph;
-    const hit = document.elementFromPoint(x, y);
-    const node = hit && hit.closest ? hit.closest('.today [data-zone]') : null;
-    if (!node) return null;
-    const main = node.dataset.zone === 'main';
-    for (const sib of cardsIn(node)) {
-      const r = layoutRect(sib);
-      const slack = ph.parentElement === node && (ph.compareDocumentPosition(sib) & Node.DOCUMENT_POSITION_FOLLOWING) ? 8 : -8;
-      if (y < r.top) return { node, before: sib };
-      if (y > r.bottom) continue;
-      if (main && !sib.classList.contains('t-wide')) { if (x < r.left + r.width / 2 + slack) return { node, before: sib }; continue; }
-      if (y < r.top + r.height / 2 + slack) return { node, before: sib };
+    const box = homeCols(); const area = box.getBoundingClientRect();
+    if (y < area.top - 60 || y > area.bottom + 120 || x < area.left - 60 || x > area.right + 60) return null;
+    const cards = [...box.children].filter(isCard);
+    for (const card of cards) {
+      const r = layoutRect(card);
+      const slack = homeDrag.ph.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING ? 8 : -8;
+      if (y > r.bottom && r.bottom < area.bottom - 1) continue; // an earlier row of a wrapped layout
+      if (y < r.top || x < r.left + r.width / 2 + slack) return { before: card };
     }
-    return { node, before: null };
+    return { before: null };
   }
   function retargetHome() {
     const d = homeDrag; if (!d || !d.lifted || d.settling) return;
-    const t = homeTarget(d.x, d.y); if (!t) return;
-    if (d.ph.parentElement === t.node && nextCard(d.ph) === t.before) return;
-    flipHome(() => t.node.insertBefore(d.ph, t.before || t.node.querySelector(':scope > .t-zone-empty')));
-    fitLifted();
-  }
-  /* The held card heads for the width of the slot under it: the side column, or its span in the main grid. */
-  function fitLifted() {
-    const d = homeDrag; if (!d || !d.ph.isConnected) return;
-    d.tw = Math.max(160, Math.min(d.ph.getBoundingClientRect().width, window.innerWidth - 16));
-    d.el.classList.toggle('t-in-side', d.ph.parentElement.dataset.zone === 'side');
-    if (reduceMotion()) { d.w = d.tw; moveLifted(); }
+    const t = homeTarget(d.x, d.y); if (!t || nextCard(d.ph) === t.before) return;
+    flipHome(() => homeCols().insertBefore(d.ph, t.before));
   }
   function moveLifted() {
     const d = homeDrag;
-    const scale = reduceMotion() ? 1 : 1.015;
-    // The grab point stays at the same fraction of the card while its width follows the column under it.
-    d.el.style.width = `${d.w}px`;
-    d.el.style.transform = `translate(${d.x - d.fx * d.w - d.rl}px, ${d.y - d.y0}px) scale(${scale})`;
+    d.el.style.transform = `translate(${d.x - d.x0}px, ${d.y - d.y0}px) scale(${reduceMotion() ? 1 : 1.015})`;
   }
   function liftHome() {
     const d = homeDrag; const el = d.el;
     if (!el.isConnected) { endHomeDrag(); return; }
-    $('#stage').classList.remove('view-in'); // moved cards must not replay their entrance
+    $('#stage').classList.remove('view-in'); // moved columns must not replay their entrance
     const r = el.getBoundingClientRect();
     d.lifted = true;
     d.ph = document.createElement('div');
-    d.ph.className = `t-ph${el.classList.contains('t-wide') ? ' t-wide' : ''}`;
+    d.ph.className = 't-ph';
     d.ph.setAttribute('aria-hidden', 'true');
     d.ph.style.height = `${r.height}px`;
     el.before(d.ph);
-    for (const zone of HL.ZONES) { const node = zoneEl(zone); if (!node) continue; const target = document.createElement('div'); target.className = 't-zone-empty'; target.setAttribute('aria-hidden', 'true'); node.append(target); }
     el.classList.add('t-lifted');
     el.style.width = `${r.width}px`; el.style.left = `${r.left}px`; el.style.top = `${r.top}px`;
     const placed = el.getBoundingClientRect(); // correct once if an ancestor shifts fixed boxes
-    d.left = r.left + (r.left - placed.left); d.top = r.top + (r.top - placed.top);
-    el.style.left = `${d.left}px`; el.style.top = `${d.top}px`;
-    d.rl = r.left; d.rt = r.top; d.w = r.width; d.tw = r.width; d.fx = (d.x0 - r.left) / r.width;
+    el.style.left = `${r.left + (r.left - placed.left)}px`; el.style.top = `${r.top + (r.top - placed.top)}px`;
+    d.rl = r.left; d.rt = r.top;
     document.body.classList.add('home-dragging');
-    // While a card is held the grid keeps both columns, so an empty column stays a visible target in place.
-    flipHome(() => $('.today').classList.add('dragging'));
     try { el.setPointerCapture(d.pid); } catch { /* synthetic or finished pointer */ }
-    syncHomeChrome();
     moveLifted();
     d.raf = requestAnimationFrame(homeTick);
   }
@@ -1283,8 +1187,6 @@
     if (d.y < pr.top + edge) v = -Math.min(18, Math.ceil((pr.top + edge - d.y) / edge * 14));
     else if (d.y > pr.bottom - edge) v = Math.min(18, Math.ceil((d.y - (pr.bottom - edge)) / edge * 14));
     if (v) { const was = panel.scrollTop; panel.scrollTop += v; if (panel.scrollTop !== was) retargetHome(); }
-    if (Math.abs(d.tw - d.w) > 0.5) { d.w += (d.tw - d.w) * 0.3; moveLifted(); } // about 160ms to the new width
-    else if (d.w !== d.tw) { d.w = d.tw; moveLifted(); }
     d.raf = requestAnimationFrame(homeTick);
   }
   function onHomeMove(event) {
@@ -1309,7 +1211,7 @@
     document.addEventListener('click', stop, true);
     setTimeout(() => document.removeEventListener('click', stop, true), 0);
   }
-  /* Glides the held card into the placeholder, then puts it back in the page flow. */
+  /* Glides the held column into the placeholder, then puts it back in the page flow. */
   function settleHome(instant, done) {
     const d = homeDrag; if (!d || d.settling) return;
     d.settling = true; unlistenHome(); cancelAnimationFrame(d.raf);
@@ -1320,11 +1222,9 @@
       const el = d.el; const focused = el.contains(document.activeElement) ? document.activeElement : null;
       try { el.releasePointerCapture(d.pid); } catch { /* already released */ }
       d.ph.replaceWith(el);
-      el.classList.remove('t-lifted', 't-in-side');
+      el.classList.remove('t-lifted');
       for (const prop of ['left', 'top', 'width', 'height', 'transform']) el.style.removeProperty(prop);
-      $$('.today .t-zone-empty').forEach(n => n.remove());
       document.body.classList.remove('home-dragging');
-      const today = $('.today'); if (today) today.classList.remove('dragging');
       homeDrag = null;
       done();
       syncHomeChrome();
@@ -1346,14 +1246,13 @@
     if (!d.lifted) { endHomeDrag(); return; }
     if (d.settling) return;
     swallowClick();
-    const node = d.ph.parentElement; const zone = node.dataset.zone;
-    let index = 0; for (const el of node.children) { if (el === d.ph) break; if (isCard(el)) index++; }
+    let index = 0; for (const el of homeCols().children) { if (el === d.ph) break; if (isCard(el)) index++; }
     const before = HL.normalize(prefs.homeLayout);
-    const next = HL.move(before, d.id, zone, index);
+    const next = HL.move(before, d.id, index);
     settleHome(false, () => {
-      if (JSON.stringify(next) === JSON.stringify(before)) return;
+      if (next.join() === before.join()) return;
       prefs.homeLayout = next; savePrefs();
-      announce(`${HOME_TITLES[d.id]} card moved to position ${next[zone].indexOf(d.id) + 1} in ${zoneName(zone)} column.`);
+      announce(`${HOME_TITLES[d.id]} moved to position ${next.indexOf(d.id) + 1} of ${next.length}.`);
     });
   }
   /* Esc, a lost pointer, leaving the window or the page: the card returns to where it started, nothing is saved. */
@@ -1366,32 +1265,30 @@
     else flipHome(() => d.el.before(d.ph));
     settleHome(instant, () => {});
   }
-  /* Arrow keys on a focused grip: up/down reorder within the column, left/right change column, Home/End jump. */
+  /* Arrow keys on a focused grip move its column one place; Home and End jump to the ends. */
   function homeKey(event) {
-    const grip = event.target.closest ? event.target.closest('.today .t-grip') : null;
+    const grip = event.target.closest ? event.target.closest('.today-page .t-grip') : null;
     if (!grip || homeDrag || event.altKey || event.ctrlKey || event.metaKey) return false;
     const id = grip.dataset.id;
-    const cur = HL.normalize(prefs.homeLayout);
-    const zone = cur.main.includes(id) ? 'main' : 'side';
-    const at = cur[zone].indexOf(id); const last = cur[zone].length - 1;
-    const moves = { ArrowUp: [zone, at - 1], ArrowDown: [zone, at + 1], Home: [zone, 0], End: [zone, last], ArrowLeft: zone === 'side' ? ['main', cur.main.length] : null, ArrowRight: zone === 'main' ? ['side', cur.side.length] : null };
+    const cur = HL.normalize(prefs.homeLayout); const at = cur.indexOf(id);
+    const moves = { ArrowLeft: at - 1, ArrowUp: at - 1, ArrowRight: at + 1, ArrowDown: at + 1, Home: 0, End: cur.length - 1 };
     if (!(event.key in moves)) return false;
     event.preventDefault();
     const to = moves[event.key];
-    if (!to || (to[0] === zone && (to[1] < 0 || to[1] > last || to[1] === at))) return true;
-    const next = HL.move(cur, id, to[0], to[1]);
+    if (to < 0 || to >= cur.length || to === at) return true;
+    const next = HL.move(cur, id, to);
     prefs.homeLayout = next; savePrefs();
     $('#stage').classList.remove('view-in');
-    flipHome(() => { for (const z of HL.ZONES) { const node = zoneEl(z); const tail = node.querySelector(':scope > .t-zone-empty'); for (const cid of next[z]) { const el = $(`.today [data-card="${cid}"]`); if (el) node.insertBefore(el, tail); } } });
-    const again = $(`.today .t-grip[data-id="${id}"]`);
+    flipHome(() => { const box = homeCols(); for (const cid of next) box.append($(`[data-card="${cid}"]`, box)); });
+    const again = $(`.today-page .t-grip[data-id="${id}"]`);
     if (again) { again.focus({ preventScroll: true }); again.closest('[data-card]').scrollIntoView({ block: 'nearest' }); }
-    announce(`${HOME_TITLES[id]} card moved to position ${next[to[0]].indexOf(id) + 1} in ${zoneName(to[0])} column.`);
+    announce(`${HOME_TITLES[id]} moved to position ${to + 1} of ${next.length}.`);
     return true;
   }
   function bindHomeDrag() {
     document.addEventListener('pointerdown', event => {
       if (event.button !== 0 || homeDrag || S.view !== 'home' || !HL) return;
-      const head = event.target.closest ? event.target.closest('.today .t-card-head') : null;
+      const head = event.target.closest ? event.target.closest('.today-page .t-card-head') : null;
       if (!head || event.target.closest(HOME_SKIP)) return;
       const el = head.closest('[data-card]'); if (!el) return;
       homeDrag = { el, id: el.dataset.card, pid: event.pointerId, x0: event.clientX, y0: event.clientY, x: event.clientX, y: event.clientY, lifted: false, dirty: false };
@@ -1406,6 +1303,32 @@
   }
 
   // ───────────────────────── settings
+  /* The profile: banner, photo, name and short bio, edited in place. */
+  function profileCard() {
+    const u = S.user || {}; const editing = S.editingProfile;
+    const profile = editing ? `
+      <form class="profile-edit" data-form="profile">
+        <input class="field profile-edit-name" name="displayName" maxlength="80" value="${esc(u.displayName)}" aria-label="Your name" data-autofocus required>
+        <div class="profile-edit-row">
+          <input class="field" name="bio" maxlength="500" value="${esc(u.bio)}" aria-label="Your bio" placeholder="Add a short bio about yourself">
+          <button class="btn btn-sm" type="submit">Save</button><button class="btn btn-sm btn-ghost" type="button" data-action="cancel-profile">Cancel</button>
+        </div>
+      </form>` : `
+      <div class="profile-name-row"><h2 class="profile-name" title="${esc(u.displayName)}">${esc(u.displayName)}</h2><button class="icon-btn" id="profile-edit-btn" type="button" data-action="edit-profile" aria-label="Edit profile" title="Edit profile">${icon('edit')}</button></div>
+      ${u.bio ? `<p class="profile-bio" title="${esc(u.bio)}">${esc(u.bio)}</p>` : `<button class="link-btn profile-bio-add" type="button" data-action="edit-profile">Add a short bio</button>`}`;
+    const focusLabel = { 'center 20%': 'Top', 'center 52%': 'Middle', 'center 85%': 'Bottom' }[u.coverPosition || 'center 52%'] || 'Middle';
+    const coverTools = editing ? '' : `<div class="cover-tools">
+            <button class="cover-btn" id="cover-image-btn" type="button" data-action="cover-image" aria-label="Change banner" title="Change banner">${icon('image')}<span>Change banner</span></button>
+            ${u.coverImage ? `<button class="cover-btn" id="cover-position-btn" type="button" data-action="cover-position" aria-label="Reposition banner" title="Focus: ${focusLabel}"><span>Reposition</span></button>` : ''}
+          </div>`;
+    return `<section class="profile-card" aria-label="Profile">
+        <div class="cover${u.coverImage ? ' has-image' : ''}" data-theme="${esc(u.coverTheme || 'aurora')}" ${u.coverImage ? `data-img="${esc(u.coverImage)}" data-bgpos="${esc(u.coverPosition || 'center 52%')}"` : ''}>${coverTools}</div>
+        <div class="profile-body">
+          <button class="profile-avatar" id="profile-avatar-btn" type="button" data-action="change-photo" aria-label="Change photo" title="Change photo" data-img="${esc(u.image || '')}"${editing ? ' disabled' : ''}>${u.image ? '' : `<span class="profile-initials">${esc(initials(u.displayName))}</span>`}<span class="profile-avatar-scrim" aria-hidden="true">${icon('camera')}</span></button>
+          <div class="profile-info">${profile}</div>
+        </div>
+      </section>`;
+  }
   function renderSettings() {
     const view = VIEWS.settings;
     const u = S.user || {};
@@ -1414,20 +1337,21 @@
     const themes = ['aurora', 'dusk', 'tide', 'ember'];
     return `${pageHead(view.title, view.subtitle)}
       <div class="settings-wrap">
+        ${profileCard()}
         <section class="settings-section" aria-label="Appearance"><h2>Appearance</h2>
           ${row('Theme', 'Appearance for this workspace', '<span class="setting-value">Dark</span>')}
-          ${row('Profile banner', u.coverImage ? 'Using your uploaded image' : 'Gradient shown on your Home profile', `<div class="toggle-track" role="group" aria-label="Banner style">${themes.map(t => `<button class="toggle-pill${!u.coverImage && u.coverTheme === t ? ' active' : ''}" type="button" data-action="cover-theme" data-value="${t}" aria-pressed="${!u.coverImage && u.coverTheme === t}"><span class="swatch" data-theme="${t}"></span>${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`)}
+          ${row('Profile banner', u.coverImage ? 'Using your uploaded image' : 'Gradient shown on your profile', `<div class="toggle-track" role="group" aria-label="Banner style">${themes.map(t => `<button class="toggle-pill${!u.coverImage && u.coverTheme === t ? ' active' : ''}" type="button" data-action="cover-theme" data-value="${t}" aria-pressed="${!u.coverImage && u.coverTheme === t}"><span class="swatch" data-theme="${t}"></span>${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`)}
           ${row('Banner image', 'Upload a PNG, JPG or WebP up to 5 MB', `<button class="btn btn-sm btn-ghost" type="button" data-action="cover-image">Upload</button>`)}
           ${row('Reduce motion', 'Auto follows your system setting', pills('motion', prefs.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]))}
         </section>
         <section class="settings-section" aria-label="Calendar"><h2>Calendar</h2>
           ${row('Week starts on', 'First day shown on the calendar', pills('week-start', prefs.weekStart, [[0, 'Sunday'], [1, 'Monday']]))}
           ${row('Time format', 'How plan times are displayed', pills('time-format', prefs.timeFormat, [['12', '12-hour'], ['24', '24-hour']]))}
-          ${row('Calendar view', 'Layout the calendar opens in; it also follows the last view you picked', pills('cal-view', prefs.calView, [['day', 'Days'], ['week', 'Weeks'], ['month', 'Months']]))}
+          ${row('Calendar view', 'Layout the calendar opens in; it also follows the last view you picked', pills('cal-view', prefs.calView, [['day', 'Day'], ['week', 'Week'], ['month', 'Month']]))}
         </section>
         <section class="settings-section" aria-label="Account"><h2>Account</h2>
           ${row('Email', 'Used to sign in on this computer', `<span class="setting-value">${esc(u.email)}</span>`)}
-          ${row('Profile photo', 'Shown on Home and in the rail', `<button class="btn btn-sm btn-ghost" type="button" data-action="change-photo">Change</button>`)}
+          ${row('Profile photo', 'Shown in the sidebar', `<button class="btn btn-sm btn-ghost" type="button" data-action="change-photo">Change</button>`)}
           ${row('Sign out', 'Your data stays saved on this computer', `<button class="btn btn-sm btn-ghost" type="button" data-action="logout">${icon('logout')}Sign out</button>`)}
         </section>
         <section class="settings-section" aria-label="About"><h2>About</h2>
@@ -1549,13 +1473,13 @@
   }
 
   // ───────────────────────── menus & search
-  let layerOpener = null; // what had focus before search or a rail menu opened
+  let layerOpener = null; // what had focus before search or the account menu opened
   /* `refocus` is for Escape and clicks beside the layer: focus returns to where the person was. */
   function closeLayers({ refocus = false } = {}) {
     const back = layerOpener; layerOpener = null;
     if (refocus && back && back.isConnected) back.focus({ preventScroll: true });
-    for (const id of ['account-menu', 'new-menu']) { const m = $(`#${id}`); if (m) m.hidden = true; }
-    $$('.rail [aria-expanded]').forEach(button => button.setAttribute('aria-expanded', 'false'));
+    const menu = $('#account-menu'); if (menu) menu.hidden = true;
+    $('#side-account').setAttribute('aria-expanded', 'false');
     const overlay = $('#search-overlay'); if (overlay) overlay.hidden = true;
     if (AF) AF.closeMenu();
   }
@@ -1567,28 +1491,21 @@
     layerOpener = anchor;
     menu.innerHTML = html;
     const rect = anchor.getBoundingClientRect();
-    menu.style.left = `${rect.right + 12}px`;
-    menu.style.top = `${Math.max(8, rect.top - 6)}px`;
     menu.hidden = false;
+    // Above the button when there is no room below its top edge (the account button sits at the foot of the sidebar).
+    menu.style.left = `${prefs.collapsed ? rect.right + 12 : rect.left}px`;
+    menu.style.top = `${Math.max(8, prefs.collapsed ? Math.min(rect.top - 6, window.innerHeight - menu.offsetHeight - 10) : rect.top - menu.offsetHeight - 8)}px`;
     applyDynamic(menu);
     anchor.setAttribute('aria-expanded', 'true');
     const first = menu.querySelector('.menu-item'); if (first) first.focus();
   }
   function openAccountMenu() {
     const u = S.user || {};
-    openMenu('account-menu', $('#rail-account'), `
+    openMenu('account-menu', $('#side-account'), `
       <div class="menu-head"><span class="avatar" data-img="${esc(u.image || '')}">${u.image ? '' : esc(initials(u.displayName))}</span><span><div class="menu-head-name">${esc(u.displayName)}</div><div class="menu-head-mail">${esc(u.email)}</div></span></div>
-      <button class="menu-item" type="button" role="menuitem" data-go="home">${icon('user')}Profile</button>
+      <button class="menu-item" type="button" role="menuitem" data-go="settings">${icon('user')}Profile</button>
       <button class="menu-item" type="button" role="menuitem" data-go="settings">${icon('settings')}Settings</button>
       <button class="menu-item danger" type="button" role="menuitem" data-action="logout">${icon('logout')}Sign out</button>`);
-  }
-  function openNewMenu() {
-    openMenu('new-menu', $('#rail-new'), `
-      <button class="menu-item" type="button" role="menuitem" data-action="new" data-value="plan">${icon('calendar')}Schedule for today</button>
-      <button class="menu-item" type="button" role="menuitem" data-action="new" data-value="whim">${icon('folder')}Project</button>
-      <button class="menu-item" type="button" role="menuitem" data-action="new" data-value="routine">${icon('routine')}Routine step</button>
-      <button class="menu-item" type="button" role="menuitem" data-action="new" data-value="learning">${icon('learning')}Subject</button>
-      <button class="menu-item" type="button" role="menuitem" data-action="new" data-value="chat">${icon('chat')}Conversation</button>`);
   }
   function startNew(kind) {
     closeLayers();
@@ -1624,7 +1541,8 @@
   }
   function runSearch(query) {
     const q = query.trim().toLowerCase();
-    const pages = [['calendar', 'Calendar', 'calendar'], ['whim', 'Projects', 'folder'], ['routine', 'Routine', 'routine'], ['learning', 'Learning', 'learning'], ['chat', 'Chat', 'chat'], ['automation', 'Workflows', 'flow'], ['agents', 'Agents', 'agent'], ['home', 'Home', 'home'], ['settings', 'Settings', 'settings']];
+    const pages = [['home', 'Today', 'home'], ['calendar', 'Calendar', 'calendar'], ['learning', 'Learning', 'learning'], ['whim', 'Projects', 'folder'], ['routine', 'Routine', 'routine'], ['chat', 'Chat', 'chat'], ['automation', 'Workflows', 'flow'], ['agents', 'Agents', 'agent'], ['skills', 'Skills', 'skill'], ['settings', 'Settings', 'settings']];
+    const adds = [['plan', 'New schedule'], ['whim', 'New project'], ['learning', 'New subject'], ['routine', 'New routine step'], ['chat', 'New conversation']];
     const results = [];
     for (const [view, label, ic] of pages) if (!q || label.toLowerCase().includes(q)) results.push({ icon: ic, text: label, kind: 'Page', run: () => { if (view === 'learning' && LN) LN.home(); go(view); } });
     if (q) {
@@ -1646,7 +1564,11 @@
       for (const a of found.agents) if (a.name.toLowerCase().includes(q)) results.push({ icon: 'agent', text: a.name, kind: 'Agent', run: () => { AF.openAgent(a.id); if (S.view === 'agents') rerender(); else go('agents'); } });
       for (const k of found.skills || []) if (k.name.toLowerCase().includes(q)) results.push({ icon: 'skill', text: k.name, kind: 'Skill', run: () => { AF.openSkill(k.id); if (S.view === 'skills') rerender(); else go('skills'); } });
     }
-    searchResults = results.slice(0, 40); searchIndex = 0;
+    // Adding comes after what was found: Enter opens a match when there is one, and adds the text when there is none.
+    const typed = query.trim().slice(0, 500);
+    const make = adds.filter(([, label]) => !q || label.toLowerCase().includes(q)).map(([kind, label]) => ({ icon: 'plus', text: label, kind: 'Add', run: () => startNew(kind) }));
+    if (q) make.push({ icon: 'plus', text: `Add “${typed}” to today’s to-do`, kind: 'Add', run: () => { createItem({ kind: 'plan', text: typed, day: todayISO() }).then(() => toast('Added to today.')).catch(() => {}); } });
+    searchResults = [...(q ? [] : make), ...results.slice(0, 40), ...(q ? make : [])]; searchIndex = 0;
     paintSearch(q);
   }
   function paintSearch(q) {
@@ -1668,13 +1590,14 @@
     const action = button.dataset.action;
     const id = button.dataset.id;
     switch (action) {
-      case 'date-card': if (S.view !== 'calendar') go('calendar'); break;
-      case 'nav-group': setNavGroup(id, !navGroupOpen(id)); break;
+      case 'pin': togglePin(button.dataset.kind, id); break;
       case 'home-grip': break; // the grip moves its card by drag or arrow keys; a plain click does nothing
+      case 'focus-start': await startFocus(button); break;
+      case 'focus-stop': if (SB) await SB.stopFocus(); break;
       case 'home-reset': {
         const before = prefs.homeLayout;
         prefs.homeLayout = null; savePrefs(); rerender();
-        const first = $('.today .t-grip'); if (first) first.focus({ preventScroll: true });
+        const first = $('.today-page .t-grip'); if (first) first.focus({ preventScroll: true });
         announce('Today layout reset.');
         toast('Layout reset.', { action: { label: 'Undo', run: () => { prefs.homeLayout = before; savePrefs(); if (S.view === 'home') rerender(); announce('Today layout restored.'); } } });
         break;
@@ -1691,12 +1614,13 @@
       case 'pick-day':
         if (event.detail >= 2 && prefs.calView !== 'day') { selectDate(button.dataset.day); switchCalView('day'); renderSidebar(false); break; }
         selectDate(button.dataset.day); rerenderCalendar(); break;
+      case 'open-day': selectDate(button.dataset.day); switchCalView('day'); break;
       case 'slot':
         if (event.target.closest('.event-chip')) break;
         selectDate(button.dataset.day); rerenderCalendar();
         break;
       case 'tslot': break; // mouse and keyboard on timed hours are handled by schedule-blocks.js
-      case 'chip': selectDate(button.dataset.day); S.editing = id; rerenderCalendar(); break;
+      case 'chip': selectDate(button.dataset.day); S.editing = id; if (prefs.calView === 'week') switchCalView('day'); else rerenderCalendar(); break; // plans are edited in the side panel
       case 'edit': S.editing = id; rerender(); break;
       case 'cancel-edit': S.editing = null; rerender(); break;
       case 'remove': await removeItem(id, button.dataset.label || 'Item').catch(() => {}); break;
@@ -1762,7 +1686,7 @@
       const draft = !closeEdit && S.editingProfile && form ? { displayName: form.displayName.value, bio: form.bio.value, active: form.contains(document.activeElement) ? document.activeElement.name : null } : null;
       S.user = state.user;
       if (closeEdit) S.editingProfile = false;
-      renderRail(); rerender(draft ? {} : { focus });
+      rerender(draft ? {} : { focus });
       if (draft) {
         const again = $('[data-form="profile"]');
         if (again) {
@@ -1827,9 +1751,9 @@
   function bindWorkspace() {
     document.addEventListener('click', event => {
       const target = event.target;
-      if (!target.closest('.menu') && !target.closest('#rail-account') && !target.closest('#rail-new')) {
-        for (const id of ['account-menu', 'new-menu']) if (!$(`#${id}`).hidden) { $(`#${id}`).hidden = true; }
-        $$('.rail [aria-haspopup]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+      if (!target.closest('.menu') && !target.closest('#side-account')) {
+        $('#account-menu').hidden = true;
+        $('#side-account').setAttribute('aria-expanded', 'false');
       }
       if (!S.user || document.body.classList.contains('is-auth')) return;
       const goButton = target.closest('[data-go]');
@@ -1869,7 +1793,7 @@
       if (t.id === 'chat-input' && event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); t.form.requestSubmit(); return; }
       if (S.view === 'home' && homeKey(event)) return;
       if (event.key === 'Escape') {
-        if (!$('#search-overlay').hidden || !$('#account-menu').hidden || !$('#new-menu').hidden) { closeLayers({ refocus: true }); return; }
+        if (!$('#search-overlay').hidden || !$('#account-menu').hidden) { closeLayers({ refocus: true }); return; }
         if (S.editingProfile && !S.editing && !S.renamingChat) { S.editingProfile = false; rerender({ focus: 'profile-edit-btn' }); return; }
         if (S.editing || S.renamingChat || S.editingProfile) { S.editing = null; S.renamingChat = false; S.editingProfile = false; rerender(); return; }
       }
@@ -1885,20 +1809,17 @@
     });
     bindHomeDrag();
     $('#sidebar-toggle').addEventListener('click', toggleSidebar);
-    $('#rail-account').addEventListener('click', openAccountMenu);
-    $('#rail-new').addEventListener('click', openNewMenu);
-    $('#rail-search').addEventListener('click', openSearch);
-    for (const menuId of ['account-menu', 'new-menu']) {
-      $(`#${menuId}`).addEventListener('keydown', event => {
-        const items = $$('.menu-item', event.currentTarget);
-        const index = items.indexOf(document.activeElement);
-        if (event.key === 'ArrowDown') { event.preventDefault(); items[(index + 1) % items.length].focus(); }
-        if (event.key === 'ArrowUp') { event.preventDefault(); items[(index - 1 + items.length) % items.length].focus(); }
-        if (event.key === 'Home') { event.preventDefault(); items[0].focus(); }
-        if (event.key === 'End') { event.preventDefault(); items[items.length - 1].focus(); }
-        if (event.key === 'Tab') closeLayers({ refocus: true }); // Tab leaves the menu from the button that opened it
-      });
-    }
+    $('#side-account').addEventListener('click', openAccountMenu);
+    $('#side-search').addEventListener('click', openSearch);
+    $('#account-menu').addEventListener('keydown', event => {
+      const items = $$('.menu-item', event.currentTarget);
+      const index = items.indexOf(document.activeElement);
+      if (event.key === 'ArrowDown') { event.preventDefault(); items[(index + 1) % items.length].focus(); }
+      if (event.key === 'ArrowUp') { event.preventDefault(); items[(index - 1 + items.length) % items.length].focus(); }
+      if (event.key === 'Home') { event.preventDefault(); items[0].focus(); }
+      if (event.key === 'End') { event.preventDefault(); items[items.length - 1].focus(); }
+      if (event.key === 'Tab') closeLayers({ refocus: true }); // Tab leaves the menu from the button that opened it
+    });
     const input = $('#search-input');
     input.addEventListener('input', () => runSearch(input.value));
     input.addEventListener('keydown', event => {
@@ -1912,7 +1833,7 @@
     $('#search-results').addEventListener('click', event => { const r = event.target.closest('.search-result'); if (r) chooseResult(Number(r.dataset.index)); });
     $('#search-overlay').addEventListener('click', event => { if (event.target.id === 'search-overlay') closeLayers({ refocus: true }); });
     // Day rollover: refresh routine ticks, Today labels and analytics after midnight.
-    setInterval(() => { if (!dayTurned()) refreshPlanPanel(); }, 60000);
+    setInterval(() => { if (!dayTurned()) { refreshPlanPanel(); refreshToday(); } }, 60000);
   }
   /* A new day: the date card, ticks and Today move on. Text being typed is never repainted away; the next minute tries again.
      Returns true when the day changed (or is waiting to). */
@@ -1936,7 +1857,9 @@
     if (CH) CH.init({ esc, icon, toast, confirmDialog, go, stamp, state: () => S, rerender, repaintLists });
     if (SB) SB.init({ api, toast, confirmDialog, fmtTime, calFocus: () => S.calFocus, projects: () => (PJ ? PJ.list() : []),
       planById: id => S.items.plan.find(p => p.id === id) || null,
-      changed: async () => { if (PJ && S.user) await PJ.load(S.user.id); if (S.view === 'calendar') rerenderCalendar(); } });
+      tone: eventTone,
+      timerChanged: () => { refreshToday(); },
+      changed: async () => { if (PJ && S.user) await PJ.load(S.user.id); if (S.view === 'calendar') rerenderCalendar(); else if (S.view === 'home') rerender(); } });
     if (PJ) PJ.init({ icon, toast, confirmDialog, go, stamp, api, rerender, pageHead, fmtTime, openCalendar, view: () => S.view });
     if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, view: () => S.view, refreshNav: () => renderSidebar(false) });
     applyMotionPref();
