@@ -175,7 +175,7 @@ function createLearningStore(db) {
   }
   function listJourneys(userId, input) {
     const subject = subjectOf(userId, args(input).subjectId);
-    return all('SELECT * FROM learning_journeys WHERE user_id=? AND subject_id=? ORDER BY cycle, created_at, id', userId, subject.id)
+    return all('SELECT * FROM learning_journeys WHERE user_id=? AND subject_id=? ORDER BY cycle, created_at, rowid', userId, subject.id)
       .map(row => journeyOut(row, journeyTopics(row.id)));
   }
   function updateJourney(userId, input) {
@@ -246,7 +246,7 @@ function createLearningStore(db) {
     if (topicId != null) { sql += ' AND q.topic_id=?'; params.push(topicIn(userId, subject.id, topicId).id); }
     if (status != null) { sql += ' AND q.status=?'; params.push(oneOf(status, model.STATUSES, 'Status')); }
     if (review != null) { sql += ' AND q.review=?'; params.push(oneOf(review, model.REVIEWS, 'Review')); }
-    return all(`${sql} ORDER BY q.created_at, q.id`, ...params).map(questionOut);
+    return all(`${sql} ORDER BY q.created_at, q.rowid`, ...params).map(questionOut);
   }
   function retireQuestion(userId, input) {
     const row = owned('question_items', 'Question', userId, args(input).questionId);
@@ -343,7 +343,7 @@ function createLearningStore(db) {
     if (journeyId != null) { sql += ' AND journey_id=?'; params.push(journeyIn(userId, subject.id, journeyId).id); }
     if (kind != null) { sql += ' AND kind=?'; params.push(oneOf(kind, model.KINDS, 'Kind')); }
     if (status != null) { sql += ' AND status=?'; params.push(oneOf(status, ['draft', 'in_progress', 'submitted', 'graded', 'abandoned'], 'Status')); }
-    return all(`${sql} ORDER BY created_at, id`, ...params).map(assessmentOut);
+    return all(`${sql} ORDER BY created_at, rowid`, ...params).map(assessmentOut);
   }
   function move(userId, input, from, to, extra = '') {
     const row = assessmentRow(userId, args(input).assessmentId);
@@ -534,13 +534,13 @@ function createLearningStore(db) {
     let sql = 'SELECT * FROM learning_sessions WHERE user_id=? AND subject_id=?'; const params = [userId, subject.id];
     if (a.kind != null) { sql += ' AND kind=?'; params.push(oneOf(a.kind, SESSION_KINDS, 'Session kind')); }
     const since = cleanDate(a.since, 'start time'); if (since) { sql += ' AND started_at>=?'; params.push(since); }
-    return all(`${sql} ORDER BY started_at, id`, ...params).map(sessionOut);
+    return all(`${sql} ORDER BY started_at, rowid`, ...params).map(sessionOut);
   }
   function sessionMaterials(userId, input) {
     const a = args(input); const row = sessionRow(userId, a.sessionId);
     let sql = 'SELECT * FROM learning_materials WHERE user_id=? AND session_id=?'; const params = [userId, row.id];
     if (a.kind != null) { sql += ' AND kind=?'; params.push(oneOf(a.kind, MATERIAL_KINDS, 'Material kind')); }
-    return all(`${sql} ORDER BY created_at, id`, ...params).map(materialOut);
+    return all(`${sql} ORDER BY created_at, rowid`, ...params).map(materialOut);
   }
   // ───────── review queue (Leitner boxes, spec §5.3): one row per account and question
   function recordReview(userId, input) {
@@ -686,7 +686,7 @@ function createLearningStore(db) {
     const { subjectId, topicId, limit = 6 } = args(input);
     const subject = subjectOf(userId, subjectId); const topic = topicIn(userId, subject.id, topicId);
     return all(`SELECT * FROM learning_materials WHERE user_id=? AND subject_id=? AND kind IN ('targeted_note','side_note') AND (topic_id=? OR (topic_id IS NULL AND kind='side_note'))
-      ORDER BY (topic_id IS NULL), created_at DESC, id LIMIT ?`, userId, subject.id, topic.id, Math.max(1, Math.min(20, Number(limit) || 6))).map(materialOut);
+      ORDER BY (topic_id IS NULL), created_at DESC, rowid DESC LIMIT ?`, userId, subject.id, topic.id, Math.max(1, Math.min(20, Number(limit) || 6))).map(materialOut);
   }
   function listMaterials(userId, input) {
     const { journeyId, topicId, kind } = args(input);
@@ -695,7 +695,7 @@ function createLearningStore(db) {
     const params = [userId, journey.id];
     if (topicId != null) { sql += ' AND topic_id=?'; params.push(topicIn(userId, journey.subject_id, topicId).id); }
     if (kind != null) { sql += ' AND kind=?'; params.push(oneOf(kind, MATERIAL_KINDS, 'Material kind')); }
-    return all(`${sql} ORDER BY created_at, id`, ...params).map(materialOut);
+    return all(`${sql} ORDER BY created_at, rowid`, ...params).map(materialOut);
   }
 
   // ───────── evidence for mastery (D11: one cycle = one journey; earlier cycles stay stored, never returned here)
@@ -709,7 +709,7 @@ function createLearningStore(db) {
       JOIN assessment_items i ON i.id=n.item_id
       JOIN assessments a ON a.id=i.assessment_id
       WHERE a.journey_id=? AND a.user_id=? AND n.user_id=? AND a.status IN ('submitted','graded')
-      ORDER BY a.created_at, a.id, i.position`, journey.id, userId, userId).map(r => ({
+      ORDER BY a.created_at, a.rowid, i.position`, journey.id, userId, userId).map(r => ({
       assessmentId: r.assessment_id, kind: r.kind, attempt: r.attempt, questionId: r.question_id, topicId: r.topic_id,
       dimension: r.dimension, score: r.grade_status === 'pending' ? null : r.score, max: r.max_score, gradeStatus: r.grade_status,
       grader: r.grader, confidence: r.confidence, dontKnow: r.dont_know === 1, mistakeCategory: r.mistake_category, answeredAt: r.saved_at,

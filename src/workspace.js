@@ -378,7 +378,7 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
     return { name, type, mastery, minutes, description: description.trim(), imageName };
   }
   function listSubjects(userId, profile) {
-    return db.prepare('SELECT * FROM subjects WHERE user_id=? AND profile=? ORDER BY position,created_at,id').all(userId, subjectProfile(profile)).map(subjectRow);
+    return db.prepare('SELECT * FROM subjects WHERE user_id=? AND profile=? ORDER BY position,created_at,rowid').all(userId, subjectProfile(profile)).map(subjectRow);
   }
   function getSubject(userId, subjectId) {
     const row = db.prepare('SELECT * FROM subjects WHERE id=? AND user_id=?').get(subjectId, userId);
@@ -420,7 +420,7 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
     return title;
   }
   function topicRows(userId, subjectId) {
-    return db.prepare('SELECT id,kind,level,title,file_id,page FROM subject_topics WHERE user_id=? AND subject_id=? ORDER BY position,created_at,id')
+    return db.prepare('SELECT id,kind,level,title,file_id,page FROM subject_topics WHERE user_id=? AND subject_id=? ORDER BY position,created_at,rowid')
       .all(userId, subjectId).map(r => ({ id: r.id, kind: r.kind, level: r.level, title: r.title, fileId: r.file_id, page: r.page }));
   }
   function writeOrder(userId, rows) {
@@ -435,7 +435,7 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
   function listTopics(userId, subjectId) {
     ownedSubject(userId, subjectId);
     const rows = topicRows(userId, subjectId);
-    const files = db.prepare('SELECT id,name,type,size,created_at,preview_status FROM subject_files WHERE user_id=? AND subject_id=? ORDER BY created_at,id').all(userId, subjectId)
+    const files = db.prepare('SELECT id,name,type,size,created_at,preview_status FROM subject_files WHERE user_id=? AND subject_id=? ORDER BY created_at,rowid').all(userId, subjectId)
       .map(f => ({ id: f.id, name: f.name, type: f.type, size: f.size, createdAt: f.created_at, preview: f.preview_status, topics: rows.filter(r => r.fileId === f.id).length }));
     return { rows, files };
   }

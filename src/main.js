@@ -7,6 +7,7 @@ const { pathToFileURL } = require('node:url');
 const { createAuth } = require('./auth');
 const { createWorkspace } = require('./workspace');
 const { startupMessage } = require('./startup-error');
+const { describeError } = require('./ipc-errors');
 const { registerLearningIpc } = require('./learning-ipc');
 const { registerStudySessionIpc, closeOpenSessions } = require('./learning-session-ipc');
 const { createLearningCoach } = require('./learning-coach');
@@ -165,10 +166,9 @@ function handle(channel, action) {
     assertSender(event);
     try { return { ok: true, value: await action(...args) }; }
     catch (error) {
-      const message = error.message;
-      if (message && !/SQLITE|EACCES|ENOENT|EPERM/i.test(message)) return { ok: false, error: message };
-      console.error(channel, error);
-      return { ok: false, error: 'The request could not be completed.' };
+      const { text, raw } = describeError(error);
+      if (raw) console.error(channel, error);
+      return { ok: false, error: text };
     }
   });
 }
@@ -535,7 +535,7 @@ if ($Kind -eq 'docx') {
     return learningFlow.ask(user.id, { subjectId, fileId: typeof fileId === 'string' ? fileId : null, question, requestId: id, history: shown, about: marked },
       event => { if (window && !window.isDestroyed()) window.webContents.send('learning:askEvent', { requestId: id, ...event }); });
   });
-  handle('learning:cancelAsk', requestId => learningFlow.cancelAsk(String(requestId || '')));
+  handle('learning:cancelAsk', requestId => { requireUser(); return learningFlow.cancelAsk(String(requestId || '')); });
   // What the student taught the assistant and confirmed: a fact (a note of this subject) or an answer preference.
   handle('learning:saveLearned', (subjectId, item) => {
     const user = requireUser(); const value = item && typeof item === 'object' ? item : {};
@@ -551,7 +551,7 @@ if ($Kind -eq 'docx') {
   });
   handle('workspace:events', () => { const user=requireUser(); return workspace.listEvents(user.id).map(event=>({...event,image:event.image_name?profileImage(user,event.image_name):null})); });
   handle('workspace:createEvent', (title,startsAt,endsAt,projectId,taskId,theme,eventType,location,notes,imageName) => {const user=requireUser();return workspace.createEvent(user.id,title,startsAt,endsAt,projectId,taskId,theme,eventType,location,notes,validateScheduleImage(user,imageName));});
-  handle('workspace:updateEvent', (id,event) => {const user=requireUser();if(event.imageName!==undefined)event.imageName=validateScheduleImage(user,event.imageName);return workspace.updateEvent(user.id,id,event);});
+  handle('workspace:updateEvent', (id,event) => {const user=requireUser();if(!event||typeof event!=='object')throw new Error('Those schedule details are not valid.');if(event.imageName!==undefined)event.imageName=validateScheduleImage(user,event.imageName);return workspace.updateEvent(user.id,id,event);});
   handle('workspace:deleteEvent', id => workspace.deleteEvent(requireUser().id,id));
   handle('workspace:milestones', () => workspace.listMilestones(requireUser().id));
   handle('workspace:createMilestone', (title,dueAt,projectId) => workspace.createMilestone(requireUser().id,title,dueAt,projectId));
