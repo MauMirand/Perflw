@@ -68,9 +68,9 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-013 | Owner decision: product name Perflow vs Perflw | P2 | BACKLOG | owner | Affects the package, data folder and repo; a rename needs a data migration |
 | PF-014 | Dependency and security audit (`npm audit`, licenses, Office conversion script review) | P2 | BACKLOG | — | Items listed as "not yet investigated" in the audit |
 | PF-015 | Map the core student workflows to existing features (Milestone 3 input) | P2 | BACKLOG | — | Claude A and the owner; decides what to build next |
-| PF-016 | IPC hardening: `learning:cancelAsk` lacks `requireUser()` (`src/main.js:507`); `workspace:updateEvent` reads `event.imageName` before a type check (`:523`); `learning:importDroppedTopics` path handling | P2 | BACKLOG | — | From Claude B HO-002 §4.4; `:507` verified by Claude A |
-| PF-017 | Raw error text reaches the UI unless it matches `/SQLITE\|EACCES\|ENOENT\|EPERM/` (`src/main.js:166`) | P2 | BACKLOG | — | From Claude B HO-002 §4.5; verified. New learning handlers must not rely on it (LS standard S6) |
-| PF-018 | Reduced-motion: some media queries ignore the in-app motion setting (`styles.css:550`, `learning.css:301,452,596`) | P3 | BACKLOG | — | From Claude B HO-002 §4.7; `renderer.js:66-70` verified; CSS lines not yet checked by Claude A |
+| PF-016 | IPC hardening: `learning:cancelAsk` lacks `requireUser()` (`src/main.js:507`); `workspace:updateEvent` reads `event.imageName` before a type check (`:523`); `learning:importDroppedTopics` path handling | P2 | PARTLY SUBMITTED (HO-053): the first two items; dropped-path handling is open | — | From Claude B HO-002 §4.4; `:507` verified by Claude A |
+| PF-017 | Raw error text reaches the UI unless it matches `/SQLITE\|EACCES\|ENOENT\|EPERM/` (`src/main.js:166`) | P2 | SUBMITTED (HO-053), not reviewed | — | From Claude B HO-002 §4.5; verified. New learning handlers must not rely on it (LS standard S6) |
+| PF-018 | Reduced-motion: some media queries ignore the in-app motion setting (`styles.css:550`, `learning.css:301,452,596`) | P3 | SUBMITTED (HO-053), not reviewed | — | From Claude B HO-002 §4.7; `renderer.js:66-70` verified; CSS lines not yet checked by Claude A |
 | PF-019 | Owner decision: Analytics and Activities views are not reachable from navigation (`renderer.js:1457`) | P2 | BACKLOG | owner | From Claude B HO-002 §5; blocks LS-028 |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.

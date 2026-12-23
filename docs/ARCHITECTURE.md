@@ -94,6 +94,11 @@ instruction.
 7. **Style**: CommonJS, 2-space indent, single quotes, `const` by default, early returns, comments say *why*.
    User-facing error text is plain language with no internals.
 
+8. **Motion and measured styles** go through `src/motion.js`. The CSP drops `style="…"` in markup without a visible
+   error, so markup carries data attributes (`data-pct`, `data-depth`) and `PerflwMotion.fill()` applies them; a unit
+   test guards this. Styles that need motion sit under `body.moves`. An entrance that moves the page uses
+   `animation-fill-mode: backwards`, because a kept transform shifts fixed layers inside it.
+
 ## 5. Multi-agent workflow
 
 Defined in `CLAUDE.md` §5–6 and the files in `coordination/`. Two additions from experience:
