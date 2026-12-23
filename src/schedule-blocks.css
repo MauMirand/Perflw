@@ -97,10 +97,10 @@
 .tblock.has-img small { color: #CDCDD3; }
 
 /* running timer block */
-.tblock.timer-live { border-left-color: #7BD88F; background: rgba(70, 150, 95, .34); box-shadow: 0 0 0 1px rgba(123, 216, 143, .45); }
-.tblock.timer-live::before { content: ''; position: absolute; right: 6px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: #7BD88F; animation: tmPulse 1.6s ease-in-out infinite; }
+.tblock.timer-live { border-left-color: var(--now); background: var(--tone-live, var(--live)); box-shadow: 0 0 0 1px rgba(187, 169, 255, .4); }
+.tblock.timer-live::before { content: ''; position: absolute; right: 6px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--now); animation: tmPulse 1.6s ease-in-out infinite; }
 @keyframes tmPulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
-.timer-btn.running { background: #7BD88F; color: #14301B; }
+.timer-btn.running { background: var(--now); color: var(--ink); }
 .timer-btn.running:hover { background: #95E3A6; color: #14301B; }
 
 /* timer panel */

@@ -1,15 +1,17 @@
 /* Projects — upper project tabs, project pages and the block editor. Uses the tokens from styles.css. */
 .pj-root { display: flex; flex-direction: column; gap: 18px; flex: 1; min-height: 0; min-width: 0; container-type: inline-size; }
-.pj-body { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.pj-body { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
 
 /* ── Tab strip ── */
 /* The bar is a zero-height overlay: the cover (or page) starts at the very top edge and the tabs float in front of it. */
-.pj-tabbar { position: sticky; top: -28px; z-index: 6; height: 0; margin: -28px -28px -18px; padding: 0; pointer-events: none; }
-.pj-tabbar::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 74px; pointer-events: none; opacity: 0; background: linear-gradient(var(--main) 62%, rgba(38, 38, 39, 0)); transition: opacity 160ms ease; }
+.pj-tabbar { position: sticky; top: -14px; z-index: 6; height: 0; margin: -14px calc(-1 * var(--page-x)) -18px; padding: 0; pointer-events: none; }
+.pj-tabbar::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 74px; pointer-events: none; opacity: 0; background: linear-gradient(var(--main) 62%, rgba(20, 20, 22, 0)); transition: opacity 160ms ease; }
 .pj-tabbar.scrolled::before { opacity: 1; }
-.pj-tabbar > * { pointer-events: auto; position: absolute; top: 10px; left: 28px; }
-.pj-tabs { width: fit-content; max-width: calc(100% - 56px); background: #17171A; box-shadow: 0 0 0 1px rgba(255, 255, 255, .06), 0 8px 22px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .4); }
-.pj-root:not(:has(.pj-page)) .pj-body { padding-top: 92px; }
+.pj-tabbar > * { pointer-events: auto; position: absolute; top: 14px; left: var(--page-x); }
+/* On the overview the strip only helps once a project is open in a tab. */
+.pj-tabbar:not(:has(.pj-tab)) { display: none; }
+.pj-tabs { width: fit-content; max-width: calc(100% - 2 * var(--page-x)); background: var(--rail); box-shadow: 0 0 0 1px rgba(255, 255, 255, .06), 0 8px 22px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .4); }
+.pj-root:not(:has(.pj-page)):has(.pj-tab) .pj-body { padding-top: 66px; }
 .pj-tab { padding: 0; gap: 0; }
 .pj-tab-main { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; min-width: 0; padding: 7px 5px 7px 12px; border-radius: 7px; cursor: pointer; }
 .pj-tab .proj-tab-label { max-width: 132px; }
@@ -208,17 +210,17 @@
 /* Left-leaning: on wide pages the column keeps a small offset (at most 48px) instead of centring; the block gutter fits in its 56px padding. */
 .pj-column { width: 100%; max-width: 900px; margin: 0 auto 0 max(0px, min(48px, calc((100% - 900px) / 2))); padding: 0 56px 160px; display: flex; flex-direction: column; }
 .pj-page.no-cover .pj-column { padding-top: 96px; }
-.pj-cover { position: relative; height: 240px; margin: 0 -28px; overflow: hidden; background-size: cover; background-position: center; }
+.pj-cover { position: relative; height: 240px; margin: 0 calc(-1 * var(--page-x)); overflow: hidden; background-size: cover; background-position: center; }
 .pj-cover.photo { background: var(--deep); }
 .pj-cover::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 110px; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(8, 8, 9, .55), rgba(8, 8, 9, 0)); }
 .pj-cover-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-drag: none; }
 .pj-cover.repositioning .pj-cover-img { cursor: grab; touch-action: none; }
 .pj-cover.repositioning .pj-cover-img:active { cursor: grabbing; }
-.pj-cover.g-aurora, .proj-tile.g-aurora { background: radial-gradient(70% 130% at 62% 105%, #EBBBA9 0%, transparent 62%), radial-gradient(55% 110% at 100% 0%, #D98F85 0%, transparent 62%), linear-gradient(115deg, #6D93B2 0%, #A99AA8 48%, #C9948F 100%); }
-.pj-cover.g-dusk, .proj-tile.g-dusk { background: radial-gradient(70% 130% at 28% 105%, #7360A4 0%, transparent 62%), linear-gradient(120deg, #2B2250 0%, #4A3A82 52%, #A0709A 100%); }
-.pj-cover.g-tide, .proj-tile.g-tide { background: radial-gradient(70% 130% at 72% 105%, #5FB3A8 0%, transparent 62%), linear-gradient(120deg, #1F3B4D 0%, #2F6F86 55%, #7FB9C4 100%); }
-.pj-cover.g-ember, .proj-tile.g-ember { background: radial-gradient(70% 130% at 40% 105%, #F2A65A 0%, transparent 62%), linear-gradient(120deg, #5C2A3A 0%, #A8493F 55%, #E08A5B 100%); }
-.pj-cover.g-slate, .proj-tile.g-slate { background: linear-gradient(120deg, #2A2F36 0%, #3C4651 52%, #5A6773 100%); }
+.pj-cover.g-aurora, .proj-art.g-aurora { background: radial-gradient(70% 130% at 62% 105%, #EBBBA9 0%, transparent 62%), radial-gradient(55% 110% at 100% 0%, #D98F85 0%, transparent 62%), linear-gradient(115deg, #6D93B2 0%, #A99AA8 48%, #C9948F 100%); }
+.pj-cover.g-dusk, .proj-art.g-dusk { background: radial-gradient(70% 130% at 28% 105%, #7360A4 0%, transparent 62%), linear-gradient(120deg, #2B2250 0%, #4A3A82 52%, #A0709A 100%); }
+.pj-cover.g-tide, .proj-art.g-tide { background: radial-gradient(70% 130% at 72% 105%, #5FB3A8 0%, transparent 62%), linear-gradient(120deg, #1F3B4D 0%, #2F6F86 55%, #7FB9C4 100%); }
+.pj-cover.g-ember, .proj-art.g-ember { background: radial-gradient(70% 130% at 40% 105%, #F2A65A 0%, transparent 62%), linear-gradient(120deg, #5C2A3A 0%, #A8493F 55%, #E08A5B 100%); }
+.pj-cover.g-slate, .proj-art.g-slate { background: linear-gradient(120deg, #2A2F36 0%, #3C4651 52%, #5A6773 100%); }
 .pj-cover-tools { z-index: 2; position: absolute; right: 20px; bottom: 16px; display: flex; align-items: center; gap: 6px; opacity: 0; transition: opacity 140ms ease; }
 .pj-cover:hover .pj-cover-tools, .pj-cover:focus-within .pj-cover-tools, .pj-cover.repositioning .pj-cover-tools { opacity: 1; }
 .pj-cover-btn { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; height: 28px; padding: 0 11px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--text-2); background: rgba(24, 24, 25, .78); backdrop-filter: blur(6px); cursor: pointer; transition: color 140ms ease, background 140ms ease; }
@@ -250,11 +252,24 @@
 .pj-emoji:hover { background: var(--raised); }
 .pj-emoji:focus-visible, .pj-pop-clear:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 
-/* Overview tiles wear the project's banner */
-.proj-tile { position: relative; overflow: hidden; }
-.proj-tile.has-img, .proj-tile.has-g { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
-.proj-tile.has-img::after, .proj-tile.has-g::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10, 10, 12, .1), rgba(10, 10, 12, .5)); pointer-events: none; }
-.proj-tile.has-img svg, .proj-tile.has-g svg { position: relative; z-index: 1; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .6)); }
+/* Overview: one card per project, with the cover of its page on top */
+.proj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.proj-card { position: relative; min-width: 0; }
+.proj-tile { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; flex-direction: column; padding: 8px 8px 16px; border-radius: 14px; background: var(--card); transition: background 160ms ease, transform 120ms var(--ease); }
+.proj-tile:hover { background: var(--raised); }
+.proj-tile:active { transform: scale(.99); }
+.proj-tile:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.proj-art { position: relative; display: block; height: 104px; margin-bottom: 14px; border-radius: 9px; background: var(--chip); }
+.proj-art .pj-tab-emoji { position: absolute; left: 12px; bottom: -8px; font-size: 30px; }
+.proj-name { padding: 0 10px; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-meta { padding: 0 10px; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-x { position: absolute !important; top: 15px; right: 15px; background: rgba(15, 15, 17, .72); opacity: 0; transition: opacity 140ms ease; }
+.proj-x svg { width: 12px; height: 12px; }
+.proj-card:hover .proj-x, .proj-x:focus-visible { opacity: 1; }
+.proj-none { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 56px 24px; border-radius: 14px; background: var(--card); color: var(--muted); text-align: center; }
+.proj-none svg { width: 26px; height: 26px; margin-bottom: 6px; color: var(--dim); }
+.proj-none p { font-size: 15px; font-weight: 600; color: var(--text); }
+.proj-none small { font-size: 13.5px; }
 
 /* Tab switch motion */
 .pj-root { position: relative; }

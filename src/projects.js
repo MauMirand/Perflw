@@ -251,38 +251,42 @@
   function entryRow(entry, withProject) {
     const kind = { schedule: 'Schedule', task: 'Task', milestone: 'Milestone', deadline: 'Deadline' }[entry.kind];
     return `<div class="up-row pj-up${entry.done ? ' done' : ''}">
-      <button class="pj-date" type="button" data-pj="open-cal" data-day="${entry.day}" data-ref="${esc(entry.id)}" title="Open in Calendar">${H.icon('calendar')}${esc(dayLabel(entry.day))}${entry.time ? ` · ${esc(H.fmtTime(entry.time))}` : ''}</button>
+      <button class="pj-date" type="button" data-pj="open-cal" data-day="${entry.day}" data-ref="${esc(entry.id)}" title="Open in Calendar">${H.icon('calendar')}${esc(dayLabel(entry.day))}${entry.time ? `, ${esc(H.fmtTime(entry.time))}` : ''}</button>
       <span class="up-text">${esc(entry.title)}</span>
       <span class="pj-kind">${kind}</span>
       ${withProject ? `<button class="link-btn pj-up-project" type="button" data-pj="open" data-id="${esc(entry.projectId)}">${esc(entry.project)}</button>` : ''}
     </div>`;
   }
-  /* A project's uploaded banner (or chosen gradient) is also the look of its tile on the overview. */
+  /* The strip on top of a project's card is the cover of its page: the uploaded image, the chosen gradient or the built-in one. */
   function tileLook(p) {
-    const c = p.cover;
-    if (c && c !== 'none' && !c.startsWith('g:') && p.cover_image) return ' has-img';
-    if (c && c.startsWith('g:') && GRADIENTS.some(([key]) => key === c.slice(2))) return ` has-g g-${c.slice(2)}`;
-    return '';
+    const cover = coverOf({ id: p.id, cover: p.cover, coverImage: p.cover_image });
+    return cover ? (cover.kind === 'image' ? ' has-img' : ` has-g g-${cover.name}`) : '';
+  }
+  function tileMeta(p) {
+    const status = (STATUSES.find(([key]) => key === p.status) || STATUSES[1])[1];
+    return p.target_date ? `${status}, due ${dayLabel(p.target_date)}` : `${status}, edited ${H.stamp(p.updated_at || p.created_at).replace(/^(Today|Yesterday)/, word => word.toLowerCase())}`;
   }
   function overviewHtml() {
     let body;
     if (P.status === 'loading' || P.status === 'idle') body = '<div class="pj-state" role="status"><span class="spinner" aria-hidden="true"></span><p>Loading projects…</p></div>';
     else if (P.status === 'error') body = `<div class="pj-state error" role="alert"><p>${esc(P.error)}</p><button class="btn btn-sm btn-ghost" type="button" data-pj="reload">Try again</button></div>`;
-    else body = `<div class="proj-grid"><div class="proj-card proj-card-new">
-        <button class="proj-tile proj-tile-new" type="button" data-pj="new-project" aria-label="New project" title="New project">${ic('folderplus')}</button>
-        <span class="proj-name">New project</span>
-      </div>${P.list.map(p => `<div class="proj-card" data-id="${esc(p.id)}">
-        <button class="proj-tile${tileLook(p)}" type="button" data-pj="open" data-pj-tile="${esc(p.id)}" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}">${H.icon('folder')}</button>
+    else if (!P.list.length) body = `<div class="proj-none">${H.icon('folder')}<p>No projects yet</p><small>A project page holds your notes, tasks, milestones and dates in one place.</small></div>`;
+    else body = `<div class="proj-grid">${P.list.map(p => `<div class="proj-card" data-id="${esc(p.id)}">
+        <button class="proj-tile" type="button" data-pj="open" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}">
+          <span class="proj-art${tileLook(p)}" data-pj-tile="${esc(p.id)}">${p.icon ? `<span class="pj-tab-emoji" aria-hidden="true">${esc(p.icon)}</span>` : ''}</span>
+          <span class="proj-name" title="${esc(p.name)}">${esc(p.name)}</span>
+          <span class="proj-meta">${esc(tileMeta(p))}</span>
+        </button>
         <button class="icon-btn proj-x" type="button" data-pj="delete-project" data-id="${esc(p.id)}" aria-label="Delete project ${esc(p.name)}">${H.icon('x')}</button>
-        <span class="proj-name" title="${esc(p.name)}">${esc(p.name)}</span>
       </div>`).join('')}</div>`;
     const recent = P.tabs.recent.map(projectOf).filter(Boolean).slice(0, 4);
-    const recentHtml = recent.length ? `<section class="proj-section" aria-label="Recently opened"><h2 class="proj-h">Recently opened</h2><div class="recent-grid">${recent.map(p => `<button class="recent-card" type="button" data-pj="open" data-id="${esc(p.id)}"><span class="recent-ic">${H.icon('folder')}</span><span class="recent-text"><strong>${esc(p.name)}</strong><small>${P.tabs.open.includes(p.id) ? 'Open in a tab' : `Edited ${esc(H.stamp(p.updated_at || p.created_at))}`}</small></span></button>`).join('')}</div></section>` : '';
+    // With only a few projects the cards above already show them all.
+    const recentHtml = recent.length && P.list.length > 6 ? `<section class="proj-section" aria-label="Recently opened"><h2 class="proj-h">Recently opened</h2><div class="recent-grid">${recent.map(p => `<button class="recent-card" type="button" data-pj="open" data-id="${esc(p.id)}"><span class="recent-ic">${H.icon('folder')}</span><span class="recent-text"><strong>${esc(p.name)}</strong><small>${P.tabs.open.includes(p.id) ? 'Open in a tab' : `Edited ${esc(H.stamp(p.updated_at || p.created_at))}`}</small></span></button>`).join('')}</div></section>` : '';
     const start = today();
     const upcoming = P.entries.filter(e => e.day >= start && !e.done).slice(0, 6);
     const upcomingHtml = `<section class="proj-section up-card" aria-label="Upcoming"><h2 class="proj-h">Upcoming</h2>${upcoming.length ? upcoming.map(e => entryRow(e, true)).join('')
       : '<div class="up-empty"><p>Deadlines, milestones, tasks and schedules from your project pages show up here and in Calendar.</p><button class="btn btn-ghost btn-sm" type="button" data-go="calendar">Open Calendar</button></div>'}</section>`;
-    return `${H.pageHead('Projects', 'Keep every idea and project in one place.')}
+    return `${H.pageHead('Projects', 'Keep every idea and project in one place.', `<button class="btn proj-new" type="button" data-pj="new-project">${H.icon('plus')}<span>New project</span></button>`)}
       <div class="list-wrap proj-wrap">
         ${body}${recentHtml}${upcomingHtml}
       </div>`;
@@ -294,7 +298,7 @@
     const row = (kind, record, day, time, done) => `<div class="pj-lrow${done ? ' done' : ''}" data-ref="${esc(record.id)}">
       ${kind === 'schedule' ? `<span class="pj-lrow-ic">${H.icon('calendar')}</span>` : `<input type="checkbox" class="check" data-pj-done="${kind}" data-id="${esc(record.id)}" aria-label="Mark “${esc(record.title)}” done" ${done ? 'checked' : ''}>`}
       <span class="pj-lrow-text">${esc(record.title)}</span>
-      ${day ? `<button class="pj-date" type="button" data-pj="open-cal" data-day="${day}" data-ref="${esc(record.id)}" title="Open in Calendar">${H.icon('calendar')}${esc(dayLabel(day))}${time ? ` · ${esc(H.fmtTime(time))}` : ''}</button>` : ''}
+      ${day ? `<button class="pj-date" type="button" data-pj="open-cal" data-day="${day}" data-ref="${esc(record.id)}" title="Open in Calendar">${H.icon('calendar')}${esc(dayLabel(day))}${time ? `, ${esc(H.fmtTime(time))}` : ''}</button>` : ''}
       <button class="icon-btn sm" type="button" data-pj="del-linked" data-kind="${kind}" data-id="${esc(record.id)}" aria-label="Delete “${esc(record.title)}”">${H.icon('x')}</button>
     </div>`;
     const card = (label, iconHtml, meta, rows, empty, form) => `<section class="pj-card pj-linked" aria-label="${label}">
@@ -331,7 +335,7 @@
       ${stat('Deadline', page.targetDate ? `<button class="pj-date" type="button" data-pj="open-cal" data-day="${page.targetDate}" data-ref="deadline:${esc(page.id)}" title="Open in Calendar">${H.icon('calendar')}${esc(dayLabel(page.targetDate))}</button>` : '<strong class="muted">Not set</strong>')}
       ${stat('Tasks', `<strong>${tasksDone}/${page.tasks.length}</strong>`)}
       ${stat('Milestones', `<strong>${milestonesDone}/${page.milestones.length}</strong>`)}
-      ${stat('Next up', next ? `<button class="pj-date" type="button" data-pj="open-cal" data-day="${next.day}" data-ref="${esc(next.id)}" title="Open in Calendar">${H.icon('calendar')}${esc(dayLabel(next.day))} · ${esc(next.title)}</button>` : '<strong class="muted">Nothing scheduled</strong>')}
+      ${stat('Next up', next ? `<button class="pj-date" type="button" data-pj="open-cal" data-day="${next.day}" data-ref="${esc(next.id)}" title="Open in Calendar">${H.icon('calendar')}${esc(dayLabel(next.day))}, ${esc(next.title)}</button>` : '<strong class="muted">Nothing scheduled</strong>')}
       <div class="progress pj-progress" aria-label="${pct}% of tasks and milestones done"><div class="progress-track"><div class="progress-fill" data-pj-w="${pct}"></div></div><span>${pct}%</span></div>
     </section>`;
   }
@@ -362,7 +366,7 @@
         <button class="btn btn-sm btn-ghost" type="button" data-pj="open-link" ${/^https?:\/\/\S+$/i.test(data.url || '') ? '' : 'disabled'}>Open</button></div>`;
       case 'image': {
         const src = data.imageName ? page.images[data.imageName] : null;
-        if (!src) return `<button class="pj-card pj-pick" type="button" data-pj="pick-image">${ic('image')}<span>${data.imageName ? 'Image unavailable — choose another' : 'Choose an image'}</span></button>`;
+        if (!src) return `<button class="pj-card pj-pick" type="button" data-pj="pick-image">${ic('image')}<span>${data.imageName ? 'Image unavailable, choose another' : 'Choose an image'}</span></button>`;
         return `<figure class="pj-figure"><img src="${esc(src)}" alt="${esc(block.text || 'Project image')}">${textArea(block, 'Add a caption…', 'pj-caption')}</figure>`;
       }
       case 'table': {
@@ -380,7 +384,7 @@
     return `<div class="pj-block t-${known ? block.type : 'unknown'}" role="listitem" data-block="${esc(block.id)}"${hasText ? '' : ' tabindex="-1"'}>
       <div class="pj-gutter">
         <button class="pj-grip" type="button" tabindex="-1" data-pj="block-add" aria-label="Insert a block below" title="Insert below">${H.icon('plus')}</button>
-        <button class="pj-grip pj-handle" type="button" tabindex="-1" draggable="true" data-pj="block-menu" aria-haspopup="menu" aria-label="Block actions. Drag to move" title="Drag to move · click for actions">${ic('grip')}</button>
+        <button class="pj-grip pj-handle" type="button" tabindex="-1" draggable="true" data-pj="block-menu" aria-haspopup="menu" aria-label="Block actions. Drag to move" title="Drag to move, click for actions">${ic('grip')}</button>
       </div>
       <div class="pj-content">${contentHtml(page, block, numbers)}</div>
     </div>`;
@@ -423,7 +427,7 @@
   function setTodoPrefs(patch) { try { localStorage.setItem(todoKey(), JSON.stringify({ ...todoPrefs(), ...patch })); } catch { /* the default view is used next time */ } }
   function todoDue(card) {
     if (!card.day) return '';
-    const label = card.due === 'today' ? 'Today' : card.due === 'overdue' ? `Overdue · ${dayLabel(card.day)}` : dayLabel(card.day);
+    const label = card.due === 'today' ? 'Today' : card.due === 'overdue' ? `Overdue, ${dayLabel(card.day)}` : dayLabel(card.day);
     return `<span class="pj-todo-due${card.due ? ` due-${card.due}` : ''}" title="Due ${esc(dayLabel(card.day))}">${H.icon('calendar')}${esc(label)}</span>`;
   }
   function todoCardHtml(page, card) {
@@ -561,7 +565,7 @@
     $$('textarea', root).forEach(fit);
     $$('[data-pj-w]', root).forEach(el => { el.style.width = `${el.dataset.pjW}%`; });
     $$('[data-pj-pos]', root).forEach(el => { el.style.objectPosition = `50% ${el.dataset.pjPos}%`; });
-    $$('.proj-tile.has-img[data-pj-tile]', root).forEach(el => {
+    $$('.proj-art.has-img[data-pj-tile]', root).forEach(el => {
       const p = projectOf(el.dataset.pjTile); if (!p || !p.cover_image) return;
       el.style.backgroundImage = `url("${p.cover_image}")`; el.style.backgroundSize = 'cover'; el.style.backgroundPosition = `50% ${Number(p.cover_pos) || 50}%`;
     });
