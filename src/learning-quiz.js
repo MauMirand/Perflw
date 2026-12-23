@@ -7,25 +7,18 @@
   'use strict';
   const D = () => window.learningData;
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const LEVELS = { not_assessed: 'Not assessed', emerging: 'Emerging', developing: 'Developing', proficient: 'Proficient', mastered: 'Mastered' };
-  const LEVEL_ORDER = ['not_assessed', 'emerging', 'developing', 'proficient', 'mastered'];
+  const LEVELS = window.PerflwBenchmarks.LEVELS;
   const TYPES = { choice: 'Multiple choice', truefalse: 'True / false', explain: 'Explain', matching: 'Matching', essay: 'Essay' };
   const KIND_LABEL = { diagnostic: 'Pre-test', practice: 'Practice', final: 'Final exam', retention: 'Retention check' };
+  const svg = (d, extra = '') => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${d}</svg>`;
+  const ICON = {
+    back: svg('<path d="m10 3.5-4.5 4.5 4.5 4.5"/>'), next: svg('<path d="m6 3.5 4.5 4.5L6 12.5"/>'), down: svg('<path d="m4 6.2 4 4 4-4"/>'),
+    check: svg('<path d="m3.5 8.4 3 3 6-6.8"/>'), cross: svg('<path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/>'), part: svg('<circle cx="8" cy="8" r="4.6"/><path d="M8 3.4a4.6 4.6 0 0 0 0 9.2z" fill="currentColor"/>'),
+    wait: svg('<circle cx="8" cy="8" r="5.2"/><path d="M8 5v3.2l2 1.3"/>'), file: svg('<path d="M4 2.5h5.2L12 5.3v8.2H4z"/><path d="M9 2.5v3h3"/>'),
+  };
   const DIMENSIONS = ['recognition', 'recall', 'understanding', 'application'];
-  /* The journey's 13 stages (spec §2.2, stages 3–15). `built` = the app drives it today; the others read "later" and are skipped. */
-  const STAGES = [
-    ['material', 'Material', true, 'Add topics and write questions, then take the pre-test.'],
-    ['pretest_setup', 'Pre-test setup', true, 'Choose how many questions and which types, then start the pre-test.'], ['pretest', 'Pre-test', true, 'Finish your pre-test.'],
-    ['diagnostic', 'Diagnostic', true, 'See your results and mistakes, then generate targeted notes.'],
-    ['targeted_notes', 'Targeted notes', true, 'Read your targeted notes, then start a study session.'],
-    ['main_learning', 'Main learning', true, 'Study, then practice your mistakes.'],
-    ['practice', 'Practice', true, 'Keep practising; mistakes that are due come first. Look at your final learning evaluation when ready.'],
-    ['mistake_analysis', 'Mistake analysis', true, 'Review your mistakes, then do the final learning.'],
-    ['supplementary', 'Supplementary', true, 'Extra study for the topics that are still weak, then practice again.'],
-    ['final_learning', 'Final learning', true, 'Finish a Review study session, then take the final exam.'],
-    ['final_exam', 'Final exam', true, 'Finish or review your final exam.'],
-    ['report', 'Report', true, 'Open the report. Start the next cycle when you are ready.'], ['retention', 'Retention check', true, 'Your retention check result is in; start the next cycle when ready.'],
-  ];
+  const PH = window.PerflwCyclePhases; // the cycle's 13 stages as four phases (cycle-phases.js)
+  const BM = window.PerflwBenchmarks; const BC = window.PerflwBenchCharts; // sentences and charts (benchmarks.js, benchmark-charts.js)
   let H = { toast: () => {}, announce: () => {} };
   const states = new Map(); // subjectId → state, so a re-render of the page keeps the quiz where it was
 
@@ -47,7 +40,9 @@
     ]);
     S.topics = (topics.rows || []).filter(r => r.kind === 'topic');
     S.periods = periodsOf(topics.rows || []); restoreScope(S); S.overview = null;
+    S.files = topics.files || [];
     S.questions = questions; S.assessments = assessments;
+    S.journey = journeys.filter(j => j.status !== 'archived').pop() || null; // before the reads below, which belong to it
     S.allQuestions = await D().questionsList({ subjectId: S.subjectId });
     S.ai = typeof D().aiStatus === 'function' ? await D().aiStatus().catch(error => ({ available: false, reason: error.message })) : { available: false, reason: 'AI is not available in this build.' };
     S.schedule = S.journey && typeof D().scheduleList === 'function' ? await D().scheduleList({ subjectId: S.subjectId }) : [];
@@ -60,7 +55,7 @@
       S.study.notes = S.study.active ? await D().studyNotes({ sessionId: S.study.active.session.id }) : [];
       if (S.study.active) { S.study.base = S.study.active.elapsedSeconds || 0; S.study.t0 = Date.now(); }
     }
-    S.journey = journeys.filter(j => j.status !== 'archived').pop() || null;
+    if (!S.kindChosen) S.evalTab = S.assessments.some(a => a.kind === 'diagnostic' && ['submitted', 'graded'].includes(a.status)) ? 'practice' : 'diagnostic';
     // Topics added after the cycle began (a new period, a new upload) join the running cycle, so a scope can include them.
     if (S.journey && S.journey.status === 'active') {
       const own = new Set((S.journey.topicIds || []).map(String)); const missing = S.topics.filter(t => !own.has(String(t.id)));
@@ -97,22 +92,22 @@
 
   // ───────── rendering
   const hostOf = S => document.querySelector(`[data-qz-host][data-subject="${CSS.escape(S.subjectId)}"]`);
-  const VIEWS = { setup: setupView, history: historyView, evaluation: evaluationView, templates: templatesView, notes: notesView, bank: bankView, add: addView, quiz: quizView, grade: gradeView, results: resultsView, examSetup: examSetupView, report: reportView, schedule: scheduleView };
-  /* The expanded "Learning Cycle" (owner mock-up, 2026-11-26): it covers the main panel; tabs on top, the latest result on the left,
-     the workspace (start, answer, results, bank, notes, history, schedule) on the right. Nothing is added below the subject page. */
-  const FOCUS_MODES = ['setup', 'examSetup', 'quiz', 'grade', 'results'];
-  const CYCLE_TABS = [['diagnostic', 'Pre-Test'], ['practice', 'Practice'], ['final', 'Final Exam']];
+  const VIEWS = { setup: setupView, history: historyView, templates: templatesView, notes: notesView, bank: bankView, add: addView, quiz: quizView, grade: gradeView, results: resultsView, examSetup: examSetupView, report: reportView, schedule: scheduleView };
+  /* The workspace of a subject: it covers the main panel. A bar on top (back, sections, Take a test), the page under it.
+     Answering a test and reading the notes fill the whole window instead ("focus"): no sidebar, their own bar. */
+  const FOCUS_MODES = ['quiz', 'notes'];
+  const TEST_KINDS = [['diagnostic', 'Pre-test'], ['practice', 'Practice'], ['final', 'Final exam']];
   function cycleFrame() {
     return `<div class="qz-cycle" role="region" aria-labelledby="qz-cycle-title">
-      <header class="qz-cycle-head"><h2 id="qz-cycle-title" tabindex="-1">Learning Cycle <span class="qz-cycle-sub"></span></h2><button class="icon-btn qz-cycle-close" type="button" data-qz="collapse" aria-label="Close the learning cycle" title="Close (Esc)">⤡</button></header>
-      <div class="qz-tabs qz-cycle-tabs" role="tablist" aria-label="Kind"></div>
-      <div class="qz-cycle-body"><aside class="qz-cycle-side" data-qz-side aria-label="Status and performance"></aside>
-        <div class="qz-cycle-main"><div class="qz-track-wrap" data-qz-track></div>
-          <div class="qz-actions" data-qz-bar><div class="qz-tabs qz-sections" role="tablist" aria-label="Sections" data-qz-sections></div><div class="qz-actions-end"><div class="qz-scope" data-qz-scope></div><button class="btn btn-sm btn-ghost qz-take-new" type="button" data-qz-take-new hidden>New</button><button class="btn btn-sm qz-take" type="button" data-qz-take>Take Test</button></div></div>
-          <div class="qz-cycle-content" data-qz-content></div></div></div>
+      <div class="qz-bar" data-qz-bar><button class="back-btn" type="button" data-qz="collapse" title="Back to the subject (Esc)">${ICON.back}<span data-qz-name></span></button>
+        <div class="qz-tabs qz-sections" role="tablist" aria-label="Sections" data-qz-sections></div><div class="qz-scope" data-qz-scope></div></div>
+      <div class="qz-cycle-content" data-qz-content></div>
     </div>`;
   }
-  const cycleTabs = S => CYCLE_TABS.map(([k, l]) => `<button class="qz-tab${k === S.evalTab ? ' on' : ''}" type="button" role="tab" aria-selected="${k === S.evalTab}" data-qz-cytab="${k}">${l}</button>`).join('');
+  /* The title block of a workspace page. */
+  const head = ({ kicker = '', title, sub = '', actions = '', focus = false }) => `<header class="qz-top"><div class="qz-top-text">${kicker ? `<p class="qz-kicker">${kicker}</p>` : ''}<h1 id="qz-cycle-title" tabindex="-1"${focus ? ' data-qz-focus' : ''}>${title}</h1>${sub ? `<p class="qz-sub">${sub}</p>` : ''}</div>${actions ? `<div class="qz-top-actions">${actions}</div>` : ''}</header>`;
+  const day = iso => (iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
+  const longDay = iso => new Date(iso || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
   function placeOverlay(host) {
     const panel = document.getElementById('main-panel'); if (!panel || !host) return;
     const r = panel.getBoundingClientRect();
@@ -138,52 +133,24 @@
   const movesPanel = event => { const panel = document.getElementById('main-panel'); return !!panel && event.target instanceof Element && event.target.contains(panel); };
   document.addEventListener('transitionrun', event => { if (movesPanel(event)) settle(); }, true);
   document.addEventListener('transitionend', event => { if (movesPanel(event)) settle(); }, true);
-  /* Right-hand sections (owner, 2026-11-26): Cycle status, Question bank, Schedule. Studying is parked for a later place. */
-  const SECTIONS = [['home', 'Cycle status'], ['bank', 'Question bank'], ['schedule', 'Schedule']];
+  const SECTIONS = [['home', 'Benchmarks'], ['bank', 'Question bank'], ['schedule', 'Schedule']];
   const sectionOf = mode => (['bank', 'add', 'templates'].includes(mode) ? 'bank' : mode === 'schedule' ? 'schedule' : 'home');
   const sectionTabs = S => SECTIONS.map(([k, l]) => `<button class="qz-tab${sectionOf(S.mode) === k ? ' on' : ''}" type="button" role="tab" aria-selected="${sectionOf(S.mode) === k}" data-qz="${k}">${l}</button>`).join('');
-  const ICON_LIST = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="3" fill="currentColor" opacity=".9"/><path d="M4.5 5h1M7 5h4.5M4.5 8h1M7 8h4.5M4.5 11h1M7 11h4.5" stroke="var(--ink)" stroke-width="1.4" stroke-linecap="round"/></svg>';
-  const ICON_CLOCK = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="3" fill="currentColor" opacity=".9"/><circle cx="8" cy="8" r="4.2" fill="none" stroke="var(--ink)" stroke-width="1.3"/><path d="M8 5.8V8l1.5 1" fill="none" stroke="var(--ink)" stroke-width="1.3" stroke-linecap="round"/></svg>';
-  const ICON_CHART = '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="2" fill="currentColor"/><path d="M5 12V8M8 12V4.5M11 12V6.5" stroke="var(--ink)" stroke-width="1.8" stroke-linecap="round"/></svg>';
-  /* What the next attempt of a kind would be: its item count and a time estimate (finals use the exam's own time limit). */
-  async function plannedFor(S, kind) {
-    const pool = S.questions.filter(q => inScope(S, q)); const approved = pool.filter(q => q.review === 'approved').length;
-    const nTopics = scopeIds(S) ? scopeIds(S).length : S.topics.length;
-    if (kind === 'diagnostic') { const n = Math.min(approved, Math.min(40, Math.max(1, nTopics * 2))); return { items: n, time: n ? `About ${n} min` : '—' }; }
-    if (kind === 'practice') { const n = Math.min(pool.length, Math.min(10, Math.max(5, nTopics * 3))); return { items: n, time: n ? `About ${n} min` : '—' }; }
-    let pv = null;
-    try { pv = await D().examPreview({ subjectId: S.subjectId, journeyId: S.journey ? S.journey.id : undefined, config: { count: Number(S.exam.count) || 50, test: S.exam.test, timeMultiplier: Number(S.exam.multiplier) || 1, topicIds: scopeIds(S) || undefined } }); } catch { pv = null; }
-    const limit = pv && pv.ok && pv.timeLimitSeconds ? `${Math.round(pv.timeLimitSeconds / 60)} min limit` : 'Timed';
-    return { items: pv ? pv.count : Math.min(approved, 50), time: limit };
+  /* Take a test: starts the chosen kind (pre-test sheet, practice set, or the exam setup). */
+  async function resumeOrTake(S, kind) {
+    const open = resumable(S, kind); if (!open) return take(S, kind);
+    const got = await D().assessmentGet({ assessmentId: open.id });
+    return openQuiz(S, got.status === 'draft' ? await D().assessmentStart({ assessmentId: got.id }) : got);
   }
-  async function paintSide(S) {
-    const host = hostOf(S); const side = host && host.querySelector('[data-qz-side]'); if (!side) return;
-    const kind = S.evalTab;
-    let d = null; try { d = await evalData(S, kind); } catch { d = null; }
-    let plan = null;
-    if (!d) {
-      // The plan only changes with the bank, the scope or the exam settings: no IPC round trip on every repaint.
-      const key = [kind, S.questions.length, S.questions.filter(q => q.review === 'approved').length, scopeLabel(S), S.exam.count, S.exam.test, S.exam.multiplier, S.journey && S.journey.id].join('|');
-      if (S.planCache && S.planCache.key === key) plan = S.planCache.plan;
-      else { try { plan = await plannedFor(S, kind); } catch { plan = { items: 0, time: '—' }; } S.planCache = { key, plan }; }
-    }
-    if (S.evalTab !== kind) return; // the tab changed while this was loading
-    const time = d ? (d.minutes == null ? 'Untimed' : `${d.minutes} min${d.limit ? ` of ${Math.round(d.limit / 60)}` : ''}`) : plan.time;
-    const list = items => (items && items.length ? `<ul class="qz-ev-list">${items.slice(0, 6).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="qz-ev-none">—</p>');
-    const pct = d && d.total ? `${Math.round((d.correct / d.total) * 100)}%` : '—';
-    const stat = (value, label) => `<div class="qz-perf-stat"><span class="qz-perf-num">${value}</span><span class="qz-perf-lbl">${label}</span></div>`;
-    side.innerHTML = `<section class="qz-card-panel" aria-label="Status">
-        <div class="qz-status-gauge">${gauge(d ? d.correct : 0, d ? d.total : 0)}</div>
-        ${d && d.exam && d.exam.passed !== null ? `<p class="${d.exam.passed ? 'qz-pass' : 'qz-fail'} qz-ev-verdict">${d.exam.passed ? '✓ Passed' : '✗ Not passed'} · pass mark ${d.exam.passMarkPercent}%</p>` : ''}
-        <dl class="qz-status-rows"><div><dt>${ICON_LIST}<span>${d ? 'Items taken' : 'Current Items'}</span></dt><dd>${d ? d.total : plan.items}</dd></div>
-          <div><dt>${ICON_CLOCK}<span>${d ? 'Time used' : 'Estimated Time'}</span></dt><dd>${esc(time)}</dd></div></dl>
-        ${d && d.attempts > 1 ? `<p class="qz-ev-meta">Attempt ${d.attempts}</p>` : ''}</section>
-      <section class="qz-card-panel" aria-labelledby="qz-perf-h"><h3 class="qz-panel-h" id="qz-perf-h">${ICON_CHART}<span>Your Performance</span></h3>
-        <div class="qz-perf">${stat(pct, 'Accuracy')}${stat(d ? d.correct : '—', 'Correct')}${stat(d ? d.total - d.correct : '—', 'Incorrect')}</div>
-        <p class="qz-ev-h">Strengths <span class="qz-ev-hint">· latest test</span></p>${list(d && d.strengths)}
-        <p class="qz-ev-h">Focus Areas <span class="qz-ev-hint">· latest test</span></p>${list(d && d.focus)}</section>`;
+  /* A practice set on one topic. With `skill` it asks that skill when the bank has questions for it. */
+  async function practiceTopic(S, topicId, skill = '') {
+    const topic = S.topics.find(t => String(t.id) === String(topicId)); if (!topic) throw new Error('That topic is no longer in this subject.');
+    const pool = S.questions.filter(q => String(q.topicId) === String(topicId));
+    if (!pool.length) { S.mode = 'bank'; S.bankFilter = { ...(S.bankFilter || {}), topicId: String(topicId) }; paint(S); H.toast(`${topic.title} has no questions yet. Add some first.`); return; }
+    const aimed = skill ? pool.filter(q => q.dimension === skill) : [];
+    // A set of 3 or fewer questions on the one skill is too short to move it, so the topic's other questions join.
+    await begin(S, 'practice', `Practice: ${topic.title}`.slice(0, 120), { topicIds: [String(topicId)], count: Math.min(10, aimed.length > 3 ? aimed.length : pool.length), ...(aimed.length > 3 ? { dimensions: [skill] } : {}) });
   }
-  /* Take Test: the right panel's button starts the kind of the selected tab (pre-test sheet, practice set, or the exam setup). */
   /* Pre-test length: 2 per topic in scope. Kept small on purpose: the final exam avoids questions seen in the pre-test. */
   function pretestCount(S) {
     const ids = scopeIds(S); const nTopics = ids ? ids.length : S.topics.length;
@@ -195,98 +162,66 @@
     else if (kind === 'practice') await begin(S, 'practice', 'Practice', { count: Math.min(10, Math.max(5, nTopics * 3)) });
     else { S.exam = { ...S.exam, retakeOf: undefined, preview: null }; S.mode = 'examSetup'; paint(S); await refreshPreview(S); }
   }
-  /* Bar widths and the score ring: set here because the page's CSP blocks style="…" in markup. */
+  /* Bar widths and chart positions: set here because the page's CSP blocks style="…" in markup. */
   function dress(root) {
     window.PerflwMotion.fill(root);
-    root.querySelectorAll('[data-ring-len]').forEach(el => { el.style.setProperty('--len', el.dataset.ringLen); el.style.setProperty('--to', el.dataset.ringTo); });
+    BC.place(root);
   }
+  /* Focus: the sidebar steps aside and the page fills the window (styles.css, body.focus-quiz). */
+  const syncFocus = S => document.body.classList.toggle('focus-quiz', Boolean(S.expanded && FOCUS_MODES.includes(S.mode) && hostOf(S)));
   function paint(S) {
+    paintSessions(S);
     const host = hostOf(S); if (!host) return;
     const body = (VIEWS[S.mode] || homeView)(S);
-    host.hidden = !S.expanded;
+    host.hidden = !S.expanded; syncFocus(S);
     if (S.expanded) placeOverlay(host);
     if (!host.querySelector('.qz-cycle')) host.innerHTML = cycleFrame();
-    host.querySelector('.qz-cycle-sub').textContent = S.name || '';
-    host.querySelector('.qz-cycle').classList.toggle('qz-focus', FOCUS_MODES.includes(S.mode)); // setup, answering, grading, results: full width
-    host.querySelector('.qz-cycle-tabs').innerHTML = cycleTabs(S);
-    host.querySelector('[data-qz-track]').innerHTML = trackView(S);
+    const cycle = host.querySelector('.qz-cycle'); cycle.classList.toggle('qz-focus', FOCUS_MODES.includes(S.mode)); cycle.dataset.mode = S.mode;
+    host.querySelector('[data-qz-name]').textContent = S.name || 'Back';
     paintBar(S);
-    const main = host.querySelector('[data-qz-content]');
+    const main = host.querySelector('[data-qz-content]'); const at = document.activeElement;
+    const held = main.contains(at) ? (at.id === 'qz-cycle-title' ? '#qz-cycle-title' : at.dataset.qz ? `[data-qz="${at.dataset.qz}"]${at.dataset.id ? `[data-id="${CSS.escape(at.dataset.id)}"]` : ''}` : '') : null;
     main.innerHTML = `<section class="qz" aria-label="Quizzes and exams">${S.errors ? `<p class="qz-error" role="alert">${esc(S.errors)}</p>` : ''}${body}</section>`;
     dress(main);
     if (S.shown !== S.mode) { S.shown = S.mode; main.scrollTop = 0; }
+    if (S.mode === 'quiz') { const key = main.querySelector('.qz-choice.right'); if (key) key.scrollIntoView({ block: 'nearest' }); } // the sheet below may cover it in a low window
     runFx(S);
-    paintSide(S).catch(() => {});
-    const focus = host.querySelector('[data-qz-focus]'); if (focus) focus.focus({ preventScroll: true });
-    syncStudyTimer(S);
+    // The page was drawn again: focus goes to what the view asks for, else back to where it was, else to the title.
+    const focus = host.querySelector('[data-qz-focus]') || (held !== null && ((held && main.querySelector(held)) || main.querySelector('#qz-cycle-title')));
+    if (focus) focus.focus({ preventScroll: true });
     if (S.mode === 'home' || S.mode === 'results') paintEval(S).catch(() => {});
   }
   const btn = (action, label, extra = '', cls = 'btn btn-sm') => `<button class="${cls}" type="button" data-qz="${action}" ${extra}>${label}</button>`;
   const ghost = (action, label, extra = '') => btn(action, label, extra, 'btn btn-sm btn-ghost');
+  const big = (action, label, extra = '') => btn(action, label, extra, 'btn');
+  const quiet = (action, label, extra = '') => btn(action, label, extra, 'btn btn-quiet');
 
-  const svg = d => `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  const DOC = '<path d="M4 2.5h6l2.5 2.5v8.5H4z"/>';
-  const STAGE_ICON = {
-    material: svg('<path d="M2.5 5.5 8 3l5.5 2.5L8 8z"/><path d="M2.5 8.5 8 11l5.5-2.5"/><path d="M2.5 11.5 8 14l5.5-2.5"/>'),
-    pretest_setup: svg('<path d="M3 4h10M3 8h10M3 12h10"/><circle cx="6" cy="4" r="1.3" fill="currentColor"/><circle cx="10" cy="8" r="1.3" fill="currentColor"/><circle cx="5" cy="12" r="1.3" fill="currentColor"/>'),
-    pretest: svg('<rect x="3.5" y="3" width="9" height="11" rx="1.5"/><path d="M6 2.5h4M6 9l1.5 1.5L10.5 7"/>'),
-    diagnostic: svg('<circle cx="7" cy="7" r="4"/><path d="m10 10 3.5 3.5"/>'),
-    targeted_notes: svg(`${DOC}<path d="M6 8h4M6 10.5h3"/>`),
-    main_learning: svg('<path d="M8 4.5C6.5 3.3 4.5 3 2.5 3.2v9c2-.2 4 .1 5.5 1.3 1.5-1.2 3.5-1.5 5.5-1.3v-9c-2-.2-4 .1-5.5 1.3z"/><path d="M8 4.5v9"/>'),
-    practice: svg('<circle cx="8" cy="8" r="5.5"/><path d="M7 5.8v4.4L10.3 8z" fill="currentColor"/>'),
-    mistake_analysis: svg('<path d="M4 13V9M8 13V4M12 13V7"/>'),
-    supplementary: svg(`${DOC}<path d="M8 7v4M6 9h4"/>`),
-    final_learning: svg('<path d="M4 2.5h8v11H5.5A1.5 1.5 0 0 1 4 12z"/><path d="M4 12a1.5 1.5 0 0 1 1.5-1.5H12"/>'),
-    final_exam: svg('<rect x="3" y="2.5" width="10" height="11" rx="1.5"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/>'),
-    report: svg(`${DOC}<path d="M6.5 11V9.5M8.5 11V7.5M10.5 11V9"/>`),
-    retention: svg('<rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3M6 10l1.5 1.5L10.5 8.5"/>'),
-  };
-  const TRACK_WORD = { done: 'Completed', now: 'In progress', todo: 'Not complete' };
-  function stageStates(S) {
-    const j = S.journey;
-    const at = j ? Math.max(0, STAGES.findIndex(x => x[0] === j.stage)) : 0;
-    const finished = j && ['completed', 'done'].includes(j.status);
-    return STAGES.map((x, i) => (finished || i < at ? 'done' : i === at ? 'now' : 'todo'));
-  }
-  /* Cycle track (owner mock-ups 2026-11-26): one stop per stage; gray = not complete, blue = in progress, green = completed.
-     Each stop is focusable and shows a small tooltip (name and status) on hover or keyboard focus. */
-  function trackView(S) {
-    const states = stageStates(S); const last = STAGES.length - 1;
-    const stops = STAGES.map(([key, label], i) => {
-      const st = states[i]; const word = TRACK_WORD[st];
-      const link = i ? `<span class="qz-link ${states[i - 1] === 'done' && st !== 'todo' ? (st === 'now' ? 'into' : 'done') : ''}" aria-hidden="true"></span>` : '';
-      const edge = i === 0 ? ' first' : i === last ? ' last' : '';
-      return `${link}<span class="qz-stop ${st}${edge}" role="listitem" tabindex="0" data-stage="${key}" aria-label="${esc(label)}: ${word}"${st === 'now' ? ' aria-current="step"' : ''}>${STAGE_ICON[key] || ''}<span class="qz-tip" aria-hidden="true"><strong>${esc(label)}</strong><span class="qz-tip-st ${st}"><i></i>${word}</span></span></span>`;
-    }).join('');
-    const done = states.filter(x => x === 'done').length; const at = states.indexOf('now');
-    const now = STAGES[at];
-    return `<div class="qz-track-card">
-      <div class="qz-track-head"><h3 class="qz-panel-h">Cycle</h3><span class="qz-track-count">${at >= 0 ? `Stage ${at + 1} of ${STAGES.length}` : 'Complete'} · ${done} completed</span></div>
-      <div class="qz-track" role="list" aria-label="Cycle stages">${stops}</div>
-      <div class="qz-track-foot"><p class="qz-track-now">${now ? `<span class="qz-now-dot" aria-hidden="true"></span><strong>${esc(now[1])}</strong><span>${esc(now[3])}</span>` : 'This cycle is complete.'}</p>
-        <span class="qz-track-key" aria-hidden="true"><i class="todo"></i>Not complete<i class="now"></i>In progress<i class="done"></i>Completed</span></div></div>`;
-  }
-  /* Topic picker (owner, 2026-11-26): Entire subject, whole periods (Prelim, Midterm, Prefi, Finals), or single topics. */
+  /* Take a test (owner, 2026-11-26 for the topic picker): the kind, then the entire subject, whole periods (Prelim, Midterm, Prefi,
+     Finals) or single topics. An unfinished test of the kind is offered first. */
   function scopeView(S) {
-    const sel = S.scopeSel || new Set(); const count = id => S.questions.filter(q => String(q.topicId) === String(id)).length;
-    const n = S.questions.filter(q => inScope(S, q)).length;
-    const button = `<button class="btn btn-sm btn-ghost qz-scope-btn" type="button" data-qz="scope" aria-haspopup="dialog" aria-expanded="${!!S.scopeOpen}" title="Choose the topics your tests use"><span class="qz-scope-k">Topics</span><span class="qz-scope-v">${esc(scopeLabel(S))}</span><span aria-hidden="true">▾</span></button>`;
+    const button = `<button class="btn btn-quiet qz-scope-btn" type="button" data-qz="scope" aria-haspopup="dialog" aria-expanded="${!!S.scopeOpen}">Take a test${ICON.down}</button>`;
     if (!S.scopeOpen) return button;
+    const sel = S.scopeSel || new Set(); const count = id => S.questions.filter(q => String(q.topicId) === String(id)).length;
+    const n = S.questions.filter(q => inScope(S, q)).length; const open = resumable(S, S.evalTab);
+    const kinds = TEST_KINDS.map(([k, l]) => `<button class="qz-tab${k === S.evalTab ? ' on' : ''}" type="button" role="tab" aria-selected="${k === S.evalTab}" data-qz-cytab="${k}">${l}</button>`).join('');
     const periods = (S.periods || []).map(p => { const on = p.topicIds.every(id => sel.has(id)); const qn = p.topicIds.reduce((a, id) => a + count(id), 0);
       return `<button class="qz-chip-btn${on ? ' on' : ''}" type="button" data-qz="scope-period" data-id="${esc(p.id)}" aria-pressed="${on}">${esc(p.title)}<span>${qn}</span></button>`; }).join('');
     const grouped = new Set((S.periods || []).flatMap(p => p.topicIds));
-    const row = t => `<label class="qz-scope-topic"><input type="checkbox" data-qz-scope-topic="${esc(t.id)}"${sel.has(String(t.id)) ? ' checked' : ''}><span>${esc(t.title)}</span><span class="qz-scope-n">${count(t.id)}</span></label>`;
+    const row = t => `<label class="qz-scope-topic"><input class="check" type="checkbox" data-qz-scope-topic="${esc(t.id)}"${sel.has(String(t.id)) ? ' checked' : ''}><span>${esc(t.title)}</span><span class="qz-scope-n">${count(t.id)}</span></label>`;
     const byId = new Map(S.topics.map(t => [String(t.id), t]));
     const groups = (S.periods || []).map(p => `<p class="qz-scope-h">${esc(p.title)}</p>${p.topicIds.map(id => byId.get(id)).filter(Boolean).map(row).join('')}`).join('');
     const loose = S.topics.filter(t => !grouped.has(String(t.id)));
-    return `${button}<div class="qz-scope-pop" role="dialog" aria-label="Choose topics">
-      <button class="qz-chip-btn wide${sel.size ? '' : ' on'}" type="button" data-qz="scope-all" aria-pressed="${!sel.size}">Entire subject<span>${S.questions.length}</span></button>
-      ${periods ? `<p class="qz-scope-h">Periods</p><div class="qz-scope-chips">${periods}</div>` : ''}
-      <div class="qz-scope-list">${groups}${loose.length ? `${groups ? '<p class="qz-scope-h">Other topics</p>' : '<p class="qz-scope-h">Topics</p>'}${loose.map(row).join('')}` : ''}</div>
-      <div class="qz-scope-foot"><span>${n} question${n === 1 ? '' : 's'} in scope</span>${btn('scope-done', 'Done')}</div></div>`;
+    const take = open
+      ? `<button class="btn btn-sm btn-ghost" type="button" data-qz-take-new${n ? '' : ' disabled'} title="The unfinished one stays">New</button><button class="btn btn-sm" type="button" data-qz-take title="${esc(`${open.title || ''} (${open.status === 'draft' ? 'not started' : 'in progress'})`)}">Resume</button>`
+      : `<button class="btn btn-sm" type="button" data-qz-take${n ? '' : ' disabled'}>Start</button>`;
+    return `${button}<div class="qz-scope-pop" role="dialog" aria-label="Take a test">
+      <div class="qz-tabs" role="tablist" aria-label="Kind of test">${kinds}</div>
+      <div class="qz-scope-chips"><button class="qz-chip-btn${sel.size ? '' : ' on'}" type="button" data-qz="scope-all" aria-pressed="${!sel.size}">Entire subject<span>${S.questions.length}</span></button>${periods}</div>
+      <div class="qz-scope-list">${groups}${loose.length ? `${groups ? '<p class="qz-scope-h">Other topics</p>' : ''}${loose.map(row).join('')}` : ''}</div>
+      <div class="qz-scope-foot"><span role="status">${n ? `${BM.plural(n, 'question')} in ${esc(scopeLabel(S))}` : S.questions.length ? 'No questions in the chosen topics' : 'Add questions in the Question bank first'}</span><span class="qz-row">${take}</span></div></div>`;
   }
   function scopeChanged(S, focusSel) {
-    saveScope(S); paintBar(S); paintSide(S).catch(() => {});
+    saveScope(S); paintBar(S);
     if (S.mode === 'setup') paint(S);
     const host = hostOf(S); const el = focusSel && host && host.querySelector(focusSel); if (el) el.focus();
   }
@@ -294,111 +229,103 @@
   const resumable = (S, kind) => S.assessments.filter(a => a.kind === kind && ['in_progress', 'draft'].includes(a.status)).pop() || null;
   function paintBar(S) {
     const host = hostOf(S); if (!host) return;
-    const bar = host.querySelector('[data-qz-bar]'); if (!bar) return;
-    bar.hidden = ['quiz', 'grade'].includes(S.mode);
-    bar.querySelector('[data-qz-sections]').innerHTML = sectionTabs(S);
-    const label = (CYCLE_TABS.find(t => t[0] === S.evalTab) || [])[1] || 'test';
-    const pool = S.questions.filter(q => inScope(S, q)).length;
-    const b = bar.querySelector('[data-qz-take]'); const can = pool > 0;
-    const open = resumable(S, S.evalTab); const fresh = bar.querySelector('[data-qz-take-new]');
-    if (open) {
-      b.disabled = false; b.textContent = 'Resume'; b.title = `Resume ${open.title || label} (${open.status === 'draft' ? 'not started' : 'in progress'})`; b.setAttribute('aria-label', `Resume ${open.title || label}`);
-      fresh.hidden = false; fresh.disabled = !can; fresh.title = can ? `Start a new ${label} · ${scopeLabel(S)}; the unfinished one stays` : 'No questions in the chosen topics';
-    } else {
-      b.textContent = 'Take Test'; fresh.hidden = true;
-      b.disabled = !can; b.title = can ? `Take the ${label} · ${scopeLabel(S)}` : S.questions.length ? 'No questions in the chosen topics' : 'Add questions in the Question bank first'; b.setAttribute('aria-label', `Take the ${label}`);
-    }
-    bar.querySelector('[data-qz-scope]').innerHTML = scopeView(S);
+    host.querySelector('[data-qz-sections]').innerHTML = sectionTabs(S);
+    const box = host.querySelector('[data-qz-scope]'); const list = box.querySelector('.qz-scope-list'); const top = list ? list.scrollTop : 0;
+    box.innerHTML = scopeView(S);
+    const next = box.querySelector('.qz-scope-list'); if (next) next.scrollTop = top; // the list keeps its place while topics are ticked
   }
-
 
   /* First-use hint on the journey hub (LS-029): dismissible, remembered per account in this browser profile. */
   let accountKey = 'anonymous';
   try { if (window.account && window.account.state) window.account.state().then(st => { const u = st && (st.user || st); accountKey = String((u && (u.id || u.email)) || 'anonymous'); }).catch(() => {}); } catch { /* keep the shared key */ }
   const hintKey = () => `perflw-learning-hint:${accountKey}`;
   const hintDismissed = () => { try { return localStorage.getItem(hintKey()) === '1'; } catch { return false; } };
-  const hintView = S => (S.loading || hintDismissed() || S.assessments.length || S.questions.length > 12 ? '' : `<div class="qz-hint" role="note"><p><strong>How this works.</strong> Write a few questions for your topics, take a pre-test to see where you stand, study the weak topics, practice, then take a final exam. Your levels come from your own answers, never from a typed percentage.</p>${btn('hint-dismiss', 'Got it')}</div>`);
+  const hintView = S => (S.loading || hintDismissed() || S.assessments.length || S.questions.length > 12 ? '' : `<div class="qz-hint" role="note"><p><strong>How this works.</strong> Write a few questions for your topics, take a pre-test to see where you stand, study the weak topics, practice, then take a final exam. Your levels come from your own answers.</p>${ghost('hint-dismiss', 'Got it')}</div>`);
 
-  function homeView(S) {
-    if (S.loading) return '<p class="ln-soon" role="status">Loading your quizzes…</p>';
-    if (!S.topics.length) return '<p class="ln-soon">Add topics or import a file first, then write questions for them in the Question bank.</p>';
-    if (!S.overview && !S.overviewLoading) loadOverview(S);
-    const O = S.overview; const hasDone = S.assessments.some(a => ['submitted', 'graded'].includes(a.status));
-    const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
-    const date = iso => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
-    const card = (title, sub, body, extra = '') => `<section class="qz-ov-card" aria-label="${esc(title)}"><div class="qz-ov-head"><h4>${esc(title)}${sub ? ` <span class="qz-ov-sub">${esc(sub)}</span>` : ''}</h4>${extra}</div>${body}</section>`;
-    const waiting = '<p class="ln-soon" role="status">Loading…</p>';
-
-    // Latest result: the last submitted test, with each topic's score
-    let latest;
-    const L = O && O.latest;
-    if (!hasDone) latest = card('Latest result', '', `<p class="ln-soon">Nothing taken yet. ${S.questions.length ? 'Pick Pre-Test, Practice or Final Exam, then press Take Test.' : 'Start by generating questions from your files and notes.'}</p>${S.questions.length ? '' : `<div class="qz-row">${genButton(S)}</div>${genBanner(S)}`}`);
-    else if (!L) latest = card('Latest result', '', waiting);
-    else {
-      const verdict = L.exam && L.exam.passed !== null && L.exam.passed !== undefined ? `<span class="${L.exam.passed ? 'qz-pass' : 'qz-fail'}">${L.exam.passed ? '✓ Passed' : '✗ Not passed'}</span> · ` : '';
-      const rows = L.topics.map(t => `<li><span>${esc(t.title)}</span><span class="qz-ov-bar" aria-hidden="true"><i data-pct="${pct(t.score, t.max)}" data-bar="qz-latest:${esc(L.id)}:${esc(t.topicId)}"></i></span><span class="qz-ov-num">${fmt(t.score)}/${fmt(t.max)} · ${pct(t.score, t.max)}%</span></li>`).join('');
-      latest = card('Latest result', KIND_LABEL[L.kind] || L.kind, `<p class="qz-ov-line"><strong>${esc(L.title)}</strong> · ${esc(date(L.submittedAt))} · ${verdict}${fmt(L.score)} of ${fmt(L.max)} points (${pct(L.score, L.max)}%)</p>
-        <p class="qz-ov-h">Topics</p><ul class="qz-ov-topics">${rows || '<li>—</li>'}</ul>`,
-        `<span class="qz-row">${S.targeted.length ? ghost('notes', `Targeted notes (${S.targeted.length})`) : ''}${ghost('results', 'Open results', `data-id="${esc(L.id)}"`)}</span>`);
-    }
-
-    // Final Learning: where each topic stands now, and what unlocks the final
-    let final;
-    const E = O && O.evaluation;
-    if (!S.journey || !hasDone) final = card('Final Learning', S.journey ? `Cycle ${S.journey.cycle}` : '', '<p class="ln-soon">Your levels by topic appear after your first test.</p>');
-    else if (!E) final = card('Final Learning', `Cycle ${S.journey.cycle}`, waiting);
-    else {
-      const rows = E.topics.map(t => `<tr><th scope="row">${esc(t.title || t.topicId)}</th><td><span class="qz-chip lv-${esc(t.level)}">${esc(LEVELS[t.level] || t.level)}</span></td><td>${t.items} item${t.items === 1 ? '' : 's'}</td></tr>`).join('');
-      const actions = [
-        S.retention && S.retention.eligible ? btn('retention', 'Retention check', 'title="A short recall check of what you should still know"') : '',
-        ghost('report', 'Report', 'title="Pre-test vs now, by topic"'),
-        S.journey && ['report', 'final_exam'].includes(S.journey.stage) && S.assessments.some(a => a.kind === 'final' && ['submitted', 'graded'].includes(a.status)) ? ghost('newcycle', 'Start the next cycle', 'title="A new journey; its statistics start at zero and the old ones stay"') : ''].join('');
-      final = card('Final Learning', `Cycle ${E.cycle}`, `<table class="qz-table qz-ov-table"><thead><tr><th scope="col">Topics</th><th scope="col">Level</th><th scope="col">Evidence</th></tr></thead><tbody>${rows}</tbody></table>
-        <p class="qz-ov-line">${E.studySessions} study session${E.studySessions === 1 ? '' : 's'} · ${E.studyMinutes} minute${E.studyMinutes === 1 ? '' : 's'} · ${E.notes} note${E.notes === 1 ? '' : 's'}</p>
-        <p class="${E.ready ? 'qz-pass' : 'ln-soon'}" role="status">${E.ready ? 'Final learning done: the final exam is open.' : 'To open the final exam: finish a Review study session (it records the sections and notes you open). A test final skips this step.'}</p>
-        ${S.retention && !S.retention.eligible && S.retention.eligibleOn ? `<p class="ln-soon">${esc(S.retention.reason)}</p>` : ''}`,
-        `<span class="qz-row">${actions}</span>`);
-    }
-
-    // History: every assessment, newest first, with the levels right after it
-    let history;
-    const Hs = O && O.history;
-    if (!S.assessments.length) history = card('History', '', '<p class="ln-soon">Your tests will be listed here.</p>');
-    else if (!Hs) history = card('History', '', waiting);
-    else {
-      const rows = Hs.flatMap(j => j.assessments.map(x => ({ ...x, cycle: j.cycle }))).sort((a, b) => String(b.submittedAt || b.startedAt || '').localeCompare(String(a.submittedAt || a.startedAt || '')))
-        .map(x => `<tr${x.excluded ? ' class="qz-excluded"' : ''}><th scope="row">${esc(date(x.submittedAt || x.startedAt))}</th><td>${esc(KIND_LABEL[x.kind] || x.kind)}${x.attempt > 1 ? ` (attempt ${x.attempt})` : ''}${Hs.length > 1 ? ` · cycle ${x.cycle}` : ''}</td><td>${x.excluded ? `${esc(x.status.replace('_', ' '))} · not counted` : `${fmt(x.score)} of ${fmt(x.max)} (${x.percent}%)`}</td><td>${x.levels ? x.levels.map(l => `${esc(l.title || l.topicId)}: ${esc(LEVELS[l.level])}`).join(' · ') : '—'}</td></tr>`).join('');
-      history = card('History', '', rows ? `<table class="qz-table qz-ov-table"><thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Score</th><th scope="col">Levels after it</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="ln-soon">Nothing submitted yet.</p>');
-    }
-    return `${hintView(S)}${studyView(S)}<div class="qz-ov">${latest}${final}${history}</div>`;
+  /* Where an answer comes from: a link to the slide, page or section of the student's own file (plain text when the file is gone). */
+  function srcLink(S, source) {
+    if (!source) return '';
+    const file = (S.files || []).find(f => String(f.id) === String(source.fileId)); const text = BM.place(source, file);
+    if (!text) return '';
+    return file ? `<button class="src-link" type="button" data-qz="source" data-file="${esc(file.id)}" data-page="${Number.isInteger(source.page) ? source.page : ''}" data-text="${esc(source.quote || source.section || '')}" title="Open this part of the file">${ICON.file}<span>${esc(text)}</span></button>` : `<p class="src-link gone">${ICON.file}<span>${esc(text)}</span></p>`;
   }
+  /* What a test was about, for a column label: "Genetics" for "Practice: Genetics", else its kind. */
+  function testLabel(a) {
+    if (/^Practice: missed/i.test(a.title || '')) return 'Missed ones';
+    const about = /^(?:Practice|Pre-test)\s*[:·]\s*(.+)$/.exec(a.title || ''); const kind = KIND_LABEL[a.kind] || a.kind;
+    return a.kind === 'practice' && about ? about[1][0].toUpperCase() + about[1].slice(1) : a.attempt > 1 ? `${kind} ${a.attempt}` : kind;
+  }
+  /* Benchmarks: where every topic stands against Proficient, every test of the cycle, and the final exam. */
+  function homeView(S) {
+    const kicker = `${esc(S.name || '')}, ${longDay()}`;
+    if (S.loading) return `${head({ kicker, title: 'Benchmarks' })}<p class="ln-soon" role="status">Loading your benchmarks…</p>`;
+    if (!S.topics.length) return `${head({ kicker, title: 'No topics yet', sub: 'Add your files first. Each file becomes a topic, and its questions are tested here.' })}`;
+    if (!S.overview && !S.overviewLoading) loadOverview(S);
+    const O = S.overview; const report = O && O.report;
+    if (S.journey && !O) return `${head({ kicker, title: 'Benchmarks' })}<p class="ln-soon" role="status">Loading your benchmarks…</p>`;
+    const blank = { level: 'not_assessed', items: 0, dimensions: Object.fromEntries(DIMENSIONS.map(d => [d, { score: null, items: 0 }])) };
+    const topics = report && report.topics.length ? report.topics : S.topics.map(t => ({ topicId: t.id, title: t.title, pre: blank, post: blank }));
+    const tested = topics.some(t => t.post.items > 0); const nx = BM.next(topics);
+    const open = S.assessments.filter(a => ['in_progress', 'draft'].includes(a.status)).pop();
+    const has = id => S.questions.some(q => String(q.topicId) === String(id));
+    const main = !S.questions.length ? big('bank', 'Add questions')
+      : !tested ? big('start', 'Take the pre-test')
+        : nx.topic ? (has(nx.topic.topicId) ? big('practice-topic', esc(nx.action), `data-id="${esc(nx.topic.topicId)}" data-skill="${nx.skill || ''}"`) : big('bank', `Add questions for ${esc(nx.topic.title)}`))
+          : big('exam', 'Set up the exam');
+    const sub = tested ? esc(nx.text) : S.questions.length ? 'The pre-test shows where you stand before you study.' : 'Write or generate questions from your files first, then take the pre-test.';
+    const chosen = topics.find(t => String(t.topicId) === String(S.benchTopic)) || nx.topic || topics[0];
+    const past = O && O.history ? (O.history.find(j => S.journey && j.id === S.journey.id) || { assessments: [] }).assessments.filter(a => !a.excluded && a.percent != null) : [];
+    const mark = O && O.exam && O.exam.passMark ? Math.round(O.exam.passMark * 1000) / 10 : null;
+    const E = O && O.evaluation;
+    return `${head({ kicker, title: esc(BM.headline(topics)), sub, actions: `${open ? quiet('resume', `Resume ${esc((KIND_LABEL[open.kind] || 'test').toLowerCase())}`, `data-id="${esc(open.id)}"`) : ''}${main}` })}
+      ${S.questions.length ? '' : genBanner(S)}${hintView(S)}${O && O.error ? `<p class="qz-error" role="alert">${esc(O.error)}</p>` : ''}
+      <div class="bm-grid">
+        <section class="bm-levels" aria-labelledby="bm-h1"><h2 id="bm-h1">Level by topic</h2>${BC.levelPlot(topics, chosen.topicId)}</section>
+        <section class="bm-one" aria-labelledby="bm-h2"><div class="bm-h"><h2 id="bm-h2">${esc(chosen.title)} by skill</h2><span>${BM.plural(chosen.post.items, 'answer')}</span></div>${BC.skillMeters(chosen, 'bench')}</section>
+        <section class="bm-all" aria-labelledby="bm-h3"><div class="bm-h"><h2 id="bm-h3">Every test this cycle</h2>${mark != null && past.length ? `<span class="bm-key">Final exam pass mark, ${mark}%</span>` : ''}</div>
+          ${past.length ? BC.testBars(past.slice(-8).map(a => ({ id: a.id, label: testLabel(a), date: day(a.submittedAt), percent: Math.round(a.percent) })), mark) : '<p class="ln-soon">Your tests show here, one column each.</p>'}</section>
+        <section class="bm-exam" aria-labelledby="bm-h4"><h2 id="bm-h4">Final exam</h2>${examBox(S, O)}</section>
+      </div>
+      <div class="bm-more">${S.journey && S.targeted.length ? ghost('notes', `Targeted notes (${new Set(S.targeted.map(n => String(n.topicId))).size})`) : ''}${tested ? ghost('report', 'Compare as a table') : ''}${S.assessments.length ? ghost('history', 'All tests') : ''}${E ? `<span class="ln-soon">${BM.plural(E.studySessions, 'study session')}, ${BM.plural(E.studyMinutes, 'minute')}, ${BM.plural(E.notes, 'note')} this cycle</span>` : ''}</div>`;
+  }
+  /* The final exam: what it asks for, or how it went, with the one step that comes next. */
+  function examBox(S, O) {
+    const P = O && O.exam; const F = O && O.final; const ready = examOpen(S, O);
+    if (F) {
+      const e = F.exam || {}; const R = S.retention;
+      const how = e.passed == null ? `${F.percent}%.` : `${e.passed ? 'Passed' : 'Not passed'} with ${e.percent}%. The pass mark was ${e.passMarkPercent}%.`;
+      const later = e.passed === false ? 'Review the topics below the pass mark, then take it again.' : R && R.eligible ? 'A week has passed. A short check shows what you still know.' : R && R.eligibleOn ? `The retention check opens on ${longDay(R.eligibleOn)}. Mastered needs 70% recall there.` : '';
+      return `<p class="${e.passed === false ? 'qz-fail' : e.passed ? 'qz-pass' : ''}" role="status">${how}</p><p>${later}</p><div class="qz-row">${R && R.eligible ? big('retention', 'Take the retention check') : ''}${quiet('results', 'See the result', `data-id="${esc(F.id)}"`)}${quiet('newcycle', 'Start the next cycle', 'title="The numbers start at zero; this cycle stays as it was"')}</div>`;
+    }
+    const min = (P && P.min) || 50; const count = P ? P.count || 0 : 0;
+    if (!P || !P.timeLimitSeconds && !P.passMark) {
+      const approved = S.questions.filter(q => q.review === 'approved').length;
+      return `<p>It needs at least ${min} approved questions. You have ${approved}.</p><p>A test final is a shorter run with the questions you have.</p><div class="qz-row">${approved >= min ? '' : quiet('bank', 'Add questions')}${approved ? quiet('exam', 'Set up a test final') : ''}</div>`;
+    }
+    return `<p>${BM.plural(count, 'question')}${P.timeLimitSeconds ? ` in ${Math.round(P.timeLimitSeconds / 60)} minutes` : ''}. ${ready ? 'It is open now.' : 'It opens after a Review session.'} Mastered needs 80% on a topic here, and 70% recall a week later.</p><div class="qz-row">${ready ? quiet('exam', 'Set up the exam') : quiet('review', 'Start a Review session')}</div>`;
+  }
+  /* The final opens after a Review session (D9); without a pre-test there is nothing to review against. */
+  const examOpen = (S, O) => Boolean((O && O.evaluation && O.evaluation.ready) || !S.assessments.some(a => a.kind === 'diagnostic' && ['submitted', 'graded'].includes(a.status)));
   const fmt = n => (Number.isInteger(n) ? String(n) : (Math.round(n * 10) / 10).toString());
-  /* The data behind the Cycle status cards; read once per load, repainted when it arrives. The evaluation is read with `peek`
-     right after a pre-test, so seeing the card does not count as the final-learning step until you have studied. */
+  /* The data behind Benchmarks and the four phases; read once per load, drawn again when it arrives. The evaluation is read with
+     `peek`: looking at the page does not count as a step of the cycle. */
   async function loadOverview(S) {
-    S.overviewLoading = true;
+    S.overviewLoading = true; const id = S.journey && S.journey.id;
     try {
-      const done = S.assessments.filter(a => ['submitted', 'graded'].includes(a.status)).sort((a, b) => String(a.submittedAt || '').localeCompare(String(b.submittedAt || '')));
-      const last = done[done.length - 1];
-      const [results, evaluation, history] = await Promise.all([
-        last ? D().assessmentResults({ assessmentId: last.id }) : null,
-        S.journey && done.length ? D().journeyEvaluation({ journeyId: S.journey.id, peek: S.journey.stage !== 'main_learning' }) : null,
-        S.assessments.length ? D().learningHistory({ subjectId: S.subjectId }) : null,
-      ]);
-      let latest = null;
-      if (results) {
-        const byTopic = new Map();
-        for (const i of results.items) { const k = String(i.topicId); const t = byTopic.get(k) || { score: 0, max: 0 }; t.score += (i.answer && i.answer.score) || 0; t.max += i.maxScore; byTopic.set(k, t); }
-        const title = id => (S.topics.find(t => String(t.id) === id) || {}).title || 'Topic';
-        const tot = [...byTopic.values()].reduce((a, t) => ({ score: a.score + t.score, max: a.max + t.max }), { score: 0, max: 0 });
-        latest = { id: last.id, kind: last.kind, title: last.title || KIND_LABEL[last.kind], submittedAt: results.submittedAt || last.submittedAt, exam: results.exam || null, score: tot.score, max: tot.max,
-          topics: [...byTopic].map(([id, t]) => ({ title: title(id), ...t })) };
+      if (!id) S.overview = {};
+      else {
+        const scope = { subjectId: S.subjectId, journeyId: id };
+        const [report, evaluation, history, exam] = await Promise.all([
+          D().masteryReport({ journeyId: id }), D().journeyEvaluation({ journeyId: id, peek: true }), D().learningHistory({ subjectId: S.subjectId }),
+          S.questions.length ? D().examPreview({ ...scope, config: { count: 50 } }).catch(() => null) : null,
+        ]);
+        const last = S.assessments.filter(a => a.kind === 'final' && ['submitted', 'graded'].includes(a.status) && !(a.config && a.config.test)).pop();
+        const shown = last ? await D().assessmentResults({ assessmentId: last.id }).catch(() => null) : null;
+        S.overview = { report, evaluation, history, exam, final: shown ? { id: last.id, exam: shown.exam, percent: shown.exam ? shown.exam.percent : 0 } : null };
       }
-      if (evaluation && S.journey && S.journey.stage === 'main_learning') S.journey.stage = 'final_learning'; // the full look moved it on
-      S.overview = { latest, evaluation, history };
-    } catch (error) { S.overview = { latest: null, evaluation: null, history: null, error: error.message }; }
+    } catch (error) { S.overview = { report: null, evaluation: null, history: null, exam: null, final: null, error: error.message }; }
     S.overviewLoading = false;
-    if (S.mode === 'home') paint(S);
+    if (S.mode === 'home') paint(S); else paintEval(S).catch(() => {});
   }
 
   const SCHED_KIND = { session: 'Study session', practice: 'Practice', retention: 'Retention check', final: 'Final exam' };
@@ -419,7 +346,7 @@
     };
     const upcoming = S.schedule.filter(x => Date.parse(x.endsAt || x.startsAt) >= nowMs);
     const past = S.schedule.filter(x => Date.parse(x.endsAt || x.startsAt) < nowMs);
-    return `<p class="ln-soon">Plan study sessions, practice, retention checks and the final. Each one is also added to your calendar.</p>
+    return `${head({ kicker: esc(S.name || ''), title: 'Schedule', sub: 'Plan study sessions, practice, retention checks and the final. Each one is also in your calendar.' })}
       <form class="qz-form qz-sched-form" data-qz-form="schedule" novalidate><p class="qz-journey-title"><strong>${edit ? 'Edit scheduled item' : 'Add to the schedule'}</strong></p><span class="qz-opt-row">
         <label class="ln-field"><span>What</span><select class="field" name="kind">${Object.entries(SCHED_KIND).map(([k, v]) => `<option value="${k}"${k === kind ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
         <label class="ln-field"><span>Starts</span><input class="field" name="startsAt" type="datetime-local" required value="${edit ? esc(localInput(edit.startsAt)) : ''}" data-qz-focus></label>
@@ -429,17 +356,35 @@
       ${past.length ? `<p class="qz-journey-title"><strong>Past</strong></p><ul class="qz-list qz-sched-list" aria-label="Past">${past.map(rowOf).join('')}</ul>` : ''}`;
   }
 
-  function studyView(S) {
+  /* A running study session. `bar`: the clock and End session (or Start session) in the study bar. `notes`: the session's own notes,
+     at the top of the Notes tab. Both are drawn into [data-qz-session] boxes that other modules place. */
+  function sessionView(S, part) {
     const st = S.study; const a = st.active;
-    if (a) {
-      const notes = st.notes.map(n => `<li class="qz-note"><p>${esc(n.text || '(empty)')}</p><p class="qz-row">${ghost('check-note', 'Check my note', S.ai.available ? `data-id="${esc(n.id)}" title="The AI reads your note and your file and suggests gaps; it never changes your note"` : `disabled title="${esc(S.ai.reason)}"`)}</p>${(n.aiHelp || []).map(h => `<div class="qz-feedback"><p><span class="qz-chip">AI · suggestion</span>${h.provenance ? ` ${esc(h.provenance.model)}` : ''}</p><pre class="qz-md">${esc(h.text)}</pre></div>`).join('')}</li>`).join('');
-      return `<div class="qz-study" role="group" aria-label="Study session"><p><strong>Studying${a.topicTitle ? `: ${esc(a.topicTitle)}` : ''}</strong> · <span class="qz-timer" data-qz-study-time>${a.elapsedSeconds == null ? 'timer stopped' : clock(st.base + (Date.now() - st.t0) / 1000)}</span></p>
-        <p class="ln-soon">Open topics in the viewer while you study; what you open is recorded for the retake check. Your notes below are yours alone.</p>
-        <form class="qz-form" data-qz-form="note" novalidate><label class="ln-field"><span>Side note</span><textarea class="field field-area" name="text" rows="3" maxlength="20000"></textarea></label>
-          <div class="qz-row"><button class="btn btn-sm" type="submit">Add note</button>${btn('study-end', 'End session')}</div></form>
-        ${notes ? `<ul class="qz-notes" aria-label="Notes from this session">${notes}</ul>` : ''}</div>`;
+    if (part === 'bar') return a ? `<span class="focus-clock" role="timer" aria-label="Time studied"><i aria-hidden="true"></i><span data-qz-study-time>${a.elapsedSeconds == null ? 'Clock stopped' : clock(st.base + (Date.now() - st.t0) / 1000)}</span></span>${btn('study-end', 'End session', '', 'btn btn-quiet')}` : btn('study-start', 'Start session', 'title="Time this study session"', 'btn btn-quiet');
+    if (!a) return '';
+    const notes = st.notes.map(n => `<li class="qz-note"><p>${esc(n.text || '(empty)')}</p><p class="qz-row">${ghost('check-note', 'Check my note', S.ai.available ? `data-id="${esc(n.id)}" title="The AI reads your note and your file and suggests gaps; it never changes your note"` : `disabled title="${esc(S.ai.reason)}"`)}</p>${(n.aiHelp || []).map(h => `<div class="qz-help"><p class="ln-soon">Suggestion from the AI${h.provenance ? ` (${esc(h.provenance.model)})` : ''}</p><p>${esc(h.text)}</p></div>`).join('')}</li>`).join('');
+    return `<section class="qz-session" aria-label="Notes from this session"><form class="qz-form" data-qz-form="note" novalidate><label class="ln-field"><span>Note for this session</span><textarea class="field field-area" name="text" rows="3" maxlength="20000">${esc(st.draft || '')}</textarea></label>
+        <div class="qz-row"><button class="btn btn-sm" type="submit">Add note</button></div></form>${notes ? `<ul class="qz-notes">${notes}</ul>` : ''}</section>`;
+  }
+  function paintSessions(S) {
+    for (const el of document.querySelectorAll(`[data-qz-session][data-subject="${CSS.escape(S.subjectId)}"]`)) {
+      const typing = el.querySelector('textarea') === document.activeElement && document.activeElement;
+      el.innerHTML = sessionView(S, el.dataset.qzSession);
+      const field = typing && el.querySelector('textarea'); if (field) { field.focus({ preventScroll: true }); field.setSelectionRange(field.value.length, field.value.length); }
     }
-    return ''; // a running session only; starting one is parked (owner, 2026-11-26) and the summary is a toast
+    syncStudyTimer(S);
+  }
+  /* Draws the session into a box of the study page and listens there. */
+  function mountSession(el, subject) {
+    if (!el || !D() || typeof D().studyActive !== 'function') return;
+    const S = stateOf(subject); el.dataset.subject = subject.id;
+    if (!el.dataset.qzBound) {
+      el.dataset.qzBound = '1';
+      el.addEventListener('click', event => onClick(S, event)); el.addEventListener('submit', event => onSubmit(S, event));
+      el.addEventListener('input', event => { if (event.target.name === 'text') S.study.draft = event.target.value; }); // a repaint keeps what was typed
+    }
+    paintSessions(S);
+    if (S.loading && !S.sessionRead) { S.sessionRead = true; load(S).then(() => { S.loading = false; paintSessions(S); }).catch(() => {}).finally(() => { S.sessionRead = false; }); }
   }
 
   /* D13: notes opened during a study session count as visited (the retake gate reads them). */
@@ -456,30 +401,18 @@
     const chips = types.map(t => `<label class="qz-toggle${chosen.includes(t) ? ' on' : ''}"><input type="checkbox" name="type" value="${t}"${chosen.includes(t) ? ' checked' : ''}><span>${esc(TYPES[t])}</span></label>`).join('');
     const status = usable.length ? (short ? `Only ${usable.length} approved question${usable.length === 1 ? '' : 's'} match, so the pre-test will have ${usable.length}.` : `${usable.length} approved questions match.`) : 'No approved question matches. Pick other types or add questions in the Question bank.';
     return `<form class="qz-form qz-sheet" data-qz-form="setup" novalidate>
-      <div class="qz-sheet-head"><p class="qz-sheet-kicker">Pre-test${scopeIds(S) ? ` · ${esc(scopeLabel(S))}` : ''}</p><h3 class="qz-sheet-title">Where do you stand?</h3>
-        <p class="qz-sheet-sub">Answer everything first; right and wrong show after you submit.</p></div>
+      ${head({ kicker: `Pre-test${scopeIds(S) ? `, ${esc(scopeLabel(S))}` : ''}`, title: 'Where do you stand?', sub: 'Answer everything first. Right and wrong show after you submit.' })}
       <div class="qz-sheet-row"><span class="qz-sheet-label">Questions</span><div class="qz-sheet-ctl">${presets}<input class="field qz-num" name="count" type="number" min="1" max="40" value="${esc(want)}" aria-label="How many questions (1–40)" data-qz-focus></div></div>
       <div class="qz-sheet-row"><span class="qz-sheet-label">Types</span><div class="qz-sheet-ctl qz-wrap" role="group" aria-label="Question types">${chips}</div></div>
       <p class="${usable.length ? 'qz-sheet-note' : 'qz-error'}" role="status">${status}</p>
       <div class="qz-sheet-foot">${ghost('home', 'Cancel')}<button class="btn qz-go" type="submit"${usable.length ? '' : ' disabled'}>Start pre-test</button></div></form>`;
-  }
-  function evaluationView(S) {
-    const E = S.evaluation;
-    const rows = E.topics.map(t => `<tr><th scope="row">${esc(t.title || t.topicId)}</th><td><span class="qz-chip">${esc(LEVELS[t.level] || t.level)}</span></td><td>${t.items} item${t.items === 1 ? '' : 's'}</td></tr>`).join('');
-    const weak = E.weak.map(w => `<li>${esc(w.title || w.topicId)} · ${esc(LEVELS[w.level] || w.level)}</li>`).join('');
-    return `<p class="qz-score" tabindex="-1" data-qz-focus>Final learning · cycle ${E.cycle}</p>
-      <p>${E.studySessions} study session${E.studySessions === 1 ? '' : 's'} · ${E.studyMinutes} minute${E.studyMinutes === 1 ? '' : 's'} · ${E.notes} note${E.notes === 1 ? '' : 's'} · evidence: ${Object.entries(E.evidenceByKind).map(([k, n]) => `${n} ${esc(KIND_LABEL[k] || k)}`).join(', ') || 'none yet'}</p>
-      <table class="qz-table" tabindex="0"><caption>Where you stand now, by topic</caption><thead><tr><th scope="col">Topic</th><th scope="col">Level</th><th scope="col">Evidence</th></tr></thead><tbody>${rows}</tbody></table>
-      ${weak ? `<p class="qz-journey-title"><strong>Weakest first</strong></p><ol class="qz-cats">${weak}</ol>` : ''}
-      <p class="${E.ready ? 'qz-pass' : 'ln-soon'}" role="status">${E.ready ? 'Final learning done: the final exam is open.' : 'To open the final exam: look through this evaluation, then run and end a Review study session (it records the sections and notes you open). A test final skips this step.'}</p>
-      <div class="qz-row">${E.ready ? btn('exam', 'Set up the final') : ''}${ghost('home', 'Back')}</div>`;
   }
   function historyView(S) {
     const blocks = S.history.map(j => {
       const rows = j.assessments.map(x => `<tr${x.excluded ? ' class="qz-excluded"' : ''}><th scope="row">${esc((x.submittedAt || x.startedAt || '').slice(0, 10) || '—')}</th><td>${esc(KIND_LABEL[x.kind] || x.kind)}${x.attempt > 1 ? ` (attempt ${x.attempt})` : ''}</td><td>${x.excluded ? `${esc(x.status.replace('_', ' '))} · not counted` : `${x.score} of ${x.max} (${x.percent}%)`}</td><td>${x.levels ? x.levels.map(l => `${esc(l.title || l.topicId)}: ${esc(LEVELS[l.level])}`).join(' · ') : '—'}</td></tr>`).join('');
       return `<section aria-label="Cycle ${j.cycle}"><p class="qz-journey-title"><strong>Cycle ${j.cycle}</strong> · ${esc(j.title)} · ${esc(j.status)}</p>${rows ? `<table class="qz-table" tabindex="0"><caption>Every assessment, with your levels right after it</caption><thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Score</th><th scope="col">Levels after it</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="ln-soon">Nothing taken in this cycle yet.</p>'}</section>`;
     }).join('');
-    return `<p class="qz-score" tabindex="-1" data-qz-focus>History</p>${blocks || '<p class="ln-soon">No journey yet.</p>'}<p class="ln-soon">Earlier cycles stay as they were; each cycle's statistics start at zero.</p><div class="qz-row">${ghost('home', 'Back')}</div>`;
+    return `${head({ kicker: esc(S.name || ''), title: 'All tests', sub: "Earlier cycles stay as they were. Each cycle's numbers start at zero.", actions: quiet('home', 'Back to Benchmarks'), focus: true })}${blocks || '<p class="ln-soon">Nothing taken yet.</p>'}`;
   }
   /* A targeted note is Markdown the app wrote. chat-render.js escapes everything before it adds tags; charts and embeds are
      off. The note's own "# title" is dropped because the title is already shown above it. */
@@ -489,10 +422,20 @@
     const R = window.PerflwRender;
     return R ? R.markdown(body, { visuals: false }).html : `<p>${esc(body)}</p>`;
   }
+  /* The newest note of each topic, weakest topic first (the order they were written in). Every version stays in the cycle, and
+     opening the page counts them all as read. */
+  function notesOf(S) {
+    const by = new Map(); for (const n of S.notesShown || []) { by.delete(String(n.topicId)); by.set(String(n.topicId), n); }
+    return [...by].map(([id, n]) => ({ ...n, topic: (S.topics.find(t => String(t.id) === id) || {}).title || String(n.title || '').replace(/^Targeted note: /, '') }));
+  }
   function notesView(S) {
-    const notes = S.notesShown || [];
-    const items = notes.map(n => `<li class="qz-q"><p class="qz-q-prompt">${esc(n.title)}</p><div class="qz-md md">${noteHtml(n.text)}</div></li>`).join('');
-    return `<p class="ln-soon" role="status">Built from your own mistakes, with no AI. Each note says what you answered, the right answer and why.</p><ul class="qz-qlist">${items || '<li>No notes yet.</li>'}</ul><div class="qz-row">${ghost('home', 'Back', 'data-qz-focus')}</div>`;
+    const notes = notesOf(S); const at = Math.min(S.noteAt || 0, Math.max(0, notes.length - 1)); const n = notes[at]; const next = notes[at + 1];
+    const has = n && S.questions.some(q => String(q.topicId) === String(n.topicId));
+    const nav = notes.map((x, i) => `<button class="rd-item${i === at ? ' on' : ''}" type="button" data-qz="note-open" data-id="${i}"${i === at ? ' aria-current="true"' : ''}><span class="rd-n">${i < at ? ICON.check : i + 1}</span><span>${esc(x.topic)}</span></button>`).join('');
+    return `<div class="focus-bar"><button class="back-btn" type="button" data-qz="collapse">${ICON.back}<span>${esc(S.name || 'Back')}</span></button><strong>${n ? `Reading ${esc(n.topic)}` : 'Your notes'}</strong><span class="focus-end">${has ? btn('practice-topic', 'Quiz me', `data-id="${esc(n.topicId)}"`, 'btn') : ''}</span></div>
+      <div class="rd"><nav class="rd-nav" aria-label="Targeted notes"><h2>Your notes</h2><p>From the questions you missed</p>${nav}</nav>
+        <div class="rd-page"><article class="rd-text">${n ? `<h1 id="qz-cycle-title" tabindex="-1" data-qz-focus>${esc(n.topic)}</h1><div class="qz-md md">${noteHtml(n.text)}</div>` : '<h1 id="qz-cycle-title" tabindex="-1" data-qz-focus>No notes yet</h1><p>Take a test first. The notes are written from the questions you miss.</p>'}
+          <div class="rd-foot">${next ? quiet('note-open', `Next: ${esc(next.topic)}${ICON.next}`, `data-id="${at + 1}"`) : has ? quiet('practice-topic', `Practice ${esc(n.topic)}${ICON.next}`, `data-id="${esc(n.topicId)}"`) : ''}</div></article></div></div>`;
   }
 
   /* One-click question writing (owner, 2026-11-27): every topic in the current scope, 5 questions each, from the file's sections and
@@ -534,6 +477,8 @@
     await load(S); if (S.mode !== 'quiz') paint(S);
     H.toast(S.gen.saved.length ? `${S.gen.saved.length} new question${S.gen.saved.length === 1 ? '' : 's'} ready for your review.` : 'No usable questions this time.');
   }
+  /* A true/false question whose prompt is only "True or false?": the statement is what it asks. */
+  const plainTf = q => q.type === 'truefalse' && Boolean(q.payload && q.payload.statement) && /^true or false\??$/i.test(String(q.prompt || '').trim());
   function bankView(S) {
     const f = S.bankFilter || {};
     const list = S.allQuestions.filter(x => (!f.topicId || String(x.topicId) === String(f.topicId)) && (!f.type || x.type === f.type) && (f.retired ? true : x.status === 'active' && x.review !== 'rejected'));
@@ -541,19 +486,18 @@
     // What the question asks and its key, so it can be reviewed without opening Edit.
     const preview = x => {
       const p = x.payload || {};
-      if (x.type === 'truefalse') return `<p class="qz-q-stmt">${esc(p.statement || '')} <span class="qz-q-key">· ${p.correct ? 'True' : 'False'}</span></p>`;
+      if (x.type === 'truefalse') return `<p class="qz-q-stmt">${plainTf(x) ? '' : `${esc(p.statement || '')} `}<span class="qz-q-key">${p.correct ? 'True' : 'False'}</span></p>`;
       if (x.type === 'choice') return `<ol class="qz-q-opts" type="A">${(p.options || []).map(o => `<li${(p.correct || []).includes(o.id) ? ' class="key"' : ''}>${esc(o.text)}${(p.correct || []).includes(o.id) ? ' <span class="qz-q-key">✓</span>' : ''}</li>`).join('')}</ol>`;
       return '';
     };
-    const rows = list.map(x => `<li class="qz-q"><p class="qz-q-prompt">${esc(x.prompt)}</p>${preview(x)}<p class="ln-soon">${esc(TYPES[x.type] || x.type)} · ${esc(topicTitle(x.topicId))} · ${esc(x.dimension)} · ${['', 'easy', 'medium', 'hard'][x.difficulty] || ''}${x.used ? ' · used in an assessment' : ''}${x.status === 'retired' ? ' · retired' : ''}${x.review !== 'approved' ? ` · ${esc(x.review)}` : ''}</p>
+    const rows = list.map(x => `<li class="qz-q"><p class="qz-q-prompt">${esc(plainTf(x) ? x.payload.statement : x.prompt)}</p>${preview(x)}<p class="ln-soon">${[esc(TYPES[x.type] || x.type), esc(topicTitle(x.topicId)), esc(x.dimension), ['', 'easy', 'medium', 'hard'][x.difficulty] || '', x.used ? 'used in an assessment' : '', x.status === 'retired' ? 'retired' : '', x.review !== 'approved' ? esc(x.review) : ''].filter(Boolean).join(', ')}</p>
       <span class="qz-row">${x.review === 'unreviewed' ? `<span class="qz-chip">AI · not reviewed</span>${btn('q-approve', 'Approve', `data-id="${esc(x.id)}"`)}${ghost('q-reject', 'Reject', `data-id="${esc(x.id)}"`)}` : x.review === 'rejected' ? `<span class="qz-chip">Rejected</span>${ghost('q-approve', 'Approve instead', `data-id="${esc(x.id)}"`)}` : ''}${ghost('edit', 'Edit', `data-id="${esc(x.id)}"`)}${x.status === 'active' ? ghost('retire', 'Retire', `data-id="${esc(x.id)}"`) : ghost('restore', 'Restore', `data-id="${esc(x.id)}"`)}${x.used ? '' : ghost('delete', 'Delete', `data-id="${esc(x.id)}"`)}</span>${S.confirmDelete === x.id ? `<span class="qz-confirm" role="alert">Delete this question for good? ${btn('delete-yes', 'Delete', `data-id="${esc(x.id)}"`)} ${ghost('delete-no', 'Keep')}</span>` : ''}</li>`).join('');
     const topics = S.topics.map(t => `<option value="${esc(t.id)}"${String(f.topicId) === String(t.id) ? ' selected' : ''}>${esc(t.title)}</option>`).join('');
     const types = Object.keys(TYPES).map(k => `<option value="${k}"${f.type === k ? ' selected' : ''}>${TYPES[k]}</option>`).join('');
     const topicOpts = S.topics.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('');
     const ai = `<details class="qz-ai-more"><summary>More options</summary><div class="qz-ai" role="group" aria-label="Write questions with AI"><span class="qz-opt-row"><label class="ln-field"><span>AI question writer</span><select class="field" data-qz-ai-topic>${topicOpts}</select></label><label class="ln-field"><span>How many</span><input class="field" data-qz-ai-count type="number" min="1" max="25" value="25"></label>${btn('ai-generate', 'Generate with AI', S.ai.available ? 'title="Drafts from your file, each quoting it; they wait for your review"' : `disabled title="${esc(S.ai.reason)}"`)}</span>${S.ai.available ? '' : `<p class="ln-soon">${esc(S.ai.reason)} You can still write your own questions and use the template drafts.</p>`}</div></details>`;
-    return `<div class="qz-row qz-bank-top">${genButton(S)}${ghost('add', 'Add question', 'data-qz-focus')}${ghost('templates', 'Template drafts', 'title="Draft questions built from your analysed files, no AI"')}</div>${genBanner(S)}${ai}<form class="qz-form qz-filter" data-qz-form="bank-filter" novalidate><span class="qz-opt-row"><label class="ln-field"><span>Topic</span><select class="field" name="topicId"><option value="">All topics</option>${topics}</select></label><label class="ln-field"><span>Type</span><select class="field" name="type"><option value="">All types</option>${types}</select></label></span>
+    return `${head({ kicker: esc(S.name || ''), title: 'Question bank', sub: `${BM.plural(list.length, 'question')}${S.allQuestions.some(x => x.status === 'active' && x.review === 'unreviewed') ? `, ${S.allQuestions.filter(x => x.status === 'active' && x.review === 'unreviewed').length} waiting for your review` : ''}`, actions: `${quiet('templates', 'Template drafts', 'title="Draft questions built from your analyzed files, no AI"')}${quiet('add', 'Add question', 'data-qz-focus')}${genButton(S)}` })}${genBanner(S)}${ai}<form class="qz-form qz-filter" data-qz-form="bank-filter" novalidate><span class="qz-opt-row"><label class="ln-field"><span>Topic</span><select class="field" name="topicId"><option value="">All topics</option>${topics}</select></label><label class="ln-field"><span>Type</span><select class="field" name="type"><option value="">All types</option>${types}</select></label></span>
       <label class="qz-dk"><input type="checkbox" name="retired"${f.retired ? ' checked' : ''}> Show retired and rejected questions</label></form>
-      <p class="ln-soon" role="status">${list.length} question${list.length === 1 ? '' : 's'}.</p>
       ${rows ? `<ul class="qz-qlist">${rows}</ul>` : '<p class="ln-soon">No questions match. Write your first one with Add question.</p>'}`;
   }
 
@@ -562,7 +506,7 @@
     const rows = T.drafts.map(d => `<li class="qz-q"><p class="qz-q-prompt">${esc(d.prompt)}</p><p class="ln-soon">${esc(TYPES[d.type] || d.type)} · from "${esc((d.source[0] || {}).section || '')}" · “${esc((d.source[0] || {}).quote || '')}”</p>
       <span class="qz-row">${btn('tpl-accept', 'Accept', `data-id="${esc(d.id)}"`)}${ghost('tpl-skip', 'Skip', `data-id="${esc(d.id)}"`)}</span></li>`).join('');
     const empty = !T.files ? 'These topics have no file yet. Upload a file as a topic and its analysis will give drafts here.' : !T.analysed ? 'Your files are still being analysed. Try again in a moment.' : 'No more drafts: everything useful is already in your bank.';
-    return `<p class="ln-soon" role="status">Drafts are built from your files' sections and key points, with no AI. Nothing is saved until you accept it.</p>
+    return `${head({ kicker: 'Question bank', title: 'Template drafts', sub: "Built from your files' sections and key points, with no AI. Nothing is saved until you accept it." })}
       ${rows ? `<ul class="qz-qlist">${rows}</ul><div class="qz-row">${btn('tpl-all', `Accept all ${T.drafts.length}`)}${ghost('bank', 'Back')}</div>` : `<p class="ln-soon">${empty}</p><div class="qz-row">${ghost('bank', 'Back', 'data-qz-focus')}</div>`}`;
   }
 
@@ -585,8 +529,7 @@
         + (type === 'essay' ? `<span class="qz-opt-row"><label class="ln-field"><span>Minimum words</span><input class="field" name="minWords" type="number" min="0" max="5000" value="${esc(f.minWords == null ? 0 : f.minWords)}"></label><label class="ln-field"><span>Maximum words</span><input class="field" name="maxWords" type="number" min="1" max="5000" value="${esc(f.maxWords == null ? 500 : f.maxWords)}"></label></span>` : '');
     }
     const dims = DIMENSIONS.map(d => `<option value="${d}"${(f.dimension || (type === 'explain' ? 'recall' : type === 'essay' ? 'understanding' : 'recognition')) === d ? ' selected' : ''}>${d[0].toUpperCase()}${d.slice(1)}</option>`).join('');
-    return `<form class="qz-form" data-qz-form="add" novalidate>
-      ${S.editId ? '<p class="ln-soon">Editing a question. Past assessments keep the version they used.</p>' : ''}
+    return `${head({ kicker: 'Question bank', title: S.editId ? 'Edit question' : 'Add question', sub: S.editId ? 'Past tests keep the version they used.' : '' })}<form class="qz-form" data-qz-form="add" novalidate>
       <label class="ln-field"><span>Type</span><select class="field" name="type" data-qz-type>${typeOptions}</select></label>
       <label class="ln-field"><span>Topic</span><select class="field" name="topicId">${topicOptions}</select></label>
       <label class="ln-field"><span>Question</span><textarea class="field field-area" name="prompt" rows="2" maxlength="2000" data-qz-focus>${esc(f.prompt || '')}</textarea></label>
@@ -600,41 +543,81 @@
 
   // ───────── answering
   const hasAnswer = a => a && (a.dontKnow || (a.response && ((a.response.choice || []).length || (a.response.pairs || []).length || typeof a.response.value === 'boolean' || (a.response.text || '').trim())));
-  /* The mark at the end of a checked answer row: a check that draws itself (right) or a cross (wrong pick). */
-  const fxIcon = (right, picked, fb) => (fb && fb.status === 'graded' && (right || picked)
-    ? `<svg class="qz-fx-icon ${right ? 'ok' : 'no'}" viewBox="0 0 24 24" aria-hidden="true">${right ? '<path d="M5 12.5l4.5 4.5L19 7.5"/>' : '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'}</svg>` : '');
+  /* One answer row: a letter badge, the answer, and after checking the words that say what it was. */
   function control(item, answer, locked, fb) {
     const q = item.question; const p = q.payload || {}; const r = (answer && answer.response) || {}; const dis = locked ? ' disabled' : '';
-    const mark = (right, picked) => (fb && fb.status === 'graded' ? (right ? ' right' : picked ? ' wrong' : '') : '');
-    const word = (right, picked) => (fb && fb.status === 'graded' ? (right && picked ? '<em class="qz-mark">✓ Correct</em>' : right ? '<em class="qz-mark">✓ The answer</em>' : picked ? '<em class="qz-mark">✗ Your answer</em>' : '') : '');
+    const graded = Boolean(fb && fb.status === 'graded');
+    const row = ({ kind, name, value, badge, text, picked, right }) => {
+      const state = graded ? (right ? ' right' : picked ? ' wrong' : ' rest') : '';
+      const word = !graded ? '' : right ? 'Correct answer' : picked ? 'Your answer' : '';
+      return `<label class="qz-choice${state}${picked ? ' picked' : ''}"><input type="${kind}" name="${name}" value="${esc(value)}"${picked ? ' checked' : ''}${dis}><kbd>${badge}</kbd><span class="qz-choice-text">${esc(text)}</span>${word ? `<em class="qz-mark">${word}</em>` : ''}</label>`;
+    };
     if (q.type === 'choice') {
-      const picked = new Set(r.choice || []);
-      const correct = new Set((fb && fb.key && fb.key.correct) || []);
-      return `<div role="${p.multiple ? 'group' : 'radiogroup'}" aria-label="Answers" class="qz-choices">${(p.options || []).map((o, i) => `<label class="qz-choice${mark(correct.has(o.id), picked.has(o.id))}${picked.has(o.id) ? ' picked' : ''}"><input type="${p.multiple ? 'checkbox' : 'radio'}" name="choice" value="${esc(o.id)}"${picked.has(o.id) ? ' checked' : ''}${dis}><span><kbd>${'ABCDEFGH'[i]}.</kbd> ${esc(o.text)} ${word(correct.has(o.id), picked.has(o.id))}</span>${fxIcon(correct.has(o.id), picked.has(o.id), fb)}</label>`).join('')}</div>`;
+      const picked = new Set(r.choice || []); const correct = new Set((fb && fb.key && fb.key.correct) || []);
+      return `<div role="${p.multiple ? 'group' : 'radiogroup'}" aria-label="Answers" class="qz-choices">${(p.options || []).map((o, i) => row({ kind: p.multiple ? 'checkbox' : 'radio', name: 'choice', value: o.id, badge: 'ABCDEFGH'[i], text: o.text, picked: picked.has(o.id), right: correct.has(o.id) })).join('')}</div>`;
     }
-    if (q.type === 'truefalse') return `<div role="radiogroup" aria-label="True or false" class="qz-choices"><p>${esc(p.statement)}</p>${['true', 'false'].map(v => { const picked = typeof r.value === 'boolean' && r.value === (v === 'true'); const right = fb && fb.key && fb.key.correct === (v === 'true'); return `<label class="qz-choice${mark(right, picked)}${picked ? ' picked' : ''}"><input type="radio" name="tf" value="${v}"${picked ? ' checked' : ''}${dis}><span><kbd>${v === 'true' ? 'T.' : 'F.'}</kbd> ${v === 'true' ? 'True' : 'False'} ${word(right, picked)}</span>${fxIcon(right, picked, fb)}</label>`; }).join('')}</div>`;
-    if (q.type === 'matching') {
-      const given = new Map((r.pairs || []).map(([l, rt]) => [l, rt]));
-      const right = (p.right || []).map(o => `<option value="${esc(o.id)}">${esc(o.text)}</option>`).join('');
-      const truth = new Map(((fb && fb.key && fb.key.pairs) || []).map(([l, rt]) => [l, rt]));
-      return `<div class="qz-choices" aria-label="Match each item">${(p.left || []).map(l => `<label class="qz-match${fb && fb.status === 'graded' ? (given.get(l.id) === truth.get(l.id) ? ' right' : ' wrong') : ''}"><span>${esc(l.text)}${fb && fb.status === 'graded' ? (given.get(l.id) === truth.get(l.id) ? ' <em class="qz-mark">✓ Correct</em>' : ` <em class="qz-mark">✗ Should be ${esc(((p.right || []).find(x => x.id === truth.get(l.id)) || {}).text || '')}</em>`) : ''}</span><select class="field" name="match:${esc(l.id)}"${dis}><option value="">Choose…</option>${right.replace(`value="${esc(given.get(l.id))}"`, `value="${esc(given.get(l.id))}" selected`)}</select></label>`).join('')}</div>`;
-    }
+    if (q.type === 'truefalse') return `<div role="radiogroup" aria-label="True or false" class="qz-choices">${['true', 'false'].map(v => row({ kind: 'radio', name: 'tf', value: v, badge: v === 'true' ? 'T' : 'F', text: v === 'true' ? 'True' : 'False', picked: typeof r.value === 'boolean' && r.value === (v === 'true'), right: Boolean(fb && fb.key && fb.key.correct === (v === 'true')) })).join('')}</div>`;
+    if (q.type === 'matching') return matchView(p, r, graded ? fb : null, locked);
     if (q.type === 'essay' || q.type === 'explain') {
-      const max = q.type === 'essay' ? p.maxWords : p.maxWords; const min = q.type === 'essay' ? p.minWords : 0;
-      return `<textarea class="field field-area" name="text" rows="${q.type === 'essay' ? 10 : 5}" maxlength="20000" aria-label="Your answer"${dis}>${esc(r.text || '')}</textarea><p class="qz-count ln-soon" data-qz-count>${words(r.text)} words${max ? ` · aim for ${min ? `${min}–` : 'up to '}${max}` : ''}</p>`;
+      const max = p.maxWords; const min = q.type === 'essay' ? p.minWords : 0;
+      return `<textarea class="field field-area" name="text" rows="${q.type === 'essay' ? 10 : 5}" maxlength="20000" aria-label="Your answer" placeholder="Write it in your own words"${dis}>${esc(r.text || '')}</textarea><p class="qz-count ln-soon" data-qz-count>${words(r.text)} words${max ? `, aim for ${min ? `${min} to ` : 'up to '}${max}` : ''}</p>`;
     }
     return `<p class="ln-soon">This question type (${esc(TYPES[q.type] || q.type)}) is not supported here. Skip it.</p>`;
   }
+  /* Matching: click a word on the left, then its meaning on the right. The answer itself lives in hidden selects, so reading, saving
+     and checking it work as for every other question. A pair carries the same number on both sides. */
+  function matchView(p, r, fb, locked) {
+    const given = new Map(r.pairs || []); const truth = new Map((fb && fb.key && fb.key.pairs) || []);
+    const text = id => ((p.right || []).find(x => x.id === id) || {}).text || '';
+    const left = p.left || []; const numberOf = new Map(left.map((l, i) => [l.id, i + 1]));
+    const taken = new Map([...given].map(([l, x]) => [x, numberOf.get(l)]));
+    const selects = left.map(l => `<select name="match:${esc(l.id)}" tabindex="-1" aria-hidden="true"${locked ? ' disabled' : ''}><option value=""></option>${(p.right || []).map(o => `<option value="${esc(o.id)}"${given.get(l.id) === o.id ? ' selected' : ''}>${esc(o.text)}</option>`).join('')}</select>`).join('');
+    const words = left.map((l, i) => {
+      const ok = fb && given.get(l.id) === truth.get(l.id); const state = fb ? (ok ? ' right' : ' wrong') : given.has(l.id) ? ' set' : '';
+      const note = fb ? (ok ? 'Correct' : `Answer: ${text(truth.get(l.id))}`) : '';
+      return `<button class="qz-match${state}" type="button" data-qz-left="${esc(l.id)}" aria-pressed="false"${locked ? ' disabled' : ''}><kbd>${i + 1}</kbd><span class="qz-choice-text">${esc(l.text)}</span>${note ? `<em class="qz-mark">${esc(note)}</em>` : ''}</button>`;
+    }).join('');
+    const meanings = (p.right || []).map(o => `<button class="qz-match${taken.has(o.id) ? ' set' : ''}" type="button" data-qz-right="${esc(o.id)}"${locked ? ' disabled' : ''}><kbd>${taken.get(o.id) || ''}</kbd><span class="qz-choice-text">${esc(o.text)}</span></button>`).join('');
+    return `<div class="qz-pairs" role="group" aria-label="Match each word with its meaning"><div class="qz-pair-col">${words}</div><div class="qz-pair-col">${meanings}</div><span hidden>${selects}</span></div>`;
+  }
+  /* A click on a word picks it up; a click on a meaning puts them together. A meaning already used moves to the new word. */
+  function pickPair(form, button) {
+    const box = button.closest('.qz-pairs'); const lefts = [...box.querySelectorAll('[data-qz-left]')];
+    if (button.dataset.qzLeft) {
+      const on = button.getAttribute('aria-pressed') !== 'true';
+      lefts.forEach(b => b.setAttribute('aria-pressed', String(b === button && on))); return false;
+    }
+    const selects = [...form.querySelectorAll('select[name^="match:"]')]; const of = b => selects.find(x => x.name === `match:${b.dataset.qzLeft}`);
+    const held = lefts.find(b => b.getAttribute('aria-pressed') === 'true') || lefts.find(b => !of(b).value); if (!held) return false;
+    for (const x of selects) if (x.value === button.dataset.qzRight) x.value = '';
+    of(held).value = button.dataset.qzRight;
+    lefts.forEach(b => b.setAttribute('aria-pressed', 'false'));
+    showPairs(form); const rest = lefts.find(b => !of(b).value); if (rest) { rest.setAttribute('aria-pressed', 'true'); rest.focus({ preventScroll: true }); }
+    return true;
+  }
+  /* The numbers on both sides follow the selects. */
+  function showPairs(form) {
+    const numbers = new Map();
+    form.querySelectorAll('[data-qz-left]').forEach((b, i) => { const v = form.elements[`match:${b.dataset.qzLeft}`].value; b.classList.toggle('set', Boolean(v)); if (v) numbers.set(v, i + 1); });
+    form.querySelectorAll('[data-qz-right]').forEach(b => { const n = numbers.get(b.dataset.qzRight); b.classList.toggle('set', Boolean(n)); b.querySelector('kbd').textContent = n || ''; });
+  }
 
+  /* What the sheet under a checked answer says: the verdict, why, and where it is in the student's file. */
+  function verdictOf(f) {
+    if (f.status === 'pending') return { tone: 'wait', word: 'Compare with the model answer' };
+    if (f.score >= f.max) return { tone: 'right', word: f.attempt === 2 ? 'Right on the second try' : 'Correct' };
+    return { tone: 'wrong', word: f.category === 'not_known' ? 'Now you know' : f.score > 0 ? 'Partly right' : 'Not quite' };
+  }
   function feedbackView(S, item, f) {
-    const q = item.question; const p = q.payload || {};
-    const state = f.status === 'pending' ? 'Written answer: compare with the model below' : f.score >= f.max ? '✓ Correct' : f.score > 0 ? '◐ Partly correct' : f.category === 'not_known' ? "You didn't know this one" : '✗ Incorrect';
+    const q = item.question; const p = q.payload || {}; const v = verdictOf(f); const name = id => ((p.right || []).find(x => x.id === id) || {}).text || '';
     let key = '';
     if (q.type === 'choice') key = (f.key.correct || []).map(id => (p.options.find(o => o.id === id) || {}).text).join(', ');
     else if (q.type === 'truefalse') key = f.key.correct ? 'True' : 'False';
-    else if (q.type === 'matching') key = (f.key.pairs || []).map(([l, r]) => `${(p.left.find(x => x.id === l) || {}).text} → ${(p.right.find(x => x.id === r) || {}).text}`).join('; ');
-    else key = [f.key.modelAnswer, (f.key.rubric || []).length ? `A good answer covers: ${f.key.rubric.map(c => c.criterion).join('; ')}` : ''].filter(Boolean).join(' ');
-    return `<div class="qz-feedback" role="status"><p><strong>${esc(state)}</strong>${f.status === 'graded' ? ` · ${f.score}/${f.max}${f.attempt === 2 ? ' (second try, counts half)' : ''}` : ''}</p>${f.retryable ? `<p class="qz-row">${btn('retry', 'Try again (counts half)', `data-item="${esc(item.id)}"`)}</p>` : ''}${key ? `<p>${f.status === 'pending' ? 'Model' : 'Correct'}: ${esc(key)}</p>` : ''}${f.explanation ? `<p class="ln-soon">${esc(f.explanation)}</p>` : ''}</div>`;
+    else if (q.type === 'matching') key = (f.key.pairs || []).map(([l, r]) => `${(p.left.find(x => x.id === l) || {}).text}: ${name(r)}`).join('; ');
+    else key = f.key.modelAnswer || '';
+    const covers = (f.key.rubric || []).length ? `<ul class="qz-covers" aria-label="A good answer covers">${f.key.rubric.map(c => `<li>${ICON.check}<span>${esc(c.criterion)}</span></li>`).join('')}</ul>` : '';
+    const why = f.explanation ? `<p>${esc(f.explanation)}</p>` : v.tone === 'right' ? '' : `<p>${esc(key)}</p>`;
+    return `<div class="qz-feedback ${v.tone}" role="status"><strong class="qz-verdict">${v.word}</strong>${v.tone === 'wait' ? `${key ? `<p>${esc(key)}</p>` : ''}${covers}${f.explanation && f.explanation !== key ? why : ''}` : why}${f.attempt === 2 && v.tone === 'right' ? '<p class="ln-soon">The second try counts half.</p>' : ''}${srcLink(S, (f.source || [])[0])}</div>`;
   }
 
   /* Quizzes (practice) reveal the result the moment the answer is complete: one pick for single-answer choice and true/false, every
@@ -660,64 +643,60 @@
     } catch (error) { fail(S, error); } finally { Q.checking = false; }
   }
   function quizView(S) {
-    const Q = S.quiz; const items = Q.assessment.items; const item = items[Q.index]; const answer = Q.answers[item.id];
+    const Q = S.quiz; const items = Q.assessment.items; const item = items[Q.index]; const answer = Q.answers[item.id]; const q = item.question;
     const answered = items.filter(i => hasAnswer(Q.answers[i.id])).length;
     const last = Q.index === items.length - 1; const kind = Q.assessment.kind;
     const practice = kind === 'practice'; const checked = Q.checked[item.id];
     const topic = (S.topics.find(t => String(t.id) === String(item.topicId)) || {}).title || '';
-    const scope = (/ · (.+)$/.exec(Q.assessment.title || '') || [])[1];
     const result = it => { const c = Q.checked[it.id]; return !c ? null : c.status !== 'graded' ? 'pending' : c.score >= c.max ? 'right' : 'wrong'; };
     const rights = items.filter(it => result(it) === 'right').length; const wrongs = items.filter(it => result(it) === 'wrong').length;
     let streak = 0; if (practice) for (let i = Q.index; i >= 0 && result(items[i]) === 'right'; i--) streak++;
     const fx = Q.fx && Q.fx.id === item.id ? Q.fx.kind : ''; // 'right' | 'wrong' just now: play the motion once
     // "How sure are you?" removed from the play screen (owner, 2026-11-26); confidence stays optional in the data.
-    const confirm = Q.confirm ? `<div class="qz-confirm" role="alert">${items.length - answered} unanswered. ${btn('submit-now', 'Submit anyway')} ${ghost('back-quiz', 'Go back')}</div>` : '';
     const segs = items.map((it, i) => {
       const r = practice ? result(it) : null; const done = hasAnswer(Q.answers[it.id]);
-      const state = r === 'right' ? 'right' : r === 'wrong' ? 'wrong' : r === 'pending' ? 'pending' : done ? 'done' : 'todo';
-      const mark = state === 'right' ? '✓' : state === 'wrong' ? '✕' : Q.flags.has(it.id) ? '⚑' : '';
-      const say = { right: 'correct', wrong: 'wrong', pending: 'to compare', done: 'answered', todo: 'not answered' }[state];
-      return `<button class="qz-seg ${state}${i === Q.index ? ' current' : ''}${fx && i === Q.index ? ` fx-${fx}` : ''}" type="button" data-qz="jump" data-i="${i}" aria-label="Question ${i + 1}, ${say}${Q.flags.has(it.id) ? ', flagged' : ''}"${i === Q.index ? ' aria-current="step"' : ''}><span class="qz-seg-mark" aria-hidden="true">${mark}</span><span class="qz-seg-line" aria-hidden="true"></span></button>`;
+      const state = r || (done ? 'done' : 'todo');
+      const say = { right: 'correct', wrong: 'missed', pending: 'to compare', done: 'answered', todo: 'not answered' }[state];
+      return `<button class="qz-seg ${state}${i === Q.index ? ' current' : ''}${Q.flags.has(it.id) ? ' flagged' : ''}${fx && i === Q.index ? ` fx-${fx}` : ''}" type="button" data-qz="jump" data-i="${i}" aria-label="Question ${i + 1}, ${say}${Q.flags.has(it.id) ? ', flagged' : ''}"${i === Q.index ? ' aria-current="step"' : ''}><span class="qz-seg-line" aria-hidden="true"></span></button>`;
     }).join('');
-    const pills = practice
-      ? `<span class="qz-pill no${fx === 'wrong' ? ' bump' : ''}" aria-label="${wrongs} wrong">✕ ${wrongs}</span><span class="qz-pill ok${fx === 'right' ? ' bump' : ''}" aria-label="${rights} correct">✓ ${rights}</span>`
-      : `<span class="qz-pill" aria-label="${answered} of ${items.length} answered">${answered} answered</span>`;
+    const tally = practice
+      ? `<span class="qz-pill ok${fx === 'right' ? ' bump' : ''}">${ICON.check}${rights} correct</span><span class="qz-pill no${fx === 'wrong' ? ' bump' : ''}">${ICON.cross}${wrongs} missed</span>`
+      : `<span class="qz-pill">${answered} answered</span>`;
     const timer = Q.left != null ? `<span class="qz-timer" data-qz-timer role="timer" aria-label="Time left">${clock(Q.left)}</span>` : '';
-    const primary = practice && !checked ? (instantType(item) ? '' : btn('check', 'Check', '', 'btn qz-go')) : last ? btn('submit', practice ? 'Finish' : 'Submit', '', 'btn qz-go') : btn('next', 'Next', '', 'btn qz-go');
     const enter = Q.shownIndex === Q.index ? '' : Q.shownIndex == null || Q.shownIndex < Q.index ? ' enter-next' : ' enter-prev';
     Q.shownIndex = Q.index;
     const verdict = checked && checked.status === 'graded' ? (checked.score >= checked.max ? 'right' : 'wrong') : '';
+    const onward = last ? big('submit', practice ? 'See results' : 'Submit') : big('next', `Next question${ICON.next}`);
+    const primary = practice && !checked ? (instantType(item) ? '' : big('check', 'Check')) : onward;
+    const prev = Q.index ? btn('prev', 'Back', '', 'btn btn-quiet') : '';
+    const keys = checked ? '' : q.type === 'truefalse' ? 'Press T or F, or click an answer.' : q.type === 'choice' ? `Press A to ${'ABCDEFGH'[Math.max(0, ((q.payload && q.payload.options) || []).length - 1)]}, or click an answer.` : q.type === 'matching' ? 'Click a word, then its meaning.' : 'Ctrl+Enter when you are done.';
+    const unsure = `<label class="btn btn-quiet qz-dk${answer && answer.dontKnow ? ' on' : ''}"><input type="checkbox" name="dontKnow" form="qz-answer"${answer && answer.dontKnow ? ' checked' : ''}>I don’t know</label>`;
+    const foot = Q.confirm
+      ? `<div class="qz-foot ask" role="alert"><div class="qz-foot-in"><p><strong>${BM.plural(items.length - answered, 'question')} without an answer.</strong></p><div class="qz-row">${btn('back-quiz', 'Go back', '', 'btn btn-quiet')}${big('submit-now', 'Submit anyway')}</div></div></div>`
+      : checked
+        ? `<div class="qz-foot ${verdictOf(checked).tone}${fx ? ' rise' : ''}"><div class="qz-foot-in">${feedbackView(S, item, checked)}<div class="qz-row">${prev}${checked.retryable ? btn('retry', 'Try again for half', `data-item="${esc(item.id)}"`, 'btn btn-quiet') : ''}${primary}</div></div></div>`
+        : `<div class="qz-foot"><div class="qz-foot-in"><p class="qz-keys">${keys}</p><div class="qz-row">${prev}${unsure}${primary}</div></div></div>`;
+    const title = Q.assessment.title || KIND_LABEL[kind] || kind;
     return `<div class="qz-play${fx ? ` fx-${fx}` : ''}" data-qz-play>
-      <div class="qz-play-top">
-        <div class="qz-head"><strong>${esc(KIND_LABEL[kind] || kind)}${Q.assessment.config && Q.assessment.config.test ? ' (test)' : ''}</strong>${scope ? ` · ${esc(scope)}` : ''} · Question ${Q.index + 1} of ${items.length} · ${answered} answered <span class="qz-save" aria-live="polite">${esc(Q.saveText || '')}</span></div>
-        <div class="qz-play-tools">${timer}${btn('flag', Q.flags.has(item.id) ? '⚑ Unflag' : '⚑ Flag', `aria-pressed="${Q.flags.has(item.id)}" title="Flag to come back to it (F)"`, 'btn btn-sm btn-ghost qz-tool')}${btn('leave', kind === 'final' ? 'Leave · clock runs' : 'Leave · saved', `title="${kind === 'final' ? 'Leave; the exam clock keeps running' : 'Leave; your answers are saved'}"`, 'btn btn-sm btn-ghost qz-tool')}</div>
-      </div>
-      <div class="qz-progress"><div class="qz-segs" role="group" aria-label="Questions">${segs}</div><span class="qz-count-of">${Q.index + 1}/${items.length}</span>${pills}</div>
-      ${streak >= 2 ? `<p class="qz-streak${fx === 'right' ? ' pop' : ''}" role="status">${streak} in a row</p>` : '<p class="qz-streak empty" aria-hidden="true"></p>'}
-      <form class="qz-card${enter}${verdict ? ` is-${verdict}` : ''}${fx ? ` fx-${fx}` : ''}" data-qz-form="answer" novalidate tabindex="-1">
-        <p class="qz-qnum">Question ${Q.index + 1}</p>
-        <p class="qz-meta">${esc(TYPES[item.question.type] || '')}${topic ? ` · ${esc(topic)}` : ''}${Q.flags.has(item.id) ? ' · ⚑ flagged' : ''}</p>
-        <p class="qz-prompt" tabindex="-1" data-qz-focus>${esc(item.question.prompt)}</p>
-        ${control(item, answer, Boolean(checked), checked)}
-        <div class="qz-extra"><label class="qz-dk"><input type="checkbox" name="dontKnow"${answer && answer.dontKnow ? ' checked' : ''}${checked ? ' disabled' : ''}> I don't know</label></div>
-      </form>
-      ${checked ? feedbackView(S, item, checked) : ''}${confirm}
-      <div class="qz-play-foot"><p class="qz-keys ln-soon">${item.question.type === 'truefalse' ? 'T or F choose' : item.question.type === 'choice' ? '1–9 or A–D choose · F flag' : 'F flag'} · ← → move · Ctrl+Enter ${practice ? 'check or next' : 'next or submit'}</p>
-        <div class="qz-row">${ghost('prev', 'Back', Q.index === 0 ? 'disabled' : '')}${primary}</div></div>
+      <div class="focus-bar"><button class="back-btn" type="button" data-qz="leave" title="${kind === 'final' ? 'Leave. The exam clock keeps running.' : 'Leave. Your answers are saved.'}">${ICON.back}<span>Leave</span></button><strong class="qz-head">${esc(title)}${Q.assessment.config && Q.assessment.config.test ? ' (test)' : ''}</strong>
+        <span class="focus-end">${timer}<button class="flag-btn${Q.flags.has(item.id) ? ' on' : ''}" type="button" data-qz="flag" aria-pressed="${Q.flags.has(item.id)}" title="Flag it to come back to it (F)">${Q.flags.has(item.id) ? 'Flagged' : 'Flag for later'}</button><span class="qz-save" aria-live="polite">${esc(Q.saveText || (answered ? 'Saved' : ''))}</span></span></div>
+      <div class="qz-stage"><div class="qz-col">
+        <div class="qz-segs" role="group" aria-label="Questions">${segs}</div>
+        <div class="qz-count-row"><span>Question ${Q.index + 1} of ${items.length}</span><span class="qz-tally">${streak >= 2 ? `<span class="qz-streak${fx === 'right' ? ' pop' : ''}" role="status">${streak} in a row</span>` : ''}${tally}</span></div>
+        <form id="qz-answer" class="qz-card${enter}${verdict ? ` is-${verdict}` : ''}${fx ? ` fx-${fx}` : ''}" data-qz-form="answer" novalidate tabindex="-1">
+          <p class="qz-meta">${esc(TYPES[q.type] || '')}${topic ? `, ${esc(topic)}` : ''}</p>
+          ${q.type === 'truefalse' && q.payload && q.payload.statement && !plainTf(q) ? `<p class="qz-ask">${esc(q.prompt)}</p>` : ''}
+          <h1 id="qz-cycle-title" class="qz-prompt" tabindex="-1" data-qz-focus>${esc(q.type === 'truefalse' && q.payload && q.payload.statement ? q.payload.statement : q.prompt)}</h1>
+          ${control(item, answer, Boolean(checked), checked)}
+        </form></div></div>
+      ${foot}
     </div>`;
   }
   /* Motion after a check (owner: "addicting and satisfying" when right, "intense" when wrong). Runs once per check; reduced motion
      keeps only the colours. Right: the row pops, a check draws itself, a burst of sparks, the segment fills, the counter bumps.
      Wrong: the row and card shake, a red flash pulses over the screen, the counter bumps; the right answer is then outlined. */
   const calm = () => window.PerflwMotion.reduced(); // the setting in Perflw wins over the system's
-  function countUp(S) {
-    const el = S.mode === 'results' && hostOf(S) && hostOf(S).querySelector('[data-qz-count-to]'); if (!el || el.dataset.done || calm()) return;
-    el.dataset.done = '1'; const to = Number(el.dataset.qzCountTo); const t0 = performance.now();
-    const step = now => { const k = Math.min(1, (now - t0) / 900); el.textContent = `${Math.round(to * (1 - Math.pow(1 - k, 3)))}%`; if (k < 1) requestAnimationFrame(step); };
-    requestAnimationFrame(step);
-  }
   function runFx(S) {
-    countUp(S);
     const Q = S.quiz; if (S.mode !== 'quiz' || !Q || !Q.fx) return;
     const fx = Q.fx; Q.fx = null; // once
     const host = hostOf(S); if (!host || calm()) return;
@@ -729,7 +708,7 @@
   function burst(el, n, small) {
     if (!el) return;
     const box = document.createElement('span'); box.className = `qz-burst${small ? ' small' : ''}`; box.setAttribute('aria-hidden', 'true');
-    const colors = ['#4ade80', '#22c55e', '#a7f3d0', '#facc15', '#7FA7F5', '#ffffff'];
+    const colors = ['#7FD1A0', '#A9E6C1', '#BBA9FF', '#EFEFF1'];
     for (let i = 0; i < n; i++) {
       const p = document.createElement('i'); const a = (Math.PI * 2 * i) / n + Math.random() * 0.6; const d = (small ? 18 : 46) + Math.random() * (small ? 14 : 46);
       p.style.setProperty('--x', `${Math.cos(a) * d}px`); p.style.setProperty('--y', `${Math.sin(a) * d}px`); p.style.setProperty('--c', colors[i % colors.length]);
@@ -742,12 +721,12 @@
   function gradeView(S) {
     const rows = S.grade.items.map((item, n) => {
       const q = item.snapshot;
-      const checks = (q.payload.rubric || []).map(c => `<label class="qz-choice qz-crit"><input type="checkbox" name="${esc(item.id)}:${esc(c.id)}"><span>${esc(c.criterion)}</span><svg class="qz-fx-icon ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></label>`).join('');
-      return `<fieldset class="qz-grade-card"><legend class="sr-only">${esc(q.prompt)}</legend><p class="qz-qnum">Written answer ${n + 1} of ${S.grade.items.length}</p><p class="qz-prompt">${esc(q.prompt)}</p>
+      const checks = (q.payload.rubric || []).map(c => `<label class="qz-crit"><input type="checkbox" name="${esc(item.id)}:${esc(c.id)}"><span class="qz-tick" aria-hidden="true">${ICON.check}</span><span>${esc(c.criterion)}</span></label>`).join('');
+      return `<fieldset class="qz-grade-card"><legend class="sr-only">${esc(q.prompt)}</legend><p class="qz-meta">Written answer ${n + 1} of ${S.grade.items.length}</p><h2 class="qz-grade-q">${esc(q.prompt)}</h2>
         <div class="qz-grade-cols"><div><p class="qz-ov-h">Your answer</p><p class="qz-yours">${esc((item.answer && item.answer.response && item.answer.response.text) || '—')}</p></div>${q.payload.modelAnswer ? `<div><p class="qz-ov-h">Model answer</p><p class="qz-model">${esc(q.payload.modelAnswer)}</p></div>` : ''}</div>
         <p class="qz-ov-h">Tick what your answer covered</p><div class="qz-choices">${checks}</div></fieldset>`;
     }).join('');
-    return `<form class="qz-form qz-sheet wide" data-qz-form="grade" novalidate><div class="qz-sheet-head"><p class="qz-sheet-kicker">Grading</p><h3 class="qz-sheet-title">Mark your written answers</h3><p class="qz-sheet-sub">Be honest: this is how the app learns where you are.</p></div>${rows}
+    return `<form class="qz-form qz-sheet wide" data-qz-form="grade" novalidate>${head({ kicker: esc(S.grade.assessment.title || KIND_LABEL[S.grade.assessment.kind] || ''), title: 'Mark your written answers', sub: 'Tick what your answer covered. This is how the app learns where you are.' })}${rows}
       <div class="qz-sheet-foot">${ghost('ai-grade', 'Grade with AI', S.ai.available ? 'title="The AI rates each point; you can accept or adjust it"' : `disabled title="${esc(S.ai.reason)}"`)}<button class="btn qz-go" type="submit" data-qz-focus>Save my grades</button></div></form>`;
   }
 
@@ -765,31 +744,26 @@
     if (q.type === 'matching') return (p.pairs || []).map(([l, rt]) => `${(p.left.find(x => x.id === l) || {}).text} → ${(p.right.find(x => x.id === rt) || {}).text}`).join('; ');
     return p.modelAnswer || (p.rubric || []).map(c => c.criterion).join('; ');
   }
-  function examBanner(R) {
-    const e = R.assessment.exam; if (!e) return '';
-    const verdict = e.passed === null ? '' : e.passed ? `<p class="qz-pass" role="status">✓ Passed${e.test ? ' (test final)' : ''}</p>` : `<p class="qz-fail" role="status">✗ Not passed${e.test ? ' (test final)' : ''}</p>`;
-    return `${verdict}<p>${e.percent}%${e.passMarkPercent != null ? ` · pass mark ${e.passMarkPercent}%` : ''}${e.timeUsedSeconds != null ? ` · time used ${clock(e.timeUsedSeconds)}${e.timeLimitSeconds ? ` of ${clock(e.timeLimitSeconds)}` : ' (untimed)'}` : ''}${e.provisional ? ' · provisional: some written answers are not graded yet' : ''}</p>`;
+  /* The final's own numbers: points, pass mark, time. */
+  function examLine(R) {
+    const e = R.assessment.exam; const t = R.assessment.totals; if (!e) return '';
+    return `${fmt(t.score)} of ${fmt(t.max)} points.${e.passMarkPercent != null ? ` The pass mark ${e.passed == null ? 'is' : 'was'} ${e.passMarkPercent}%.` : ''}${e.timeUsedSeconds != null ? ` You used ${clock(e.timeUsedSeconds)}${e.timeLimitSeconds ? ` of ${clock(e.timeLimitSeconds)}` : ''}.` : ''}${e.provisional ? ' Provisional: some written answers are not graded yet.' : ''}`;
   }
   function attemptsTable(R) {
     if (!R.attempts || !R.attempts.length) return '';
     const rows = R.attempts.map(a => `<tr><th scope="row">${a.attempt}${a.result.test ? ' (test)' : ''}</th><td>${a.result.percent}%</td><td>${a.result.passMarkPercent == null ? '—' : `${a.result.passMarkPercent}%`}</td><td>${a.result.passed === null ? '—' : a.result.passed ? 'Passed' : 'Not passed'}</td><td>${a.result.timeUsedSeconds == null ? '—' : clock(a.result.timeUsedSeconds)}</td><td>${a.topics.map(t => `${esc(t.title || t.topicId)} ${t.percent == null ? '—' : `${t.percent}%`}`).join(' · ')}</td></tr>`).join('');
     return `<table class="qz-table" tabindex="0"><caption>Every final attempt, side by side</caption><thead><tr><th scope="col">Attempt</th><th scope="col">Score</th><th scope="col">Pass mark</th><th scope="col">Result</th><th scope="col">Time</th><th scope="col">By topic</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
+  /* The kinds of mistakes, in words and counts. (Which topics are weak is in "By topic" beside it.) */
   function analysisBlock(R) {
-    const A = R.analysis; if (!A) return '';
-    const cats = Object.entries(A.byCategory).map(([k, n]) => `<li>${esc(A.labels[k] || k)}: ${n}</li>`).join('');
-    // The ranking score is a miss rate (higher = weaker); shown as a count so it never reads like a grade.
-    const weak = A.weak.map(w => { const missed = (w.misconceptions || 0) + (w.wrong || 0) + (w.notKnown || 0); return `<li>${esc(w.title || w.topicId)} · ${esc(LEVELS[w.level] || w.level)} · ${w.items ? `${missed} of ${w.items} missed` : 'not tested yet'}</li>`; }).join('');
-    const mistakes = A.items.filter(i => i.category && i.category !== 'guess' && i.questionId).length;
-    if (!cats && !weak) return '';
-    return `<div class="qz-analysis"><p class="qz-journey-title"><strong>Your mistakes</strong></p>${cats ? `<ul class="qz-cats" aria-label="Mistake categories">${cats}</ul>` : '<p class="ln-soon">No mistakes to analyse.</p>'}
-      ${weak ? `<p class="qz-journey-title"><strong>Topics to keep working on</strong></p><ol class="qz-cats">${weak}</ol>` : ''}
-      <div class="qz-row">${A.weak.length && R.assessment.journeyId ? btn('notes-make', 'Generate targeted notes', 'title="One note per weak topic, written from your own mistakes (no AI)"') : ''}${mistakes ? ghost('practice-these', `Practice these ${mistakes}`, 'title="A practice set of exactly the questions you missed"') : ''}</div></div>`;
+    const A = R.analysis; const kinds = A ? Object.entries(A.byCategory) : [];
+    if (!kinds.some(([k]) => k !== 'incorrect')) return ''; // "Incorrect" alone repeats the list of questions
+    return `<section class="qz-analysis" aria-labelledby="rs-h3"><h2 id="rs-h3">Your mistakes</h2><ul class="qz-cats" aria-label="Mistake categories">${kinds.map(([k, n]) => `<li><span>${esc(A.labels[k] || k)}</span><b>${n}</b></li>`).join('')}</ul></section>`;
   }
   function retakeBlock(R) {
     const g = R.retake; if (!g || !g.failed) return '';
-    const rows = g.topics.map(x => `<li><strong>${esc(x.title || x.topicId)}</strong> (${x.percent}%): ${x.missingSections.length ? `open ${x.missingSections.length} section${x.missingSections.length === 1 ? '' : 's'} (${esc(x.missingSections.join(', '))})` : 'all sections opened'}${x.missingNotes.length ? `; open ${x.missingNotes.length} targeted note${x.missingNotes.length === 1 ? '' : 's'}` : ''}</li>`).join('');
-    return `<div class="qz-analysis" role="status"><p class="qz-journey-title"><strong>${g.ready ? 'Ready to retake' : 'Before you retake'}</strong></p><p class="ln-soon">${g.ready ? 'You reviewed everything below the pass mark.' : `Start a study session of type Review, open each section in the viewer and read each targeted note. The pass mark was ${g.passMarkPercent}%.`}</p><ul class="qz-cats">${rows}</ul></div>`;
+    const rows = g.topics.map(x => `<li><strong>${esc(x.title || x.topicId)}</strong>, ${x.percent}%: ${x.missingSections.length ? `open ${BM.plural(x.missingSections.length, 'section')} (${esc(x.missingSections.join(', '))})` : 'all sections opened'}${x.missingNotes.length ? `, read ${BM.plural(x.missingNotes.length, 'targeted note')}` : ''}</li>`).join('');
+    return `<section class="qz-retake" role="status"><h2>${g.ready ? 'Ready to retake' : 'Before you retake'}</h2><p>${g.ready ? 'You reviewed everything below the pass mark.' : `Start a Review session, open each section in the study page and read each targeted note. The pass mark was ${g.passMarkPercent}%.`}</p><ul>${rows}</ul>${g.ready ? '' : `<div class="qz-row">${quiet('review', 'Start a Review session')}</div>`}</section>`;
   }
   function aiGradeBlock(i, a) {
     const f = a.feedback || {}; const reasons = f.reasons || {};
@@ -797,40 +771,42 @@
     return `<div class="qz-feedback"><p><span class="qz-chip">AI grade · provisional</span> confidence ${esc(f.confidence || 'low')}${f.provenance ? ` · ${esc(f.provenance.model)}` : ''}</p><ul class="qz-cats">${crit}</ul>
       <p class="qz-row">${btn('accept-grade', 'Accept', `data-item="${esc(i.id)}"`)}${ghost('adjust-grade', 'Adjust', `data-item="${esc(i.id)}"`)}</p></div>`;
   }
+  /* Results: what was right, the missed questions opened with their answers, and what it changed. */
   function resultsView(S) {
-    const R = S.results; const items = R.assessment.items; const t = R.assessment.totals;
-    const pct = t.max ? Math.round((t.score / t.max) * 100) : 0;
+    const R = S.results; const items = R.assessment.items; const t = R.assessment.totals; const kind = R.assessment.kind; const e = R.assessment.exam;
     const right = items.filter(i => i.answer && i.answer.score != null && i.answer.score >= i.maxScore).length;
-    const wrong = items.filter(i => i.answer && i.answer.gradeStatus !== 'pending' && !(i.answer.score >= i.maxScore)).length;
-    const e = R.assessment.exam; const passed = e && e.passed !== null && e.passed !== undefined ? e.passed : null;
-    const tone = passed === false ? 'no' : passed === true || pct >= 75 ? 'ok' : pct >= 50 ? 'mid' : 'no';
-    const C = 2 * Math.PI * 52;
-    const ring = `<svg class="qz-ring ${tone}" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="track"/><circle cx="60" cy="60" r="52" class="fill" data-ring-len="${C.toFixed(1)}" data-ring-to="${(C * (1 - pct / 100)).toFixed(1)}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - pct / 100)).toFixed(1)}"/></svg>`;
-    const topicRows = (R.mastery.topics || []).map(x => {
-      const its = items.filter(i => String(i.topicId) === String(x.topicId)); const sc = its.reduce((a, i) => a + ((i.answer && i.answer.score) || 0), 0); const mx = its.reduce((a, i) => a + i.maxScore, 0);
-      return `<tr><th scope="row">${esc(x.title || x.topicId)}</th><td class="qz-bar-cell">${mx ? `<span class="qz-ov-bar"><i data-pct="${Math.round((sc / mx) * 100)}" data-bar="qz-result:${esc(R.assessment.id)}:${esc(x.topicId)}"></i></span> <span class="qz-bar-pct">${Math.round((sc / mx) * 100)}%</span>` : ''}</td><td><span class="qz-chip lv-${esc(x.level)}">${esc(LEVELS[x.level] || x.level)}</span></td><td>${x.items} item${x.items === 1 ? '' : 's'}</td></tr>`;
+    const pct = t.max ? Math.round((t.score / t.max) * 100) : 0;
+    const state = i => { const a = i.answer || {}; return a.gradeStatus === 'pending' ? 'pending' : a.score >= i.maxScore ? 'ok' : a.dontKnow ? 'dk' : a.score > 0 ? 'part' : 'no'; };
+    const missed = R.analysis ? R.analysis.items.filter(i => i.category && i.category !== 'guess' && i.questionId) : [];
+    // Topics of this test, weakest first; one of them shows its skills.
+    const share = new Map(); for (const i of items) { const x = share.get(String(i.topicId)) || { score: 0, max: 0, n: 0 }; x.score += (i.answer && i.answer.score) || 0; x.max += i.maxScore; x.n += 1; share.set(String(i.topicId), x); }
+    const topics = ((R.report && R.report.topics) || []).filter(x => share.has(String(x.topicId))).map(x => ({ ...x, ...share.get(String(x.topicId)) })).sort((a, b) => a.score / a.max - b.score / b.max);
+    const chosen = topics.find(x => String(x.topicId) === String(S.resultTopic)) || topics[0];
+    const byTopic = topics.length > 1 ? `<ul class="rs-topics" aria-label="By topic">${topics.map(x => { const on = x === chosen; const p = x.max ? Math.round((x.score / x.max) * 100) : 0; return `<li><button class="rs-topic${on ? ' on' : ''}" type="button" data-qz="result-topic" data-id="${esc(x.topicId)}" aria-pressed="${on}"><span class="rs-topic-name">${esc(x.title)}</span><span class="rs-topic-n">${fmt(x.score)} of ${fmt(x.max)}</span><span class="qz-ov-bar" aria-hidden="true"><i data-pct="${p}" data-bar="qz-result:${esc(R.assessment.id)}:${esc(x.topicId)}"></i></span><span class="rs-topic-level">${esc(LEVELS[x.post.level])}</span></button></li>`; }).join('')}</ul>` : '';
+    const review = items.map(i => {
+      const a = i.answer || {}; const st = state(i); const q = i.snapshot; const open = st !== 'ok';
+      const word = { pending: 'Waiting for a grade', dk: 'You did not know this one', ok: 'Correct', part: 'Partly correct', no: 'Missed' }[st];
+      const title = q.type === 'truefalse' && q.payload && q.payload.statement ? q.payload.statement : q.prompt;
+      return `<li class="qz-rev ${st}"><details${open ? ' open' : ''}><summary><span class="qz-rev-mark" role="img" aria-label="${word}">${{ pending: ICON.wait, dk: ICON.cross, ok: ICON.check, part: ICON.part, no: ICON.cross }[st]}</span><span class="qz-rev-q">${esc(title)}</span><span class="qz-rev-skill">${esc(BM.SKILLS[i.dimension] || '')}</span></summary>
+        <div class="qz-rev-body">${a.gradeStatus === 'provisional' ? aiGradeBlock(i, a) : ''}<p class="qa"><span>${st === 'dk' ? 'You did not know' : `You answered <b>${esc(answerText(q, a.response))}</b>`}</span><span>${['explain', 'essay'].includes(q.type) ? 'Model answer' : 'Correct'} <b>${esc(correctText(q))}</b></span></p>${st === 'part' ? `<p class="ln-soon">${fmt(a.score)} of ${fmt(i.maxScore)} points${a.attempt === 2 ? ', second try' : ''}</p>` : ''}${q.explanation ? `<p class="why">${esc(q.explanation)}</p>` : ''}${srcLink(S, (q.source || [])[0])}</div></details></li>`;
     }).join('');
-    const review = items.map((i, n) => {
-      const a = i.answer || {}; const ok = a.score >= i.maxScore;
-      const st = a.gradeStatus === 'pending' ? 'pending' : a.dontKnow ? 'dk' : ok ? 'ok' : a.score > 0 ? 'part' : 'no';
-      const state = { pending: 'Waiting for a grade', dk: "I don't know", ok: '✓ Correct', part: '◐ Partly correct', no: '✗ Incorrect' }[st];
-      return `<li class="qz-rev ${st}"><details${st === 'ok' ? '' : ' open'}><summary><span class="qz-rev-mark" aria-hidden="true">${{ pending: '…', dk: '?', ok: '✓', part: '◐', no: '✕' }[st]}</span><span class="qz-rev-q">${n + 1}. ${esc(i.snapshot.prompt)}</span><span class="qz-rev-pts">${a.score == null ? 0 : fmt(a.score)}/${fmt(i.maxScore)}</span></summary>
-        <div class="qz-rev-body"><p><strong>${state}</strong>${a.mistakeCategory ? ` · ${esc(a.mistakeCategory.replace('_', ' '))}` : ''}${a.grader === 'self' ? ' · <span class="qz-chip">Self-graded</span>' : ''}</p>${a.gradeStatus === 'provisional' ? aiGradeBlock(i, a) : ''}<p>You answered: ${esc(answerText(i.snapshot, a.response))}</p><p>Correct: ${esc(correctText(i.snapshot))}</p>${i.snapshot.explanation ? `<p class="ln-soon">${esc(i.snapshot.explanation)}</p>` : ''}</div></details></li>`;
-    }).join('');
-    const failedFinal = R.assessment.kind === 'final' && e && e.passed === false;
-    return `<div class="qz-sheet wide qz-results">
-      <div class="qz-hero ${tone}"><div class="qz-hero-ring">${ring}<span class="qz-hero-pct" data-qz-count-to="${pct}">${pct}%</span></div>
-        <div class="qz-hero-text"><p class="qz-sheet-kicker">${esc(R.assessment.title || KIND_LABEL[R.assessment.kind] || '')}</p>
-          <p class="qz-score" tabindex="-1" data-qz-focus>${esc(KIND_LABEL[R.assessment.kind] || '')}: ${fmt(t.score)} of ${fmt(t.max)} points</p>
-          <div class="qz-hero-pills"><span class="qz-pill ok">✓ ${right}</span><span class="qz-pill no">✕ ${wrong}</span>${passed === null ? '' : `<span class="qz-pill ${passed ? 'ok' : 'no'} strong">${passed ? 'Passed' : 'Not passed'}</span>`}</div>
-          ${examBanner(R)}</div></div>
-      ${topicRows ? `<section class="qz-ov-card"><div class="qz-ov-head"><h4>By topic</h4></div><table class="qz-table qz-ov-table" tabindex="0"><thead><tr><th scope="col">Topic</th><th scope="col">Score</th><th scope="col">Level</th><th scope="col">Evidence</th></tr></thead><tbody>${topicRows}</tbody></table>
-        <p class="ln-soon">Score is this test only. Level is your standing across every test this cycle: it needs at least 3 graded items, and enough recall and understanding questions, so a good score can still read Emerging.</p></section>` : ''}
-      ${analysisBlock(R)}
-      ${attemptsTable(R)}
-      <section class="qz-ov-card"><div class="qz-ov-head"><h4>Questions</h4></div><ol class="qz-reviews">${review}</ol></section>
-      ${retakeBlock(R)}
-      <div class="qz-sheet-foot">${S.journey ? ghost('report', 'Report') : ''}${ghost('home', 'Back to cycle')}${failedFinal ? btn('retake', 'Retake the final', `data-id="${esc(R.assessment.id)}"${R.retake && !R.retake.ready ? ' disabled title="Review the topics below first"' : ''}`, 'btn qz-go') : ''}</div></div>`;
+    // Buttons: go over the misses, then the one next step of the cycle.
+    const failed = kind === 'final' && e && e.passed === false;
+    const nx = R.report ? BM.next(R.report.topics.filter(x => topics.length !== 1 || String(x.topicId) !== String(topics[0].topicId))) : null;
+    const nextOne = nx && nx.topic && S.questions.some(q => String(q.topicId) === String(nx.topic.topicId)) ? nx.topic : null;
+    const again = missed.length ? quiet('practice-these', missed.length === 1 ? 'Try the missed one' : `Practice the ${missed.length} you missed`, 'title="A practice set of exactly the questions you missed"') : '';
+    const main = failed ? big('retake', 'Retake the final', `data-id="${esc(R.assessment.id)}"${R.retake && !R.retake.ready ? ' disabled title="Review the topics below first"' : ''}`)
+      : kind === 'diagnostic' && missed.length && R.assessment.journeyId ? big('notes-make', 'Make my notes', 'title="One note per weak topic, written from your own mistakes"')
+        : kind === 'practice' && nextOne ? big('practice-topic', `Next: ${esc(nextOne.title)}`, `data-id="${esc(nextOne.topicId)}" data-skill="${nx.skill || ''}"`)
+          : big('home', 'See your benchmarks');
+    const title = e ? `${e.passed == null ? 'Done' : e.passed ? 'Passed' : 'Not passed'}, ${e.percent}%` : right === items.length ? 'Everything correct' : `${right} of ${items.length} correct`;
+    const moved = R.moved ? `${R.moved} ` : ''; const sub = e ? `${examLine(R)}${moved ? ` ${moved}` : ''}` : moved || (Number.isInteger(t.score) && t.score === right ? '' : `${fmt(t.score)} of ${fmt(t.max)} points, ${pct}%.`);
+    return `<div class="qz-results">${head({ kicker: `${esc(S.name || '')}, ${esc((KIND_LABEL[kind] || 'test').toLowerCase())}${e && e.test ? ' (test)' : ''} on ${longDay(R.assessment.submittedAt)}`, title: esc(title), sub: esc(sub.trim()), actions: `${again}${main}`, focus: true })}
+      <div class="rs-grid">
+        <section aria-labelledby="rs-h1"><h2 id="rs-h1">Questions</h2><ol class="qz-reviews">${review}</ol></section>
+        <aside class="rs-side">${byTopic ? `<section aria-labelledby="rs-h0"><h2 id="rs-h0">By topic</h2>${byTopic}</section>` : ''}${chosen ? `<section aria-labelledby="rs-h2"><div class="bm-h"><h2 id="rs-h2">${esc(chosen.title)} by skill</h2><span>${BM.plural(chosen.post.items, 'answer')}</span></div>${BC.skillMeters(chosen, 'result')}</section>` : ''}
+          ${analysisBlock(R)}<button class="rs-all" type="button" data-qz="home">See all benchmarks${ICON.next}</button></aside></div>
+      ${retakeBlock(R)}${attemptsTable(R)}</div>`;
   }
 
   function examSetupView(S) {
@@ -842,8 +818,7 @@
         : `<p class="qz-error" role="status">${esc(P.problem)}</p>`;
     const time = [[1, 'Normal'], [1.5, '×1.5'], [2, '×2'], [0, 'No limit']].map(([v, l]) => `<option value="${v}"${Number(E.multiplier) === v ? ' selected' : ''}>${l === '×1.5' || l === '×2' ? `Extra time ${l}` : l === 'No limit' ? 'No time limit' : l}</option>`).join('');
     return `<form class="qz-form qz-sheet" data-qz-form="exam" novalidate>
-      <div class="qz-sheet-head"><p class="qz-sheet-kicker">Final exam${E.retakeOf ? ' · retake' : ''}${scopeIds(S) ? ` · ${esc(scopeLabel(S))}` : ''}</p><h3 class="qz-sheet-title">${E.retakeOf ? 'Second chance' : 'Show what you know'}</h3>
-        <p class="qz-sheet-sub">${E.retakeOf ? 'Questions from earlier finals are avoided when enough others exist.' : 'Questions you saw in your pre-test are avoided.'} The clock starts when you press Start and cannot be paused.</p></div>
+      ${head({ kicker: `Final exam${E.retakeOf ? ', retake' : ''}${scopeIds(S) ? `, ${esc(scopeLabel(S))}` : ''}`, title: E.retakeOf ? 'Second chance' : 'Show what you know', sub: `${E.retakeOf ? 'Questions from earlier finals are avoided when enough others exist.' : 'Questions you saw in your pre-test are avoided.'} The clock starts when you press Start and cannot be paused.` })}
       <div class="qz-sheet-row"><span class="qz-sheet-label">Questions</span><div class="qz-sheet-ctl"><input class="field qz-num" name="count" type="number" min="1" max="100" value="${esc(E.count)}" aria-label="Questions (${P ? P.min : 50}–${P ? P.max : 100})"><span class="qz-sheet-hint">${P ? P.min : 50}–${P ? P.max : 100}${E.test ? ', any number for a test final' : ''}</span></div></div>
       <div class="qz-sheet-row"><span class="qz-sheet-label">Time</span><div class="qz-sheet-ctl"><select class="field" name="multiplier" aria-label="Time">${time}</select></div></div>
       <div class="qz-sheet-row"><span class="qz-sheet-label">Mode</span><div class="qz-sheet-ctl"><label class="qz-toggle${E.test ? ' on' : ''}"><input type="checkbox" name="test"${E.test ? ' checked' : ''}><span>Test final · a short practice run</span></label></div></div>
@@ -854,15 +829,13 @@
 
   function reportView(S) {
     const R = S.report;
-    const arrow = (a, b) => { const x = LEVEL_ORDER.indexOf(a); const y = LEVEL_ORDER.indexOf(b); return a === 'not_assessed' || b === 'not_assessed' ? 'Not comparable' : y > x ? 'Improved' : y < x ? 'Lower' : 'Same'; };
+    const change = (a, b) => (a === 'not_assessed' || b === 'not_assessed' ? 'Not comparable' : BM.rank(b) > BM.rank(a) ? 'Improved' : BM.rank(b) < BM.rank(a) ? 'Lower' : 'Same');
     const rows = R.topics.map(t => {
       const dims = DIMENSIONS.filter(d => t.improvement[d] && t.improvement[d].delta !== null).map(d => `${d} ${t.improvement[d].delta >= 0 ? '+' : ''}${Math.round(t.improvement[d].delta * 100)} points`).join(', ');
-      return `<tr><th scope="row">${esc(t.title || t.topicId)}</th><td>${esc(LEVELS[t.pre.level])} (${t.pre.items})</td><td>${esc(LEVELS[t.post.level])} (${t.post.items})</td><td>${arrow(t.pre.level, t.post.level)}</td><td>${dims ? esc(dims) : 'Not enough items on both sides'}</td></tr>`;
+      return `<tr><th scope="row">${esc(t.title || t.topicId)}</th><td>${esc(LEVELS[t.pre.level])} (${t.pre.items})</td><td>${esc(LEVELS[t.post.level])} (${t.post.items})</td><td>${change(t.pre.level, t.post.level)}</td><td>${dims ? esc(dims) : 'Not enough items on both sides'}</td></tr>`;
     }).join('');
-    return `<p class="qz-score" tabindex="-1" data-qz-focus>Report, cycle ${R.cycle}</p>${R.provisional ? '<p class="ln-soon">Provisional: some counted grades are not final yet.</p>' : ''}
-      <table class="qz-table" tabindex="0"><caption>Pre-test vs now, by topic (items counted in brackets)</caption><thead><tr><th scope="col">Topic</th><th scope="col">Pre-test</th><th scope="col">Now</th><th scope="col">Change</th><th scope="col">By skill</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="ln-soon">A change needs a level on both sides; a skill change needs at least 2 items in that skill on both sides. There is no single score for the whole subject.</p>
-      <div class="qz-row">${ghost('home', 'Back')}</div>`;
+    return `${head({ kicker: `${esc(S.name || '')}, cycle ${R.cycle}`, title: 'Pre-test and now', sub: 'A change needs a level on both sides. A skill change needs at least 2 answers in that skill in the pre-test and in the final.', actions: quiet('home', 'Back to Benchmarks'), focus: true })}${R.provisional ? '<p class="ln-soon">Provisional: some counted grades are not final yet.</p>' : ''}
+      <table class="qz-table" tabindex="0"><caption>Pre-test vs now, by topic (answers counted in brackets)</caption><thead><tr><th scope="col">Topic</th><th scope="col">Pre-test</th><th scope="col">Now</th><th scope="col">Change</th><th scope="col">By skill</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
 
   // ───────── answers
@@ -900,14 +873,14 @@
 
   // ───────── study session clock: shown once a second, heartbeat every minute (the last activity closes a forgotten session)
   function syncStudyTimer(S) {
-    const st = S.study; const want = st.active && S.mode === 'home';
-    if (!want) { if (st.tick) { clearInterval(st.tick); st.tick = null; } return; }
+    const st = S.study; const shown = () => document.querySelector(`[data-qz-session][data-subject="${CSS.escape(S.subjectId)}"] [data-qz-study-time]`);
+    if (!st.active || !shown()) { if (st.tick) { clearInterval(st.tick); st.tick = null; } return; }
     if (st.tick) return;
     let beats = 0;
     st.tick = setInterval(() => {
-      if (S.mode !== 'home' || !st.active) { clearInterval(st.tick); st.tick = null; return; }
-      const el = hostOf(S) && hostOf(S).querySelector('[data-qz-study-time]');
-      if (el && st.active.elapsedSeconds != null) el.textContent = clock(st.base + (Date.now() - st.t0) / 1000);
+      const el = st.active && shown();
+      if (!el) { clearInterval(st.tick); st.tick = null; return; }
+      if (st.active.elapsedSeconds != null) el.textContent = clock(st.base + (Date.now() - st.t0) / 1000);
       if (++beats % 60 === 0) D().studyTouch({ sessionId: st.active.session.id }).catch(() => {});
     }, 1000);
   }
@@ -958,12 +931,19 @@
   async function showResults(S, assessmentId) {
     stopTimer(S);
     const assessment = await D().assessmentResults({ assessmentId });
-    const mastery = assessment.journeyId ? await D().masteryJourney({ journeyId: assessment.journeyId }) : { topics: [] };
     const attempts = assessment.kind === 'final' ? await D().examAttempts({ subjectId: S.subjectId, journeyId: assessment.journeyId || undefined }) : [];
     let retake = null; if (assessment.kind === 'final' && assessment.exam && assessment.exam.passed === false) { try { retake = await D().assessmentRetakeStatus({ assessmentId }); } catch { /* shown without the list */ } }
+    let report = null; let moved = '';
+    if (assessment.journeyId) {
+      try {
+        const [rep, history] = await Promise.all([D().masteryReport({ journeyId: assessment.journeyId }), D().learningHistory({ subjectId: S.subjectId })]);
+        const change = BM.around(history.find(j => j.id === assessment.journeyId), assessmentId); report = rep;
+        moved = change.before.length ? BM.moved(change.before, change.after) : assessment.kind === 'diagnostic' ? BM.standing(rep.topics.map(x => ({ title: x.title, level: x.post.level, items: x.post.items }))) : '';
+      } catch { /* the results stand without the levels */ }
+    }
     let analysis = null; try { analysis = await D().assessmentAnalysis({ assessmentId }); } catch { /* the analysis is a bonus */ }
     try { await load(S); } catch { /* the Status card keeps its last data */ } // the Status card and the subject card show this attempt
-    S.results = { assessment, mastery, attempts, analysis, retake }; S.mode = 'results'; S.errors = ''; paint(S);
+    S.results = { assessment, report, moved, attempts, analysis, retake }; S.resultTopic = null; S.mode = 'results'; S.errors = ''; paint(S);
   }
   async function advance(S, submitted) {
     // The journey moves on when a pre-test or a final is submitted (spec §2.2).
@@ -1003,19 +983,23 @@
   const move = (S, delta) => { S.quiz.index = Math.min(S.quiz.assessment.items.length - 1, Math.max(0, S.quiz.index + delta)); S.quiz.confirm = false; paint(S); };
 
   async function onClick(S, event) {
+    const pair = event.target.closest('[data-qz-left], [data-qz-right]');
+    if (pair) { const form = pair.closest('form'); if (pickPair(form, pair)) onAnswerChange(S, form); return; }
     const cytab = event.target.closest('[data-qz-cytab]');
-    if (cytab) { S.evalTab = cytab.dataset.qzCytab; const host = hostOf(S); host.querySelector('.qz-cycle-tabs').innerHTML = cycleTabs(S); paintBar(S); paintSide(S); paintEval(S); const b = host.querySelector(`[data-qz-cytab="${S.evalTab}"]`); if (b) b.focus(); return; }
+    if (cytab) { S.evalTab = cytab.dataset.qzCytab; S.kindChosen = true; paintBar(S); const b = hostOf(S).querySelector(`[data-qz-cytab="${S.evalTab}"]`); if (b) b.focus(); return; }
     if (S.scopeOpen && !event.target.closest('.qz-scope')) { S.scopeOpen = false; paintBar(S); }
-    if (event.target.closest('[data-qz-take-new]')) { S.errors = ''; try { await take(S, S.evalTab); } catch (error) { fail(S, error); } return; }
-    if (event.target.closest('[data-qz-take]')) {
-      S.errors = ''; const open = resumable(S, S.evalTab);
-      try { if (open) { const got = await D().assessmentGet({ assessmentId: open.id }); await openQuiz(S, got.status === 'draft' ? await D().assessmentStart({ assessmentId: got.id }) : got); } else await take(S, S.evalTab); } catch (error) { fail(S, error); }
-      return;
-    }
+    if (event.target.closest('[data-qz-take-new]')) { S.errors = ''; S.scopeOpen = false; try { await take(S, S.evalTab); } catch (error) { fail(S, error); } return; }
+    if (event.target.closest('[data-qz-take]')) { S.errors = ''; S.scopeOpen = false; try { await resumeOrTake(S, S.evalTab); } catch (error) { fail(S, error); } return; }
     const target = event.target.closest('[data-qz]'); if (!target) return;
     const action = target.dataset.qz; S.errors = '';
     try {
-      if (action === 'collapse') { stopTimer(S); S.expanded = false; const host = hostOf(S); if (host) host.hidden = true; paintEval(S).then(() => { const b = document.querySelector('[data-qz-evexpand]'); if (b) b.focus(); }); return; }
+      if (action === 'collapse') { collapse(S); return; }
+      if (action === 'bench-topic') { S.benchTopic = target.dataset.id; paint(S); return; }
+      if (action === 'result-topic') { S.resultTopic = target.dataset.id; paint(S); return; }
+      if (action === 'practice-topic') { target.disabled = true; await practiceTopic(S, target.dataset.id, target.dataset.skill); return; }
+      if (action === 'source') { stopTimer(S); if (H.openSource) H.openSource({ subjectId: S.subjectId, fileId: target.dataset.file, page: Number(target.dataset.page) || null, text: target.dataset.text }); return; }
+      if (action === 'review') { await startSession(S, { kind: 'review' }); if (H.openStudy) H.openStudy(S.subjectId); return; }
+      if (action === 'study-start') { target.disabled = true; await startSession(S, { topicId: (target.closest('[data-qz-session]') || target).dataset.topic }); return; }
       if (action === 'setup-count') { S.setup = { ...S.setup, count: Number(target.dataset.n) }; paint(S); return; }
       if (action === 'scope') { S.scopeOpen = !S.scopeOpen; paintBar(S); if (S.scopeOpen) { const f = hostOf(S).querySelector('.qz-scope-pop button'); if (f) f.focus(); } return; }
       if (action === 'scope-done') { S.scopeOpen = false; paintBar(S); const b = hostOf(S).querySelector('[data-qz="scope"]'); if (b) b.focus(); return; }
@@ -1038,10 +1022,10 @@
         else if (kind === 'final') { S.exam = { ...S.exam, retakeOf: undefined, preview: null }; S.mode = 'examSetup'; paint(S); await refreshPreview(S); }
         else if (kind === 'retention') { target.disabled = true; await begin(S, 'retention', 'Retention check', { count: 8 }); }
       }
-      else if (action === 'evaluation') { S.evaluation = await D().journeyEvaluation({ journeyId: S.journey.id }); S.mode = 'evaluation'; paint(S); }
       else if (action === 'history') { S.history = await D().learningHistory({ subjectId: S.subjectId }); S.mode = 'history'; paint(S); }
       else if (action === 'retention') { target.disabled = true; await begin(S, 'retention', 'Retention check', { count: 8 }); }
-      else if (action === 'notes') { S.notesShown = S.targeted; S.mode = 'notes'; paint(S); await visitNotes(S); }
+      else if (action === 'notes') { S.notesShown = S.targeted; S.noteAt = 0; S.mode = 'notes'; paint(S); await visitNotes(S); }
+      else if (action === 'note-open') { S.noteAt = Number(target.dataset.id); paint(S); hostOf(S).querySelector('.rd-page').scrollTop = 0; }
       else if (action === 'notes-make') {
         target.disabled = true;
         S.notesShown = await D().notesTargeted({ journeyId: S.results.assessment.journeyId, assessmentId: S.results.assessment.id, useAi: S.ai.available });
@@ -1049,7 +1033,7 @@
       }
       else if (action === 'practice-these') {
         const ids = S.results.analysis.items.filter(i => i.category && i.category !== 'guess' && i.questionId).map(i => i.questionId);
-        target.disabled = true; await begin(S, 'practice', 'Practice: your mistakes', { only: ids, count: ids.length });
+        target.disabled = true; await begin(S, 'practice', 'Practice: missed questions', { only: ids, count: ids.length });
       }
       else if (action === 'check-note') {
         target.disabled = true; H.toast('The AI is reading your note…');
@@ -1058,8 +1042,8 @@
       }
       else if (action === 'study-end') {
         const sum = await D().studyEnd({ sessionId: S.study.active.session.id });
-        S.study.summary = null; S.study.active = null; S.study.notes = []; await load(S); paint(S);
-        H.toast(`Session saved · ${sum.durationSeconds == null ? 'no time entry' : clock(sum.durationSeconds)}${sum.topics.length ? ` · ${sum.topics.join(', ')}` : ''} · ${sum.notes} note${sum.notes === 1 ? '' : 's'}`); say('Study session saved.');
+        S.study.active = null; S.study.notes = []; await load(S); paint(S);
+        H.toast(`Session saved: ${sum.durationSeconds == null ? 'no time entry' : clock(sum.durationSeconds)}${sum.topics.length ? `, ${sum.topics.join(', ')}` : ''}, ${BM.plural(sum.notes, 'note')}.`); say('Study session saved.');
       }
       else if (action === 'bank') { const from = S.mode; await load(S); if (S.mode !== from) return; S.editId = null; S.bankFilter = S.bankFilter || {}; S.confirmDelete = null; S.mode = 'bank'; paint(S); } // a click made during the reload wins
       else if (action === 'hint-dismiss') { try { localStorage.setItem(hintKey(), '1'); } catch { /* the hint may return next time */ } paint(S); }
@@ -1112,8 +1096,7 @@
         S.setup = { ...S.setup, count: pretestCount(S) }; S.mode = 'setup'; paint(S);
         if (S.journey && S.journey.stage === 'material') { try { await D().journeyUpdate({ journeyId: S.journey.id, stage: 'pretest_setup' }); S.journey.stage = 'pretest_setup'; } catch { /* informational */ } }
       }
-      else if (action === 'practice') { target.disabled = true; await begin(S, 'practice', 'Practice', { count: Math.min(10, Math.max(5, S.topics.length * 3)) }); }
-      else if (action === 'exam') { S.exam = { ...S.exam, retakeOf: undefined, count: Math.min(100, Math.max(50, S.exam.count || 50)), preview: null }; S.mode = 'examSetup'; paint(S); await refreshPreview(S); }
+      else if (action === 'exam') { S.exam = { ...S.exam, retakeOf: undefined, preview: null }; S.mode = 'examSetup'; paint(S); await refreshPreview(S); }
       else if (action === 'retake') { S.exam = { ...S.exam, retakeOf: target.dataset.id, preview: null }; S.mode = 'examSetup'; paint(S); await refreshPreview(S); }
       else if (action === 'report') { S.report = await D().masteryReport({ journeyId: S.journey.id }); S.mode = 'report'; paint(S); }
       else if (action === 'resume') {
@@ -1146,7 +1129,7 @@
   /* Keyboard (spec §3.3). Attached to the host element only; letter keys are ignored while a text field has focus. */
   async function onKey(S, event) {
     if (event.key === 'Escape' && S.scopeOpen) { event.preventDefault(); event.stopPropagation(); S.scopeOpen = false; paintBar(S); const b = hostOf(S).querySelector('[data-qz="scope"]'); if (b) b.focus(); return; }
-    if (event.key === 'Escape' && S.expanded && S.mode !== 'quiz') { event.preventDefault(); const c = hostOf(S).querySelector('[data-qz="collapse"]'); if (c) c.click(); return; }
+    if (event.key === 'Escape' && S.expanded && S.mode !== 'quiz') { event.preventDefault(); collapse(S); return; }
     if (S.mode !== 'quiz' || !S.quiz) return;
     const typing = /^(TEXTAREA|SELECT)$/.test(event.target.tagName) || (event.target.tagName === 'INPUT' && event.target.type === 'text');
     const host = hostOf(S); const key = event.key;
@@ -1237,7 +1220,7 @@
         }
       } else if (kind === 'note') {
         const text = form.elements.text.value;
-        await D().studySideNote({ sessionId: S.study.active.session.id, text });
+        await D().studySideNote({ sessionId: S.study.active.session.id, text }); S.study.draft = '';
         S.study.notes = await D().studyNotes({ sessionId: S.study.active.session.id }); paint(S); H.toast('Note added.');
       } else if (kind === 'exam') {
         const E = S.exam; if (!E.preview || !E.preview.ok) return;
@@ -1267,7 +1250,7 @@
         if (S.mode === 'examSetup' && event.target.form && event.target.form.dataset.qzForm === 'exam') {
           const f = event.target.form.elements; Object.assign(S.exam, { count: f.count.value, test: f.test.checked, multiplier: Number(f.multiplier.value) }); refreshPreview(S); return;
         }
-        const form = event.target.closest('[data-qz-form="answer"]'); if (form) onAnswerChange(S, form);
+        const form = event.target.form; if (form && form.dataset.qzForm === 'answer') { if (event.target.name.startsWith('match:')) showPairs(form); onAnswerChange(S, form); }
       });
       host.addEventListener('input', event => { const form = event.target.closest('[data-qz-form="answer"]'); if (form && event.target.matches('textarea')) onAnswerChange(S, form); });
     }
@@ -1275,87 +1258,95 @@
     else { paint(S); if (S.mode === 'quiz') startTimer(S); }
   }
 
-  // ───────── Evaluation Cycle card (subject page): one tab per kind, the latest attempt, a gauge, strengths and focus areas
-  const EVAL_TABS = [['diagnostic', 'Pre-Test'], ['practice', 'Practice'], ['final', 'Final Exam']];
+  // ───────── the four phases (subject page): Prepare, Learn, Practice, Prove, each with where it stands and its next step
   const evalHostOf = S => document.querySelector(`[data-qz-eval][data-subject="${CSS.escape(S.subjectId)}"]`);
-  function gauge(correct, total) {
-    const share = total ? correct / total : 0; const r = 52; const len = Math.PI * r;
-    return `<svg class="qz-gauge" viewBox="0 0 140 84" role="img" aria-label="${total ? `${correct} of ${total} correct` : 'Not taken yet'}">
-      <defs><linearGradient id="qz-g" x1="0" x2="1"><stop offset="0" stop-color="#7FA7F5"/><stop offset="1" stop-color="#F08AA6"/></linearGradient></defs>
-      <path d="M18 72 A52 52 0 0 1 122 72" fill="none" stroke="var(--raised)" stroke-width="10" stroke-linecap="round"/>
-      ${share > 0 ? `<path d="M18 72 A52 52 0 0 1 122 72" fill="none" stroke="url(#qz-g)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(len * share).toFixed(1)} ${len.toFixed(1)}"/>` : ''}
-      <text x="70" y="62" text-anchor="middle" class="qz-gauge-num">${total ? `${correct}/${total}` : '–'}</text><text x="70" y="78" text-anchor="middle" class="qz-gauge-lbl">${total ? 'Correct' : 'Not taken'}</text></svg>`;
-  }
-  async function evalData(S, kind) {
-    const done = S.assessments.filter(a => a.kind === kind && ['submitted', 'graded'].includes(a.status));
-    const last = done[done.length - 1]; if (!last) return null;
-    if (S.evalCache[last.id] && S.evalCache[last.id].status === last.status) return S.evalCache[last.id];
+  /* The newest submitted test of a kind: how many answers were right. Read once per test. */
+  async function scoreOf(S, kind) {
+    const last = S.assessments.filter(a => a.kind === kind && ['submitted', 'graded'].includes(a.status) && !(kind === 'final' && a.config && a.config.test)).pop(); if (!last) return null;
+    const known = S.evalCache[last.id]; if (known && known.status === last.status) return known;
     const r = await D().assessmentResults({ assessmentId: last.id });
     const correct = r.items.filter(i => i.answer && i.answer.score != null && i.answer.score >= i.maxScore).length;
-    const byTopic = new Map();
-    for (const i of r.items) { const t = byTopic.get(String(i.topicId)) || { score: 0, max: 0 }; t.score += (i.answer && i.answer.score) || 0; t.max += i.maxScore; byTopic.set(String(i.topicId), t); }
-    const title = id => (S.topics.find(t => String(t.id) === id) || {}).title || 'Topic';
-    const share = [...byTopic].map(([id, t]) => ({ id, title: title(id), share: t.max ? t.score / t.max : 0 }));
-    const used = r.startedAt && r.submittedAt ? Math.max(0, Math.round((Date.parse(r.submittedAt) - Date.parse(r.startedAt)) / 60000)) : null;
-    let level = 'Not assessed';
-    try { if (r.journeyId) { const m = await D().masteryJourney({ journeyId: r.journeyId }); const counts = {}; for (const t of m.topics) counts[t.level] = (counts[t.level] || 0) + 1; const best = ['mastered', 'proficient', 'developing', 'emerging', 'not_assessed'].find(l => counts[l]); level = best ? `${LEVELS[best]}${m.topics.length > 1 ? ` · ${counts[best]} of ${m.topics.length} topics` : ''}` : level; } } catch { /* shown without a level */ }
-    const data = { id: last.id, status: last.status, correct, total: r.items.length, level, minutes: used, limit: r.config && r.config.timeLimitSeconds, exam: r.exam || null, attempts: done.length,
-      strengths: share.filter(x => x.share >= 0.75).map(x => x.title), focus: share.filter(x => x.share < 0.75).sort((a, b) => a.share - b.share).map(x => x.title) };
-    S.evalCache[last.id] = data; return data;
+    return (S.evalCache[last.id] = { id: last.id, status: last.status, correct, total: r.items.length, exam: r.exam || null });
   }
   async function paintEval(S) {
     const el = evalHostOf(S); if (!el) return;
-    const tab = S.evalTab; const label = (EVAL_TABS.find(t => t[0] === tab) || [])[1];
-    let d = null; try { d = await evalData(S, tab); } catch { d = null; }
-    const tabs = EVAL_TABS.map(([k, l]) => `<button class="qz-tab${k === tab ? ' on' : ''}" type="button" role="tab" aria-selected="${k === tab}" data-qz-evtab="${k}">${l}</button>`).join('');
-    const list = items => (items.length ? `<ul class="qz-ev-list">${items.slice(0, 4).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="qz-ev-none">—</p>');
-    const time = d ? (d.minutes == null ? '' : `${d.minutes} min${d.limit ? ` of ${Math.round(d.limit / 60)}` : ''}`) : '';
-    const verdict = d && d.exam && d.exam.passed !== null ? `<p class="${d.exam.passed ? 'qz-pass' : 'qz-fail'} qz-ev-verdict">${d.exam.passed ? '✓ Passed' : '✗ Not passed'} · pass mark ${d.exam.passMarkPercent}%</p>` : '';
-    el.dataset.subject = S.subjectId;
-    el.innerHTML = `<div class="qz-ev-head"><h3 class="ln-block-title" id="ln-eval-title">Evaluation Cycle</h3><button class="icon-btn qz-ev-expand" type="button" data-qz-evexpand aria-label="Open all quizzes and exams" title="Open all quizzes and exams">⤢</button></div>
-      <div class="qz-ev-bar"><div class="qz-tabs" role="tablist" aria-label="Kind">${tabs}</div><button class="btn btn-sm btn-ghost qz-ev-take" type="button" data-qz-evtake ${S.questions.length ? '' : 'disabled title="Add questions first (open the full view)"'}>Take</button></div>
-      <div class="qz-ev-body"><div class="qz-ev-text"><p class="qz-ev-title">${esc(label)}</p><p class="qz-ev-sub">${d ? esc(d.level) : 'Not taken yet'}</p>
-        <p class="qz-ev-meta">${d ? `${d.total} item${d.total === 1 ? '' : 's'}${d.attempts > 1 ? ` · attempt ${d.attempts}` : ''}` : `${S.questions.length} question${S.questions.length === 1 ? '' : 's'} in your bank`}</p><p class="qz-ev-meta">${d ? esc(time || 'Untimed') : ''}</p>${verdict}</div>
-        <div class="qz-ev-gauge">${gauge(d ? d.correct : 0, d ? d.total : 0)}</div></div>
-      <div class="qz-ev-cols"><div><p class="qz-ev-h">Strengths <span class="qz-ev-hint">· latest test</span></p>${d ? list(d.strengths) : '<p class="qz-ev-none">—</p>'}</div><div><p class="qz-ev-h">Focus Area <span class="qz-ev-hint">· latest test</span></p>${d ? list(d.focus) : '<p class="qz-ev-none">—</p>'}</div></div>`;
+    let pre = null; let final = null;
+    try { [pre, final] = await Promise.all([scoreOf(S, 'diagnostic'), scoreOf(S, 'final')]); } catch { /* the boxes show without the numbers */ }
+    if (!S.overview && !S.overviewLoading && S.journey) { loadOverview(S); return; } // draws the boxes when it is there
+    const R = S.retention; const j = S.journey; const E = S.overview && S.overview.evaluation;
+    const boxes = PH.boxes({
+      stage: j && j.stage, finished: Boolean(j && ['completed', 'done'].includes(j.status)), topics: S.topics.length, questions: S.questions.length,
+      open: { diagnostic: !pre && Boolean(resumable(S, 'diagnostic')), practice: Boolean(resumable(S, 'practice')), final: Boolean(resumable(S, 'final')) },
+      pre, notes: new Set(S.targeted.map(n => String(n.topicId))).size, mistakes: pre ? pre.total - pre.correct : 0, due: S.due, ready: Boolean(E && E.ready),
+      final: final && final.exam ? { passed: final.exam.passed, percent: final.exam.percent } : null, retention: R ? { eligible: R.eligible, on: R.eligible ? '' : day(R.eligibleOn) } : null,
+    });
+    S.finalId = final && final.id; const was = el.contains(document.activeElement) && document.activeElement.dataset.qzPh;
+    el.innerHTML = `<ol class="ph-row">${boxes.map(b => `<li class="ph ${b.state}${b.action && b.quiet ? ' offer' : ''}"${b.state === 'now' ? ' aria-current="step"' : ''}><span class="ph-name">${esc(b.label)}${b.state === 'done' ? `<span class="ph-tick" role="img" aria-label="Done">${ICON.check}</span>` : ''}</span><span class="ph-text">${esc(b.text)}</span>${b.action ? `<button class="btn btn-sm${b.quiet ? ' btn-ghost' : ''}" type="button" data-qz-ph="${esc(b.action.id)}">${esc(b.action.label)}</button>` : ''}</li>`).join('')}</ol>`;
+    if (was) { const b = el.querySelector(`[data-qz-ph="${was}"]`) || el.querySelector('[data-qz-ph]'); if (b) b.focus({ preventScroll: true }); }
   }
+  /* The step a phase offers. */
+  function phaseAction(S, id) {
+    const open = then => expand(S, then); const go = mode => async () => { S.mode = mode; paint(S); };
+    if (id === 'upload') { if (H.upload) H.upload(S.subjectId); }
+    else if (id === 'study') { if (H.openStudy) H.openStudy(S.subjectId); }
+    else if (id === 'review') startSession(S, { kind: 'review' }).then(() => { if (H.openStudy) H.openStudy(S.subjectId); }).catch(error => H.toast(error.message, { error: true }));
+    else if (id === 'bank') { S.bankFilter = S.bankFilter || {}; open(go('bank')); }
+    else if (id === 'notes') open(async () => { S.notesShown = S.targeted; S.noteAt = 0; S.mode = 'notes'; paint(S); await visitNotes(S); });
+    else if (id === 'make-notes') open(async () => {
+      S.notesShown = await D().notesTargeted({ journeyId: S.journey.id, useAi: S.ai.available });
+      S.noteAt = 0; S.mode = 'notes'; S.overview = null; await load(S); paint(S); say('Targeted notes written.'); await visitNotes(S);
+    });
+    else if (id === 'final-results') open(() => showResults(S, S.finalId));
+    else if (id === 'retention') open(() => begin(S, 'retention', 'Retention check', { count: 8 }));
+    else open(() => resumeOrTake(S, id)); // diagnostic, practice, final
+  }
+  function collapse(S) {
+    stopTimer(S); S.expanded = false; S.scopeOpen = false; const host = hostOf(S); if (host) host.hidden = true;
+    if (['quiz', 'notes'].includes(S.mode)) S.mode = 'home';
+    document.body.classList.remove('focus-quiz');
+    if (H.refreshPage) H.refreshPage(S.subjectId); // levels and missed questions may have changed
+    paintEval(S).then(() => { const b = document.querySelector('.ln-page-head h1'); if (b) b.focus({ preventScroll: true }); });
+  }
+  /* Opens the workspace over the subject page and runs `then`. A failure is shown there, not lost. */
   function expand(S, then) {
-    S.expanded = true; watchPanel(); const host = hostOf(S); if (host) { host.hidden = false; placeOverlay(host); }
-    setTimeout(() => { const t = hostOf(S) && hostOf(S).querySelector('#qz-cycle-title'); if (t) t.focus({ preventScroll: true }); }, 0);
-    Promise.resolve(then ? then() : null).catch(error => fail(S, error));
+    S.expanded = true; S.errors = ''; watchPanel(); const host = hostOf(S); if (host) { host.hidden = false; placeOverlay(host); }
+    setTimeout(() => { const box = hostOf(S); const t = box && !box.contains(document.activeElement) && box.querySelector('#qz-cycle-title'); if (t) t.focus({ preventScroll: true }); }, 0);
+    return Promise.resolve(then ? then() : null).catch(error => { if (!hostOf(S) || !hostOf(S).querySelector('.qz-cycle-content section')) S.mode = 'home'; fail(S, error); });
   }
   function mountEval(el, subject) {
     if (!el || !D() || typeof D().journeyList !== 'function') return;
     const S = stateOf(subject); el.dataset.subject = subject.id;
     if (!el.dataset.qzBound) {
       el.dataset.qzBound = '1';
-      el.addEventListener('click', event => {
-        const tab = event.target.closest('[data-qz-evtab]');
-        if (tab) { S.evalTab = tab.dataset.qzEvtab; paintEval(S); return; }
-        if (event.target.closest('[data-qz-evexpand]')) { expand(S, async () => { S.mode = 'home'; await load(S); S.loading = false; paint(S); }); return; }
-        if (event.target.closest('[data-qz-evtake]')) {
-          const kind = S.evalTab;
-          expand(S, () => take(S, kind));
-        }
-      });
-      el.addEventListener('keydown', event => { // arrow keys move between the tabs
-        const tab = event.target.closest('[data-qz-evtab]'); if (!tab || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-        const i = EVAL_TABS.findIndex(t => t[0] === S.evalTab); const next = EVAL_TABS[(i + (event.key === 'ArrowRight' ? 1 : EVAL_TABS.length - 1)) % EVAL_TABS.length][0];
-        S.evalTab = next; paintEval(S).then(() => { const b = el.querySelector(`[data-qz-evtab="${next}"]`); if (b) b.focus(); });
-      });
+      el.addEventListener('click', event => { const b = event.target.closest('[data-qz-ph]'); if (b) phaseAction(S, b.dataset.qzPh); });
     }
+    S.overview = null;
     load(S).then(() => { S.loading = false; }).then(() => paintEval(S)).catch(() => paintEval(S));
   }
-  /* "Start your session" in the page header: open the workspace with the study panel and start a whole-subject session. */
-  function startSession(subjectId, { topicId, kind = 'main' } = {}) {
-    const S = states.get(subjectId); if (!S) return;
+  /* Starts a timed study session. A review session is what opens the final exam (D9), so it moves the cycle to its last step before it. */
+  async function startSession(S, { topicId, kind = 'main' } = {}) {
+    if (S.loading) { await load(S); S.loading = false; }
+    if (S.study.active) { H.toast('A study session is already running.'); return; }
+    await D().studyStart({ subjectId: S.subjectId, journeyId: S.journey ? S.journey.id : undefined, topicId: topicId || undefined, kind });
+    if (kind === 'review' && S.journey && PH.phaseOf(S.journey.stage).id !== 'prove') { try { await D().journeyUpdate({ journeyId: S.journey.id, stage: 'final_learning' }); } catch { /* the stage is informational */ } }
+    S.overview = null; await load(S); paint(S); say('Study session started.');
+  }
+  /* For the rest of Learning: open the workspace of a subject page that is on screen. */
+  function open(subject, what = 'home', id = '') {
+    const S = stateOf(subject);
     expand(S, async () => {
-      await load(S); S.loading = false; S.mode = 'home'; paint(S);
-      if (S.study.active) { H.toast('A study session is already running.'); return; }
-      await D().studyStart({ subjectId, journeyId: S.journey ? S.journey.id : undefined, topicId: topicId || undefined, kind });
-      S.study.summary = null; await load(S); if (S.journey && S.journey.stage === 'diagnostic') S.journey.stage = 'main_learning'; paint(S); say('Study session started.');
+      if (S.loading) { S.mode = 'home'; paint(S); await load(S); S.loading = false; }
+      if (what === 'practice') await practiceTopic(S, id);
+      else if (what === 'missed') await begin(S, 'practice', 'Practice: missed questions', { only: id, count: id.length });
+      else { S.mode = what; S.overview = null; paint(S); }
     });
   }
 
-  window.PerflwQuiz = { mount, mountEval, startSession, noteVisit, init: helpers => { H = { ...H, ...helpers }; } };
+  window.PerflwQuiz = {
+    mount, mountEval, mountSession, noteVisit, open,
+    startSession: (subject, options) => startSession(stateOf(subject), options),
+    refresh: subject => { const S = states.get(subject.id); if (S) load(S).then(() => { S.overview = null; return paintEval(S); }).catch(() => {}); },
+    forget: () => { for (const S of states.values()) stopTimer(S); states.clear(); document.body.classList.remove('focus-quiz'); },
+    init: helpers => { H = { ...H, ...helpers }; },
+  };
 })();

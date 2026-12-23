@@ -31,9 +31,9 @@
   --wrong-bg: #2C1C1D;
   --danger: #E05252;
   /* Reading hierarchy (key points panel, selections): title, subtitle, body text */
-  --title: #F58B56;
-  --subtitle: #F7BC9E;
-  --body-text: #EFEFF1;
+  --title: #EFEFF1;
+  --subtitle: #CDCDD3;
+  --body-text: #CDCDD3;
   --radius: 9px;
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1); /* things that arrive: quick start, soft landing */
@@ -88,6 +88,12 @@ body.is-auth .sidebar { display: none; }
 .wm-btn svg { width: 13px; height: 13px; stroke-width: 1.3; }
 .wm-btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
+/* Studying and answering a test fill the window: the sidebar steps aside and the page brings its own bar (.focus-bar), 62px high.
+   The window buttons float at its right end, above the page and the test (z-index 40). */
+body:is(.focus-study, .focus-quiz) :is(.sidebar, .wm-drag) { display: none; }
+body:is(.focus-study, .focus-quiz) .wm-bar { position: fixed; top: 0; right: 0; z-index: 41; height: 62px; -webkit-app-region: no-drag; }
+body.focus-study .main-panel { padding: 0; overflow: hidden; scrollbar-gutter: auto; }
+
 /* ── Core controls ── */
 .icon-btn { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; color: var(--muted); cursor: pointer; transition: background 140ms ease, color 140ms ease, transform 120ms ease; flex: none; }
 .icon-btn:hover { background: var(--raised); color: var(--text); transform: scale(1.07); }
@@ -115,6 +121,7 @@ body.is-auth .sidebar { display: none; }
 .field::placeholder { color: var(--dim); }
 .field:focus { outline: none; border-color: var(--muted); }
 .field-area { height: auto; padding: 10px 13px; resize: vertical; line-height: 1.45; }
+select.field { appearance: none; padding-right: 36px; background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23A9A9B2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6.5 4 4 4-4'/%3E%3C/svg%3E") right 12px center / 14px no-repeat; }
 .field-time { flex: none; width: 112px; color-scheme: dark; }
 /* One checkbox for the whole app (first made for project to-dos). */
 .check { appearance: none; -webkit-appearance: none; box-sizing: border-box; flex: none; cursor: pointer; width: 16px; height: 16px; margin: 0; border-radius: 5px; border: 1.5px solid #5C5C66; background: transparent center / 11px 11px no-repeat; cursor: pointer; transition: background-color 140ms var(--ease), border-color 140ms var(--ease), transform 120ms var(--ease); }

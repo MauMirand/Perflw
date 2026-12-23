@@ -597,6 +597,7 @@
     // A Today card is held or settling: repaint after the drop instead of pulling the page out from under it.
     if (homeDrag && homeDrag.lifted && S.view === 'home') { homeDrag.dirty = true; return; }
     stage.className = `stage${animate && !reduceMotion() ? ` view-in ${direction}` : ''}`.trim();
+    if (S.view !== 'learning') document.body.classList.remove('focus-study', 'focus-quiz'); // the sidebar is back
     stage.innerHTML = view.render();
     if (view.mount) view.mount(stage);
     applyDynamic(stage);
@@ -1861,7 +1862,7 @@
       timerChanged: () => { refreshToday(); },
       changed: async () => { if (PJ && S.user) await PJ.load(S.user.id); if (S.view === 'calendar') rerenderCalendar(); else if (S.view === 'home') rerender(); } });
     if (PJ) PJ.init({ icon, toast, confirmDialog, go, stamp, api, rerender, pageHead, fmtTime, openCalendar, view: () => S.view });
-    if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, view: () => S.view, refreshNav: () => renderSidebar(false) });
+    if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, toneOf, view: () => S.view, refreshNav: () => renderSidebar(false) });
     applyMotionPref();
     initWindowControls();
     bindAuth();

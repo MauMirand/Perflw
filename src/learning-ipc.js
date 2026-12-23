@@ -501,6 +501,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     if (q.type === 'matching') return (r.pairs || []).map(([l, x]) => `${(p.left.find(i => i.id === l) || {}).text} → ${(p.right.find(i => i.id === x) || {}).text}`).join('; ');
     return (r.text || '').trim();
   };
+  const promptLine = q => (q.type === 'truefalse' && q.payload && q.payload.statement ? q.payload.statement : q.prompt); // "True or false?" alone says nothing
   const correctLine = q => {
     const p = q.payload || {};
     if (q.type === 'choice') return (p.correct || []).map(id => (p.options.find(o => o.id === id) || {}).text).join(', ');
@@ -561,13 +562,14 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     for (const w of weak) {
       const missed = assessment.items.filter(i => String(i.topicId) === String(w.topicId)).map(i => ({ i, row: analysis.items.find(x => x.itemId === i.id) }))
         .filter(({ row }) => row.category && row.category !== 'guess').map(({ i, row }) => ({
-          prompt: i.snapshot.prompt, answer: answerLine(i.snapshot, i.answer && i.answer.response), correctAnswer: correctLine(i.snapshot), category: row.category,
+          prompt: promptLine(i.snapshot), answer: answerLine(i.snapshot, i.answer && i.answer.response), correctAnswer: correctLine(i.snapshot), category: row.category,
           explanation: i.snapshot.explanation, source: (i.snapshot.source || []).filter(x => x && x.quote),
         }));
-      let markdown = insight.targetedNote({ topic: { title: w.title || 'Topic' }, analysisSection: null, missed });
+      const { sections } = sectionsFor(u, journey.subjectId, w.topicId);
+      let markdown = insight.targetedNote({ topic: { title: w.title || 'Topic' }, analysisSection: insight.coverOf(sections, missed), missed });
       if (a.useAi === true && coach) { // optional, labelled, from the file's excerpts only; the note works without it
         try {
-          const explained = await coach.explainMistakes(u, { topicTitle: w.title || 'Topic', missed: missed.map(m => m.prompt), sections: sectionsFor(u, journey.subjectId, w.topicId).sections });
+          const explained = await coach.explainMistakes(u, { topicTitle: w.title || 'Topic', missed: missed.map(m => m.prompt), sections });
           if (explained) markdown += `\n## Explanation (AI · ${insight.escapeMarkdown(explained.provenance.model)})\n\n${insight.escapeMarkdown(explained.text)}\n`;
         } catch { /* AI off or failed: the deterministic note stands */ }
       }
@@ -639,6 +641,34 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     const journey = journeys[journeys.length - 1];
     return topicLevels(u, journey).map(t => ({ ...t, journeyId: journey.id, cycle: journey.cycle }));
   });
+  /* The questions still missed in the running cycle, per topic: the newest graded answer to each question decides, so a
+     question answered right in a later practice leaves the list. Only submitted assessments are read (answer keys of an open
+     one stay hidden). Counts and questions only; levels come from mastery:subject. */
+  on('learning:mistakes', ['subjectId'], (u, a) => {
+    const s = store(); const journeys = s.listJourneys(u, { subjectId: a.subjectId }).filter(j => j.status !== 'archived');
+    const journey = journeys[journeys.length - 1]; if (!journey) return { journeyId: null, topics: [] };
+    const latest = new Map(); // question → its newest graded answer
+    for (const x of s.listAssessments(u, { subjectId: a.subjectId, journeyId: journey.id })) {
+      if (!['submitted', 'graded'].includes(x.status)) continue;
+      for (const item of s.getAssessment(u, { assessmentId: x.id }).items) {
+        const ans = item.answer;
+        if (ans && (ans.gradeStatus === 'pending' || ans.score == null)) continue;
+        latest.set(String(item.questionId || item.id), { item, ans, kind: x.kind, at: x.submittedAt });
+      }
+    }
+    const byTopic = new Map(journey.topicIds.map(id => [String(id), { topicId: id, answered: 0, correct: 0, missed: [] }]));
+    for (const { item, ans, kind, at } of latest.values()) {
+      const topic = byTopic.get(String(item.topicId)); if (!topic) continue;
+      const q = item.snapshot; topic.answered += 1;
+      if (ans && ans.score >= item.maxScore) { topic.correct += 1; continue; }
+      topic.missed.push({
+        questionId: item.questionId, type: q.type, prompt: promptLine(q), dimension: item.dimension,
+        answer: ans && !ans.dontKnow ? answerLine(q, ans.response) : '', dontKnow: Boolean(ans && ans.dontKnow), correctAnswer: correctLine(q),
+        explanation: q.explanation || '', source: (q.source || [])[0] || null, kind, at,
+      });
+    }
+    return { journeyId: journey.id, topics: [...byTopic.values()] };
+  });
   /* Pre-test vs final per topic and dimension (spec §3.7, §5.4 rule 6). `pre` = diagnostic answers only; `post` = the whole
      cycle with the latest final attempt. `provisional` while a counted open answer is not final. */
   on('mastery:report', ['journeyId'], (u, a) => {
@@ -650,7 +680,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
       const pre = mastery.topicLevel({ items: evidenceItems(rows, topicId, ['diagnostic']), now: at });
       const post = mastery.topicLevel({ items: evidenceItems(rows, topicId), now: at });
       return {
-        topicId, title: titles.get(String(topicId)) || '', pre: { level: pre.level, items: pre.items }, post: { level: post.level, items: post.items },
+        topicId, title: titles.get(String(topicId)) || '', pre: { level: pre.level, items: pre.items, dimensions: pre.dimensions }, post: { level: post.level, items: post.items, dimensions: post.dimensions },
         improvement: mastery.improvement({ items: evidenceItems(rows, topicId), now: at }).dimensions,
       };
     });

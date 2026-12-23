@@ -112,6 +112,7 @@ contextBridge.exposeInMainWorld('learningData', Object.freeze({
   learningHome: arg => call('learning:home', arg),
   masteryJourney: arg => call('mastery:journey', arg),
   masteryReport: arg => call('mastery:report', arg),
+  learningMistakes: arg => call('learning:mistakes', arg),
   reviewDue: arg => call('review:due', arg),
   assessmentAnalysis: arg => call('assessment:analysis', arg),
   notesTargeted: arg => call('notes:targeted', arg),
