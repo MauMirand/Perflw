@@ -302,7 +302,7 @@
     let body;
     if (L.status === 'loading' || L.status === 'idle') body = '<p class="empty">Loading subjects…</p>';
     else if (L.status === 'error') body = `<p class="empty">${esc(L.error)} <button class="link-btn" type="button" data-ln="retry">Try again</button></p>`;
-    else body = L.subjects.length ? `<div class="ln-grid" role="list">${L.subjects.map(pocket).join('')}</div>` : '<p class="ln-hint">No subjects here yet. Add one, then drop your files into it.</p>';
+    else body = L.subjects.length ? `<div class="ln-grid">${L.subjects.map(pocket).join('')}</div>` : '<p class="ln-hint">No subjects here yet. Add one, then drop your files into it.</p>';
     const other = L.profile === 'study' ? 'personal' : 'study';
     return `<div class="ln-root ln-layout${L.panel && subject(L.preview) ? ' with-panel' : ''}">
       <div class="ln-main">
