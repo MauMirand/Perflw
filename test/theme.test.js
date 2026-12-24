@@ -71,3 +71,10 @@ test('pages name their colors instead of writing them out', () => {
   }
   assert.deepEqual(left, []);
 });
+
+test('the logo is the same drawing in the app and in its icon, in the colors of the theme', () => {
+  const outlines = text => [...text.matchAll(/<path class="logo-(now|ink)"[^>]*\bd="([^"]+)"/g)].map(m => `${m[1]} ${m[2]}`);
+  const page = outlines(read('index.html'));
+  assert.equal(page.length, 2); assert.deepEqual(page, outlines(read('../assets/brand/perflw-loop.svg')));
+  assert.match(styles, /\.logo-now \{ fill: var\(--now\); \}\s*\.logo-ink \{ fill: var\(--text\); \}/);
+});

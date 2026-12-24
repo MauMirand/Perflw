@@ -176,7 +176,7 @@ select.field { appearance: none; padding-right: 36px; background: var(--card) va
 .auth-brand::before { content: ''; position: absolute; inset: -40% 20% 45% -40%; background: radial-gradient(closest-side, rgb(from var(--text) r g b / .06), transparent); pointer-events: none; }
 .auth-brand > * { position: relative; }
 .auth-brand-mark { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: -.01em; }
-.auth-brand-mark img { width: 28px; height: 28px; object-fit: contain; }
+.auth-brand-mark svg { width: 28px; height: 28px; }
 .auth-brand-copy h2 { margin: 0 0 22px; font-size: 22px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; color: var(--text); max-width: 300px; text-wrap: balance; }
 .auth-points { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 .auth-points li { display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--text-2); line-height: 1.4; animation: authItem 420ms cubic-bezier(.2, .8, .3, 1) both; }
@@ -278,7 +278,10 @@ select.field { appearance: none; padding-right: 36px; background: var(--card) va
 .sidebar > * > *, .side-search { -webkit-app-region: no-drag; }
 .sidebar .side-logo, .sidebar .side-name { -webkit-app-region: drag; }
 .side-head { display: flex; align-items: center; gap: 10px; padding: 18px 14px 14px 22px; }
-.side-logo { width: 32px; height: 32px; object-fit: contain; display: block; }
+.logo-source { position: absolute; }
+.logo-now { fill: var(--now); }
+.logo-ink { fill: var(--text); }
+.side-logo { width: 32px; height: 32px; display: block; flex: none; }
 .side-name { flex: 1; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
 .sidebar-toggle { color: var(--dim); }
 .side-search { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 11px; height: 40px; margin: 0 14px 22px; padding: 0 12px 0 13px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 14px; cursor: pointer; position: relative; transition: background 140ms ease, border-color 140ms ease, color 140ms ease; }
