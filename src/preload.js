@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('windowControls', Object.freeze({
   toggleMaximize: () => call('window:toggleMaximize'),
   isMaximized: () => call('window:isMaximized'),
   close: () => call('window:close'),
+  setMode: mode => call('window:mode', mode), // dark or light: the color behind the page while the window is resized
   version: () => call('app:version'),
   onMaximizeChange: listener => {
     if (typeof listener !== 'function') return () => {};

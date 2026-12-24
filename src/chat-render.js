@@ -381,7 +381,11 @@ function cleanOptions(raw) {
 // ───────────────────────── hydration (browser only)
 const frames = new Map(); // contentWindow → { frame, html, ready }
 let listening = false;
-const VISUAL_BASE = '<style>html{color-scheme:dark}body{margin:0;padding:14px;font:13.5px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#ECEAE8;background:#1C1B1B}*{box-sizing:border-box}button,input,select,textarea{font:inherit;color:inherit;background:#2B2C2D;border:1px solid #3A3B3C;border-radius:7px;padding:6px 10px}button{cursor:pointer}button:hover{background:#343536}table{border-collapse:collapse}th,td{padding:6px 10px;border-bottom:1px solid #3A3B3C;text-align:left}a{color:#B8A9F0}h1,h2,h3{margin:0 0 8px}</style>';
+/* The frame around a generated visual has no access to the page, so it gets the colors of the theme when it is made. */
+const visualBase = () => {
+  const css = getComputedStyle(document.documentElement); const c = name => css.getPropertyValue(`--${name}`).trim();
+  return `<style>html{color-scheme:${document.documentElement.dataset.mode === 'light' ? 'light' : 'dark'}}body{margin:0;padding:14px;font:13.5px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:${c('text')};background:${c('card')}}*{box-sizing:border-box}button,input,select,textarea{font:inherit;color:inherit;background:${c('chip')};border:1px solid ${c('line')};border-radius:7px;padding:6px 10px}button{cursor:pointer}button:hover{background:${c('chip-on')}}table{border-collapse:collapse}th,td{padding:6px 10px;border-bottom:1px solid ${c('line')};text-align:left}a{color:${c('now')}}h1,h2,h3{margin:0 0 8px}</style>`;
+};
 const VISUAL_TAIL = '<script>(function(){var last=0;function report(){var h=Math.ceil(Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0));if(h!==last){last=h;parent.postMessage({type:"size",height:h},"*");}}try{new ResizeObserver(report).observe(document.documentElement);}catch(e){}addEventListener("load",report);setTimeout(report,60);setTimeout(report,400);})();</script>';
 function listen() {
   if (listening) return; listening = true;
@@ -409,7 +413,7 @@ function mountVisual(el, source) {
     frame.className = 'vis-frame'; frame.setAttribute('sandbox', 'allow-scripts'); frame.setAttribute('title', 'Generated interactive visual'); frame.setAttribute('referrerpolicy', 'no-referrer');
     frame.src = 'perflw-sandbox://frame/';
     stage.append(frame);
-    const entry = { frame, wrap: stage, ready: false, html: `<!doctype html><html><head><meta charset="utf-8">${VISUAL_BASE}</head><body>${source}${VISUAL_TAIL}</body></html>` };
+    const entry = { frame, wrap: stage, ready: false, html: `<!doctype html><html><head><meta charset="utf-8">${visualBase()}</head><body>${source}${VISUAL_TAIL}</body></html>` };
     frames.set(frame.contentWindow, entry);
     setTimeout(() => { if (!entry.ready && frame.isConnected) { stage.classList.remove('is-loading'); stage.innerHTML = '<p class="md-fail-note">The isolated frame did not start, so this visual cannot be shown. Its code is available above.</p>'; } }, 5000);
   };

@@ -262,7 +262,7 @@
           <span class="sb-gap"></span>
           ${s.id ? `<button class="sb-del" type="button" data-sb="delete" title="Delete schedule" aria-label="Delete schedule">${IC.trash}</button>` : ''}
           <button class="sb-cancel" type="button" data-sb="close">Cancel</button>
-          <button class="sb-save" type="submit">Save schedule</button>
+          <button class="sb-save" type="submit">Save</button>
         </div>
         <p class="sb-error" role="alert" hidden></p>
       </div>`;

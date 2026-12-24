@@ -8,7 +8,8 @@
   const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   const MON3 = MONTHS.map(m => m.slice(0, 3));
   const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-  const PREFS_KEY = 'perflw-ui-v2';
+  const TH = window.PerflwTheme;
+  const PREFS_KEY = TH.PREFS_KEY;
   const pad = n => String(n).padStart(2, '0');
   const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -61,7 +62,7 @@
   const icon = (name, extra = '') => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${PATH[name] || ''}</svg>`;
 
   // ───────────────────────── preferences
-  const DEFAULT_PREFS = { collapsed: false, range: 'day', weekStart: 0, timeFormat: '12', motion: 'auto', view: 'home', chatCat: 'work', chatOutput: true, homeLayout: null, pins: [], tones: {} };
+  const DEFAULT_PREFS = { collapsed: false, range: 'day', weekStart: 0, timeFormat: '12', motion: 'auto', theme: 'black', view: 'home', chatCat: 'work', chatOutput: true, homeLayout: null, pins: [], tones: {} };
   let prefs = { ...DEFAULT_PREFS };
   try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { /* storage unavailable */ }
   delete prefs.navGroups; // the folding menu groups of the earlier sidebar
@@ -69,6 +70,7 @@
   if (prefs.view === 'calendar') prefs.view = 'home';
   const RANGES = ['day', 'week', 'month'];
   if (!RANGES.includes(prefs.range)) prefs.range = 'day';
+  prefs.theme = TH.clean(prefs.theme);
   const TN = window.PerflwTones;
   prefs.tones = TN.clean(prefs.tones);
   prefs.pins = Array.isArray(prefs.pins) ? prefs.pins.filter(p => p && typeof p.id === 'string' && ['subject', 'project'].includes(p.kind)) : [];
@@ -76,6 +78,18 @@
   // Shared motion helpers and the one "is motion allowed" check live in motion.js.
   const MO = window.PerflwMotion;
   const reduceMotion = () => MO.reduced();
+  /* The whole window changes color at once, in a circle that opens from the picture that was pressed. */
+  function chooseTheme(id) {
+    const next = TH.clean(id); if (next === prefs.theme) return;
+    prefs.theme = next; savePrefs();
+    const root = document.documentElement;
+    MO.change(() => {
+      root.classList.add('recolor'); const theme = TH.apply(next); rerender(S.view === 'settings' ? { focus: `theme-${next}` } : {});
+      window.windowControls.setMode(theme.mode).catch(() => {});
+      requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('recolor')));
+      announce(`${theme.name} theme`);
+    }, { kind: 'theme', parts: { root: 'html' }, at: `#theme-${next} .theme-ring` });
+  }
   function applyMotionPref() {
     document.body.classList.toggle('motion-off', prefs.motion === 'on');
     document.body.classList.toggle('motion-on', prefs.motion === 'off');
@@ -1179,6 +1193,20 @@
         </div>
       </section>`;
   }
+  /* The themes are one choice: arrow keys move through them and choose, as in a list of radio buttons. */
+  function themeKey(event) {
+    const tile = event.target.closest('.theme-tile'); const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!tile || !step) return;
+    event.preventDefault();
+    const at = TH.LIST.findIndex(t => t.id === prefs.theme);
+    chooseTheme(TH.LIST[(at + step + TH.LIST.length) % TH.LIST.length].id);
+  }
+  function themeTile(t) {
+    const on = t.id === prefs.theme;
+    return `<button class="theme-tile" id="theme-${t.id}" type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" data-action="theme" data-value="${t.id}">
+        <span class="theme-ring"><span class="theme-art" data-theme="${t.id}" aria-hidden="true"><span class="ta-rail"><i></i><i></i><i></i></span><span class="ta-page"><i></i><i></i><span class="ta-band"><i></i><i></i><i></i></span></span></span></span>
+        <span class="theme-name">${t.name}</span></button>`;
+  }
   function renderSettings() {
     const view = VIEWS.settings;
     const u = S.user || {};
@@ -1189,7 +1217,8 @@
       <div class="settings-wrap">
         ${profileCard()}
         <section class="settings-section" aria-label="Appearance"><h2>Appearance</h2>
-          ${row('Theme', 'Appearance for this workspace', '<span class="setting-value">Dark</span>')}
+          <div class="setting setting-wide"><div class="setting-text"><span class="setting-label" id="theme-label">Color theme</span><span class="setting-desc">The colors of the whole app on this computer</span></div>
+            <div class="theme-list" role="radiogroup" aria-labelledby="theme-label">${TH.LIST.map(themeTile).join('')}</div></div>
           ${row('Profile banner', u.coverImage ? 'Using your uploaded image' : 'Gradient shown on your profile', `<div class="toggle-track" role="group" aria-label="Banner style">${themes.map(t => `<button class="toggle-pill${!u.coverImage && u.coverTheme === t ? ' active' : ''}" type="button" data-action="cover-theme" data-value="${t}" aria-pressed="${!u.coverImage && u.coverTheme === t}"><span class="swatch" data-theme="${t}"></span>${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`)}
           ${row('Banner image', 'Upload a PNG, JPG or WebP up to 5 MB', `<button class="btn btn-sm btn-ghost" type="button" data-action="cover-image">Upload</button>`)}
           ${row('Reduce motion', 'Auto follows your system setting', pills('motion', prefs.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]))}
@@ -1487,6 +1516,7 @@
         try { const picked = await api(() => window.account.pickImage()); if (picked) await saveProfile({ coverImageName: picked.imageName }, { focus: button.id || undefined }); } catch { /* shown */ }
         break;
       }
+      case 'theme': chooseTheme(button.dataset.value); break;
       case 'motion': prefs.motion = button.dataset.value; savePrefs(); applyMotionPref(); rerender(); break;
       case 'week-start': prefs.weekStart = Number(button.dataset.value); savePrefs(); rerender(); break;
       case 'time-format': prefs.timeFormat = button.dataset.value; savePrefs(); rerender(); break;
@@ -1709,7 +1739,8 @@
       changed: async () => { if (PJ && S.user) await PJ.load(S.user.id); if (S.view === 'home') rerender(); } });
     if (PJ) PJ.init({ icon, toast, confirmDialog, go, stamp, api, rerender, pageHead, fmtTime, openDay, view: () => S.view });
     if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, toneOf, view: () => S.view, refreshNav: () => renderSidebar(false) });
-    applyMotionPref();
+    applyMotionPref(); window.windowControls.setMode(TH.LIST.find(t => t.id === prefs.theme).mode).catch(() => {});
+    $('#stage').addEventListener('keydown', themeKey);
     initWindowControls();
     bindAuth();
     bindWorkspace();

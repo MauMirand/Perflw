@@ -1,0 +1,61 @@
+/* Color themes. Each one sets the names from :root in styles.css (the Black theme) again; nothing else belongs in this file.
+   theme.js puts data-theme and data-mode (dark or light) on <html> before the first paint; Settings puts data-theme on each small
+   picture of a theme, which then has that theme's colors. test/theme.test.js checks that every
+   theme sets the same names and that text, buttons and marks reach WCAG AA on every surface. */
+
+/* ── Midnight: deep navy ── */
+[data-theme="midnight"] {
+  --rail: #0A0F1D; --shell: #0A0F1D; --main: #0E1424; --band: #141B2F; --card: #141B2F; --float: #161E34; --raised: #1A2239; --chip: #232D49; --chip-on: #2E3A5C;
+  --hair: #1A2238; --line: #2A3552; --rest: #36425F; --edge: #465375; --edge-2: #5A6890;
+  --text: #EAEFFA; --strong: #FFFFFF; --text-2: #C6CFE4; --muted: #A1ACC8; --dim: #8893B2; --ink: #0E1424; --deep: #0A0F1D;
+  --now: #8CC8FF; --now-bg: #1B2F4D; --live: #35427E; --live-ink: #F1F3FF;
+  --right: #7FD1A0; --right-bg: #11291F; --wrong: #F5A3A6; --wrong-bg: #301A24; --danger: #E05252; --bad: #F48F93; --ok: #7FCB94; --warn: #E9BC6A; --warn-bg: #2B2616; --warn-fg: #EEDCAC; --info: #8CC8FF;
+  --backdrop: rgb(5 8 18 / .6);
+}
+
+/* ── Forest: dark green ── */
+[data-theme="forest"] {
+  --rail: #0A130E; --shell: #0A130E; --main: #0F1A14; --band: #15241C; --card: #15241C; --float: #17271F; --raised: #1A2C23; --chip: #243A2F; --chip-on: #30493C;
+  --hair: #1A2C23; --line: #2C4438; --rest: #385345; --edge: #4A6858; --edge-2: #5E7E6C;
+  --text: #EAF3EE; --strong: #FFFFFF; --text-2: #C7D6CD; --muted: #A2B5AA; --dim: #8CA096; --ink: #0F1A14; --deep: #0A130E;
+  --now: #F0CF7A; --now-bg: #353018; --live: #35427E; --live-ink: #F1F3FF;
+  --right: #86D6A6; --right-bg: #17392A; --wrong: #F2A0A0; --wrong-bg: #331F1E; --danger: #E05252; --bad: #F08A8A; --ok: #86D6A6; --warn: #E8A765; --warn-bg: #302617; --warn-fg: #EED3B2; --info: #93BEE6;
+  --backdrop: rgb(5 9 7 / .6);
+}
+
+/* ── Daylight: white ── */
+[data-theme="daylight"] {
+  color-scheme: light;
+  --rail: #F2F2F6; --shell: #F2F2F6; --main: #FCFCFD; --band: #F3F3F7; --card: #F3F3F7; --float: #FFFFFF; --raised: #EAEAF0; --chip: #E1E1E9; --chip-on: #D3D3DE;
+  --hair: #EAEAF0; --line: #DADAE3; --rest: #C8C8D3; --edge: #A2A2B0; --edge-2: #82828F;
+  --text: #1C1C22; --strong: #000000; --text-2: #3C3C46; --muted: #575763; --dim: #64646F; --ink: #FFFFFF; --deep: #F6F6F9;
+  --now: #5F43D3; --now-bg: #E9E4FB; --live: #3F5BC9; --live-ink: #FFFFFF;
+  --right: #1C7446; --right-bg: #E1F3E8; --wrong: #B2323B; --wrong-bg: #FBE7E7; --danger: #C93A3A; --bad: #B2323B; --ok: #1C7446; --warn: #875700; --warn-bg: #FBF0D8; --warn-fg: #5F3D00; --info: #2A62A6;
+  --shade: 44 40 72; --shade-k: .32; --backdrop: rgb(36 34 52 / .34);
+}
+
+/* ── Paper: warm white ── */
+[data-theme="paper"] {
+  color-scheme: light;
+  --rail: #F0EBE1; --shell: #F0EBE1; --main: #FAF7F1; --band: #F2EDE3; --card: #F2EDE3; --float: #FFFDF9; --raised: #EAE3D6; --chip: #E1D8C8; --chip-on: #D3C8B4;
+  --hair: #EAE3D6; --line: #DAD0BE; --rest: #C9BDA8; --edge: #A89A83; --edge-2: #877A65;
+  --text: #26211A; --strong: #000000; --text-2: #453E33; --muted: #5E5546; --dim: #665D4D; --ink: #FFFDF9; --deep: #F5F0E7;
+  --now: #1F6473; --now-bg: #D9E9EA; --live: #3F5BC9; --live-ink: #FFFFFF;
+  --right: #2B6B3F; --right-bg: #E2EEDC; --wrong: #A8362F; --wrong-bg: #F7E2DA; --danger: #C03A33; --bad: #A8362F; --ok: #2B6B3F; --warn: #7E5200; --warn-bg: #F6E8C6; --warn-fg: #5A3B00; --info: #2B5F93;
+  --shade: 74 58 32; --shade-k: .3; --backdrop: rgb(52 44 30 / .34);
+}
+
+/* ── Subject and project colors on a light page: pale fills with dark text ── */
+[data-mode="light"] {
+  --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23575763' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6.5 4 4 4-4'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 6.3 2.3 2.2 4.7-5'/%3E%3C/svg%3E");
+}
+[data-mode="light"] [data-tone] { --tone: var(--dim); --tone-bg: var(--chip); --tone-fg: var(--text); --tone-live: #5F5F6C; }
+[data-mode="light"] [data-tone="1"] { --tone: #C9682C; --tone-bg: #FBE4D5; --tone-fg: #7A3910; --tone-live: #AD5320; }
+[data-mode="light"] [data-tone="2"] { --tone: #4D6BDD; --tone-bg: #DFE6FD; --tone-fg: #2A3F9A; --tone-live: #3F5BC9; }
+[data-mode="light"] [data-tone="3"] { --tone: #1F8F7F; --tone-bg: #D2EFE9; --tone-fg: #0D564B; --tone-live: #157465; }
+[data-mode="light"] [data-tone="4"] { --tone: #CC4A6E; --tone-bg: #FBDFE7; --tone-fg: #86233E; --tone-live: #B13A5B; }
+[data-mode="light"] [data-tone="5"] { --tone: #A27D0A; --tone-bg: #F6EABD; --tone-fg: #604900; --tone-live: #826400; }
+[data-mode="light"] [data-tone="6"] { --tone: #5F9326; --tone-bg: #E1EFCF; --tone-fg: #345811; --tone-live: #4B7A1C; }
+[data-mode="light"] [data-tone="7"] { --tone: #1F86B8; --tone-bg: #D5ECF8; --tone-fg: #0E4D6D; --tone-live: #156D98; }
+[data-mode="light"] [data-tone="8"] { --tone: #A34DAE; --tone-bg: #F4DEF7; --tone-fg: #6A2B72; --tone-live: #8B3E96; }

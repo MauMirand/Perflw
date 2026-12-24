@@ -563,6 +563,7 @@ if ($Kind -eq 'docx') {
   handle('window:toggleMaximize', () => { if (window.isMaximized()) window.unmaximize(); else window.maximize(); return window.isMaximized(); });
   handle('window:isMaximized', () => window.isMaximized());
   handle('window:close', () => { window.close(); });
+  handle('window:mode', mode => { window.setBackgroundColor(mode === 'light' ? '#F6F6F9' : '#131313'); });
   handle('app:version', () => app.getVersion());
   handle('planner:items', kind => workspace.listPlannerItems(requireUser().id, kind));
   handle('planner:create', item => workspace.createPlannerItem(requireUser().id, item));

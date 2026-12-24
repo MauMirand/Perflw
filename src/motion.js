@@ -90,7 +90,7 @@
      motion is off. The promise resolves when the new screen is there, not when it stops moving.
        kind   how the screens relate, and so the way they move:
               down, up     places in the menu            next, prev   the same thing beside it (a day, a question)
-              in, out      one level deeper, or back
+              in, out      one level deeper, or back    theme      the same screen in other colors
        parts  { name: selector } of what moves; everything else on screen stays live and in place
        lead   { from, to } elements or selectors: a name on both screens that travels to its new place and size
        box    { from, to } the same for a surface: a day of the month that grows into the day's own page
@@ -102,7 +102,7 @@
   function change(update, { kind = 'in', parts = { page: '#main-panel' }, lead = null, box = null, at = null } = {}) {
     if (reduced() || document.hidden || !document.startViewTransition) { update(); return Promise.resolve(); }
     const root = document.documentElement;
-    const label = end => { name(pick('.wm-bar'), 'window'); for (const [key, selector] of Object.entries(parts)) name(pick(selector), key); if (lead) name(pick(lead[end]), 'lead'); if (box) name(pick(box[end]), 'box'); };
+    const label = end => { if (kind !== 'theme') name(pick('.wm-bar'), 'window'); for (const [key, selector] of Object.entries(parts)) name(pick(selector), key); if (lead) name(pick(lead[end]), 'lead'); if (box) name(pick(box[end]), 'box'); };
     // The zoom starts at the middle of the item, measured inside the moving part.
     const aim = () => {
       const el = pick(at); const area = pick(Object.values(parts)[0]); if (!el || !area) return false;
@@ -126,7 +126,7 @@
     const same = event => ({ bubbles: true, cancelable: true, view: window, clientX: event.clientX, clientY: event.clientY, button: event.button, buttons: event.buttons, detail: event.detail });
     document.addEventListener('pointerdown', event => {
       if (!event.isTrusted) return;
-      caught = Boolean(running) && named.some(el => event.target !== el && event.target.contains(el));
+      caught = Boolean(running) && named.some(el => event.target.contains(el));
       if (running) running.skipTransition();
       const el = caught && under(event); if (!el) return;
       event.stopImmediatePropagation();

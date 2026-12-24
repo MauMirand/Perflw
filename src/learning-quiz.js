@@ -730,7 +730,7 @@
   function burst(el, n, small) {
     if (!el) return;
     const box = document.createElement('span'); box.className = `qz-burst${small ? ' small' : ''}`; box.setAttribute('aria-hidden', 'true');
-    const colors = ['#7FD1A0', '#A9E6C1', '#BBA9FF', '#EFEFF1'];
+    const colors = ['var(--right)', 'var(--now)', 'var(--text)', 'var(--dim)'];
     for (let i = 0; i < n; i++) {
       const p = document.createElement('i'); const a = (Math.PI * 2 * i) / n + Math.random() * 0.6; const d = (small ? 18 : 46) + Math.random() * (small ? 14 : 46);
       p.style.setProperty('--x', `${Math.cos(a) * d}px`); p.style.setProperty('--y', `${Math.sin(a) * d}px`); p.style.setProperty('--c', colors[i % colors.length]);
