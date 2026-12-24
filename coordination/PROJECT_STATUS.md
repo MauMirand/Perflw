@@ -59,8 +59,8 @@ prototype stage. In the code, package, README, data folder and GitHub repo it is
 
 ---
 
-> **Update 2026-12-23:** the table above is the audit of 2026-11-23. Branch `feature/black-redesign` (HO-053 and HO-054) waits for a
-> review and the owner's decision to merge. It changes the UI/UX row (one menu, new look, ADR-009). `main` is still `76c2055`.
+> **Update 2026-12-25:** the table above is the audit of 2026-11-23. Branch `feature/black-redesign` (HO-053 to HO-056) waits for a
+> review and the owner's decision to merge. It changes the UI/UX row (one menu, new look, one page for time, color themes, new logo; ADR-009 to ADR-011). `main` is still `76c2055`.
 
 ## 3. Current Milestones
 

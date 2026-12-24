@@ -2058,6 +2058,20 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 357/357. `test:electron`, `test:ml1`, `test:learning`, `test:pdf` and `test:startup` PASS. Looked at in the running app at 1440×900 and 960×620.
 - **Not done:** `test:automation` was adapted but not run (needs Ollama).
 
+### HO-056 — Claude: color themes in Settings and the Loop logo (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-055 on the same branch, first commit `e8bade0`
+
+- **Owner request:** "I want it to have a switch of color theme in settings, we might need a revamp logo for this" (PF-025, ADR-011).
+- **Themes:** Black, Midnight, Forest, Daylight and Paper. Settings, Appearance, Color theme shows a small picture of each; click or arrow keys choose. The new theme opens in a circle from its picture (kind `theme` in `PerflwMotion.change()`).
+- **Colors:** every color of the interface is a token. The other themes are in `src/themes.css`.
+- **Small changes on the way:** the button of a new schedule says Save, and Cancel beside it is quiet. The hint under Upload photo has some space.
+- **Charts in chat:** the series colors depend on the theme mode (`--series-1` to `--series-8`), in an order that keeps neighbors apart for color-blind readers.
+- **Logo:** the dark half of the old 3D ribbon was hard to see on dark themes and its white half on light ones. The owner chose "Loop" from three ideas (2026-12-25): the ribbon as two flat halves. The app draws it with `--now` and `--text` from the symbol in `src/index.html`; `npm run icons` makes the app icon from the same outlines in `assets/brand/perflw-loop.svg`, on a dark tile. A test keeps the two equal. The old artwork stays in `assets/brand/perflw-logo-source.png`; the two pictures made from it are removed.
+- **Tests:** `test/theme.test.js` (tokens complete, contrast of the pairs in use, no stray colors, one logo) and a theme step in the app test (choice, saved value, arrow keys, kind of move, after a restart).
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 363/363. `test:electron`, `test:ml1`, `test:learning`, `test:pdf` and `test:startup` PASS. In the running app the contrast of all visible text was measured on 33 screens in each of the five themes: none under WCAG AA. Looked at 1440×900 and 960×620, sign-in pages too.
+- **Not done:** `test:automation` was not run (needs Ollama). An interactive visual that the AI wrote with colors of its own keeps those colors.
+
 ---
 
 ## 5. Review Decision Definitions

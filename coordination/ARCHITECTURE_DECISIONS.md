@@ -357,6 +357,21 @@ Do not implement major proposed changes until they are approved.
 - **Consequences**: the app relies on Chromium 125 or newer for transition types (Electron 38 has 140). Without it, or with reduced
   motion, screens change at once.
 
+### ADR-011 — Color themes are sets of tokens
+
+**Date:** 2026-12-25 · **Status:** Direction ACCEPTED (owner, 2026-12-25); implementation SUBMITTED, not reviewed · **Author:** Claude · **Related:** HO-056, extends ADR-009
+
+- **Context**: the owner asked for a switch of color theme in Settings. The black design had about 150 colors written into the
+  stylesheets beside its tokens.
+- **Decision**: a theme is one block of token values, chosen by `data-theme` on `<html>`. There are five: Black (default), Midnight and
+  Forest are dark, Daylight and Paper are light. `data-mode` (`dark`, `light`) is for the few rules that depend on it. The choice is
+  a preference of this computer (`perflw-ui-v2`, `theme`), like the other view settings, and is applied before the first paint.
+- **Rules that hold in every theme**: `--now` only for now and next (and one half of the logo), green and red only for right and wrong, text at WCAG AA contrast.
+- **Alternatives**: following the system's light or dark setting (the owner asked for a switch; it can be added as a sixth choice);
+  free color pickers (most choices would be hard to read).
+- **Compatibility**: no data change. One new IPC channel, `window:mode`, sets the window's background color. An unknown saved theme opens Black.
+- **Consequences**: a new color needs a token with a value in all five themes, and a test enforces it.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

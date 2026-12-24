@@ -74,6 +74,7 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-019 | Owner decision: Analytics and Activities views are not reachable from navigation (`renderer.js:1457`) | P2 | BACKLOG | owner | From Claude B HO-002 §5; blocks LS-028 |
 | PF-023 | Combined black design for the whole app: menu, Today, Calendar, Learning with study, quiz and benchmarks, Projects, Chat, Automate, Settings (ADR-009) | P1 | SUBMITTED (HO-054), not reviewed | HO-053 | Branch `feature/black-redesign`. Still open: a run on Windows, `test:automation` with Ollama |
 | PF-024 | One page for Today and Calendar with Day, Week and Month; fewer things on screen; transitions between pages and features (ADR-010) | P1 | SUBMITTED (HO-055), not reviewed | PF-023 | Branch `feature/black-redesign`. Still open: `test:automation` with Ollama |
+| PF-025 | Color themes with a switch in Settings (ADR-011), and a logo that works on every theme (Loop, chosen by the owner) | P1 | SUBMITTED (HO-056), not reviewed | PF-024 | Branch `feature/black-redesign` |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.
 

@@ -105,6 +105,11 @@ instruction.
 9. **Look (ADR-009).** Colours, page margins and sizes are tokens in `:root` of `src/styles.css`. A subject or project gets its
    colour from `src/tones.js` (`data-tone="0"` to `"8"`), never from a hex value in a page. Lilac (`--now`) is only for now and
    next, green and red (`--right`, `--wrong`) only for right and wrong. A page has one light button at most.
+   **Themes (ADR-011).** `src/theme.js` runs in `<head>` and puts `data-theme` and `data-mode` on `<html>` before the first paint.
+   Black is in `styles.css`, the other themes in `themes.css`, and each gives every token a value. A stylesheet uses a token, never
+   a color of its own; for a see-through one write `rgb(from var(--text) r g b / .1)`. Only what looks the same in every theme keeps
+   its own colors (covers, photos, the white study paper and the marks on it). `test/theme.test.js` checks the tokens, the
+   contrast of the pairs that are used, and that no other color slips in.
 10. **Words about progress come from pure modules.** `src/cycle-phases.js` turns the 13 stored stages into the four phases and
    their next step; `src/benchmarks.js` turns levels and skill scores into sentences with the limits of `mastery-model.js`.
    `src/benchmark-charts.js` draws them and has no numbers of its own. Reading `journey:evaluation` for display uses `peek`.
