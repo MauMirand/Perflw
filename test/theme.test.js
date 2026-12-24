@@ -64,7 +64,7 @@ test('pages name their colors instead of writing them out', () => {
   const left = [];
   for (const file of ['styles.css', 'projects.css', 'schedule-blocks.css', 'learning.css', 'learning-cycle.css']) {
     for (const [, selector, body] of bare(read(file)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      const s = selector.trim(); if (own.test(s) || s.includes('data-theme="black"') || s.startsWith('[data-tone')) continue;
+      const s = selector.trim(); if (own.test(s) || s.includes('data-theme="black"') || s.startsWith('[data-tone') || /^\s*--series-1:/.test(body)) continue;
       const found = body.replace(/url\("[^"]*"\)/g, '').match(/#[0-9a-f]{3,8}\b|rgba?\((?!from)(?!var)[^)]*\)/gi);
       if (found) left.push(`${file}: ${s.slice(0, 60)} ${found.join(' ')}`);
     }

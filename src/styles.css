@@ -258,6 +258,7 @@ select.field { appearance: none; padding-right: 36px; background: var(--card) va
   .auth-shell .auth-form { padding: 32px 28px 26px; }
 }
 .photo-row { display: flex; align-items: center; gap: 14px; margin: 6px 0; }
+.photo-row .hint { margin-top: 6px; }
 .spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--raised); border-top-color: var(--text); animation: spin 800ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -1164,6 +1165,8 @@ textarea.eco-editor { width: 100%; min-height: 360px; resize: vertical; padding:
 .md-fail-note { font-size: 12.5px; color: var(--warn); margin: 0 0 6px; }
 
 /* Charts */
+/* The order keeps neighbors apart for color-blind readers too, so a series takes its color by position. */
+:root { --series-1: #338CED; --series-2: #E76624; --series-3: #00A888; --series-4: #D28E05; --series-5: #E24D8B; --series-6: #0AAC23; --series-7: #9887EF; --series-8: #EB6263; }
 .md-chart { padding: 12px; background: var(--deep); border: 1px solid var(--line); border-radius: 9px; max-width: 680px; }
 .ch-title { font-size: 13px; font-weight: 600; color: var(--text); margin: 0 0 6px; }
 .ch-stage { position: relative; }

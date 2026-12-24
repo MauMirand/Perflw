@@ -1094,6 +1094,18 @@ async function run() {
   await click('[data-action="cover-theme"][data-value="tide"]');
   await waitFor("document.querySelector('[data-action=\"cover-theme\"][data-value=\"tide\"]')?.classList.contains('active')", 'cover theme saved');
   await screenshot('11-settings');
+
+  // Color theme: one choice of five, the page takes it at once and keeps it
+  const theme = "[document.documentElement.dataset.theme, document.documentElement.dataset.mode, JSON.parse(localStorage.getItem('perflw-ui-v2')).theme || 'black', getComputedStyle(document.body).backgroundColor].join(' ')";
+  assert.equal(await evaluate("[...document.querySelectorAll('.theme-list[role=radiogroup] [role=radio]')].map(e => `${e.textContent.trim()} ${e.getAttribute('aria-checked')} ${e.tabIndex}`).join()"), 'Black true 0,Midnight false -1,Forest false -1,Daylight false -1,Paper false -1', 'five themes, Black is on');
+  assert.equal(await evaluate(theme), 'black dark black rgb(15, 15, 17)');
+  assert.deepEqual(await moves("document.querySelector('#theme-daylight').click()"), ['theme'], 'a new theme opens from its tile'); await still();
+  assert.equal(await evaluate(theme), 'daylight light daylight rgb(242, 242, 246)', 'the page is light and the choice is saved');
+  assert.equal(await evaluate("[document.activeElement.id, document.activeElement.getAttribute('aria-checked'), document.querySelectorAll('.theme-tile[aria-checked=true]').length].join()"), 'theme-daylight,true,1');
+  await screenshot('11-settings-daylight');
+  await press('#theme-daylight', { key: 'ArrowRight' }); await waitFor("document.documentElement.dataset.theme === 'paper' && document.activeElement.id === 'theme-paper'", 'arrow keys choose the next theme'); await still();
+  await press('#theme-paper', { key: 'ArrowRight' }); await waitFor("document.documentElement.dataset.theme === 'black' && document.documentElement.dataset.mode === 'dark'", 'the last theme goes on to the first'); await still();
+  await click('#theme-midnight'); await still();
   await view('home');
   assert.match(await text('.t-todo .t-todo-time'), /07:30/);
   await range('month', "!!document.querySelector('.month-grid')");
@@ -1135,6 +1147,8 @@ async function run() {
   await launch();
   await waitFor("!document.getElementById('main-page').hidden", 'session restored');
   await waitFor(viewCheck('settings'), 'opens on the page it was closed on');
+  assert.equal(await evaluate("[document.documentElement.dataset.theme, document.querySelector('.theme-tile[aria-checked=true]').id].join()"), 'midnight,theme-midnight', 'the theme persisted');
+  await click('#theme-black'); await still();
   await view('home');
   await waitFor(`${pinned} === 'Learn watercolor'`, 'pinned shortcut persisted');
   assert.equal(await count('.today-page.range-month'), 1, 'the range it was closed on persisted');

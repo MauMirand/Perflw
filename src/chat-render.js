@@ -171,7 +171,7 @@ function markdown(source, { streaming = false, visuals = true } = {}) {
 }
 
 // ───────────────────────── charts (SVG drawn here from validated data)
-const PALETTE = ['#9B8AE0', '#62CDB5', '#E3B45F', '#F08A8A', '#6FA8DC', '#B7C96B', '#D48BC8', '#A9A6A3'];
+const PALETTE = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `var(--series-${n})`); // set per theme mode in the stylesheets
 const CHART_TYPES = ['bar', 'line', 'area', 'pie', 'scatter'];
 const num = value => (typeof value === 'number' && Number.isFinite(value) ? value : typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : null);
 const fmt = value => { const abs = Math.abs(value); return abs >= 1e9 ? `${+(value / 1e9).toFixed(1)}B` : abs >= 1e6 ? `${+(value / 1e6).toFixed(1)}M` : abs >= 1e4 ? `${+(value / 1e3).toFixed(1)}k` : String(+value.toFixed(abs < 10 ? 2 : abs < 100 ? 1 : 0)); };
