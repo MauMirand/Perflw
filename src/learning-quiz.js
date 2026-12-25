@@ -244,7 +244,8 @@
     const host = hostOf(S); const el = focusSel && host && host.querySelector(focusSel); if (el) el.focus();
   }
   /* The newest unfinished test of a kind (left mid-way, or made but not started): Take Test resumes it. */
-  const resumable = (S, kind) => S.assessments.filter(a => a.kind === kind && ['in_progress', 'draft'].includes(a.status)).pop() || null;
+  const isRound = a => Boolean(a.round || (a.config && a.config.round)); // learning-round.js plays those
+  const resumable = (S, kind) => S.assessments.filter(a => a.kind === kind && !isRound(a) && ['in_progress', 'draft'].includes(a.status)).pop() || null;
   function paintBar(S) {
     const host = hostOf(S); if (!host) return;
     host.querySelector('[data-qz-sections]').innerHTML = sectionTabs(S);
@@ -284,7 +285,7 @@
     const blank = { level: 'not_assessed', items: 0, dimensions: Object.fromEntries(DIMENSIONS.map(d => [d, { score: null, items: 0 }])) };
     const topics = report && report.topics.length ? report.topics : S.topics.map(t => ({ topicId: t.id, title: t.title, pre: blank, post: blank }));
     const tested = topics.some(t => t.post.items > 0); const nx = BM.next(topics);
-    const open = S.assessments.filter(a => ['in_progress', 'draft'].includes(a.status)).pop();
+    const open = S.assessments.filter(a => !isRound(a) && ['in_progress', 'draft'].includes(a.status)).pop();
     const has = id => S.questions.some(q => String(q.topicId) === String(id));
     const main = !S.questions.length ? big('bank', 'Add questions')
       : !tested ? big('start', 'Take the pre-test')
@@ -292,16 +293,17 @@
           : big('exam', 'Set up the exam');
     const sub = tested ? esc(nx.text) : S.questions.length ? 'The pre-test shows where you stand before you study.' : 'Write or generate questions from your files first, then take the pre-test.';
     const chosen = topics.find(t => String(t.topicId) === String(S.benchTopic)) || nx.topic || topics[0];
-    const past = O && O.history ? (O.history.find(j => S.journey && j.id === S.journey.id) || { assessments: [] }).assessments.filter(a => !a.excluded && a.percent != null) : [];
+    const past = O && O.history ? (O.history.find(j => S.journey && j.id === S.journey.id) || { assessments: [] }).assessments.filter(a => !a.excluded && !isRound(a) && a.percent != null) : [];
     const mark = O && O.exam && O.exam.passMark ? Math.round(O.exam.passMark * 1000) / 10 : null;
     const E = O && O.evaluation;
     return `${head({ kicker, title: esc(BM.headline(topics)), sub, actions: `${open ? quiet('resume', `Resume ${esc((KIND_LABEL[open.kind] || 'test').toLowerCase())}`, `data-id="${esc(open.id)}"`) : ''}${main}` })}
+      <section class="ln-phases" data-qz-eval data-subject="${esc(S.subjectId)}" aria-label="Your learning cycle"></section>
       ${S.questions.length ? '' : genBanner(S)}${hintView(S)}${O && O.error ? `<p class="qz-error" role="alert">${esc(O.error)}</p>` : ''}
       <div class="bm-grid">
         <section class="bm-levels" aria-labelledby="bm-h1"><h2 id="bm-h1">Level by topic</h2>${BC.levelPlot(topics, chosen.topicId)}</section>
         <section class="bm-one" aria-labelledby="bm-h2"><div class="bm-h"><h2 id="bm-h2">${esc(chosen.title)} by skill</h2><span>${BM.plural(chosen.post.items, 'answer')}</span></div>${BC.skillMeters(chosen, 'bench')}</section>
         <section class="bm-all" aria-labelledby="bm-h3"><div class="bm-h"><h2 id="bm-h3">Every test this cycle</h2>${mark != null && past.length ? `<span class="bm-key">Final exam pass mark, ${mark}%</span>` : ''}</div>
-          ${past.length ? BC.testBars(past.slice(-8).map(a => ({ id: a.id, label: testLabel(a), date: day(a.submittedAt), percent: Math.round(a.percent) })), mark) : '<p class="ln-soon">Your tests show here, one column each.</p>'}</section>
+          ${past.length ? BC.testBars(past.slice(-8).map(a => ({ id: a.id, label: testLabel(a), date: day(a.submittedAt), percent: Math.round(a.percent) })), mark) : '<p class="ln-soon">The pre-test, practice tests and exams show here, one column each. Rounds are not tests.</p>'}</section>
         <section class="bm-exam" aria-labelledby="bm-h4"><h2 id="bm-h4">Final exam</h2>${examBox(S, O)}</section>
       </div>
       <div class="bm-more">${S.journey && S.targeted.length ? ghost('notes', `Targeted notes (${new Set(S.targeted.map(n => String(n.topicId))).size})`) : ''}${tested ? ghost('report', 'Compare as a table') : ''}${S.assessments.length ? ghost('history', 'All tests') : ''}${cycleDone(S) && !(O && O.final) ? ghost('newcycle', 'Start the next cycle', 'title="The numbers start at zero; this cycle stays as it was"') : ''}${E ? `<span class="ln-soon">${BM.plural(E.studySessions, 'study session')}, ${BM.plural(E.studyMinutes, 'minute')}, ${BM.plural(E.notes, 'note')} this cycle</span>` : ''}</div>`;
@@ -1023,6 +1025,7 @@
     if (S.scopeOpen && !event.target.closest('.qz-scope')) { S.scopeOpen = false; paintBar(S); }
     if (event.target.closest('[data-qz-take-new]')) { S.errors = ''; S.scopeOpen = false; try { await take(S, S.evalTab); } catch (error) { fail(S, error); } return; }
     if (event.target.closest('[data-qz-take]')) { S.errors = ''; S.scopeOpen = false; try { await resumeOrTake(S, S.evalTab); } catch (error) { fail(S, error); } return; }
+    const phase = event.target.closest('[data-qz-ph]'); if (phase) { phaseAction(S, phase.dataset.qzPh); return; }
     const target = event.target.closest('[data-qz]'); if (!target) return;
     const action = target.dataset.qz; S.errors = '';
     try {
@@ -1320,9 +1323,10 @@
   /* The step a phase offers. */
   function phaseAction(S, id) {
     const open = then => expand(S, then); const go = mode => async () => { S.mode = mode; paint(S); };
-    if (id === 'upload') { if (H.upload) H.upload(S.subjectId); }
-    else if (id === 'study') { if (H.openStudy) H.openStudy(S.subjectId); }
-    else if (id === 'review') startSession(S, { kind: 'review' }).then(() => { if (H.openStudy) H.openStudy(S.subjectId); }).catch(error => H.toast(error.message, { error: true }));
+    const read = () => { S.expanded = false; S.mode = 'home'; syncFocus(S); if (H.openStudy) H.openStudy(S.subjectId); }; // the study page takes the place of this one
+    if (id === 'upload') { collapse(S); if (H.upload) H.upload(S.subjectId); }
+    else if (id === 'study') read();
+    else if (id === 'review') startSession(S, { kind: 'review' }).then(read).catch(error => H.toast(error.message, { error: true }));
     else if (id === 'bank') { S.bankFilter = S.bankFilter || {}; open(go('bank')); }
     else if (id === 'notes') open(async () => { S.notesShown = S.targeted; S.noteAt = 0; S.mode = 'notes'; paint(S); await visitNotes(S); });
     else if (id === 'make-notes') open(async () => {
@@ -1345,16 +1349,6 @@
     S.entering = !S.expanded; S.expanded = true; S.errors = ''; watchPanel(); // the first paint brings it in
     return Promise.resolve(then ? then() : null).then(() => { if (S.entering) paint(S); }).catch(error => { if (!hostOf(S) || !hostOf(S).querySelector('.qz-cycle-content section')) S.mode = 'home'; fail(S, error); });
   }
-  function mountEval(el, subject) {
-    if (!el || !D() || typeof D().journeyList !== 'function') return;
-    const S = stateOf(subject); el.dataset.subject = subject.id;
-    if (!el.dataset.qzBound) {
-      el.dataset.qzBound = '1';
-      el.addEventListener('click', event => { const b = event.target.closest('[data-qz-ph]'); if (b) phaseAction(S, b.dataset.qzPh); });
-    }
-    S.overview = null;
-    load(S).then(() => { S.loading = false; }).then(() => paintEval(S)).catch(() => paintEval(S));
-  }
   /* Starts a timed study session. A review session is what opens the final exam (D9), so it moves the cycle to its last step before it. */
   async function startSession(S, { topicId, kind = 'main' } = {}) {
     if (S.loading) { await load(S); S.loading = false; }
@@ -1367,17 +1361,17 @@
   function open(subject, what = 'home', id = '') {
     const S = stateOf(subject);
     expand(S, async () => {
-      if (S.loading) { S.mode = 'home'; paint(S); await load(S); S.loading = false; }
-      if (what === 'practice') await practiceTopic(S, id);
-      else if (what === 'missed') await begin(S, 'practice', 'Practice: missed questions', { only: id, count: id.length });
+      if (S.loading) { S.mode = 'home'; paint(S); }
+      await load(S); S.loading = false; // rounds, files and questions change on the subject page while this one is closed
+      if (['diagnostic', 'practice', 'final'].includes(what)) await resumeOrTake(S, what);
+      else if (what === 'home') { S.mode = 'home'; S.overview = null; if (S.topics.length) await loadOverview(S); else paint(S); } // one page, complete, instead of a loading line first
       else { S.mode = what; S.overview = null; paint(S); }
     });
   }
 
   window.PerflwQuiz = {
-    mount, mountEval, mountSession, noteVisit, open,
+    mount, mountSession, noteVisit, open,
     startSession: (subject, options) => startSession(stateOf(subject), options),
-    refresh: subject => { const S = states.get(subject.id); if (S) load(S).then(() => { S.overview = null; return paintEval(S); }).catch(() => {}); },
     forget: () => { for (const S of states.values()) stopTimer(S); states.clear(); document.body.classList.remove('focus-quiz'); },
     init: helpers => { H = { ...H, ...helpers }; },
   };

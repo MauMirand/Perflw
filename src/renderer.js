@@ -1749,7 +1749,7 @@
       changed: async () => { if (PJ && S.user) await PJ.load(S.user.id); if (S.view === 'home') rerender(); } });
     if (CE) CE.init(calendarTools()); if (CD) CD.init(calendarTools());
     if (PJ) PJ.init({ icon, toast, confirmDialog, go, stamp, api, rerender, pageHead, fmtTime, openDay, toneOf, view: () => S.view });
-    if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, toneOf, view: () => S.view, refreshNav: () => renderSidebar() });
+    if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, toneOf, go, view: () => S.view, refreshNav: () => renderSidebar() });
     TC.init({ icon, dot, toneOf, todosFor, todoRow, addDays, longDate, fmtTime, routineDone, routine: () => S.items.routine, kindName: kind => LINK_KIND[kind], subjects: lastSubjects, nextText: id => LN.nextText(id), moreSubjects: () => LN.loadNext(lastSubjects().map(x => x.id)),
       dayName: day => (day === addDays(todayISO(), 1) ? 'Tomorrow' : DAYS[parse(day).getDay()]) });
     applyMotionPref(); window.windowControls.setMode(TH.LIST.find(t => t.id === prefs.theme).mode).catch(() => {});

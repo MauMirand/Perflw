@@ -143,15 +143,17 @@ async function main() {
   await waitFor("document.querySelectorAll('[data-ln-subject]').length === 1", 'subject created');
   const subjectId = await evaluate("document.querySelector('[data-ln-subject]').dataset.lnSubject");
   await evaluate(`window.learningData.addTopic(${q(subjectId)}, { title: 'Ionic bonds' })`);
-  await evaluate("(() => { const el = document.querySelector('[data-ln-subject]'); el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 })); return true; })()");
-  await waitFor("document.querySelector('.ln-page-head h1')?.textContent === 'Chemistry' && document.querySelectorAll('[data-qz-eval] .ph').length === 4", 'subject page with the four phases');
-  assert.ok(await evaluate("['benchmarks', 'learn', 'upload', 'menu'].every(a => !!document.querySelector(`.ln-page-head [data-ln=${a}]`))"), 'header has Benchmarks, Study, Add files and More');
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('.ph')].map(p => p.querySelector('.ph-name').textContent + ':' + ['done', 'now', 'todo'].find(c => p.classList.contains(c)))"), ['Prepare:now', 'Learn:todo', 'Practice:todo', 'Prove:todo'], 'a fresh subject is in Prepare');
-  assert.equal(await evaluate("document.querySelector('.ph.now [data-qz-ph]').textContent"), 'Add questions', 'with topics but no questions, the next step is to write some');
+  await click('[data-ln-subject]');
+  await waitFor("document.querySelector('.ln-page-head h1')?.textContent === 'Chemistry' && !!document.querySelector('.lp-card h2')", 'subject page with its path');
+  assert.ok(await evaluate("['sprint', 'benchmarks', 'upload', 'menu'].every(a => !!document.querySelector(`.ln-page-head [data-ln=${a}]`))"), 'header has Sprint, Benchmarks, Add files and More');
+  assert.equal(await evaluate("document.querySelector('.lp-card .lp-do .lp-play').textContent.trim()"), 'Add files', 'a topic without a file and without questions offers a file first');
   assert.ok(await evaluate("document.querySelector('[data-qz-host]').hidden"), 'the workspace is closed until asked for');
   await shoot('quiz-0-subject');
   await click('.ln-page-head [data-ln="benchmarks"]');
   await waitFor("!document.querySelector('[data-qz-host]').hidden && !!document.querySelector('.qz-cycle .qz')", 'workspace open');
+  await waitFor("document.querySelectorAll('[data-qz-eval] .ph').length === 4", 'the four phases stand on Benchmarks');
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.ph')].map(p => p.querySelector('.ph-name').textContent + ':' + ['done', 'now', 'todo'].find(c => p.classList.contains(c)))"), ['Prepare:now', 'Learn:todo', 'Practice:todo', 'Prove:todo'], 'a fresh subject is in Prepare');
+  assert.equal(await evaluate("document.querySelector('.ph.now [data-qz-ph]').textContent"), 'Add questions', 'with topics but no questions, the next step is to write some');
   await pageTitle('Nothing tested yet');
   const covers = "(() => { const a = document.querySelector('[data-qz-host]').getBoundingClientRect(), b = document.getElementById('main-panel').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && Math.abs(a.left - b.left) < 2 && Math.abs(a.width - b.width) < 2 && Math.abs(a.height - b.height) < 2; })()";
   assert.ok(await evaluate(covers), 'the workspace covers the main panel');
@@ -172,7 +174,7 @@ async function main() {
   await click('.ln-page-head [data-ln="benchmarks"]');
   await waitFor("!document.querySelector('[data-qz-host]').hidden && /How this works/.test((document.querySelector('.qz') || {}).textContent || '')", 'the first-use hint is shown on a fresh subject');
   await shoot('quiz-0b-benchmarks');
-  step('subject page: four phases, header actions, Benchmarks opens and closes');
+  step('subject page: header actions, Benchmarks with the four phases opens and closes');
   await click('[data-qz="hint-dismiss"]');
   assert.ok(await evaluate("!/How this works/.test(document.querySelector('.qz').textContent)"), 'the hint is dismissible');
   step('first-use hint: shown once, dismissed, remembered');
@@ -334,8 +336,8 @@ async function main() {
   await shoot('quiz-5b-notes');
   await click('.focus-bar [data-qz="collapse"]');
   await waitFor("document.querySelector('[data-qz-host]').hidden && !document.body.classList.contains('focus-quiz')", 'back on the subject page');
-  await waitFor(`/^Pre-test done, \\d+ of ${n}$/.test(document.querySelector('.ph .ph-text').textContent) && document.querySelector('.ph.now .ph-name').textContent === 'Learn' && document.querySelector('.ph.now [data-qz-ph]').textContent === 'Start reading'`, 'the phases moved on: Prepare is done, Learn offers the note');
   await click('.ln-page-head [data-ln="benchmarks"]');
+  await waitFor(`!!document.querySelector('.ph.now') && /^Pre-test done, \\d+ of ${n}$/.test(document.querySelector('.ph .ph-text').textContent) && document.querySelector('.ph.now .ph-name').textContent === 'Learn' && document.querySelector('.ph.now [data-qz-ph]').textContent === 'Start reading'`, 'the phases moved on: Prepare is done, Learn offers the note');
   await waitFor("!!document.querySelector('[data-qz=\"notes\"]') && !!document.querySelector('.bm-test')", 'Benchmarks lists the targeted notes and the pre-test');
   // Practice exactly the missed questions.
   await click('.bm-test');
@@ -351,7 +353,8 @@ async function main() {
   await waitFor("!!document.querySelector('.qz-cycle [data-qz-sections]') && !document.body.classList.contains('focus-quiz')", 'out of the practice set');
   await click('.qz-bar [data-qz="collapse"]');
   await waitFor("document.querySelector('[data-qz-host]').hidden", 'subject page');
-  await click('.ln-page-head [data-ln="learn"]');
+  await click('.ln-page-head [data-ln="menu"]');
+  await click('.ln-menu [data-ln="learn"]');
   await waitFor("/Studying Ionic bonds/.test((document.querySelector('[data-ln-studying]') || {}).textContent || '') && !!document.querySelector('[data-qz-session=\"bar\"] [data-qz=\"study-start\"]')", 'study page with Start session');
   await click('[data-qz-session="bar"] [data-qz="study-start"]');
   await waitFor("!!document.querySelector('[data-qz-session=\"bar\"] [data-qz-study-time]')", 'study session started');
@@ -376,11 +379,11 @@ async function main() {
   await shoot('quiz-4b-study');
 
   await click('[data-ln="viewer-subject"]');
-  await waitFor("!!document.querySelector('.ln-page-head') && document.querySelectorAll('.ph').length === 4", 'back on the subject page');
+  await waitFor("!!document.querySelector('.ln-page-head') && !!document.querySelector('.lp-card')", 'back on the subject page');
 
   // Benchmarks: the level of every topic before and now, its skills, every test, and what the final exam asks for (D9).
   await click('.ln-page-head [data-ln="benchmarks"]');
-  await waitFor("document.querySelectorAll('.bm-row').length === 1 && document.querySelectorAll('.bm-skill').length === 4 && document.querySelectorAll('.bm-test').length === 1", 'one topic, four skills, one test');
+  await waitFor("!document.querySelector('[data-qz-host]').hidden && document.querySelectorAll('.bm-row').length === 1 && document.querySelectorAll('.bm-skill').length === 4 && document.querySelectorAll('.bm-test').length === 1", 'one topic, four skills, one test');
   assert.ok(await evaluate("/Ionic bonds: /.test(document.querySelector('.bm-row').getAttribute('aria-label')) && /Pre-test, /.test(document.querySelector('.bm-test').getAttribute('aria-label'))"), 'both charts say their numbers in words');
   const counted = await evaluate("document.querySelector('.bm-more').textContent");
   assert.match(counted, /1 study session, \d+ minutes?, [1-9]\d* notes? this cycle/, `study sessions and notes of this cycle are counted: ${counted}`);
@@ -510,11 +513,11 @@ async function main() {
   // Today (LS-027): where each subject continues, computed from its cycle, and no typed mastery percentage any more (LS-025).
   await click('.nav-item[data-go="home"]');
   await waitFor("!!document.querySelector('.today-page [data-card=\"learn\"] .t-next-row')", 'Today lists the subject');
-  await waitFor("/^Read your report/.test(document.querySelector('[data-ln-next]').textContent)", 'Continue learning says the next step of the cycle');
+  await waitFor("/^(Next: |Teach it: |\\d+ reviews? due|Ready for the final exam|Keep it fresh)/.test(document.querySelector('[data-ln-next]').textContent)", 'Continue learning says what comes next');
   assert.ok(await evaluate("/Chemistry/.test(document.querySelector('.t-next-row').textContent) && !/%/.test(document.querySelector('[data-card=\"learn\"]').textContent)"), 'the subject by name, no manual mastery percentage');
-  step('Today: Continue learning shows the next step of the cycle, no manual percentage');
+  step('Today: Continue learning shows what comes next, no manual percentage');
   await click('.t-next-row');
-  await waitFor("document.querySelector('.ln-page-head h1')?.textContent === 'Chemistry' && document.querySelectorAll('.ph').length === 4", 'the row opens the subject page');
+  await waitFor("document.querySelector('.ln-page-head h1')?.textContent === 'Chemistry'", 'the row opens the subject page');
   await click('.ln-page-head [data-ln="benchmarks"]');
   await waitFor("!document.querySelector('[data-qz-host]').hidden && document.querySelectorAll('.bm-test').length >= 2", 'Benchmarks open again, with every test');
   // Next cycle: a new journey whose statistics start at zero; the old one stays.

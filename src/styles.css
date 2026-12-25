@@ -62,11 +62,11 @@
 * { box-sizing: border-box; scrollbar-width: none; -ms-overflow-style: none; }
 *::-webkit-scrollbar { width: 0; height: 0; display: none; }
 /* Areas that scroll show a thin bar, so it is clear there is more. It sits in the area's own padding and brightens on hover. */
-.main-panel, .chat-messages, .chat-start-body, .out-body, .search-results, .eco-pane-body, .ln-panel { scrollbar-width: auto; }
-:is(.main-panel, .chat-messages, .chat-start-body, .out-body, .search-results, .eco-pane-body, .ln-panel)::-webkit-scrollbar { display: block; width: 8px; }
+.main-panel, .chat-messages, .chat-start-body, .out-body, .search-results, .eco-pane-body { scrollbar-width: auto; }
+:is(.main-panel, .chat-messages, .chat-start-body, .out-body, .search-results, .eco-pane-body)::-webkit-scrollbar { display: block; width: 8px; }
 .t-tiles::-webkit-scrollbar { display: block; height: 8px; }
-:is(.main-panel, .chat-messages, .chat-start-body, .out-body, .search-results, .eco-pane-body, .ln-panel)::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 6px; background: rgb(from var(--text) r g b / .16) padding-box; }
-:is(.main-panel, .chat-messages, .chat-start-body, .out-body, .search-results, .eco-pane-body, .ln-panel)::-webkit-scrollbar-thumb:hover { background-color: rgb(from var(--text) r g b / .34); }
+:is(.main-panel, .chat-messages, .chat-start-body, .out-body, .search-results, .eco-pane-body)::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 6px; background: rgb(from var(--text) r g b / .16) padding-box; }
+:is(.main-panel, .chat-messages, .chat-start-body, .out-body, .search-results, .eco-pane-body)::-webkit-scrollbar-thumb:hover { background-color: rgb(from var(--text) r g b / .34); }
 .main-panel::-webkit-scrollbar-track { margin: 16px 0; }
 /* Project covers run to both edges of the panel, so that page keeps no room for a bar and shows none. */
 .main-panel:has(.pj-root) { scrollbar-width: none; scrollbar-gutter: auto; padding-right: var(--page-x); }

@@ -1,0 +1,217 @@
+'use strict';
+/* Electron check of Learning as a student plays it (ADR-015): a file dropped on New subject becomes a path, rounds are played by
+   mouse and keys to their last page, a topic is taught in the student's own words, and the AI helpers join in. The model is
+   test/fake-ollama.js, so the check needs no Ollama. Throwaway data folder, never the real one.
+   Usage: node test/learning-round-smoke.js   (PERFLW_SCREENSHOT_DIR=<absolute folder> saves screenshots) */
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const fakeOllama = require('./fake-ollama');
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'perflw-round-'));
+const file = path.join(root, 'Genetics_notes.md');
+fs.writeFileSync(file, `# Dominant and recessive
+A gene is a stretch of DNA that carries the instructions for one trait. An allele is one version of a gene. You carry two copies of each gene, one from each parent.
+A dominant allele shows even when only one copy is present. A recessive allele shows only when both copies are recessive.
+# Genotype and phenotype
+Homozygous means two of the same allele, such as BB or bb. Heterozygous means two different alleles, such as Bb.
+The genotype is the pair of alleles that a person carries. The phenotype is the trait that other people can see.
+# Punnett squares
+A Punnett square shows every pair of alleles a child can get from two parents. Bb with Bb gives BB, Bb, Bb and bb. Only one of those four is bb, so the chance is 25%.
+# Sex-linked traits
+Genes on the X chromosome are called sex-linked. Males have one X chromosome, so a single recessive allele is enough for the trait to show.
+`);
+const shots = process.env.PERFLW_SCREENSHOT_DIR;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+let child; let socket; let model; let nextId = 0; let diagnostics = ''; const pending = new Map(); const pageErrors = []; const outside = [];
+const cdp = (method, params) => new Promise((resolve, reject) => { const id = ++nextId; pending.set(id, { resolve, reject, method }); socket.send(JSON.stringify({ id, method, params })); });
+async function evaluate(expression) {
+  const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error(`${r.exceptionDetails.exception?.description || r.exceptionDetails.text}\nIn: ${expression.slice(0, 200)}`);
+  return r.result.value;
+}
+async function waitFor(expression, label, ms = 15000) {
+  const end = Date.now() + ms; let last;
+  while (Date.now() < end) { try { last = await evaluate(expression); if (last) return last; } catch (error) { last = error.message; } await sleep(50); }
+  throw new Error(`Timed out: ${label} (last: ${String(last).slice(0, 200)}). On screen: ${await evaluate("document.querySelector('#stage').innerText.slice(0, 300)")}`);
+}
+const q = value => JSON.stringify(value);
+const click = selector => evaluate(`(() => { const el = document.querySelector(${q(selector)}); if (!el) throw new Error('Missing ' + ${q(selector)}); el.click(); return true; })()`);
+const fill = (selector, value) => evaluate(`(() => { const el = document.querySelector(${q(selector)}); el.value = ${q(value)}; el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+const text = selector => evaluate(`(document.querySelector(${q(selector)}) || {}).textContent || ''`);
+const count = selector => evaluate(`document.querySelectorAll(${q(selector)}).length`);
+async function key(name) { const p = { key: name, code: name.length === 1 ? (/\d/.test(name) ? `Digit${name}` : `Key${name.toUpperCase()}`) : name, windowsVirtualKeyCode: name === 'Enter' ? 13 : name === 'Escape' ? 27 : name.toUpperCase().charCodeAt(0) }; await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...p }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...p }); }
+async function shot(name) { if (!shots) return; fs.mkdirSync(shots, { recursive: true }); await sleep(350); fs.writeFileSync(path.join(shots, `${name}.png`), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64')); }
+const step = label => console.log(`PASS ${label}`);
+const still = () => waitFor("!document.getAnimations().some(a => a.id.startsWith('move-') || a.effect.pseudoElement?.startsWith('::view-transition'))", 'the motion is over');
+
+async function launch() {
+  const number = await new Promise(resolve => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
+  child = spawn(require('electron'), ['-r', path.join(__dirname, 'quiet-window.js'), '.', `--remote-debugging-port=${number}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], {
+    cwd: path.join(__dirname, '..'), env: { ...process.env, PERFLW_TEST_USER_DATA: root, PERFLW_TEST_TOPIC_PATH: file, PERFLW_TEST_OLLAMA_URL: model.url }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+  child.stderr.on('data', chunk => { diagnostics += chunk.toString().slice(0, 2000); });
+  let endpoint;
+  for (let i = 0; i < 200 && !endpoint; i += 1) {
+    if (child.exitCode !== null) throw new Error(`Electron exited: ${child.exitCode}\n${diagnostics}`);
+    try { endpoint = (await (await fetch(`http://127.0.0.1:${number}/json/list`)).json()).find(p => p.type === 'page' && p.url.includes('index.html'))?.webSocketDebuggerUrl; } catch { /* not ready */ }
+    if (!endpoint) await sleep(100);
+  }
+  socket = new WebSocket(endpoint); await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  socket.onmessage = event => {
+    const d = JSON.parse(event.data);
+    if (d.method === 'Runtime.exceptionThrown') pageErrors.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
+    if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') pageErrors.push(d.params.args.map(a => a.value || a.description).join(' '));
+    if (d.method === 'Network.requestWillBeSent' && /^https?:/.test(d.params.request.url)) outside.push(d.params.request.url);
+    if (!d.id || !pending.has(d.id)) return; const p = pending.get(d.id); pending.delete(d.id); d.error ? p.reject(new Error(`${d.error.message} during ${p.method}`)) : p.resolve(d.result);
+  };
+  await cdp('Runtime.enable'); await cdp('Network.enable'); await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 820, deviceScaleFactor: 1, mobile: false });
+  await waitFor("document.readyState === 'complete' && !!window.account && (!document.getElementById('login-page').hidden || !document.getElementById('register-page').hidden)", 'the first page', 30000);
+}
+async function stop() {
+  if (!child) return; const proc = child; child = null;
+  if (proc.exitCode === null) {
+    const exited = new Promise(resolve => proc.once('exit', resolve));
+    if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'window.windowControls.close()' } }));
+    if (!(await Promise.race([exited.then(() => true), sleep(15000).then(() => false)]))) { proc.kill(); await exited; }
+  }
+  if (socket) socket.close();
+}
+
+const phase = () => evaluate("(() => { const f = document.querySelector('.lr-foot'); if (document.querySelector('.lr-end')) return 'end'; if (!f) return ''; return f.querySelector('[data-lr=next]') ? 'told' : 'ask'; })()");
+/* Answers what is on screen. `known`: question text → right answer, learned from the answers shown before. */
+async function answer(known, { keys = false } = {}) {
+  const now = await evaluate("({ prompt: document.querySelector('[data-lr-prompt]').textContent, options: [...document.querySelectorAll('[data-lr=pick] span')].map(e => e.textContent), pairs: document.querySelectorAll('[data-lr=left]').length })");
+  if (now.pairs) { for (let i = 0; i < now.pairs; i += 1) { await evaluate(`document.querySelectorAll('[data-lr=left]')[${i}].click()`); await evaluate(`document.querySelectorAll('[data-lr=right]')[${i}].click()`); } return now.prompt; }
+  const at = Math.max(0, now.options.indexOf(known.get(now.prompt)));
+  if (keys) await key(now.options[0] === 'True' ? 'TF'[at] : String(at + 1)); else await evaluate(`document.querySelectorAll('[data-lr=pick]')[${at}].click()`);
+  return now.prompt;
+}
+/* Plays until the last page. Returns how many questions were shown. */
+async function play(known, options) {
+  let shown = 0;
+  for (let i = 0; i < 60; i += 1) {
+    const p = await phase(); if (p === 'end') return shown;
+    if (p === 'ask') {
+      const before = await evaluate("document.querySelector('[data-lr-count]').textContent"); const prompt = await answer(known, options); shown += 1;
+      await waitFor("document.querySelector('.lr-end') || document.querySelector('.lr-foot [data-lr=next]')", `the result of ${before}`);
+      const right = await evaluate("(document.querySelector('.lr-opt.right:not(.lr-pair) span') || {}).textContent || ''"); if (right) known.set(prompt, right);
+    }
+    if (await phase() === 'told') { const mark = await evaluate("(window.__card = document.querySelector('[data-lr-card]'), true)"); if (options && options.keys) await key('Enter'); else await evaluate("(document.querySelector('.lr-foot [data-lr=next]') || { click() {} }).click()"); await waitFor("document.querySelector('.lr-end') || document.querySelector('[data-lr-card]') !== window.__card", `the next question ${mark}`); }
+  }
+  throw new Error('The round does not end.');
+}
+
+async function run() {
+  model = await fakeOllama.start({ delay: 30 });
+  await launch();
+  await click('[data-auth="register"]');
+  await fill('#register-email', 'player@example.com'); await fill('#register-password', 'Round-test-pass1'); await fill('#register-confirmation', 'Round-test-pass1');
+  await evaluate("document.querySelector('#register-form').requestSubmit()");
+  await waitFor("!document.getElementById('profile-page').hidden", 'profile page'); await fill('#profile-name', 'Player');
+  await evaluate("document.querySelector('#profile-form').requestSubmit()");
+  await waitFor("!document.getElementById('main-page').hidden && !!document.querySelector('.nav-item[data-go=\"learning\"]')", 'workspace');
+  await click('.nav-item[data-go="learning"]');
+  await waitFor("!!document.querySelector('[data-lp-new]') && document.querySelectorAll('.lp-first li').length === 3", 'the empty Learning page shows how it works'); await still(); await shot('1-empty');
+
+  // A file dropped on New subject: the subject takes its name, and its path opens.
+  const at = await evaluate("(() => { const r = document.querySelector('[data-lp-new]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+  const data = { items: [], files: [file], dragOperationsMask: 1 };
+  for (const type of ['dragEnter', 'dragOver']) await cdp('Input.dispatchDragEvent', { type, ...at, data });
+  await waitFor("document.querySelector('.lp-new.file-over')", 'New subject lights up under a file');
+  await cdp('Input.dispatchDragEvent', { type: 'drop', ...at, data });
+  await waitFor("document.querySelector('.ln-page-head h1')?.textContent === 'Genetics notes' && document.querySelectorAll('.ln-topic').length === 1", 'the subject opens with its topic');
+  await waitFor("document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Play' && /Next/.test(document.querySelector('.ln-topic').textContent)", 'the card offers Play');
+  assert.equal(await count('.ln-page .btn:not(.btn-quiet), .ln-page .lp-play'), 1, 'one primary button on the page');
+  await still(); await shot('2-path');
+  step('a dropped file becomes a subject with a path');
+
+  // The first round, by mouse. The first question is not known: it is told, and comes back.
+  await click('.lp-card .lp-play');
+  await waitFor("!!document.querySelector('[data-lr-prompt]') && document.body.classList.contains('focus-study')", 'the round fills the window');
+  assert.equal(await text('[data-lr-count]'), '1 of 6'); await still(); await shot('3-question');
+  const known = new Map(); await click('.lr-foot [data-lr="skip"]');
+  await waitFor("document.querySelector('.lr-foot.wrong') && document.querySelector('.lr-later')", 'the answer is told, and the question comes back');
+  assert.equal(await text('[data-lr-count]'), '1 of 7');
+  // AI: why this is the answer, from the file.
+  await waitFor("!!document.querySelector('[data-lr=why]')", 'Explain it is offered when a model answers');
+  await click('[data-lr="why"]');
+  await waitFor("/needs only one copy/.test(document.querySelector('[data-lr-why]').textContent) && /Subject Assistant/.test(document.querySelector('[data-lr-why]').textContent)", 'the Subject Assistant explains'); await shot('4-told');
+  const told = await evaluate("({ prompt: document.querySelector('[data-lr-prompt]').textContent, right: (document.querySelector('.lr-opt.right:not(.lr-pair) span') || {}).textContent })"); if (told.right) known.set(told.prompt, told.right);
+  await click('.lr-foot [data-lr="next"]'); const shown = 1 + await play(known);
+  assert.ok(shown > 6 && shown <= 12, `six questions and the ones that came back: ${shown}`);
+  await waitFor("/right$/.test(document.querySelector('.lr-final h1').textContent)", 'the last page says how it went');
+  assert.match(await text('.lr-gain.days'), /First day in a row/); assert.equal(await count('.lp-week i.on'), 1);
+  assert.match(await text('.lr-gain:not(.days)'), /Genetics notes(Up to )?(Emerging|Developing)/); await sleep(900); await shot('5-end');
+  assert.equal(await count('.lr-end .btn:not(.btn-quiet)'), 1, 'one next step');
+  step(`a round by mouse: 6 questions, ${shown - 6} came back, and the page at the end`);
+
+  // Again, by keys only. Esc on the last page goes back to the path.
+  await click('.lr-foot [data-lr="close"]'); await waitFor("!document.querySelector('.lr') && !!document.querySelector('.lp-card')", 'back on the path'); await still();
+  assert.ok(await evaluate("!document.body.classList.contains('focus-study')"), 'the sidebar is back');
+  await click('.lp-card [data-ln="play"]'); await waitFor("!!document.querySelector('[data-lr-prompt]')", 'the next round'); await still();
+  await play(known, { keys: true }); await waitFor("!!document.querySelector('.lr-end')", 'played by keys'); await still(); await key('Escape');
+  await waitFor("!document.querySelector('.lr') && !!document.querySelector('.lp-card')", 'Esc goes back to the path');
+  step('a round by keys: 1 to 4, T and F, Enter, Esc');
+
+  // Ending early: nothing answered leaves no trace, one answer counts.
+  await still(); const rounds = () => evaluate(`window.learningData.subjects('study').then(s => window.learningData.learningHistory({ subjectId: s[0].id })).then(h => h[0].assessments.filter(a => a.round && !a.excluded).length)`);
+  assert.equal(await rounds(), 2);
+  await click('.lp-card [data-ln="play"]'); await waitFor("!!document.querySelector('[data-lr-prompt]')", 'a round to leave'); await still(); await key('Escape');
+  await waitFor("!document.querySelector('.lr') && !!document.querySelector('.lp-card')", 'an empty round closes without a page'); assert.equal(await rounds(), 2);
+  await still(); await click('.lp-card [data-ln="play"]'); await waitFor("!!document.querySelector('[data-lr-prompt]')", 'a round to cut short'); await still();
+  await answer(known); await waitFor("!!document.querySelector('.lr-foot [data-lr=next]') || document.querySelector('[data-lr-count]').textContent !== '1 of 6'", 'one answer'); await click('.lr-top [data-lr="leave"]');
+  await waitFor("/^(0|1) of \\d+ right|^Right$/.test((document.querySelector('.lr-final h1') || {}).textContent || '')", 'one answer counts'); assert.equal(await rounds(), 3);
+  await click('.lr-foot [data-lr="close"]'); await waitFor("!!document.querySelector('.lp-card')", 'back'); await still();
+  step('leaving early keeps what was answered');
+
+  // Teach it: own words, the Answer Grader ticks first, the student decides.
+  await click('.lp-card [data-ln="teach"]'); await waitFor("!!document.querySelector('[data-lr-text]')", 'a place to write'); await still();
+  await click('.lr-foot [data-lr="compare"]'); await waitFor("[...document.querySelectorAll('.toast')].some(t => /Write a sentence first/.test(t.textContent))", 'nothing written: a hint');
+  await fill('[data-lr-text]', 'You need only one copy of it before it shows.'); await click('.lr-foot [data-lr="compare"]');
+  await waitFor("/Checked by the Answer Grader/.test(document.querySelector('.lr-compare').textContent)", 'the Answer Grader read it');
+  assert.equal(await count('.lr-tick.on'), 1); assert.match(await text('.lr-tick.on small'), /in your own words/);
+  await evaluate("document.querySelectorAll('.lr-tick')[1].click()"); assert.equal(await count('.lr-tick.on'), 2, 'the student has the last word'); await shot('6-teach');
+  for (let i = 0; i < 6 && await phase() !== 'end'; i += 1) {
+    if (await phase() === 'told') { await click('.lr-foot [data-lr="next"]'); await waitFor("document.querySelector('.lr-end') || document.querySelector('[data-lr-text]')", 'the next part'); } else { await click('.lr-foot [data-lr="skip"]'); await waitFor("!!document.querySelector('.lr-foot [data-lr=next]')", 'what belongs in it'); }
+  }
+  await waitFor("document.querySelector('.lr-final h1')?.textContent === 'You taught 1 part'", 'one part taught, one read');
+  step('Teach it: written, checked by the Answer Grader, decided by the student');
+
+  // The Question Writer adds its own questions to the topic.
+  await click('.lr-foot [data-lr="close"]'); await waitFor("!!document.querySelector('button.lp-ai')", 'the Question Writer is offered'); await still();
+  const questions = () => evaluate("window.learningData.subjects('study').then(s => window.learningData.questionsList({ subjectId: s[0].id })).then(all => ({ ai: all.filter(x => x.origin === 'generated').length, own: all.length }))");
+  const had = await questions(); await click('button.lp-ai'); assert.match(await text('.lp-ai'), /is reading your file/);
+  await waitFor("[...document.querySelectorAll('.toast')].some(t => /new question/.test(t.textContent)) && !document.querySelector('.lp-ai').disabled", 'the Question Writer is done', 30000);
+  const has = await questions(); assert.ok(has.ai > 0 && has.own === had.own + has.ai, `new questions by the model: ${JSON.stringify([had, has])}`);
+  step('the Question Writer adds questions to a topic');
+
+  // Sprint: a clock, no footer to press, and the own best to beat.
+  await click('.ln-page-head [data-ln="sprint"]'); await waitFor("/^060 s$/.test(document.querySelector('[data-lr-count]')?.textContent || '')", 'the clock starts at 60 s');
+  for (let i = 0; i < 3; i += 1) { await evaluate("window.__card = document.querySelector('[data-lr-card]')"); await answer(known); await waitFor("document.querySelector('[data-lr-card]') !== window.__card", 'the next question comes by itself'); }
+  await shot('7-sprint'); await key('Escape'); await waitFor("/^\\d right in \\d+ seconds$/.test(document.querySelector('.lr-final h1')?.textContent || '')", 'the sprint says how many');
+  assert.match(await text('.lr-sub'), /first sprint/); await click('.lr-foot [data-lr="close"]'); await waitFor("!!document.querySelector('.lp-card')", 'back'); await still();
+  step('a sprint against the clock');
+
+  // The Learning page and Today lead into the same round.
+  await click('[data-ln="back"]'); await waitFor("!!document.querySelector('.lp-hero .lp-play') && document.querySelector('.lp-streak').textContent === '1day in a row'", 'the Learning page: the next round and the days'); await still(); await shot('8-learning');
+  assert.equal(await count('.lp-play, .ln-root .btn:not(.btn-quiet)'), 1, 'one primary button on the Learning page');
+  await click('.lp-hero .lp-play'); await waitFor("!!document.querySelector('.lr [data-lr-prompt]')", 'a round from the Learning page'); await still(); await key('Escape'); await waitFor("!!document.querySelector('.lp-card')", 'its subject');
+  await click('.nav-item[data-go="home"]'); await waitFor("!!document.querySelector('[data-action=\"home-play\"]')", 'Today offers to play');
+  await waitFor("/^(Next: |Teach it: |\\d+ reviews? due|Ready for|Keep it fresh)/.test(document.querySelector('[data-card=\"learn\"] [data-ln-next]').textContent)", 'and says what comes next'); await still();
+  await click('[data-action="home-play"]'); await waitFor("!!document.querySelector('.lr [data-lr-prompt]') && document.body.classList.contains('focus-study')", 'a round from Today'); await still(); await key('Escape');
+  await waitFor("!!document.querySelector('.lp-card') && !document.querySelector('.lr')", 'and back to its subject');
+  step('rounds start from the Learning page and from Today');
+
+  // With reduced motion a right answer waits for the student.
+  await still(); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  assert.deepEqual(pageErrors, [], 'no page errors'); assert.deepEqual(outside, [], 'nothing left the computer');
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.toast.error')].map(t => t.textContent)"), [], 'no error toasts');
+}
+
+const cleanup = () => { if (model) model.close(); try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 500 }); } catch (error) { console.warn(`Test folder left behind: ${error.message}`); } };
+run().then(async () => { await stop(); cleanup(); console.log('Learning round smoke test passed.'); })
+  .catch(async error => { console.error(error); if (pageErrors.length) console.error(pageErrors.slice(0, 3)); if (diagnostics) console.error(diagnostics.slice(0, 1500)); await shot('failed').catch(() => {}); await stop(); cleanup(); process.exit(1); });

@@ -580,9 +580,10 @@ async function run() {
   await waitFor("document.querySelector('.progress span')?.textContent === '1 of 3 done today'", 'routine progress');
   await screenshot('06-routine');
 
-  // Learning: subjects per profile, pockets with ⋯ edit/delete, click = preview panel, double-click = subject page
+  // Learning: subjects per profile, cards with ⋯ edit/delete, a click opens the subject's path
   await view('learning');
   await waitFor("document.querySelector('.ln-head h1')?.textContent === 'Learning' && document.querySelector('[data-ln=\"profile\"]')?.textContent === 'study'", 'learning page with study profile');
+  assert.equal(await count('.lp-first li'), 3, 'an empty Learning page shows the three steps');
   assert.equal(await count('.nav-item[data-go="learning"] .nav-item-tag'), 0, 'the menu names the profile only when it is not Study');
   assert.equal(await count('[data-ln-subject]'), 0);
   await screenshot('06b-learning-empty');
@@ -599,8 +600,7 @@ async function run() {
   await screenshot('06c-learning-dialog');
   await submit('[data-ln-form]');
   await waitFor("!document.querySelector('[data-ln-form]') && document.querySelectorAll('[data-ln-subject]').length === 1", 'subject pocket created');
-  await waitFor("document.querySelector('.ln-panel .ln-name')?.textContent.trim() === 'Calculus'", 'new subject previewed');
-  assert.ok((await text('.ln-panel-body')).includes('Not assessed yet'), 'a new subject has no assessment evidence yet');
+  await waitFor("document.querySelector('[data-ln-next]')?.textContent === 'Add a file to start'", 'the card says what comes next');
   // Mastery and time are computed (ADR-006, D2): the edit panel no longer types them, and an old manual value stays read-only and labelled.
   const subjectId = await evaluate("document.querySelector('[data-ln-subject]').dataset.lnSubject");
   await evaluate(`window.learningData.updateSubject(${q(subjectId)}, { mastery: 42, minutes: 200 })`);
@@ -609,28 +609,21 @@ async function run() {
   await waitFor("document.querySelector('#ln-dialog-title')?.textContent === 'Edit Subject' && !!document.querySelector('[data-ln-form] [name=\"description\"]')", 'edit panel');
   assert.equal(await count('[data-ln-form] [name="mastery"], [data-ln-form] [name="hours"], [data-ln-form] [name="minutes"]'), 0, 'the edit panel no longer edits mastery or time');
   await submit('[data-ln-form]');
-  await waitFor("!document.querySelector('[data-ln-form]') && (document.querySelector('.ln-panel-body')?.textContent || '').includes('Earlier self-estimate (entered manually)')", 'subject saved; the old value is shown as an earlier self-estimate');
-  const meta = await text('.ln-panel-body');
-  for (const part of ['Major', '42% mastery', '3h 20m spent', 'Limits, derivatives and integrals.', 'Topics', 'Levels']) assert.ok(meta.includes(part), `Preview shows ${part}`);
-  assert.ok(await evaluate("getComputedStyle(document.querySelector('.ln-panel .ln-cover-art')).backgroundImage.startsWith('url(\"perflw-image://')"), 'Preview cover uses the subject image');
-  await screenshot('06d-learning-preview');
-  // Learn in the preview opens the subject page; Study there with no topics yet: a hint to upload, no viewer
-  await click('.ln-panel [data-ln="open-subject"]');
-  await waitFor("document.querySelector('.ln-page-head h1')?.textContent === 'Calculus'", 'Learn opens the subject page');
-  await click('.ln-page-head [data-ln="learn"]');
-  await waitFor("[...document.querySelectorAll('.toast')].some(t => t.textContent.includes('Upload your notes here first'))", 'Study without topics points to Upload topics');
-  assert.equal(await count('.ln-viewer'), 0, 'no viewer without topics');
+  await waitFor("!document.querySelector('[data-ln-form]')", 'subject saved');
+  await click('[data-ln-subject]');
+  await waitFor("document.querySelector('.ln-page-head h1')?.textContent === 'Calculus' && document.querySelector('.ln-page-head').textContent.includes('Earlier self-estimate (entered manually)')", 'a click opens the subject; the old value is shown as an earlier self-estimate');
+  const meta = await text('.ln-page-head');
+  for (const part of ['42% mastery', '3h 20m spent', 'Limits, derivatives and integrals.']) assert.ok(meta.includes(part), `The subject page shows ${part}`);
   await click('[data-ln="back"]');
   await waitFor("!!document.querySelector('[data-ln-subject]')", 'back to subjects');
-  if (!(await evaluate("!!document.querySelector('.ln-panel')"))) { await evaluate("document.querySelector('[data-ln-subject]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))"); await waitFor("!!document.querySelector('.ln-panel')", 'preview again'); }
-  // Toggle the panel closed, then click once to preview again
-  await click('[data-ln="close-panel"]');
-  await waitFor("!document.querySelector('.ln-panel') && !document.querySelector('.ln-layout').classList.contains('with-panel')", 'preview closed');
-  await evaluate("document.querySelector('[data-ln-subject]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))");
-  await waitFor("!!document.querySelector('.ln-panel') && document.querySelector('[data-ln-subject]').classList.contains('selected')", 'single click previews');
-  // Double-click opens the whole subject as a page; Back returns
-  await evaluate("(() => { const el = document.querySelector('[data-ln-subject]'); el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 })); })()");
-  await waitFor("document.querySelector('.ln-page-head h1')?.textContent === 'Calculus'", 'double click opens subject page');
+  assert.ok(await evaluate("getComputedStyle(document.querySelector('[data-ln-subject] .ln-thumb')).backgroundImage.startsWith('url(\"perflw-image://')"), 'the card uses the subject image');
+  await screenshot('06d-learning-subjects');
+  // ⋯, Read the files, with no topics yet: a hint to upload, no viewer
+  await click('[data-ln="menu"]');
+  await click('.ln-menu [data-ln="learn"]');
+  await waitFor("[...document.querySelectorAll('.toast')].some(t => t.textContent.includes('Upload your notes here first'))", 'Reading without topics points to Add files');
+  assert.equal(await count('.ln-viewer'), 0, 'no viewer without topics');
+  await waitFor("document.querySelector('.ln-page-head h1')?.textContent === 'Calculus'", 'the subject page is open');
   await screenshot('06e-learning-page');
   // Topics: upload (button and file drop), milestones, numbering, drag to reorder, keyboard move/level, rename, delete
   await waitFor("!!document.querySelector('.ln-topics [data-ln=\"upload\"]') && !(document.querySelector('.ln-topics .ln-soon')?.textContent || '').includes('Loading')", 'topics loaded');
@@ -851,41 +844,30 @@ async function run() {
   await waitFor("!!document.querySelector('.ln-grid') && !document.querySelector('.ln-viewer')", 'Learning returns to the subjects');
   await click('[data-ln="create"]'); await click('[data-ln="cancel"]'); // dialog still opens and closes after the viewer
   await waitFor("!document.querySelector('[data-ln-form]')");
-  await evaluate("document.querySelector('[data-ln-subject]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); true");
-  await waitFor("!!document.querySelector('.ln-panel .ln-mini-topics')", 'preview panel back');
-  await evaluate("[...document.querySelectorAll('.ln-mini-open')].find(b => b.textContent === '2Week 1 notes').click(); true");
-  await waitFor("document.querySelector('.ln-nav-topic.active')?.textContent === '2Week 1 notes'", 'a topic in the preview panel opens the viewer');
+  assert.equal(await count('[data-ln-subject] .lp-mini i'), 3, 'the card has one mark per topic');
+  await screenshot('06i-learning-subject-topics');
+  // ⋯, Read the files, opens the first topic; the topic's card opens the chosen one
+  await click('[data-ln="menu"]');
+  await click('.ln-menu [data-ln="learn"]');
+  await waitFor("document.querySelector('.ln-nav-topic.active')?.textContent === '1Week 2 notes'", 'Read the files opens the first topic');
+  await click('[data-ln="viewer-subject"]');
+  await waitFor("!!document.querySelector('.lp-card h2')", 'the card of the chosen topic');
+  await evaluate("[...document.querySelectorAll('.ln-topic')].find(r => r.textContent.includes('Week 1 notes')).click(); true");
+  await waitFor("document.querySelector('.lp-card h2').textContent === 'Week 1 notes'", 'a click on a topic shows its card');
+  await click('.lp-card [data-ln="topic-open"]');
+  await waitFor("document.querySelector('.ln-nav-topic.active')?.textContent === '2Week 1 notes'", 'Read opens the chosen topic');
   await click('[data-ln="viewer-subject"]');
   await waitFor("!!document.querySelector('.ln-page-head')");
-  await click('[data-ln="back"]');
-  await waitFor("!!document.querySelector('.ln-grid')", 'back to subjects');
-  await waitFor("document.querySelectorAll('.ln-panel .ln-mini-topics li').length === 4", 'preview lists the topics');
-  assert.ok((await text('.ln-panel .ln-mini-topics')).includes('1.1Unit notes PDF'), 'preview shows numbers');
-  await screenshot('06i-learning-preview-topics');
-  // Learn opens the subject page; Study there opens the first topic in the viewer
-  await click('.ln-panel [data-ln="open-subject"]');
-  await waitFor("!!document.querySelector('.ln-page-head [data-ln=\"learn\"]')", 'Learn opens the subject page');
-  await click('.ln-page-head [data-ln="learn"]');
-  await waitFor("document.querySelector('.ln-nav-topic.active')?.textContent === '1Week 2 notes'", 'Learn opens the first topic');
-  await click('[data-ln="viewer-subject"]');
-  await waitFor("!!document.querySelector('.ln-page-head [data-ln=\"back\"]')");
-  await click('[data-ln="back"]');
-  await waitFor("!!document.querySelector('.ln-grid')", 'back to subjects after Learn');
-  // With a topic left open, the panel's name and cover still lead to the subject page (not the viewer)
-  await click('.ln-panel .ln-cover-open');
-  await waitFor("document.querySelector('.ln-page-head h1')?.textContent === 'Calculus' && !document.querySelector('.ln-viewer')", 'cover opens the subject page');
-  // The subject page has its own Learn button: it opens the first topic
-  await click('.ln-page-head [data-ln="learn"]');
-  await waitFor("document.querySelector('.ln-nav-topic.active')?.textContent === '1Week 2 notes'", 'page Learn opens the first topic');
-  await click('[data-ln="viewer-subject"]');
-  await waitFor("!!document.querySelector('.ln-page-head')");
-  await screenshot('06n-learning-page-learn');
+  await click('[data-ln="stop-final"]');
+  await waitFor("document.querySelector('.lp-card h2').textContent === 'Final exam'", 'the last stop is the final exam');
+  await screenshot('06n-learning-path');
   // The sidebar's Learning item always leads to the main page: from a subject page, from the viewer, and from another page
-  const openSubjectPage = async () => { await evaluate("(() => { const el = document.querySelector('[data-ln-subject]'); el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return true; })()"); await waitFor("!!document.querySelector('.ln-page-head')", 'subject page'); };
+  const openSubjectPage = async () => { await click('[data-ln-subject]'); await waitFor("!!document.querySelector('.ln-page-head')", 'subject page'); };
   await click('.nav-item[data-go="learning"]');
   await waitFor("!!document.querySelector('.ln-grid') && !document.querySelector('.ln-page-head')", 'sidebar Learning leaves the subject page');
   await openSubjectPage();
-  await click('.ln-page-head [data-ln="learn"]');
+  await evaluate("document.querySelector('.ln-topic').click(); true");
+  await click('.lp-card [data-ln="topic-open"]');
   await waitFor("!!document.querySelector('.ln-viewer')", 'viewer open');
   await click('.nav-item[data-go="learning"]');
   await waitFor("!!document.querySelector('.ln-grid') && !document.querySelector('.ln-viewer')", 'sidebar Learning leaves the viewer');
@@ -894,10 +876,6 @@ async function run() {
   await click('.nav-item[data-go="learning"]');
   await waitFor("!!document.querySelector('.ln-grid') && !document.querySelector('.ln-page-head')", 'sidebar Learning from another page shows the main page');
   await openSubjectPage();
-  await click('[data-ln="back"]');
-  await waitFor("!!document.querySelector('.ln-panel .ln-name-link')");
-  await click('.ln-panel .ln-name-link');
-  await waitFor("!!document.querySelector('.ln-page-head') && !document.querySelector('.ln-viewer')", 'name opens the subject page');
   await click('[data-ln="back"]');
   await waitFor("!!document.querySelector('.ln-grid')");
   // ⋯ → Edit
@@ -912,7 +890,7 @@ async function run() {
   await waitFor("document.querySelector('.ln-pocket-title')?.textContent === 'Calculus II'", 'subject renamed');
   // Profile switch: personal has its own (empty) subject list; study keeps Calculus II
   await click('[data-ln="profile"]');
-  await waitFor("document.querySelector('[data-ln=\"profile\"]')?.textContent === 'personal' && !!document.querySelector('.ln-hint') && document.querySelectorAll('[data-ln-subject]').length === 0", 'personal profile');
+  await waitFor("document.querySelector('[data-ln=\"profile\"]')?.textContent === 'personal' && !!document.querySelector('.lp-first') && document.querySelectorAll('[data-ln-subject]').length === 0", 'personal profile');
   assert.equal(await text('.nav-item[data-go="learning"] .nav-item-tag'), 'personal', 'the menu follows the profile');
   await click('[data-ln="profile"]');
   await waitFor("document.querySelector('[data-ln=\"profile\"]')?.textContent === 'study' && document.querySelectorAll('[data-ln-subject]').length === 1", 'back to study');
@@ -1047,14 +1025,15 @@ async function run() {
   await waitFor(`${todo('Buy paints')}?.classList.contains('done') === false`, 'project task unticked on Today');
   assert.equal(await text('[data-card="routine"] .t-count'), '1 of 3', 'the routine shows its count');
   assert.equal(await count('[data-card="learn"] .t-next-row'), 1, 'the subject to continue with');
-  // Start focus runs a timer named after what is going on, and Stop ends it
+  // Start focus runs a timer named after what is going on (at 2 PM that is the design review above), and Stop ends it
+  const planned = await evaluate("window.workspaceData.events().then(list => list.map(e => e.id))");
   await click('[data-action="focus-start"]');
   await waitFor("!!document.querySelector('[data-action=\"focus-stop\"] [data-focus-time]')", 'focus timer runs on Today');
   await sleep(1100); // a focus session needs at least one second
   await click('[data-action="focus-stop"]');
   await waitFor("!!document.querySelector('[data-action=\"focus-start\"]')", 'focus timer stopped');
   await waitFor("document.querySelectorAll('.day-line .tblock').length === 2", 'the time is kept on the day');
-  assert.equal(await evaluate("(async () => { const list = await window.workspaceData.events(); const mine = list.filter(e => !e.title.startsWith('Design review')); for (const e of mine) await window.workspaceData.deleteEvent(e.id); return mine.length; })()"), 1, 'one schedule from the focus timer (removed again)');
+  assert.equal(await evaluate("(async () => { const list = await window.workspaceData.events(); const mine = list.filter(e => !" + JSON.stringify(planned) + ".includes(e.id)); for (const e of mine) await window.workspaceData.deleteEvent(e.id); return mine.length; })()"), 1, 'one schedule from the focus timer (removed again)');
   // The menu: one entry per area, shortcuts below it, a pin that keeps a shortcut on top
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.nav-main > .nav-item > span')].map(e => e.textContent)"), ['Today', 'Learning', 'Projects', 'Chat', 'Automate'], 'five areas in the menu');
   const pinned = "[...document.querySelectorAll('.side-group[aria-label=\"Shortcuts\"] .side-pin')].filter(e => e.querySelector('.side-pin-btn.on')).map(e => e.querySelector('.nav-clip').textContent).join()";

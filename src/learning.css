@@ -1,19 +1,16 @@
-/* Learning — subjects list, preview panel, subject page, subject dialog and the study page (file, marks, key points, chat).
+/* Learning — the subjects, a subject's page, subject dialog and the study page (file, marks, key points, chat).
    Tests, results, benchmarks and the notes page are in learning-cycle.css.
    Uses the shell tokens from styles.css (--main, --card, --raised, --line, --text, --muted, --dim). */
 
 /* ── Subjects list ── */
 .ln-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; flex: 1; min-height: 0; }
-.ln-layout.with-panel { grid-template-columns: minmax(0, 1fr) 320px; }
 .ln-main { min-width: 0; display: flex; flex-direction: column; gap: 28px; }
 .ln-head { display: flex; align-items: center; gap: 14px; min-height: 48px; }
 .ln-head h1 { font-size: 38px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.1; outline: none; }
 .ln-profile { all: unset; box-sizing: border-box; text-transform: capitalize; height: 30px; margin-top: 6px; padding: 0 11px; display: inline-flex; align-items: center; border-radius: 8px; background: var(--raised); color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer; transition: color 140ms ease, background 140ms ease; }
 .ln-profile:hover { color: var(--text); background: var(--chip); }
 .ln-profile:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.ln-create { margin-left: auto; }
 .ln-section { display: flex; flex-direction: column; gap: 10px; }
-.ln-hint { color: var(--muted); font-size: 14px; }
 
 .ln-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 8px; }
 .ln-pocket { all: unset; box-sizing: border-box; position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 14px; align-content: center; min-height: 84px; padding: 16px 44px 16px 16px; border-radius: 12px; background: var(--card); cursor: pointer; transition: background 140ms ease, transform 140ms ease; }
@@ -37,56 +34,9 @@
 .ln-art.has-img { background-color: var(--raised); }
 .ln-art b { font-size: 20px; font-weight: 600; color: var(--tone-fg); }
 
-/* Preview panel (right side of the main panel) */
-.ln-panel { margin: -14px calc(8px - var(--page-x)) -40px 0; background: var(--rail); overflow-y: auto; overflow-x: hidden; min-height: 0; display: flex; flex-direction: column; }
-.ln-panel.opening { animation: lnPanelIn 200ms var(--ease) backwards; }
-.ln-panel.closing { animation: lnPanelOut 170ms var(--ease) both; }
-@keyframes lnPanelIn { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
-@keyframes lnPanelOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(18px); } }
-.ln-cover { position: relative; flex: none; height: 168px; margin: 16px 16px 0; border-radius: 12px; overflow: hidden; }
-.ln-cover-art { width: 100%; height: 100%; }
-.ln-cover-art b { font-size: 60px; }
-.ln-cover-open { all: unset; box-sizing: border-box; display: block; width: 100%; height: 100%; cursor: pointer; }
-.ln-cover-open .ln-cover-art { transition: filter 160ms ease; }
-.ln-cover-open:hover .ln-cover-art { filter: brightness(1.08); }
-.ln-cover-open:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; border-radius: 12px; }
-.ln-panel-toggle { all: unset; box-sizing: border-box; position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: rgb(15 15 17 / .72); color: var(--on-photo); cursor: pointer; transition: background 140ms ease, color 140ms ease; }
-.ln-panel-toggle:hover { background: var(--rail); color: var(--text); }
-.ln-panel-toggle:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.ln-panel-toggle svg { width: 15px; height: 15px; }
-.ln-panel-body { padding: 16px 20px 24px; display: flex; flex-direction: column; gap: 4px; }
-.ln-name-row { display: flex; align-items: center; gap: 10px; }
-.ln-name-group { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.ln-name { font-size: 20px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.2; min-width: 0; }
-.ln-name-link { all: unset; cursor: pointer; overflow-wrap: anywhere; border-radius: 4px; }
-.ln-name-link:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dim); }
-.ln-name-link:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.ln-type { font-size: 13px; color: var(--muted); }
-.ln-learn { all: unset; box-sizing: border-box; flex: none; height: 36px; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius); background: var(--text); color: var(--ink); font-size: 13.5px; font-weight: 600; cursor: pointer; transition: background 140ms ease, transform 120ms ease; }
-.ln-learn:hover { background: var(--strong); }
-.ln-learn:active { transform: scale(.97); }
-.ln-learn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.ln-spent { margin-top: 4px; color: var(--muted); font-size: 13.5px; line-height: 1.45; }
 .ln-desc { color: var(--muted); font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ln-desc.empty-desc { color: var(--dim); }
-.ln-panel-desc { margin-top: 10px; font-size: 13.5px; }
-.ln-rule { border: 0; border-top: 1px solid var(--line); margin: 14px 0; width: 100%; }
 
-/* Topics and levels blocks of the preview */
-.ln-block { display: flex; flex-direction: column; gap: 4px; padding-bottom: 20px; }
-.ln-block-title { font-size: 14px; font-weight: 600; margin: 0; }
 .ln-soon { color: var(--muted); font-size: 13px; line-height: 1.5; }
-.ln-skel-rows { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
-.ln-skel-rows i { display: block; height: 9px; border-radius: 5px; background: var(--chip); }
-.ln-skel-rows i:nth-child(2) { width: 78%; } .ln-skel-rows i:nth-child(3) { width: 56%; }
-/* Where the topics stand: one bar split by level, then the counts in words (never color alone). Light to dark is weak to strong. */
-.ln-levels { display: flex; gap: 2px; height: 6px; margin-top: 8px; border-radius: 3px; overflow: hidden; }
-.ln-levels i { display: block; height: 100%; min-width: 4px; background: var(--lv); }
-.ln-level-key { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-2); }
-.ln-level-key li { display: flex; align-items: center; gap: 9px; }
-.ln-level-key li::before { content: ''; width: 9px; height: 9px; border-radius: 3px; background: var(--lv); }
-.ln-level-key b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
-:is(.ln-levels, .ln-level-key) .lv-mastered { --lv: var(--text); } :is(.ln-levels, .ln-level-key) .lv-proficient { --lv: color-mix(in srgb, var(--text) 75%, var(--main)); } :is(.ln-levels, .ln-level-key) .lv-developing { --lv: color-mix(in srgb, var(--text) 52%, var(--main)); } :is(.ln-levels, .ln-level-key) .lv-emerging { --lv: var(--edge-2); } :is(.ln-levels, .ln-level-key) .lv-not_assessed { --lv: var(--line); }
 
 /* ── Subject page ── */
 .back-btn { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 32px; margin-left: -8px; padding: 0 10px 0 6px; border-radius: 8px; color: var(--muted); font-size: 13.5px; cursor: pointer; transition: color 140ms ease, background 140ms ease; -webkit-app-region: no-drag; }
@@ -143,7 +93,6 @@
 .ln-topics.none ~ .ln-missed { display: none; }
 .ln-topics-head { display: flex; align-items: center; gap: 12px; min-height: 32px; margin-bottom: 8px; }
 .ln-topics-head h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
-.ln-topics-col { margin-left: auto; color: var(--dim); font-size: 13px; }
 .ln-add-ms { all: unset; box-sizing: border-box; height: 28px; padding: 0 9px; display: inline-flex; align-items: center; border-radius: 7px; color: var(--dim); font-size: 13px; cursor: pointer; transition: background 140ms ease, color 140ms ease; }
 .ln-add-ms:hover, .ln-add-ms[aria-expanded="true"] { background: var(--raised); color: var(--text); }
 .ln-add-ms:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
@@ -203,24 +152,10 @@
 .ln-missed-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .ln-missed-head h2 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.3; overflow-wrap: anywhere; }
 .ln-missed-line { margin-top: 2px; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
-.ln-missed-actions { flex: none; display: flex; gap: 8px; }
 .ln-missed-list { list-style: none; margin: 24px 0 0; padding: 0; display: flex; flex-direction: column; gap: 30px; }
 .ln-missed-list h3 { font-size: 15px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
 .ln-missed .link-btn { display: inline-block; margin-top: 22px; font-size: 13.5px; }
 .ln-missed > .ln-soon { margin-top: 18px; max-width: 54ch; font-size: 14px; }
-
-/* Topics (preview panel, read-only; a click opens the file) */
-.ln-mini-topics { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.ln-mini-topics li { display: flex; gap: 8px; font-size: 13.5px; line-height: 1.5; color: var(--text-2); min-width: 0; }
-.ln-mini-topics li.lvl-1 { padding-left: 16px; color: var(--muted); }
-.ln-mini-topics .ln-num { min-width: 18px; font-size: 13px; line-height: inherit; }
-.ln-mini-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ln-mini-topics .ln-mini-ms { margin-top: 8px; font-size: 12.5px; color: var(--dim); }
-.ln-mini-topics .ln-mini-ms:first-child { margin-top: 0; }
-.ln-more-topics { align-self: flex-start; margin-top: 6px; font-size: 13px; }
-.ln-mini-open { all: unset; box-sizing: border-box; display: flex; gap: 8px; min-width: 0; width: 100%; cursor: pointer; border-radius: 4px; }
-.ln-mini-open:hover .ln-mini-title { color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dim); }
-.ln-mini-open:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 
 /* Create / edit dialog */
 /* Create / edit subject panel: the quiet look of the Learning notes and Ask panels (flat #17171A surface, composer-style
@@ -290,18 +225,14 @@
 
 @media (max-width: 1180px) {
   .ln-head h1, .ln-page-head h1 { font-size: 32px; }
-  .ln-layout.with-panel { grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; }
   .ln-page-grid { gap: 36px; }
 }
-/* Too narrow for two columns: the topics, then the missed questions. */
-@media (max-width: 1080px) { .ln-page-grid { grid-template-columns: minmax(0, 1fr); } }
+/* The card of the chosen topic stays beside the path as long as it can: that is where Play is. */
+@media (max-width: 1080px) { .ln-page-grid { grid-template-columns: minmax(0, 1fr) 304px; gap: 28px; } }
+@media (max-width: 860px) { .ln-page-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 960px) {
   .ln-page-head { grid-template-columns: minmax(0, 1fr); }
   .ln-head-actions { grid-column: 1; grid-row: auto; margin-top: 16px; flex-wrap: wrap; }
-}
-@media (max-width: 760px) {
-  .ln-layout.with-panel { grid-template-columns: minmax(0, 1fr); }
-  .ln-panel { margin: 0; max-height: none; }
 }
 
 /* ── Study page: it fills the window (body.focus-study, styles.css). The bar on top, then topics, the file, and the side panel. ── */
