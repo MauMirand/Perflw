@@ -17,7 +17,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function port() { return new Promise((resolve, reject) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => resolve(n)); }); s.on('error', reject); }); }
 async function launch() {
   const number = await port();
-  child = spawn(require('electron'), ['.', `--remote-debugging-port=${number}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+  child = spawn(require('electron'), ['-r', './test/quiet-window.js', '.', `--remote-debugging-port=${number}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
     ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], {
     cwd: path.join(__dirname, '..'), env: { ...process.env, PERFLW_TEST_USER_DATA: root, PERFLW_TEST_OLLAMA_URL: 'http://127.0.0.1:9' }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
   child.stderr.on('data', chunk => { diagnostics += chunk.toString().slice(0, 2000); });
@@ -38,7 +38,7 @@ async function launch() {
     const p = pending.get(d.id); pending.delete(d.id);
     if (d.error) p.reject(new Error(`${d.error.message} during ${p.method}`)); else p.resolve(d.result);
   };
-  await cdp('Runtime.enable'); await cdp('Log.enable');
+  await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Emulation.setFocusEmulationEnabled', { enabled: true }); // see quiet-window.js
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1360, height: 860, deviceScaleFactor: 1, mobile: false });
   await waitFor("document.readyState === 'complete' && !!window.account && ['register','main'].some(p => !document.getElementById(p + '-page').hidden)", 'the app is ready', 15000);
 }

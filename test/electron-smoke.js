@@ -54,7 +54,7 @@ async function port() {
 }
 async function launch() {
   const number = await port();
-  child = spawn(exe, [...(packagedExe ? [] : ['.']), `--remote-debugging-port=${number}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], {
+  child = spawn(exe, [...(packagedExe ? [] : ['-r', path.join(__dirname, 'quiet-window.js'), '.']), `--remote-debugging-port=${number}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], {
     cwd: process.env.PERFLW_ELECTRON_APP_DIR || path.join(__dirname, '..'),
     env: { ...process.env, ...(packagedExe ? { APPDATA: root, LOCALAPPDATA: root } : {}), PERFLW_TEST_USER_DATA: root, PERFLW_TEST_IMAGE_PATH: imagePath, PERFLW_TEST_TOPIC_PATH: topicPath,
       // No local AI in this smoke: its checks are timing-based, and a real model on a small GPU makes them flaky.
@@ -86,6 +86,7 @@ async function connect(base) {
     data.error ? reject(new Error(`${data.error.message} during ${method}`)) : resolve(data.result);
   };
   await cdp('Runtime.enable');
+  await cdp('Emulation.setFocusEmulationEnabled', { enabled: true }); // see quiet-window.js
   await waitFor("document.readyState === 'complete' && !!window.account && ['login','register','profile','main'].some(p => !document.getElementById(p + '-page').hidden)");
 }
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -757,12 +758,10 @@ async function run() {
   await screenshot('06j3-learning-side-collapsed');
   await click('.ln-side-open');
   await waitFor("!document.querySelector('.ln-viewer-body').classList.contains('side-off') && !document.querySelector('.ln-side').inert", 'side panel open again');
-  await sleep(450);
-  assert.ok(await evaluate("document.querySelector('.ln-side').getBoundingClientRect().width > 200"), 'panel back at full width');
+  await waitFor("document.querySelector('.ln-side').getBoundingClientRect().width > 200", 'panel back at full width');
   // Narrow window: the panel is a drawer over the file and the toggle still works
   await cdp('Emulation.setDeviceMetricsOverride', { width: 900, height: 760, deviceScaleFactor: 1, mobile: false });
-  await sleep(400);
-  assert.ok(await evaluate("(() => { const s = document.querySelector('.ln-side').getBoundingClientRect(); return s.width > 250 && getComputedStyle(document.querySelector('.ln-side')).position === 'absolute'; })()"), 'narrow: panel shown as a drawer');
+  await waitFor("(() => { const s = document.querySelector('.ln-side').getBoundingClientRect(); return s.width > 250 && getComputedStyle(document.querySelector('.ln-side')).position === 'absolute'; })()", 'narrow: panel shown as a drawer');
   assert.ok(await evaluate("document.querySelector('.ln-side-open').getBoundingClientRect().width > 0"), 'narrow: toggle visible');
   await screenshot('06j5-learning-narrow-drawer');
   await cdp('Emulation.clearDeviceMetricsOverride', {});

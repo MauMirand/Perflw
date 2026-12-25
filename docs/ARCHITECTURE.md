@@ -76,6 +76,9 @@ strict CSP in `index.html`, external links only via `shell.openExternal` after U
 Do not pipe a test command into `tail`/`head` when you need its result; the pipe hides the exit code. Use
 `cmd > log 2>&1; echo EXIT=$?`.
 
+`test:electron`, `test:projects` and `test:calendar` load `test/quiet-window.js` before the app: the test window opens behind the
+others, never takes the focus and gets no mouse or keys from the person at the computer, so both can work at the same time.
+
 **Every git worktree runs `npm ci` before `npm run test:electron`.** The main process finds a parent folder's
 `node_modules`, but the renderer loads pdf.js by URL from `<app>/node_modules` (`src/learning-pdf.js:23`), so a
 worktree without its own install fails in the PDF viewer. Since PF-004 the smoke test stops at start with that

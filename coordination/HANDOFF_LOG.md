@@ -2153,6 +2153,13 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Second run there (load 90 to 100%, 0.3 to 1.6 GB of memory free):** a schedule dragged by the test stayed at its old time once.
   The cause is not proven. A drag was ended whenever another window came up, which leaves exactly this result, so it no longer is;
   a release that the page did not see ends it instead. The test now waits 20 s and reports what is on the screen.
+- **Third run there (`8bab196`):** `test:calendar` passed 2 of 3 times; once a schedule moved by ten minutes ended 15 minutes too far.
+  105 such drags in the container under full load all landed right. The person at the computer pressing one arrow key while the test
+  runs gives the same result, because the test window took the focus and an arrow key moves the schedule that was just dropped. What
+  happened there was not recorded, so this is the likely cause and not a proven one. The three checks with a real mouse and keys now
+  load `test/quiet-window.js`: their window opens behind the others and gets no input from the person. With arrow keys and mouse
+  moves sent to the screen all the time, the old check failed and the three new ones pass. `test:electron` measured the side panel
+  of Learning after a fixed 450 ms; it waits for the width now.
 - **Not done:** `test:automation` was not run (needs Ollama). No all-day schedules, reminders, or import and export of calendar files.
 - **To know before merging:** the workspace database moves to version 4. An older build then refuses it; the backup made before the
   change is `workspace.sqlite.bak-v3-<date>`.
