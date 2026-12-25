@@ -94,6 +94,7 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-043 | The floating shapes go on behind Benchmarks, the question bank and the schedule, not cut (ADR-016) | P1 | **INTEGRATED** (`e9ded19`, 2026-12-26, owner report; HO-067), not reviewed | PF-041 | Branch `fix/shapes-behind-benchmarks` |
 | PF-044 | Application questions with AI stay with the file: the model writes only a case (ADR-022) | P1 | **INTEGRATED** (`e9ded19`, 2026-12-26; HO-068), not reviewed | PF-042, PF-043 | Branch `fix/ai-application-questions` |
 | PF-045 | Study page: the file first, clean key points, mascots as study guides in all of Learning (ADR-023) | P1 | **IMPLEMENTED** (2026-12-26, owner request; HO-069), not reviewed, waits for the owner's word on the merge | PF-044 | Branch `feature/study-page` |
+| PF-046 | A color of its own for every subject, and the student can choose it (ADR-024) | P1 | **IMPLEMENTED** (2026-12-26, owner request; HO-070), not reviewed, waits for the owner's word on the merge | PF-045 | Branch `feature/subject-colors` |
 | PF-035 | Play right after adding a file waits for the file and does not show an error | P1 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `07cdc15` |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.

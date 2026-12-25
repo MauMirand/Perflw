@@ -673,6 +673,27 @@ showed broken sentences ("… as stated in Article II, Sec."), lead-ins without 
 **Consequences:** more moving pictures on more pages, so nothing there may run without end. A Word file has no pages of its own: a key point there carries
 the page of its heading, and the viewer finds the words when they stand on the next one.
 
+### ADR-024 — Every subject has a color of its own
+
+**Status:** Proposed, waits for the owner's word on the merge · **Branch:** `feature/subject-colors` · **Task:** PF-046
+
+**What was wrong.** The owner: "We need better color characteristic each subject". There were 8 colors for subjects and projects together, given by turns, so with
+seven subjects two of them often had the same one. All eight had the same lightness and little strength (the closest two were 6 apart, OKLab x 100), and a subject showed
+its color only as a dot or a pale letter.
+
+**Decision**
+- **Ten colors, further apart.** They differ in lightness and strength too, not only in hue: the closest two are 15 apart in the dark themes and 11 in the light ones
+  (8 and 3 for people who see fewer colors; there the letter helps). The hues of the first eight stay, so a subject keeps its kind of color.
+- **No two subjects share one** while there are ten or fewer (`settle` in `tones.js`). The older subject keeps its color, once. What was deleted no longer counts.
+- **The student can choose** (Edit subject, Color). A color that another subject has is exchanged, so the rule holds without a refusal.
+- **A subject is a tile with its letter, a project stays a dot.** The tile stands in the sidebar, on Today, on the subject's page and on the study page. The card of a
+  subject and its chosen topic carry the soft shade.
+- **A schedule without a subject or project is gray,** no longer blue, which is now the color of a subject. A color chosen for one schedule stays.
+
+**Alternatives:** any color from a color wheel (unreadable text, and close to right, wrong or now); a picture per subject (there is one already, chosen by the student).
+
+**Consequences:** colors are kept with the other interface settings on the computer, not in the database. From the eleventh subject on a color comes twice.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

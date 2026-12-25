@@ -2374,6 +2374,19 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Looked at:** all five themes; 960×620, 1440×900 and 1919×1016; the pictures switched off; keyboard in the topics menu.
 - **Known limits:** not tried on Windows yet. With the panel open, a window under 1000 px shows it over the right part of the file; the button beside "Quiz me" closes it.
 
+### HO-070 — Claude: a color of its own for every subject (branch `feature/subject-colors`, on top of HO-069)
+
+**Date:** 2026-12-26 · **Task:** PF-046 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+
+- **Why:** the owner: "We need better color characteristic each subject".
+- **What:** ADR-024. `tones.js` (10 tones, `settle`, `choose`, `holder`, `picked`), new values in `styles.css` and `themes.css` with `--tone-ink` for what stands on the full
+  color, `tile()` in `renderer.js`, the color row in the subject dialog (`learning.js`), all ten colors in the menu of a schedule.
+- **For existing data:** two subjects with the same color: the older one keeps it, the other gets a free one at the next start. Nothing in the database changes, but a schedule
+  can now store `tone-9` and `tone-10`, which an older version shows in its default color.
+- **Checks (Linux container, Node 22):** `npm test` 532 of 532, contrast of all ten colors in all five themes included. `test:rounds`, `test:ml1`, `test:calendar`,
+  `test:projects`, `test:learning` and `test:electron` pass (new there: choose a color, see it on the card and in the sidebar).
+- **Known limits:** not tried on Windows yet. Projects given a color earlier may have the color of a subject; new ones take a free one.
+
 ---
 
 ## 5. Review Decision Definitions

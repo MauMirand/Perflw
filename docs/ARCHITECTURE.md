@@ -187,6 +187,9 @@ instruction.
    guide says, `learning-guide.js` draws it. `figure(ctx, who, move)` there puts a character on any page of Learning and gives nothing when the pictures are off, so a
    page must read well without it; `greet(root)` lets them wave once. Where a sentence ends is asked in `sentence-ends.js` only. When the reader of files changes
    what it stores, raise `ANALYSIS_VERSION` in `learning-workflow.js`.
+24. **Subject colors (ADR-024).** `tones.js` (pure) says which subject has which of the ten tones, `[data-tone="n"]` turns a tone into colors: `--tone` (full), `--tone-ink` (on
+   it), `--tone-bg` and `--tone-fg` (soft shade and its text), `--tone-live`. Dark values are in `styles.css`, light ones in `themes.css`; `test/theme.test.js` checks their contrast in every
+   theme. Ask `toneOf(id)`, never pick a number. `tile(subject)` is the mark of a subject, `dot(id)` that of a project.
 
 ## 5. Multi-agent workflow
 
