@@ -248,7 +248,7 @@
   function endHtml() {
     const E = R.end; const all = E.total && E.right === E.total; const P = window.PerflwLearningPath; const word = E.next && NEXT[E.next.kind];
     const title = E.kind === 'sprint' ? `${E.right} right in ${R.spent || R.seconds} seconds` : E.kind === 'teach' ? (R.taught ? `You taught ${plural(R.taught, 'part')}` : 'Read today, taught next time') : all ? (E.total === 1 ? 'Right' : `All ${E.total} right`) : `${E.right} of ${E.total} right`;
-    const sub = E.kind === 'sprint' ? (E.right > E.best ? (E.best ? `Your best yet. It was ${E.best}.` : 'Your first sprint. Beat it next time.') : `Your best is ${E.best}.`) : E.later ? `${E.later} more on the second try.` : R.best >= 3 ? `${R.best} in a row.` : '';
+    const sub = E.kind === 'sprint' ? (E.right > E.best ? (E.best ? `Your best yet. It was ${E.best}.` : 'Your first sprint. Beat it next time.') : E.best ? `Your best is ${E.best}.` : '') : E.later ? `${E.later} more on the second try.` : R.best >= 3 ? `${R.best} in a row.` : '';
     const look = E.missed.filter(m => m.type !== 'matching'); // pairs say nothing without their tiles
     const moved = E.topics.filter(t => RS.step(t.after) > RS.step(t.before));
     const rows = [...moved, ...E.topics.filter(t => !moved.includes(t))].slice(0, 3);
