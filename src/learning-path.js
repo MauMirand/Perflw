@@ -63,7 +63,7 @@
         <button class="lp-play" type="button" data-ln="play-next" data-id="${esc(s.id)}">${ICON.play}<span>${n.kind === 'final' ? 'Open' : 'Play'}</span></button></div>
       <div class="lp-hero-art" aria-hidden="true">${ring(at ? at.level : 'proficient', 132, `<i class="lp-in">${n.kind === 'final' ? ICON.flag : n.kind === 'teach' ? ICON.teach : ICON.play}</i>`)}</div></section>`;
   }
-  const daysHtml = P => `<section class="lp-days" aria-label="Days in a row"><p class="lp-streak"><b>${P.streak}</b><span>${P.streak === 1 ? 'day' : 'days'} in a row</span></p>${weekHtml(P.week)}<p class="lp-note">${P.today ? 'Today is done.' : P.streak ? 'One round keeps it going.' : 'One round starts it.'}</p></section>`;
+  const daysHtml = P => `<section class="lp-days" aria-label="Days in a row"><p class="lp-streak"><b>${P.streak}</b><span>${P.streak === 1 ? 'day' : 'days'} in a row</span></p>${weekHtml(P.week)}<p class="lp-note">${P.today ? 'Today is done.' : P.streak ? 'One round keeps it going.' : 'One round starts it.'}</p>${P.days ? `<button class="link-btn lp-wall" type="button" data-ln="wall">See your wall, ${plural(P.days, 'brick')}</button>` : ''}</section>`;
   function subjectHtml(s, path, { art, tone, dots, fresh }) {
     const topics = path ? path.topics : []; const shown = topics.slice(0, 14);
     return `<div class="ln-pocket ln-subject${fresh ? ' ln-pocket-new' : ''}" role="button" tabindex="0" data-ln-subject="${esc(s.id)}" data-tone="${tone}" aria-label="${esc(s.name)}. Open its path">

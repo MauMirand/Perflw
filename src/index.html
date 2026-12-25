@@ -17,8 +17,16 @@
   <link rel="stylesheet" href="learning-cycle.css">
   <link rel="stylesheet" href="learning-path.css">
   <link rel="stylesheet" href="learning-round.css">
+  <link rel="stylesheet" href="drift.css">
+  <link rel="stylesheet" href="bricks.css">
   <link rel="stylesheet" href="themes.css">
   <script src="motion.js" defer></script>
+  <script src="drift-model.js" defer></script>
+  <script src="drift.js" defer></script>
+  <script src="sound-model.js" defer></script>
+  <script src="sound.js" defer></script>
+  <script src="bricks-model.js" defer></script>
+  <script src="bricks.js" defer></script>
   <script src="tones.js" defer></script>
   <script src="sidebar.js" defer></script>
   <script src="cycle-phases.js" defer></script>
@@ -67,6 +75,7 @@
     <path class="logo-ink" d="M20.54 56.03C15.73 54.73 11.37 51.98 8.43 48.07C5.49 44.16 4.09 39.18 4.41 34.26C4.73 29.35 6.68 24.54 9.73 20.44C12.77 16.34 16.92 12.93 21.60 10.59C26.28 8.25 31.48 6.98 36.56 7.04A8.7 8.7 0 0 0 35.11 19.47C32.16 19.66 28.94 20.62 26.10 22.23C23.27 23.84 20.84 26.09 19.22 28.48C17.61 30.86 16.82 33.35 16.77 35.46C16.71 37.56 17.30 39.30 18.44 40.75C19.58 42.20 21.36 43.41 23.78 44.06A6.2 6.2 0 0 1 20.54 56.03z"/>
   </symbol></svg>
   <div class="shell">
+    <div class="drift" id="drift" aria-hidden="true" hidden></div>
     <!-- Sidebar: search, pages, pinned subjects and projects, account -->
     <div class="brand" aria-hidden="true"><svg class="side-logo"><use href="#logo"/></svg><span class="side-name">Perflw</span></div>
     <nav aria-label="Main" class="sidebar" id="sidebar">

@@ -16,7 +16,7 @@
   const L = { status: 'idle', error: '', profile: 'study', subjects: [], page: null, topic: null, viewer: null };
   const TM = window.PerflwTopicModel;
   if (!TM) return;
-  const LP = window.PerflwLearningPath; const RD = window.PerflwLearningRound;
+  const LP = window.PerflwLearningPath; const RD = window.PerflwLearningRound; const DR = window.PerflwDrift;
   const T = new Map();   // subjectId → { rows, files } | { error } — topic lists loaded so far
   const TS = { editing: null, uploading: false, fileOver: false, fresh: new Set(), drag: null, sel: new Set(), anchor: null };
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -45,13 +45,13 @@
   }
   /* What comes next in each subject and the days in a row (learning:pulse). Known texts show at once; loadNext() fills in the rest. */
   const paths = new Map(); // subjectId → { topics, due, next, finalDone, soon }
-  const pulse = { ready: false, streak: 0, week: [], today: false };
+  const pulse = { ready: false, days: 0, streak: 0, week: [], today: false };
   const nextText = id => LP.nextWords(paths.get(id)) || '\u00a0';
   const PLAYED = ['topic', 'teach', 'review', 'mix', 'sprint'];
   const canPlay = id => (paths.has(id) ? PLAYED.includes((nextOf(id) || {}).kind) : null); // null: not known yet
   async function loadPulse(ids) {
     const p = await api.learningPulse({ subjectIds: ids });
-    Object.assign(pulse, { ready: true, streak: p.streak, week: p.week, today: p.today });
+    Object.assign(pulse, { ready: true, days: p.days, streak: p.streak, week: p.week, today: p.today });
     for (const path of p.subjects) { paths.set(path.subjectId, path); standings.set(path.subjectId, path.topics.map(t => ({ topicId: t.id, level: t.level, items: t.items }))); }
     for (const id of ids) for (const el of document.querySelectorAll(`[data-ln-next="${CSS.escape(id)}"]`)) el.textContent = nextText(id);
     if (window.PerflwTodayCards) window.PerflwTodayCards.relearn();
@@ -267,6 +267,7 @@
   function paintHome() {
     const top = $('[data-lp-top]'); const grid = $('[data-lp-grid]'); if (!visible() || !top || L.page || L.viewer) return;
     const at = document.activeElement; const held = at && grid.contains(at) && (at.closest('[data-ln-subject]') || {}).dataset; const inner = held && at.dataset.ln;
+    const lead = LP.lead(L.subjects, paths); if (DR && lead) DR.show(true, H.toneOf(lead.id));
     top.innerHTML = homeTop(); grid.innerHTML = homeGrid(); images(grid);
     if (held) { const card = $(`[data-ln-subject="${CSS.escape(held.lnSubject)}"]`); const el = card && (inner ? card.querySelector(`[data-ln="${inner}"]`) : card); if (el) el.focus({ preventScroll: true }); }
   }
@@ -308,6 +309,8 @@
     if (quizSubject) { markChosen(); loadProgress(L.page); }
     const playing = Boolean(RD && RD.active());
     if (!L.page && !L.viewer && !playing && L.status === 'ready') loadPulse(L.subjects.map(x => x.id)).then(paintHome).catch(() => {});
+    const lead = !L.page && pulse.ready ? LP.lead(L.subjects, paths) : null; const own = L.page || (lead && lead.id);
+    if (DR) DR.show(!L.viewer, own ? H.toneOf(own) : 0); // the floating shapes; an open file is read without them
     document.body.classList.toggle('focus-study', Boolean(L.viewer) || playing); // the study page and a round fill the window (styles.css)
     if (!quiz) document.body.classList.remove('focus-quiz');
     if (playing) { RD.mount(); return; }
@@ -1132,6 +1135,7 @@
         case 'play-next': playNext(id, control); return;
         case 'play': startRound(L.page, { kind: 'topic', topicId: id }, control); return;
         case 'teach': startRound(L.page, { kind: 'teach', topicId: id }, control); return;
+        case 'wall': if (window.PerflwBricks) window.PerflwBricks.play({ days: pulse.days, streak: pulse.streak, tone: Number(document.getElementById('drift').dataset.tone) || 0 }); return;
         case 'sprint': startRound(id, { kind: 'sprint' }, control); return;
         case 'stop-final': chooseTopic('final'); return;
         case 'final-open': { const p = paths.get(L.page); openQuiz(L.page, p && p.finalDone ? 'home' : 'final'); return; }

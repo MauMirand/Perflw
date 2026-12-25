@@ -62,7 +62,7 @@
   const icon = (name, extra = '') => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${PATH[name] || ''}</svg>`;
 
   // ───────────────────────── preferences
-  const DEFAULT_PREFS = { collapsed: false, sideWidth: 236, range: 'day', weekStart: 0, timeFormat: '12', motion: 'auto', theme: 'black', view: 'home', chatCat: 'work', chatOutput: true, homeLayout: null, pins: [], tones: {} };
+  const DEFAULT_PREFS = { collapsed: false, sideWidth: 236, range: 'day', weekStart: 0, timeFormat: '12', motion: 'auto', sound: 'normal', theme: 'black', view: 'home', chatCat: 'work', chatOutput: true, homeLayout: null, pins: [], tones: {} };
   let prefs = { ...DEFAULT_PREFS };
   try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { /* storage unavailable */ }
   delete prefs.navGroups; // the folding menu groups of the earlier sidebar
@@ -573,7 +573,7 @@
     const stage = $('#stage'); const view = VIEWS[S.view];
     // A Today card is held or settling: repaint after the drop instead of pulling the page out from under it.
     if (homeDrag && homeDrag.lifted && S.view === 'home') { homeDrag.dirty = true; return; }
-    if (S.view !== 'learning') document.body.classList.remove('focus-study', 'focus-quiz'); // the sidebar is back
+    if (S.view !== 'learning') { document.body.classList.remove('focus-study', 'focus-quiz'); if (window.PerflwDrift) window.PerflwDrift.show(false); } // the sidebar is back, the shapes stay in Learning
     stage.innerHTML = view.render();
     if (window.PerflwPdfViewer) window.PerflwPdfViewer.sweep();
     if (view.mount) view.mount(stage);
@@ -1218,6 +1218,7 @@
           ${row('Profile banner', u.coverImage ? 'Using your uploaded image' : 'Gradient shown on your profile', `<div class="toggle-track" role="group" aria-label="Banner style">${themes.map(t => `<button class="toggle-pill${!u.coverImage && u.coverTheme === t ? ' active' : ''}" type="button" data-action="cover-theme" data-value="${t}" aria-pressed="${!u.coverImage && u.coverTheme === t}"><span class="swatch" data-theme="${t}"></span>${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`)}
           ${row('Banner image', 'Upload a PNG, JPG or WebP up to 5 MB', `<button class="btn btn-sm btn-ghost" type="button" data-action="cover-image">Upload</button>`)}
           ${row('Reduce motion', 'Auto follows your system setting', pills('motion', prefs.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]))}
+          ${row('Sounds', 'Quiet clicks for buttons, and a sound for right, wrong and the end of a round', pills('sound', prefs.sound, [['off', 'Off'], ['quiet', 'Quiet'], ['normal', 'Normal']]))}
         </section>
         <section class="settings-section" aria-label="Time"><h2>Time</h2>
           ${row('Week starts on', 'First day in the week and the month', pills('week-start', prefs.weekStart, [[0, 'Sunday'], [1, 'Monday']]))}
@@ -1518,6 +1519,7 @@
         break;
       }
       case 'theme': chooseTheme(button.dataset.value); break;
+      case 'sound': prefs.sound = button.dataset.value; savePrefs(); window.PerflwSound.setLevel(prefs.sound); window.PerflwSound.play('right'); rerender(); break;
       case 'motion': prefs.motion = button.dataset.value; savePrefs(); applyMotionPref(); rerender(); break;
       case 'week-start': prefs.weekStart = Number(button.dataset.value); savePrefs(); rerender(); break;
       case 'time-format': prefs.timeFormat = button.dataset.value; savePrefs(); rerender(); break;
@@ -1752,7 +1754,7 @@
     if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, toneOf, go, view: () => S.view, refreshNav: () => renderSidebar() });
     TC.init({ icon, dot, toneOf, todosFor, todoRow, addDays, longDate, fmtTime, routineDone, routine: () => S.items.routine, kindName: kind => LINK_KIND[kind], subjects: lastSubjects, nextText: id => LN.nextText(id), canPlay: id => LN.canPlay(id), moreSubjects: () => LN.loadNext(lastSubjects().map(x => x.id)),
       dayName: day => (day === addDays(todayISO(), 1) ? 'Tomorrow' : DAYS[parse(day).getDay()]) });
-    applyMotionPref(); window.windowControls.setMode(TH.LIST.find(t => t.id === prefs.theme).mode).catch(() => {});
+    applyMotionPref(); window.PerflwSound.setLevel(prefs.sound); window.windowControls.setMode(TH.LIST.find(t => t.id === prefs.theme).mode).catch(() => {});
     $('#stage').addEventListener('keydown', themeKey);
     initWindowControls();
     bindAuth();

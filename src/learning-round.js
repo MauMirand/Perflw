@@ -5,7 +5,7 @@
    changed, so an answer never repaints the page. */
 (function () {
   'use strict';
-  const D = () => window.learningData; const MO = window.PerflwMotion; const RS = window.PerflwLearningRounds; const GAP = '_____';
+  const D = () => window.learningData; const MO = window.PerflwMotion; const DR = window.PerflwDrift; const SND = window.PerflwSound; const SM = window.PerflwSoundModel; const BK = window.PerflwBricks; const RS = window.PerflwLearningRounds; const GAP = '_____';
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const svg = d => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICON = { x: svg('<path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/>'), check: svg('<path d="m4.5 10.5 3.6 3.6 7.4-8"/>'), next: svg('<path d="M4 10h11.5M11 5.5l4.5 4.5-4.5 4.5"/>'), bolt: svg('<path d="M11 2.8 4.8 11h4.4L8.6 17.2 15.2 9h-4.6z"/>'), again: svg('<path d="M15.8 10a5.8 5.8 0 1 1-1.9-4.3M15.8 3.4v3.4h-3.4"/>') };
@@ -24,7 +24,7 @@
     R = { ...round, subject, items: new Map(round.assessment.items.map(i => [i.id, i])), queue: round.assessment.items.map(i => ({ id: i.id })), at: 0, told: {}, row: 0, best: 0, right: 0, verdicts: {}, pairs: new Map(), busy: false, phase: 'ask', end: null, enter: true, ai: null, startedAt: 0 };
     if (D().aiStatus) D().aiStatus().then(s => { if (R) { R.ai = s && s.available ? s : null; } }).catch(() => {});
   }
-  function stop() { if (!R) return; clearTimeout(R.auto); clearInterval(R.tick); }
+  function stop() { if (!R) return; clearTimeout(R.auto); clearInterval(R.tick); clearTimeout(R.brick); }
 
   // ───────── the question
   const WORD = { choice: 'Pick one', truefalse: 'True or false?', matching: 'Match the pairs', explain: 'Teach it' };
@@ -78,14 +78,14 @@
   function mount() {
     if (!R) return;
     if (R.phase === 'end') { mountEnd(); return; }
-    if (R.enter) { R.enter = false; const p = $('[data-lr-prompt]'); if (p) p.focus({ preventScroll: true }); if (R.kind === 'sprint') countdown(); }
+    if (R.enter) { R.enter = false; if (DR) DR.wave('touch', null, 1.6); const p = $('[data-lr-prompt]'); if (p) p.focus({ preventScroll: true }); if (R.kind === 'sprint') countdown(); }
     const text = $('[data-lr-text]'); if (text) text.focus();
   }
   /* The next question slides in where the last one was; the bar and the count go on from their last value. */
   function show() {
     R.phase = 'ask'; const stage = $('[data-lr-stage]'); const foot = $('[data-lr-foot]'); if (!stage) return;
     stage.innerHTML = cardHtml(); foot.className = 'lr-foot'; foot.innerHTML = footHtml(); sync();
-    const card = stage.firstElementChild; stage.scrollTop = 0;
+    const card = stage.firstElementChild; stage.scrollTop = 0; if (SND) SND.play('flow'); if (DR) DR.flow(-150);
     if (!MO.reduced()) card.animate([{ opacity: 0, transform: `translateX(${R.kind === 'sprint' ? 26 : 54}px)` }, { opacity: 1, transform: 'none' }], { duration: R.kind === 'sprint' ? 130 : 240, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
     const target = $('[data-lr-text]') || $('[data-lr-prompt]'); if (target) target.focus({ preventScroll: true });
   }
@@ -128,7 +128,7 @@
       for (const b of document.querySelectorAll('[data-lr] [data-lr="pick"]')) { const own = key.includes(b.dataset.v); b.disabled = true; b.classList.remove('picked'); b.classList.add(own ? 'right' : picked.includes(b.dataset.v) ? 'wrong' : 'rest'); if (own) b.querySelector('kbd').innerHTML = ICON.check; else if (picked.includes(b.dataset.v)) b.querySelector('kbd').innerHTML = ICON.x; }
       const gap = $('[data-lr-gap]'); if (gap) { gap.classList.add('full', right ? 'right' : 'wrong'); gap.firstElementChild.textContent = textOf(q, f); }
     }
-    sync(); effects(right);
+    sync(); effects(right, response.dontKnow);
     say(right ? 'Right.' : `Not quite. ${textOf(q, f)}`);
     if (R.kind === 'sprint') { R.auto = setTimeout(next, right ? 260 : 620); return; }
     const source = (f.source || [])[0]; const quote = source && source.quote ? source.quote : ''; const shownBy = q.type === 'choice' && q.prompt.includes(GAP); // the filled sentence is the quote
@@ -141,7 +141,11 @@
     $('[data-lr-focus]').focus({ preventScroll: true });
     if (right && !f.explanation && q.type !== 'matching' && !MO.reduced()) { const b = $('[data-lr-focus]'); b.classList.add('lr-auto'); R.auto = setTimeout(next, AUTO); }
   }
-  function effects(right) {
+  function effects(right, gaveUp) {
+    // The sound and the wave through the floating shapes come from the same place: the tile that was chosen.
+    const from = $(right ? '.lr-opt.right' : '.lr-opt.wrong') || $('[data-lr-gap]') || $('[data-lr-card]');
+    if (SND) SND.play(right ? 'right' : gaveUp ? 'page' : 'wrong', { row: R.row });
+    if (DR) DR.wave(right ? 'right' : gaveUp ? 'touch' : 'wrong', from, right && R.row >= 3 ? 1.5 : 1);
     if (MO.reduced()) return;
     const card = $('[data-lr-card]'); const hit = $('.lr-opt.right');
     if (right) { if (hit) { hit.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.035)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' }); sparks(hit, 14); } }
@@ -264,14 +268,21 @@
     const title = $('[data-lr-prompt]'); const go = $('[data-lr-focus]'); if (go) go.focus({ preventScroll: true }); else if (title) title.focus({ preventScroll: true });
     if (R.shown) return; R.shown = true; say(`${title ? title.textContent : 'Round done'}.`); const E = R.end; const P = window.PerflwLearningPath;
     const up = E.topics.some(t => RS.step(t.after) > RS.step(t.before)); const good = E.total >= 3 && E.right >= E.total * 0.8;
+    const how = E.kind === 'teach' ? 'done' : up ? 'win' : SM ? SM.outcome(E.right, E.total) : 'done';
+    if (SND) SND.play(how, { level: up }); if (DR) DR.wave(how === 'win' ? 'right' : how === 'lose' ? 'wrong' : 'touch', title, how === 'win' ? 2 : 1);
+    if (BK && BK.due(E.days)) { const mine = R; R.brick = setTimeout(() => { if (R === mine) layBrick(); }, up ? 2100 : 1500); }
     const raise = () => { for (const el of document.querySelectorAll('[data-lr-gain]')) P.setRing(el.querySelector('.lp-ring'), el.dataset.lrGain); };
     if (MO.reduced()) { raise(); return; }
     setTimeout(raise, 380); if (title && (up || good)) setTimeout(() => { if (title.isConnected) sparks(title, 34, 2.2); }, 160);
   }
 
+  /* The first round of a day lays a brick (bricks.js): a moment after its result, or at once when the student goes on before. */
+  function layBrick() { if (!R || !R.brick) return null; clearTimeout(R.brick); R.brick = 0; BK.laid(R.end.days); return BK.play({ days: R.end.days, streak: R.end.streak, tone: H.toneOf(R.subject.id) }); }
+
   // ───────── clicks and keys
   function click(event) {
     if (!R) return false; const b = event.target.closest('[data-lr]:not(.lr)'); if (!b) return false;
+    if (R.phase === 'end') { const laid = layBrick(); if (laid) { laid.then(() => { if (b.isConnected) b.click(); }); return true; } }
     switch (b.dataset.lr) {
       case 'pick': { if (R.phase !== 'ask' || R.busy) return true; b.classList.add('picked'); const q = itemOf(now().id).question; answer(q.type === 'truefalse' ? { value: b.dataset.v === 'true' } : { choice: [b.dataset.v] }); return true; }
       case 'left': case 'right': pickPair(b); return true;
@@ -292,7 +303,7 @@
   function key(event) {
     if (!R || !document.querySelector('[data-lr]') || event.ctrlKey || event.metaKey || event.altKey) return false;
     const take = () => { event.preventDefault(); event.stopPropagation(); return true; };
-    if (event.key === 'Escape') { if (R.phase === 'end') close(); else finish(); return take(); }
+    if (event.key === 'Escape') { if (R.phase === 'end') { const laid = layBrick(); if (laid) laid.then(close); else close(); } else finish(); return take(); }
     if (R.phase === 'end') return false;
     const typing = event.target.matches && event.target.matches('textarea');
     if (R.phase === 'ask' && !typing) {

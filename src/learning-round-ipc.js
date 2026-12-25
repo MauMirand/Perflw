@@ -133,7 +133,7 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, 
       id: done.id, subjectId: done.subjectId, kind, total: done.items.length, right: count, later: done.items.filter(i => right(i) && second(i)).length,
       topics: after.filter(t => touched.has(String(t.topicId))).map(t => ({ topicId: t.topicId, title: t.title, before: (before.find(b => b.topicId === t.topicId) || {}).level || 'not_assessed', after: t.level })),
       missed: done.items.filter(i => !right(i) || second(i)).map(i => ({ questionId: i.questionId, prompt: lines.prompt(i.snapshot), type: i.snapshot.type, answer: lines.answer(i.snapshot, i.answer && i.answer.response), correct: lines.correct(i.snapshot), source: (i.snapshot.source || [])[0] || null })),
-      best, streak: rounds.streak(days, day), week: rounds.week(days, day), firstToday: !daysBefore.has(day), next: pathOf(u, done.subjectId).next,
+      best, days: days.size, streak: rounds.streak(days, day), week: rounds.week(days, day), firstToday: !daysBefore.has(day), next: pathOf(u, done.subjectId).next,
     };
   });
   const bestSprint = (u, subjectId) => store().listAssessments(u, { subjectId, kind: 'practice' }).filter(x => x.config && x.config.round === 'sprint' && x.status === 'graded').slice(-40)
@@ -141,7 +141,7 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, 
 
   // ───────── the days in a row and what comes next
   const localDay = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-  const daysOf = u => new Set(store().learnedAt(u, { since: new Date(now() - 400 * 86400000).toISOString() }).map(t => localDay(Date.parse(t))));
+  const daysOf = u => new Set(store().learnedAt(u, { since: new Date(now() - 3660 * 86400000).toISOString() }).map(t => localDay(Date.parse(t))));
 
   function pathOf(u, subjectId) {
     const s = store(); const rows = topicsOf(u, subjectId); const journey = cycleOf(u, subjectId); const levels = new Map((journey ? topicLevels(u, journey) : []).map(t => [String(t.topicId), t]));
@@ -159,7 +159,7 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, 
   on('learning:pulse', ['subjectIds'], (u, a) => {
     const days = daysOf(u); const day = localDay(now()); const subjects = [];
     for (const id of (Array.isArray(a.subjectIds) ? a.subjectIds : []).slice(0, 60)) { try { subjects.push(pathOf(u, id)); } catch { /* a subject that is gone has no path */ } }
-    return { streak: rounds.streak(days, day), week: rounds.week(days, day), today: days.has(day), subjects };
+    return { days: days.size, streak: rounds.streak(days, day), week: rounds.week(days, day), today: days.has(day), subjects };
   });
 }
 

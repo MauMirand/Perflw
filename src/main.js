@@ -181,6 +181,7 @@ function createWindow() {
       plugins: true // Chromium's PDF viewer (the only plugin Electron ships), used by the Learning viewer
     }
   });
+  if (!app.isPackaged && process.env.PERFLW_TEST_USER_DATA) window.webContents.setAudioMuted(true); // checks run while somebody works
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   // No frame may navigate anywhere except to the sandbox page itself (a generated visual cannot leave its frame)

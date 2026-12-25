@@ -141,6 +141,10 @@ async function run() {
   // The first round starts by itself. The first question is not known: it is told, and comes back.
   await waitFor("!!document.querySelector('[data-lr-prompt]') && document.body.classList.contains('focus-study')", 'the round fills the window');
   assert.equal(await text('[data-lr-count]'), '1 of 6'); await still(); await shot('3-question');
+  // The shapes behind it float, and what the round tells them is written down here.
+  await evaluate("(() => { window.__waves = []; window.__sounds = []; const D = window.PerflwDrift; const S = window.PerflwSound; const wave = D.wave; const play = S.play; D.wave = (kind, ...a) => { window.__waves.push(kind); return wave(kind, ...a); }; S.play = (name, ...a) => { window.__sounds.push(name); return play(name, ...a); }; })()");
+  const float = async () => (await evaluate('window.PerflwDrift.state()')).shapes; const [was, is] = [await float(), (await sleep(500), await float())];
+  assert.ok(was.length >= 7 && was.some((s, i) => Math.abs(s.x - is[i].x) + Math.abs(s.y - is[i].y) > 0.5), 'the shapes float'); assert.equal(await count('#drift:not([hidden]) .dr'), was.length);
   const known = new Map(); await click('.lr-foot [data-lr="skip"]');
   await waitFor("document.querySelector('.lr-foot.wrong') && document.querySelector('.lr-later')", 'the answer is told, and the question comes back');
   assert.equal(await text('[data-lr-count]'), '1 of 7');
@@ -155,13 +159,23 @@ async function run() {
   assert.match(await text('.lr-gain.days'), /First day in a row/); assert.equal(await count('.lp-week i.on'), 1);
   assert.match(await text('.lr-gain:not(.days)'), /Genetics notes(Up to )?(Emerging|Developing)/); await sleep(900); await shot('5-end');
   assert.equal(await count('.lr-end .btn:not(.btn-quiet)'), 1, 'one next step');
+  const heard = await evaluate('({ waves: window.__waves, sounds: window.__sounds })'); assert.equal(heard.waves[0], 'touch', 'not knowing is not wrong'); for (const how of ['right', 'wrong']) assert.ok(heard.waves.includes(how) && heard.sounds.includes(how), `${how}: ${JSON.stringify(heard)}`);
+  assert.equal(heard.sounds.filter(s => ['win', 'done', 'lose'].includes(s)).length, 1, 'one sound for the end');
   step(`a round by mouse: 6 questions, ${shown - 6} came back, and the page at the end`);
+
+  // The first round of the day lays a brick over the whole window. A key shows the finished wall, the next one closes it.
+  await waitFor("!!document.querySelector('.bricks .bk.falling')", 'the brick falls'); await sleep(700); await shot('5-brick-falls');
+  await waitFor("document.querySelector('.bricks').classList.contains('done')", 'it lands and the words appear'); await sleep(1500); await shot('5-brick-by-brick');
+  assert.equal(await text('.bk-text h2'), 'You built thisbrick by brick'); assert.equal(await text('.bk-text p'), 'The first brick is in place.'); assert.equal(await count('.bk.new'), 1); assert.equal(await count('.bk.laid'), 0);
+  const cover = await evaluate("(() => { const r = document.querySelector('.bricks').getBoundingClientRect(); return [r.left, r.top, r.width - innerWidth, r.height - innerHeight].map(Math.round); })()"); assert.deepEqual(cover, [0, 0, 0, 0], 'it fills the window');
+  await key('Enter'); await waitFor("!document.querySelector('.bricks') && !!document.querySelector('.lr-end')", 'it is closed, the result is still there');
+  step('Brick by brick: it falls, lands and closes');
 
   // Again, by keys only. Esc on the last page goes back to the path.
   await click('.lr-foot [data-lr="close"]'); await waitFor("!document.querySelector('.lr') && !!document.querySelector('.lp-card')", 'back on the path'); await still();
   assert.ok(await evaluate("!document.body.classList.contains('focus-study')"), 'the sidebar is back');
   await click('.lp-card [data-ln="play"]'); await waitFor("!!document.querySelector('[data-lr-prompt]')", 'the next round'); await still();
-  await play(known, { keys: true }); await waitFor("!!document.querySelector('.lr-end')", 'played by keys'); await still(); await key('Escape');
+  await play(known, { keys: true }); await waitFor("!!document.querySelector('.lr-end')", 'played by keys'); await still(); await sleep(2300); assert.equal(await count('.bricks'), 0, 'one brick a day'); await key('Escape');
   await waitFor("!document.querySelector('.lr') && !!document.querySelector('.lp-card')", 'Esc goes back to the path');
   step('a round by keys: 1 to 4, T and F, Enter, Esc');
 
@@ -221,8 +235,18 @@ async function run() {
   assert.equal(await text('.t-play'), 'Play'); assert.doesNotMatch(await text('.t-next-first'), /Still empty/);
   step('Today leads with a subject that can be played');
 
+  // The wall can be seen again. The shapes stay in Learning, and with Reduce motion nothing moves. The sounds can be turned off.
+  assert.equal(await count('#drift:not([hidden])'), 0, 'no shapes on Today'); assert.equal((await evaluate('window.PerflwDrift.state()')).running, false);
+  await click('.nav-item[data-go="learning"]'); await waitFor("/See your wall, 1 brick/.test(document.querySelector('.lp-wall')?.textContent || '')", 'the wall is offered'); await still(); await click('[data-ln="wall"]');
+  await waitFor("!!document.querySelector('.bricks')", 'the wall opens'); await sleep(300); await key('Escape'); await waitFor("document.querySelector('.bricks').classList.contains('done')", 'the first key skips the fall'); await key('Escape'); await waitFor("!document.querySelector('.bricks')", 'the second one closes it');
+  await click('[data-action="settings"], [data-go="settings"]'); await waitFor("!!document.querySelector('[data-action=sound][data-value=off]')", 'Sounds in Settings'); await click('[data-action="sound"][data-value="off"]');
+  await waitFor("document.querySelector('[data-action=sound][data-value=off]').getAttribute('aria-pressed') === 'true' && window.PerflwSound.state().level === 0", 'off is off'); await click('.nav-item[data-go="learning"]'); await waitFor("!!document.querySelector('.lp-hero .lp-play')", 'Learning'); await still();
+
   // With reduced motion a right answer waits for the student.
   await still(); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await sleep(200); const calm = await float(); await sleep(600); assert.deepEqual(await float(), calm, 'with Reduce motion they stand still'); assert.equal((await evaluate('window.PerflwDrift.state()')).running, false);
+  await click('[data-ln="wall"]'); await waitFor("!!document.querySelector('.bricks.done') && !document.querySelector('.bk.falling')", 'only the finished wall'); await key('Enter'); await waitFor("!document.querySelector('.bricks')", 'and closed');
+  step('the wall again, the shapes and sounds where they belong, and Reduce motion');
   assert.deepEqual(pageErrors, [], 'no page errors'); assert.deepEqual(outside, [], 'nothing left the computer');
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.toast.error')].map(t => t.textContent)"), [], 'no error toasts');
 }

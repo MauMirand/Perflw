@@ -58,11 +58,22 @@ test('subject colors are readable on dark and on light pages', () => {
   assert.deepEqual(low, []);
 });
 
+test('text stays readable where a floating shape lies behind it', () => {
+  // The strongest shape is a line of .05 + .07 × 1 (drift.css); two that overlap are the worst case for a moment, one is the usual one.
+  const over = (top, under, a) => `#${rgb(top).map((v, i) => Math.round(v * a + rgb(under)[i] * (1 - a)).toString(16).padStart(2, '0')).join('')}`;
+  const low = [];
+  for (const t of TH.LIST) for (let n = 1; n <= 8; n++) {
+    const c = colorsOf(t.id); const tone = toneOf(t.mode, n); const one = over(tone.tone, c.main, 0.12); const two = over(tone.tone, one, 0.085);
+    for (const [text, under, need] of [['text', two, 4.5], ['text-2', two, 4.5], ['muted', one, 4.5]]) { const r = contrast(c[text], under); if (r < need) low.push(`${t.id}, tone ${n}: --${text} is ${r.toFixed(2)}`); }
+  }
+  assert.deepEqual(low, []);
+});
+
 test('pages name their colors instead of writing them out', () => {
   // These keep their own colors in every theme: gradients and photos, the white paper of a study file with its marks, and buttons that are always red.
   const own = /\.cover\b|\.cover-btn|\.swatch|\.pj-cover|\.proj-art|\.proj-x|\.ln-pdfv|\.ln-reader|\.ann-(note|comment|select|btn\.sm|quote)|\.ls-q-quote|\.ln-image-icon|\.sb-(cover|heading|tool)|\.has-img|\.profile-avatar-scrim|\.btn-danger|\.tm-stop|\.chat-switch|\.pj-(tab-dot|save|prio)|^\d+%|^from|^to/;
   const left = [];
-  for (const file of ['styles.css', 'projects.css', 'project-page.css', 'schedule-blocks.css', 'calendar.css', 'learning.css', 'learning-cycle.css', 'learning-path.css', 'learning-round.css']) {
+  for (const file of ['styles.css', 'projects.css', 'project-page.css', 'schedule-blocks.css', 'calendar.css', 'learning.css', 'learning-cycle.css', 'learning-path.css', 'learning-round.css', 'drift.css', 'bricks.css']) {
     for (const [, selector, body] of bare(read(file)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const s = selector.trim(); if (own.test(s) || s.includes('data-theme="black"') || s.startsWith('[data-tone') || /^\s*--series-1:/.test(body)) continue;
       const found = body.replace(/url\("[^"]*"\)/g, '').match(/#[0-9a-f]{3,8}\b|rgba?\((?!from)(?!var)[^)]*\)/gi);
