@@ -95,6 +95,7 @@
   function paint() {
     const root = visible(); if (!root) return;
     root.outerHTML = render();
+    if (PDFV) PDFV.sweep();
     mount();
   }
 
