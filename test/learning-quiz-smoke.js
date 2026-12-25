@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { DEAD } = require('./page-faults');
 
 const appDir = path.resolve(process.env.PERFLW_ELECTRON_APP_DIR || path.join(__dirname, '..'));
 const out = process.argv[2] ? path.resolve(process.argv[2]) : null;
@@ -333,7 +334,7 @@ async function main() {
   assert.ok(await evaluate("!!document.querySelector('.qz-md .md-h') && !/^#|\\*\\*/m.test(document.querySelector('.qz-md').innerText)"), 'the note is formatted, not raw Markdown');
   assert.ok(await evaluate("/You answered/.test(document.querySelector('.qz-md').textContent)"), 'the note quotes the mistake');
   step('analysis: mistake categories, weak topics, targeted notes written without AI');
-  await shoot('quiz-5b-notes');
+  await shoot('quiz-5b-notes'); assert.deepEqual(await evaluate(DEAD), [], 'everything in the notes takes real clicks');
   await click('.focus-bar [data-qz="collapse"]');
   await waitFor("document.querySelector('[data-qz-host]').hidden && !document.body.classList.contains('focus-quiz')", 'back on the subject page');
   await click('.ln-page-head [data-ln="benchmarks"]');

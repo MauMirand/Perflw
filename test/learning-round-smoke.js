@@ -10,6 +10,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const fakeOllama = require('./fake-ollama');
+const { DEAD, BROKEN } = require('./page-faults');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'perflw-round-'));
 const file = path.join(root, 'Genetics_notes.md');
@@ -47,6 +48,8 @@ const count = selector => evaluate(`document.querySelectorAll(${q(selector)}).le
 async function key(name) { const p = { key: name, code: name.length === 1 ? (/\d/.test(name) ? `Digit${name}` : `Key${name.toUpperCase()}`) : name, windowsVirtualKeyCode: name === 'Enter' ? 13 : name === 'Escape' ? 27 : name.toUpperCase().charCodeAt(0) }; await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...p }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...p }); }
 async function shot(name) { if (!shots) return; fs.mkdirSync(shots, { recursive: true }); await sleep(350); fs.writeFileSync(path.join(shots, `${name}.png`), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64')); }
 const step = label => console.log(`PASS ${label}`);
+/* Everything on the page can be pressed with a real mouse, and no column is too narrow for its words. */
+const usable = async where => { assert.deepEqual(await evaluate(DEAD), [], `${where}: in the part that moves the window`); assert.deepEqual(await evaluate(BROKEN), [], `${where}: words broken in the middle`); };
 const still = () => waitFor("!document.getAnimations().some(a => a.id.startsWith('move-') || a.effect.pseudoElement?.startsWith('::view-transition'))", 'the motion is over')
   .catch(async error => { throw new Error(`${error.message}\nStill moving: ${await evaluate("JSON.stringify({ hidden: document.hidden, focus: document.hasFocus(), now: document.timeline.currentTime, all: document.getAnimations().filter(a => a.id).map(a => [a.id, a.playState, a.pending, a.currentTime, a.effect.target && a.effect.target.id]) })")}; frames in half a second: ${await evaluate("new Promise(r => { let n = 0; const f = () => { n += 1; requestAnimationFrame(f); }; requestAnimationFrame(f); setTimeout(() => r(n), 500); })")}`); }); // a motion that does not end needs frames: a window that draws none says so here
 
@@ -159,7 +162,7 @@ async function run() {
   await waitFor("/Put simply/.test((document.querySelector('.ll-plain') || {}).textContent || '') && /Subject Assistant/.test(document.querySelector('.ll-plain').textContent)", 'plain words from the Subject Assistant'); await shot('3-lesson-idea'); await key('p'); assert.equal(await count('.sc-who svg'), 2, 'and with pictures again');
   const seen = new Set(); const total = await count('[data-ll-dots] button'); const kindOf = () => evaluate("document.querySelector('[data-ll-page]').className.match(/k-(\\w+)/)[1]"); let back = false; let turned = -1;
   for (let turns = 0; turns < 90; turns += 1) {
-    const i = await evaluate('window.PerflwLesson.at().page'); const kind = await kindOf(); seen.add(kind); if (kind === 'end') break; assert.ok(i < total);
+    const i = await evaluate('window.PerflwLesson.at().page'); const kind = await kindOf(); seen.add(kind); await usable(`the lesson, ${kind}`); if (kind === 'end') break; assert.ok(i < total);
     for (const k of await evaluate("[...document.querySelectorAll('[data-sc]')].map(e => e.className.replace(/^sc k-/, ''))")) seen.add(k);
     if (i === turned) { if (await count('.sc-bubble.wait')) { await click('.sc-bubble.wait'); assert.match(await text('.sc-bubble.tell'), /^Because /); seen.add('because'); } await key('ArrowRight'); continue; } // the same page, its next beat
     turned = i; if (kind !== 'idea' && kind !== 'start') assert.equal(await count('.sc-host svg'), 1, 'one of the two asks');
@@ -179,6 +182,10 @@ async function run() {
   }
   assert.ok(seen.has('end') && seen.has('back') && seen.has('word') && [...seen].filter(k => ['gap', 'truth', 'pairs', 'cards', 'order', 'sort'].includes(k)).length >= 2, `pages: ${[...seen].join(' ')}`);
   assert.ok(['talk', 'sides', 'amount', 'plain'].every(k => seen.has(k)), `scenes: ${[...seen].join(' ')}`);
+  // A list of which only some points have a picture: the others are as readable.
+  await evaluate(`(() => { const items = ['Shareholders and Investors', 'Employees', 'Government', 'Management', 'Competitors', 'Labour Unions']; const el = document.createElement('div'); el.id = 'mixed'; el.className = 'll'; document.querySelector('[data-ll-stage]').append(el);
+    el.innerHTML = PerflwScenes.html({ kind: 'board', ask: 'Tell me about stakeholders.', at: [0], pics: ['money', 'work', 'house', '', '', ''], act: { ask: 'look', tell: 'point' } }, { place: 'market', blocks: [{ kind: 'points', items }] }, { rich: t => t }); })()`);
+  assert.equal(await count('#mixed .board li'), 6); assert.equal(await count('#mixed .board .pg'), 3); await usable('a list with and without pictures'); await evaluate("document.getElementById('mixed').remove()");
   assert.equal(await count('.sc-cover .sc-who'), 2, 'both are glad');
   assert.match(await text('[data-ll-title]'), /^You learned Genetics notes/); await sleep(900); await shot('3-lesson-end');
   step('a file as pages to learn from: ideas, words, small games, say it back, and the place is kept');
@@ -186,7 +193,7 @@ async function run() {
   // The round about what was read. The first question is not known: it is told, and comes back.
   await click('.ll-foot [data-ll="play"]');
   await waitFor("!!document.querySelector('[data-lr-prompt]') && document.body.classList.contains('focus-study')", 'the round fills the window');
-  assert.equal(await text('[data-lr-count]'), '1 of 6'); await still(); await shot('3-question');
+  assert.equal(await text('[data-lr-count]'), '1 of 6'); await still(); await usable('a round'); await shot('3-question');
   // The shapes behind it float, and what the round tells them is written down here.
   await evaluate("(() => { window.__waves = []; window.__sounds = []; const D = window.PerflwDrift; const S = window.PerflwSound; const wave = D.wave; const play = S.play; D.wave = (kind, ...a) => { window.__waves.push(kind); return wave(kind, ...a); }; S.play = (name, ...a) => { window.__sounds.push(name); return play(name, ...a); }; })()");
   const float = async () => (await evaluate('window.PerflwDrift.state()')).shapes; const [was, is] = [await float(), (await sleep(500), await float())];

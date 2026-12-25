@@ -5,6 +5,7 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { DEAD } = require('./page-faults');
 const net = require('node:net');
 
 // The renderer loads pdf.js by URL from <app>/node_modules (src/learning-pdf.js), not through Node's module lookup.
@@ -1125,6 +1126,7 @@ async function run() {
   await waitFor(`${viewCheck('whim')} && document.activeElement.matches('.pj-title') && document.querySelector('.pj-title').value === 'Untitled'`, 'New project opens it and focuses its title');
   await click('#side-account');
   await waitFor("!document.getElementById('account-menu').hidden");
+  assert.deepEqual(await evaluate(DEAD), [], 'the menu over the sidebar takes real clicks');
   await click('#account-menu [data-go="settings"]');
   await waitFor(viewCheck('settings'));
 
