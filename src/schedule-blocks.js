@@ -230,7 +230,7 @@
   function optionsHtml(list, current, none) {
     return `<option value="">${none}</option>${list.map(o => `<option value="${esc(o.id)}"${o.id === current ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}`;
   }
-  const inWords = m => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} m` : ''}`);
+  const inWords = m => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
   /* Name, when, how often, what it belongs to. Notes and the type stay folded until they are asked for. */
   function panelHtml(s) {
     const projects = (H.projects ? H.projects() : []).map(p => ({ id: p.id, label: p.name }));

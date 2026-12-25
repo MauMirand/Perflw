@@ -17,7 +17,8 @@
   .tblock[data-lanes="1"] > strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; overflow-wrap: anywhere; font-size: 11.5px; line-height: 1.22; }
   .tblock[data-lanes="1"] > small { display: none; }
 }
-@container (max-width: 72px) { .tblock[data-lanes="1"] > strong { margin: 0 3px; font-size: 10.5px; letter-spacing: -.015em; } } /* "Meeting" fits an hour of the week */
+@container (max-width: 72px) { .tblock[data-lanes="1"] > strong { margin: 0 1px 0 3px; font-size: 10.5px; letter-spacing: -.02em; } } /* "Meeting" fits an hour of the week */
+@container (max-width: 48px) { .tblock[data-lanes="1"] > strong { font-size: 10px; letter-spacing: -.035em; } }
 @container (max-width: 26px) { .tblock > strong, .tblock > small { opacity: 0; } }
 .tblock.running { background: var(--tone-live); color: var(--live-ink); }
 .tb-gone { position: absolute; left: 0; top: 0; bottom: 0; background: rgb(var(--shade) / calc(.34 * var(--shade-k))); pointer-events: none; }
