@@ -2217,9 +2217,13 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Lag found on the owner's computer and fixed:** with `da89261` the first click after the start stopped the window for 496 to 569 ms
   (`open` in `sound.js`, the new `AudioContext`); without sounds it did not. Sounds are now made ahead and played by media elements:
   `play()` takes 0.2 ms, at worst 0.5 ms (Linux container). The falling sound was also cut off after half a second and is whole now.
+- **Same computer, `8ba68ff`:** the first click has 5 and 7 ms of script (was 504 and 569) and no step has more than 150 ms.
+- **Round that started by itself, fixed:** while a file was read, the app asked for the round again. Going somewhere else during that
+  question pulled the person back or started the round. `startRound` now compares the place again after the answer. `test/slow-files.js`
+  makes the answer late, and `test:rounds` fails without the fix.
 - **`npm run bench:speed`** has `--why` (which functions held up a slow step) and `--sound off`, and names the step of an error.
-- **Seen there, not explained:** "Today, week", "New schedule opens" and "Open a project" have one frame of 173 to 307 ms, with and without
-  sounds, with little script. Single stalls over a second came only in runs at 84% load with 1.4 GB of free memory.
+- **Seen there, not explained:** "Today, week", "New schedule opens" and "Open a project" have one frame of 125 to 307 ms, with and without
+  sounds, with little script. The first two had it before this work too. Single stalls over a second came only in runs at 84% load with 1.4 GB of free memory.
 - **Not checked:** how the sounds are heard on real speakers, `test:automation` (needs Ollama).
 - **Choices of ours the owner may change:** shapes only in Learning; bricks count days with learning and stay after a missed day.
 

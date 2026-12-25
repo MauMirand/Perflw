@@ -592,11 +592,16 @@
 
   // ───────── rounds (learning-round.js plays them)
   let starting = false;
-  /* The questions are chosen first, then the round comes up over whatever page asked for it, Today included. */
-  async function startRound(subjectId, arg, at = null) {
+  /* The questions are chosen first, then the round comes up over whatever page asked for it, Today included. `own`: it was waited for
+     (holdRound), so it only comes when the person is still where they pressed Play. Choosing takes a moment on a busy computer. */
+  async function startRound(subjectId, arg, at = null, own = null) {
     const s = subject(subjectId); if (!s || starting || !RD) return; starting = true; if (at) at.classList.add('busy');
     try {
-      const round = await api.roundStart({ subjectId, ...arg }); if (round.waiting) { holdRound(subjectId, arg, at); return; }
+      const from = spot(); const round = await api.roundStart({ subjectId, ...arg });
+      if (own ? hold !== own || own.place !== placeNow() : round.waiting && from !== spot()) { // gone somewhere else in the meantime
+        if (own && hold === own) hold = null; paintMissed(subjectId); if (!round.waiting) api.roundFinish({ assessmentId: round.assessment.id, verdicts: {} }).catch(() => {}); return;
+      }
+      if (round.waiting) { holdRound(subjectId, arg, at); return; }
       const on = RD.active(); hold = null;
       closeMenu(); L.page = subjectId; L.viewer = null; L.topic = round.topicId || L.topic; L.allMissed = false; TS.editing = null; TS.sel.clear(); document.body.classList.remove('focus-quiz'); if (PDFV) PDFV.sweep();
       RD.begin(round, s); const how = { kind: on ? 'next' : 'in', at: at && at.isConnected ? at : null };
@@ -607,6 +612,7 @@
   /* Play on a file that is still being read, right after it was added. The card says so and the round starts by itself when there is
      something to play. Going somewhere else in the meantime takes it back. */
   let hold = null; // { subjectId, arg, place, since }
+  const spot = () => JSON.stringify([H.view(), L.page, L.topic, L.viewer && L.viewer.topicId]);
   const placeNow = () => (visible() ? JSON.stringify([L.page, L.topic, L.viewer && L.viewer.topicId]) : '');
   function holdRound(subjectId, arg, at) {
     if (hold && hold.subjectId === subjectId && hold.place === placeNow()) { askAgain(hold); return; }
@@ -623,7 +629,7 @@
     setTimeout(() => {
       if (hold !== own) return;
       if (own.place !== placeNow() || RD.active()) { hold = null; paintMissed(own.subjectId); return; }
-      if (starting || dialog || TS.editing) askAgain(own); else startRound(own.subjectId, own.arg, $('.lp-card [data-ln=play]'));
+      if (starting || dialog || TS.editing) askAgain(own); else startRound(own.subjectId, own.arg, $('.lp-card [data-ln=play]'), own);
     }, Date.now() - own.since < 20000 ? 500 : 2000);
   }
   /* The next thing of a subject: a round, or its page when something else comes first (a file, a question, the final exam). */
