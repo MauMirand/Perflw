@@ -45,7 +45,7 @@ function registerLessons({ on, workspace, textOf, coach, dataDir, now }) {
   function read(u, subjectId, topicId) {
     const row = topicRow(u, subjectId, topicId); if (!row.fileId || !textOf) return { row, status: 'none' };
     const file = textOf(u, row.fileId); if (!file || file.status !== 'ready') return { row, status: file ? file.status : 'failed' };
-    const own = new Set(templates.sectionsOf({ title: row.title }, { sections: file.text }).map(s => s.number)); // a topic that is one part of its file learns that part
+    const own = new Set(templates.sectionsOf(templates.topicOf(row, workspace.listTopics(u, subjectId).rows), { sections: file.text }).map(s => s.number)); // a topic that is one part of its file learns that part
     const lesson = maker.lessonFor({ topic: row, sections: file.text.filter(s => own.has(s.number)), file });
     if (lesson.parts.length) none.delete(String(row.id)); else none.add(String(row.id));
     return { row, status: 'ready', lesson, sources: file.sources };

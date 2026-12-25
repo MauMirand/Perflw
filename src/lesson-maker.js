@@ -269,7 +269,7 @@ function lessonFor({ topic, sections, file }) {
       if (!due || games >= 4) return;
       const said = norm(since.flatMap(textsOf).join(' ')); const here = questions.filter(q => q.said.length > 12 && said.includes(q.said) && !asked.has(q.id));
       const game = gameFor({ ideas: since, words: since.flatMap(wordsOf), questions: here, seed: key + i }, used); if (!game) return;
-      const q = here.find(x => (game.kind === 'gap' && x.type === 'choice') || (game.kind === 'truth' && x.type === 'truefalse')); if (q) for (const x of here) if (x.said === q.said) asked.add(x.id);
+      const q = here.find(x => (game.kind === 'gap' && x.type === 'choice' && x.prompt.includes(QM.GAP)) || (game.kind === 'truth' && x.type === 'truefalse')); if (q) for (const x of here) if (x.said === q.said) asked.add(x.id);
       pages.push(game); games += 1; since = [];
     });
     const cards = [...new Map(ownWords.map(w => [norm(w.word), { word: w.word, meaning: brief(w.meaning) }])).values()]; if (cards.length >= 2) pages.push({ kind: 'cards', cards: pick(cards, key, 6) });
