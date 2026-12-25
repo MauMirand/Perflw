@@ -1,45 +1,53 @@
-# Perflw Calendar MVP
+# The calendar on Today
 
-## Current behavior
+This describes what is built (ADR-010, ADR-014). It replaces the notes on the first calendar page, which no longer exists; they are
+in the history of this file. The original product input is `Perflw_CALENDAR_CODEX_BLUEPRINT.md`.
 
-Calendar is an account-scoped view of the events already stored by Perflw. It offers day, week, and month views; previous, next, and Today navigation; local date and time display; saved event details; and a quick-create form. Selecting a date or time slot fills in a one-hour start and end interval. The user can adjust the title, times, and optional project before saving.
+## What a person can do
 
-Calendar reads and writes through the existing `workspaceData.events()` and `workspaceData.createEvent()` bridge methods. The main process checks the current account and the workspace store validates event dates and project ownership. Data stays in the existing `workspace.sqlite` database. Renderer code has no direct database or filesystem access. Calendar event cache and form content are cleared when the account changes.
+| Do this | It does |
+|---|---|
+| Draw over empty time in the day or the week | A new schedule of that length |
+| Drag a schedule | Another time; in the week also another day, in the month another day at the same time |
+| Drag one of its ends | Longer or shorter |
+| Hold Shift while dragging | Steps of 5 minutes instead of 15 |
+| Hold Ctrl or Alt while dropping | A copy; the first one stays |
+| Hold it over the arrows beside the date | The next or previous day, week or month opens and it can be dropped there |
+| Hold it at the end of the hours | Earlier or later hours appear. The small arrows beside the hours do the same |
+| Escape while dragging | Everything is as before |
+| Drag a to-do onto an hour or a day | It gets that time as a schedule, or that day |
+| Right-click a schedule | Edit, Duplicate, Copy, next day, next week, Delete, and eight colors |
+| Right-click empty time | A new schedule, or paste the copied one |
+| Arrow keys on a schedule | A quarter of an hour (left, right) or a day (up, down). Shift with left or right moves its end |
+| Ctrl+Z, Ctrl+Y | Undo and redo, for every change on the calendar since the app was opened |
+| Ctrl+C, Ctrl+V, Ctrl+D, Delete | Copy, paste under the pointer, duplicate, delete |
+| D, W, M, T, N | Day, week, month, today, new schedule |
 
-## File architecture
+A schedule can repeat every day, on weekdays, every week on chosen days, every two weeks or every month, until a date (200 times at
+most). Changing one of them changes that one; the message then offers *Later ones too*. The panel asks "this one", "this and later" or
+"all of them". Nothing asks before deleting; the message has *Undo*.
+
+## Where it is
 
 | File | Responsibility |
-| --- | --- |
-| `src/calendar/calendar.js` | Calendar view state, local date calculations, month and time grids, slot selection, and event details. |
-| `src/calendar/calendar.css` | Calendar-specific layout and responsive styles. |
-| `src/index.html` | Calendar navigation entry, view controls, event form, grid mount, and details dialog. |
-| `src/renderer.js` | Routes into Calendar, loads saved events and projects, submits event creation through the existing bridge, and clears account-scoped UI state. |
-| `src/preload.js` | Existing allowlisted event read and create methods. No new privileged bridge methods were needed. |
-| `src/main.js` | Existing authenticated handlers for event reads and creation. |
-| `src/workspace.js` | Existing SQLite event schema, date validation, project ownership check, and account-scoped event query. |
-| `test/electron-smoke.js` | Calendar navigation, view controls, saved event creation, event details, and rendering checks. |
+|---|---|
+| `src/calendar-model.js` | The rules, without a page: snapping, moving, resizing, repeating, overlaps, the undo history. Unit tests |
+| `src/schedule-blocks.js` | The schedules as rows, the blocks that show them, and the panel |
+| `src/calendar-edit.js` | Every change: shown at once, saved as one step, taken back when saving fails. Also the menu and the keys |
+| `src/calendar-drag.js` | What the pointer holds and where it would land |
+| `src/calendar.css`, `src/schedule-blocks.css` | How it looks |
+| `src/renderer.js` | The three views of Today and their data |
+| `saveEvents` in `src/workspace.js` | One step in one transaction: rows to put, ids to remove |
 
-## Observable MVP checks
+## Limits
 
-- Calendar opens from the sidebar and the Calendar popover.
-- Day, week, and month controls update the visible view and announce their selected state.
-- Previous, next, and Today update the displayed period.
-- Saved events render from the workspace database, and event details show the saved title, time, and project name.
-- Selecting a date or time slot prefills the event form.
-- Saving creates an event through the account-scoped workspace API; a fresh event query renders it in Calendar.
-- Invalid dates and project IDs continue through existing main-process validation and errors are shown to the user.
-- Account transitions clear the calendar's cached events and event form.
+- Times are stored as instants and shown in the time zone of the computer. Repeating schedules are made with local times, so a class
+  stays at 9:00 when the clock changes.
+- Repeating schedules are ordinary rows with a common `series_id`. One without an end date is not possible.
+- There are no all-day schedules, no reminders and no import or export of calendar files.
+- The undo history is not kept when the app closes.
 
-## Current boundaries
+## Checks
 
-This MVP stores the event fields supported by the current schema: title, start, optional end, and optional project. All-day events, recurrence and exceptions, IANA timezone selection, reminders, event editing and deletion, drag creation, drag move and resize, calendar visibility filters, a current-time line, ICS import/export, undo, and performance measurements remain future work. The current calendar renders event spans in each covered month date and marks events that continue into a time-grid day. Time-grid entries appear at their start hour and show their time in the event details; their visual height does not represent duration, and overlapping entries stack in the same cell.
-
-The view uses the machine's local timezone for date inputs and labels. The stored ISO timestamps are UTC instants. This is sufficient for the current one-off event fields, but does not preserve recurring wall-clock time across daylight-saving changes.
-
-## Verification
-
-Current implementation checks: `npm test` passed all 7 test groups; `npm run test:electron` passed, including Calendar route and period navigation, day/week/month switching, saved event creation, event details, and the existing onboarding and narrow-window flow; `node --check` passed for the calendar, renderer, workspace store, and touched test files. The staged Electron 38.8.6 package included both calendar assets, and its `app.asar` SHA-256 matched the archive installed under `dist`. The previous archive is retained at `dist/calendar-rollback/app.asar-2026-10-20`. The packaged app launched with the `Perflw` window title. Node reports its existing experimental SQLite warning. The smoke test uses a temporary data directory; manually navigating Calendar in the packaged app remains unverified.
-
-## Source blueprint
-
-The original `Perflw_CALENDAR_CODEX_BLUEPRINT.md` remains the product input. This document records the implemented MVP against the repository's actual plain JavaScript Electron renderer, SQLite store, and existing IPC boundary. The original blueprint is not copied into the app or treated as executable code.
+`npm test` (`test/calendar.test.js`) covers the rules and saving, `npm run test:calendar` does the table above in the running app
+with a real mouse and real keys, and `npm run bench:speed` measures how evenly the screen follows a schedule that is carried.

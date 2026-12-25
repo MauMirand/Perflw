@@ -7,6 +7,7 @@ const { pathToFileURL } = require('node:url');
 const { createAuth } = require('./auth');
 const { createWorkspace } = require('./workspace');
 const { startupMessage } = require('./startup-error');
+const { describeError } = require('./ipc-errors');
 const { registerLearningIpc } = require('./learning-ipc');
 const { registerStudySessionIpc, closeOpenSessions } = require('./learning-session-ipc');
 const { createLearningCoach } = require('./learning-coach');
@@ -17,6 +18,8 @@ const { createEcosystem } = require('./automation/ecosystem');
 const { createChatEngine } = require('./automation/chat');
 const { createLearningWorkflow } = require('./learning-workflow');
 const { writeFileAtomic, readJsonFile } = require('./safe-file');
+const { SCHEME: IMAGE_SCHEME, createPictures } = require('./pictures');
+const { imageInfo } = require('./learning-images');
 
 // Local Ollama model listing for the Agents page; agent execution goes through the ecosystem's provider layer.
 const agentRuntime = createOllamaRuntime();
@@ -37,7 +40,8 @@ const SANDBOX_PAGE = '<!doctype html><meta charset="utf-8"><script>(function(){v
 const DOC_SCHEME = 'perflw-doc';
 protocol.registerSchemesAsPrivileged([
   { scheme: SANDBOX_SCHEME, privileges: { standard: true, secure: true } },
-  { scheme: DOC_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+  { scheme: DOC_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  { scheme: IMAGE_SCHEME, privileges: { standard: true, secure: true } }
 ]);
 
 let window;
@@ -116,20 +120,12 @@ function restoreToken() {
     if (error.code !== 'ENOENT') console.error('Stored session could not be restored:', error.message);
   }
 }
-function profileImage(user, imageName = user.imageName) {
-  if (!imageName) return null;
-  const imagePath = path.join(app.getPath('userData'), 'profiles', user.id, imageName);
-  try {
-    const bytes = fs.readFileSync(imagePath);
-    if (bytes.length > 5 * 1024 * 1024) return null;
-    const mime = imageName.endsWith('.png') ? 'image/png' :
-      imageName.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
-    return `data:${mime};base64,${bytes.toString('base64')}`;
-  } catch { return null; }
-}
+let pictures;
+/* The address of a picture of this account, in the size it is shown in: 'avatar', 'card' or 'wide' (src/pictures.js). */
+const pictureOf = (user, name, size) => (name ? pictures.url(user.id, name, size) : null);
 function state() {
   const user = currentUser();
-  return user ? { user: { ...user, image: profileImage(user), coverImage: profileImage(user, user.coverImageName) } } : { user: null, hasAccounts: auth.hasAccounts() };
+  return user ? { user: { ...user, image: pictureOf(user, user.imageName, 'avatar'), coverImage: pictureOf(user, user.coverImageName, 'wide') } } : { user: null, hasAccounts: auth.hasAccounts() };
 }
 function imageExtension(bytes) {
   if (bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'png';
@@ -165,10 +161,9 @@ function handle(channel, action) {
     assertSender(event);
     try { return { ok: true, value: await action(...args) }; }
     catch (error) {
-      const message = error.message;
-      if (message && !/SQLITE|EACCES|ENOENT|EPERM/i.test(message)) return { ok: false, error: message };
-      console.error(channel, error);
-      return { ok: false, error: 'The request could not be completed.' };
+      const { text, raw } = describeError(error);
+      if (raw) console.error(channel, error);
+      return { ok: false, error: text };
     }
   });
 }
@@ -186,6 +181,7 @@ function createWindow() {
       plugins: true // Chromium's PDF viewer (the only plugin Electron ships), used by the Learning viewer
     }
   });
+  if (!app.isPackaged && process.env.PERFLW_TEST_USER_DATA) window.webContents.setAudioMuted(true); // checks run while somebody works
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   // No frame may navigate anywhere except to the sandbox page itself (a generated visual cannot leave its frame)
@@ -194,6 +190,15 @@ function createWindow() {
   const sendMaximized = () => { if (!window.isDestroyed()) window.webContents.send('window:maximized', window.isMaximized()); };
   window.on('maximize', sendMaximized);
   window.on('unmaximize', sendMaximized);
+  // The page itself stopped (out of memory, a driver fault): it is loaded again instead of leaving an empty window. Everything
+  // is saved by the main process, so nothing is lost but unsaved typing. A second stop within ten seconds is not retried.
+  let stoppedAt = 0;
+  window.webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit' || window.isDestroyed()) return;
+    console.error(`The page stopped (${details.reason}).`);
+    const again = Date.now() - stoppedAt < 10000; stoppedAt = Date.now();
+    if (!again) window.webContents.reload();
+  });
   window.once('ready-to-show', () => { if (!window.isDestroyed()) window.show(); });
   window.loadFile(path.join(__dirname, 'index.html'));
 }
@@ -210,6 +215,8 @@ app.whenReady().then(() => {
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'ftp://*/*'] }, (_details, callback) => callback({ cancel: true }));
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   const root = app.getPath('userData');
+  pictures = createPictures({ root, nativeImage });
+  protocol.handle(IMAGE_SCHEME, request => { const user = currentUser(); return pictures.respond(user && user.id, request.url); });
   protocol.handle(DOC_SCHEME, request => {
     try {
       const user = currentUser(); if (!user) return new Response('', { status: 403 });
@@ -255,6 +262,20 @@ app.whenReady().then(() => {
     persistToken();
     return state();
   });
+  /* Checks the bytes of a picture and keeps it with the account. */
+  function storePicture(user, bytes) {
+    const extension = imageExtension(bytes);
+    // Electron decodes PNG and JPEG only, so the size of a WebP comes from its header. The window decodes it when shown.
+    const decoded = extension === 'webp' ? null : nativeImage.createFromBuffer(bytes);
+    const size = decoded ? decoded.getSize() : imageInfo(bytes);
+    if (!size || !size.width || !size.height || size.width > 4096 || size.height > 4096)
+      throw new Error('Choose a valid image no larger than 4096 × 4096 pixels.');
+    const directory = path.join(root, 'profiles', user.id);
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const imageName = `${randomBytes(16).toString('hex')}.${extension}`;
+    fs.writeFileSync(path.join(directory, imageName), bytes, { mode: 0o600, flag: 'wx' });
+    return { imageName, image: pictureOf(user, imageName, 'wide') };
+  }
   handle('auth:pickImage', async () => {
     const user = requireUser();
     let file;
@@ -270,16 +291,14 @@ app.whenReady().then(() => {
     if (fs.statSync(file).size > 5 * 1024 * 1024) throw new Error('Image must be 5 MB or smaller.');
     const bytes = fs.readFileSync(file);
     if (bytes.length > 5 * 1024 * 1024) throw new Error('Image must be 5 MB or smaller.');
-    const extension = imageExtension(bytes);
-    const decoded = nativeImage.createFromBuffer(bytes);
-    const size = decoded.getSize();
-    if (decoded.isEmpty() || size.width > 4096 || size.height > 4096)
-      throw new Error('Choose a valid image no larger than 4096 × 4096 pixels.');
-    const directory = path.join(root, 'profiles', user.id);
-    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-    const imageName = `${randomBytes(16).toString('hex')}.${extension}`;
-    fs.writeFileSync(path.join(directory, imageName), bytes, { mode: 0o600, flag: 'wx' });
-    return { imageName, image: `data:image/${extension === 'jpg' ? 'jpeg' : extension};base64,${bytes.toString('base64')}` };
+    return storePicture(user, bytes);
+  });
+  // A picture that was pasted or dropped on a project page: the same limits as a chosen file.
+  handle('auth:saveImage', data => {
+    const user = requireUser();
+    if (!(data instanceof Uint8Array) || !data.length) throw new Error('Choose a PNG, JPG, or WebP image.');
+    if (data.length > 5 * 1024 * 1024) throw new Error('Image must be 5 MB or smaller.');
+    return storePicture(user, Buffer.from(data));
   });
   handle('auth:saveProfile', (displayName, bio, imageName, coverImageName = null, coverTheme = 'aurora', coverPosition = 'center 52%') => {
     const user = requireUser();
@@ -299,12 +318,12 @@ app.whenReady().then(() => {
     persistToken();
     return state();
   });
-  handle('workspace:projects', includeArchived => { const user=requireUser(); workspace.adoptLegacyProjects(user.id); return workspace.listProjects(user.id,includeArchived).map(p=>p.cover&&p.cover!=='none'&&!String(p.cover).startsWith('g:')?{...p,cover_image:profileImage(user,p.cover)}:p); });
+  handle('workspace:projects', includeArchived => { const user=requireUser(); workspace.adoptLegacyProjects(user.id); return workspace.listProjects(user.id,includeArchived).map(p=>p.cover&&p.cover!=='none'&&!String(p.cover).startsWith('g:')?{...p,cover_image:pictureOf(user,p.cover,'card')}:p); });
   // Project pages: image blocks store only a file name; the picture itself is resolved for the signed-in account here.
   handle('workspace:projectPage', projectId => {
     const user=requireUser(); const page=workspace.getProjectPage(user.id,projectId);
-    page.blocks=page.blocks.map(block=>block.type==='image'&&block.data.imageName?{...block,image:profileImage(user,block.data.imageName)}:block);
-    const cover=page.project.cover; if (cover&&cover!=='none'&&!cover.startsWith('g:')) page.project.cover_image=profileImage(user,cover);
+    page.blocks=page.blocks.map(block=>block.type==='image'&&block.data.imageName?{...block,image:pictureOf(user,block.data.imageName,'wide')}:block);
+    const cover=page.project.cover; if (cover&&cover!=='none'&&!cover.startsWith('g:')) page.project.cover_image=pictureOf(user,cover,'wide');
     return page;
   });
   handle('workspace:saveProjectPage', (projectId,page) => {
@@ -317,18 +336,19 @@ app.whenReady().then(() => {
   handle('workspace:projectData', projectId => workspace.listProjectData(requireUser().id,projectId));
   handle('workspace:createProject', (name,details) => workspace.createProject(requireUser().id,name,details));
   handle('workspace:deleteProject', id => workspace.deleteProject(requireUser().id,id));
-  handle('workspace:tasks', () => {const user=requireUser();return workspace.listTasks(user.id).map(task=>({...task,image:task.image_name?profileImage(user,task.image_name):null}));});
+  handle('workspace:tasks', () => {const user=requireUser();return workspace.listTasks(user.id).map(task=>({...task,image:pictureOf(user,task.image_name,'card')}));});
   handle('workspace:createTask', (title,dueAt,projectId,goalId,priority,icon,theme,notes,skill,imageName,skills,schedule) => {const user=requireUser();return workspace.createTask(user.id,title,dueAt,projectId,goalId,priority,icon,theme,notes,skill,validateScheduleImage(user,imageName),skills,schedule);});
   handle('workspace:updateTask', (id,task) => {const user=requireUser();if(!task||typeof task!=='object'||Array.isArray(task))throw new Error('Invalid task.');const next={...task};if(next.imageName!==undefined)next.imageName=validateScheduleImage(user,next.imageName);return workspace.updateTask(user.id,id,next);});
   handle('workspace:deleteTask', (id,eventPolicy) => workspace.deleteTask(requireUser().id,id,eventPolicy));
+  handle('workspace:setTaskStage', (id,stage) => workspace.setTaskStage(requireUser().id,id,stage));
   handle('workspace:complete', (entity,id,completed) => workspace.setCompleted(requireUser().id,entity,id,completed));
   function validateScheduleImage(user, name) {
     if (name == null) return null;
     if (typeof name !== 'string' || !/^[a-f0-9]{32}\.(png|jpg|webp)$/.test(name) || !fs.existsSync(path.join(root, 'profiles', user.id, name))) throw new Error('Invalid schedule image.');
     return name;
   }
-  // Learning subjects. Images come from auth:pickImage (the account's own image folder) and go back as data URLs.
-  const withSubjectImage = (user, subject) => ({ ...subject, image: subject.imageName ? profileImage(user, subject.imageName) : null });
+  // Learning subjects. Images come from auth:pickImage (the account's own image folder) and go back as addresses (src/pictures.js).
+  const withSubjectImage = (user, subject) => ({ ...subject, image: pictureOf(user, subject.imageName, 'card') });
   const subjectDetails = (user, details) => {
     if (details && typeof details === 'object' && details.imageName !== undefined) return { ...details, imageName: validateScheduleImage(user, details.imageName) };
     return details;
@@ -347,9 +367,9 @@ app.whenReady().then(() => {
     let fileIds = []; try { fileIds = workspace.listTopics(user.id, id).files.map(f => f.id); } catch { /* subject already gone */ }
     let journeyIds = []; try { journeyIds = workspace.learningStore().listJourneys(user.id, { subjectId: id }).map(j => j.id); } catch { /* subject already gone */ }
     removeLearningFiles(user, workspace.deleteSubject(user.id,id)); removeAnnotations(user, fileIds); learningFlow.subjectRemoved(user.id, id);
-    for (const folder of [...journeyIds.map(j => path.join('journeys', j)), path.join('side-notes', String(id))]) { try { fs.rmSync(path.join(root, 'learning-files', user.id, folder), { recursive: true, force: true }); } catch { /* best effort */ } }
+    for (const folder of [...journeyIds.map(j => path.join('journeys', j)), path.join('side-notes', String(id)), path.join('lessons', `${id}.json`)]) { try { fs.rmSync(path.join(root, 'learning-files', user.id, folder), { recursive: true, force: true }); } catch { /* best effort */ } }
   });
-  registerLearningIpc({ handle, requireUser, workspace, dataDir: root, analysisOf: (userId, fileId) => learningFlow.fileAnalysis(userId, fileId), coach: createLearningCoach({ ecosystem, agents: learningFlow.agents }) });
+  registerLearningIpc({ handle, requireUser, workspace, dataDir: root, analysisOf: (userId, fileId) => learningFlow.fileAnalysis(userId, fileId), textOf: (userId, fileId) => learningFlow.fileText(userId, fileId), coach: createLearningCoach({ ecosystem, agents: learningFlow.agents }) });
   { // the same AI coach and file lookup serve the quiz handlers and the study session
     const coach = createLearningCoach({ ecosystem, agents: learningFlow.agents });
     const sectionsFor = (userId, subjectId, topicId) => {
@@ -535,7 +555,7 @@ if ($Kind -eq 'docx') {
     return learningFlow.ask(user.id, { subjectId, fileId: typeof fileId === 'string' ? fileId : null, question, requestId: id, history: shown, about: marked },
       event => { if (window && !window.isDestroyed()) window.webContents.send('learning:askEvent', { requestId: id, ...event }); });
   });
-  handle('learning:cancelAsk', requestId => learningFlow.cancelAsk(String(requestId || '')));
+  handle('learning:cancelAsk', requestId => { requireUser(); return learningFlow.cancelAsk(String(requestId || '')); });
   // What the student taught the assistant and confirmed: a fact (a note of this subject) or an answer preference.
   handle('learning:saveLearned', (subjectId, item) => {
     const user = requireUser(); const value = item && typeof item === 'object' ? item : {};
@@ -549,9 +569,15 @@ if ($Kind -eq 'docx') {
     if (file.type === 'docx' || file.type === 'pptx') queuePreview(user, file.id);
     return true;
   });
-  handle('workspace:events', () => { const user=requireUser(); return workspace.listEvents(user.id).map(event=>({...event,image:event.image_name?profileImage(user,event.image_name):null})); });
+  handle('workspace:events', () => { const user=requireUser(); return workspace.listEvents(user.id).map(event=>({...event,image:pictureOf(user,event.image_name,'card')})); });
   handle('workspace:createEvent', (title,startsAt,endsAt,projectId,taskId,theme,eventType,location,notes,imageName) => {const user=requireUser();return workspace.createEvent(user.id,title,startsAt,endsAt,projectId,taskId,theme,eventType,location,notes,validateScheduleImage(user,imageName));});
-  handle('workspace:updateEvent', (id,event) => {const user=requireUser();if(event.imageName!==undefined)event.imageName=validateScheduleImage(user,event.imageName);return workspace.updateEvent(user.id,id,event);});
+  handle('workspace:updateEvent', (id,event) => {const user=requireUser();if(!event||typeof event!=='object')throw new Error('Those schedule details are not valid.');if(event.imageName!==undefined)event.imageName=validateScheduleImage(user,event.imageName);return workspace.updateEvent(user.id,id,event);});
+  handle('workspace:saveEvents', step => {
+    const user=requireUser(); if(!step||typeof step!=='object'||Array.isArray(step))throw new Error('Those schedule details are not valid.');
+    // A picture that is gone from the account's folder is left out when a schedule is brought back.
+    const put=(Array.isArray(step.put)?step.put:[]).map(row=>{ if(!row||typeof row!=='object'||row.image_name===undefined)return row; try{return{...row,image_name:validateScheduleImage(user,row.image_name)};}catch(error){if(step.restore)return{...row,image_name:null};throw error;} });
+    return workspace.saveEvents(user.id,{put,remove:step.remove,restore:step.restore===true});
+  });
   handle('workspace:deleteEvent', id => workspace.deleteEvent(requireUser().id,id));
   handle('workspace:milestones', () => workspace.listMilestones(requireUser().id));
   handle('workspace:createMilestone', (title,dueAt,projectId) => workspace.createMilestone(requireUser().id,title,dueAt,projectId));
@@ -563,6 +589,7 @@ if ($Kind -eq 'docx') {
   handle('window:toggleMaximize', () => { if (window.isMaximized()) window.unmaximize(); else window.maximize(); return window.isMaximized(); });
   handle('window:isMaximized', () => window.isMaximized());
   handle('window:close', () => { window.close(); });
+  handle('window:mode', mode => { window.setBackgroundColor(mode === 'light' ? '#F6F6F9' : '#131313'); });
   handle('app:version', () => app.getVersion());
   handle('planner:items', kind => workspace.listPlannerItems(requireUser().id, kind));
   handle('planner:create', item => workspace.createPlannerItem(requireUser().id, item));

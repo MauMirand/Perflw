@@ -197,7 +197,14 @@ function workspaceSchemaV1(db) {
   createConnectionSchema(db);
 }
 
-const WORKSPACE_MIGRATIONS = Object.freeze([{ version: 1, up: workspaceSchemaV1 }, { version: 2, up: require('./learning-schema').learningSchemaV2 }]);
+/* Migration 3 (ADR-013): when work on a task began. It makes the "Doing" column of a project's board. */
+function taskStartedV3(db) { db.exec('ALTER TABLE tasks ADD COLUMN started_at TEXT'); }
+
+/* Migration 4 (ADR-014): the schedules of one repeating schedule share a series_id. Each of them is an ordinary row. */
+function eventSeriesV4(db) { db.exec('ALTER TABLE events ADD COLUMN series_id TEXT'); }
+
+const WORKSPACE_MIGRATIONS = Object.freeze([{ version: 1, up: workspaceSchemaV1 },
+  { version: 2, up: require('./learning-schema').learningSchemaV2 }, { version: 3, up: taskStartedV3 }, { version: 4, up: eventSeriesV4 }]);
 
 function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -378,7 +385,7 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
     return { name, type, mastery, minutes, description: description.trim(), imageName };
   }
   function listSubjects(userId, profile) {
-    return db.prepare('SELECT * FROM subjects WHERE user_id=? AND profile=? ORDER BY position,created_at,id').all(userId, subjectProfile(profile)).map(subjectRow);
+    return db.prepare('SELECT * FROM subjects WHERE user_id=? AND profile=? ORDER BY position,created_at,rowid').all(userId, subjectProfile(profile)).map(subjectRow);
   }
   function getSubject(userId, subjectId) {
     const row = db.prepare('SELECT * FROM subjects WHERE id=? AND user_id=?').get(subjectId, userId);
@@ -420,7 +427,7 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
     return title;
   }
   function topicRows(userId, subjectId) {
-    return db.prepare('SELECT id,kind,level,title,file_id,page FROM subject_topics WHERE user_id=? AND subject_id=? ORDER BY position,created_at,id')
+    return db.prepare('SELECT id,kind,level,title,file_id,page FROM subject_topics WHERE user_id=? AND subject_id=? ORDER BY position,created_at,rowid')
       .all(userId, subjectId).map(r => ({ id: r.id, kind: r.kind, level: r.level, title: r.title, fileId: r.file_id, page: r.page }));
   }
   function writeOrder(userId, rows) {
@@ -435,7 +442,7 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
   function listTopics(userId, subjectId) {
     ownedSubject(userId, subjectId);
     const rows = topicRows(userId, subjectId);
-    const files = db.prepare('SELECT id,name,type,size,created_at,preview_status FROM subject_files WHERE user_id=? AND subject_id=? ORDER BY created_at,id').all(userId, subjectId)
+    const files = db.prepare('SELECT id,name,type,size,created_at,preview_status FROM subject_files WHERE user_id=? AND subject_id=? ORDER BY created_at,rowid').all(userId, subjectId)
       .map(f => ({ id: f.id, name: f.name, type: f.type, size: f.size, createdAt: f.created_at, preview: f.preview_status, topics: rows.filter(r => r.fileId === f.id).length }));
     return { rows, files };
   }
@@ -464,7 +471,7 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
     ownedSubject(userId, subjectId);
     if (!file || typeof file.name !== 'string' || typeof file.storedName !== 'string') fail('Invalid file.');
     const name = topicTitle(file.name, 'File name');
-    const items = (Array.isArray(outline) && outline.length ? outline : [{ title: name.replace(/\.[^.]+$/, '') || name, level: 0 }])
+    const items = (Array.isArray(outline) && outline.length ? outline : [{ title: name.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').trim() || name, level: 0 }])
       .map(item => ({ kind: 'topic', level: item.level === 1 ? 1 : 0, title: topicTitle(item.title), page: item.page }));
     const fileId = id();
     const added = transaction(() => {
@@ -588,7 +595,8 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
     return value;
   }
   function eventTheme(value = 'light-blue') {
-    if (!['light-blue','gold','maroon-red'].includes(value)) fail('Choose a valid schedule theme.');
+    // 'tone-1' to 'tone-8' is a color a person picked for this schedule (the tones of src/tones.js).
+    if (!['light-blue','gold','maroon-red'].includes(value) && !/^tone-[1-8]$/.test(value)) fail('Choose a valid schedule theme.');
     return value;
   }
   function scheduleType(value = 'Event') {
@@ -671,6 +679,47 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
   function deleteEvent(userId,eventId) {
     const result=db.prepare('DELETE FROM events WHERE id=? AND user_id=?').run(eventId,userId);
     if (!result.changes) fail('Event not found.');
+  }
+  /* One step on the calendar: every schedule it adds, changes and removes, all of them or none (ADR-014).
+     put     rows with an id. An id that exists is changed in the fields that are given; a new one is added.
+     remove  ids; one that is already gone is no error.
+     A step back can bring a schedule back after its project or task was deleted: `restore` then drops the link. The link to a
+     learning journey goes with the schedule (ON DELETE CASCADE), so it is kept here until the app closes and put back with it. */
+  const EVENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const MAX_EVENT_STEP = 400;
+  const studyLinks = new Map();
+  function saveEvents(userId, { put = [], remove = [], restore = false } = {}) {
+    if (!Array.isArray(put) || !Array.isArray(remove) || put.length + remove.length > MAX_EVENT_STEP) fail(`Change up to ${MAX_EVENT_STEP} schedules at a time.`);
+    const find = db.prepare('SELECT * FROM events WHERE id=?');
+    const there = (table, value) => (value != null && !db.prepare(`SELECT id FROM ${table} WHERE id=? AND user_id=?`).get(value, userId) ? null : value ?? null);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const eventId of remove) {
+        const link = db.prepare('SELECT * FROM learning_schedule WHERE event_id=? AND user_id=?').get(String(eventId), userId);
+        if (link) studyLinks.set(link.event_id, { ...link });
+        db.prepare('DELETE FROM events WHERE id=? AND user_id=?').run(String(eventId), userId);
+      }
+      for (const item of put) {
+        if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !EVENT_ID.test(item.id)) fail('Those schedule details are not valid.');
+        const old = find.get(item.id);
+        if (old && old.user_id !== userId) fail('Event not found.');
+        const given = Object.fromEntries(Object.entries(item).filter(([, value]) => value !== undefined));
+        const row = { project_id: null, task_id: null, theme: 'light-blue', event_type: 'Event', location: '', notes: '', image_name: null, series_id: null, ends_at: null, ...old, ...given };
+        if (restore) { row.project_id = there('projects', row.project_id); row.task_id = there('tasks', row.task_id); }
+        const start = date(row.starts_at, 'start date'); const end = date(row.ends_at, 'end date', true);
+        if (end && end <= start) fail('Event end must be after its start.');
+        if (row.series_id !== null && (typeof row.series_id !== 'string' || !EVENT_ID.test(row.series_id))) fail('Those schedule details are not valid.');
+        const project = projectForTask(userId, row.project_id, row.task_id);
+        const values = [project, text(row.title, 'Schedule name'), start, end, ownedTask(userId, row.task_id, project), eventTheme(row.theme), scheduleType(row.event_type),
+          optionalText(row.location, 'Location', 180), optionalText(row.notes, 'Schedule notes'), row.image_name, row.series_id];
+        const columns = ['project_id','title','starts_at','ends_at','task_id','theme','event_type','location','notes','image_name','series_id'];
+        if (old) db.prepare(`UPDATE events SET ${columns.map(c => `${c}=?`).join(',')} WHERE id=? AND user_id=?`).run(...values, item.id, userId);
+        else insert('events', ['id','user_id',...columns], [item.id, userId, ...values]);
+        const link = !old && restore ? studyLinks.get(item.id) : null;
+        if (link && link.user_id === userId && there('learning_journeys', link.journey_id)) insert('learning_schedule', Object.keys(link), Object.values(link));
+      }
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
   }
   function createMilestone(userId, title, dueAt, projectId = null) {
     const milestoneId = id();
@@ -834,6 +883,15 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
       .run(completed ? now() : null,recordId,userId);
     if (!result.changes) fail('Record not found.');
   }
+  /* The board of a project: To do, Doing and Done. A task keeps the moment it was started when it is done. */
+  function setTaskStage(userId, taskId, stage) {
+    if (!['todo','doing','done'].includes(stage)) fail('Choose To do, Doing or Done.');
+    const at = now();
+    const result = stage === 'done' ? db.prepare('UPDATE tasks SET completed_at=COALESCE(completed_at,?) WHERE id=? AND user_id=?').run(at,taskId,userId)
+      : stage === 'doing' ? db.prepare('UPDATE tasks SET completed_at=NULL,started_at=COALESCE(started_at,?) WHERE id=? AND user_id=?').run(at,taskId,userId)
+        : db.prepare('UPDATE tasks SET completed_at=NULL,started_at=NULL WHERE id=? AND user_id=?').run(taskId,userId);
+    if (!result.changes) fail('Task not found.');
+  }
   const PLANNER_KINDS = ['plan','whim','routine','activity','learning'];
   const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
   const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -865,8 +923,10 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
     const day = plannerDay(item.day, 'date', kind !== 'plan');
     const time = kind === 'plan' ? plannerTime(item.time) : null;
     const timestamp = now();
-    const createdAt = kind === 'activity' && item.at ? date(item.at, 'time') : timestamp;
-    const position = kind === 'routine' ? (db.prepare("SELECT COALESCE(MAX(position),0)+1 AS next FROM planner_items WHERE user_id=? AND kind='routine'").get(userId).next) : 0;
+    // Undo sends the removed item's own time and place, so it returns to where it was.
+    const createdAt = item.at ? date(item.at, 'time') : timestamp;
+    const place = Number.isSafeInteger(item.position) && item.position > 0 ? item.position : null;
+    const position = kind === 'routine' ? place || (db.prepare("SELECT COALESCE(MAX(position),0)+1 AS next FROM planner_items WHERE user_id=? AND kind='routine'").get(userId).next) : 0;
     const itemId = id();
     insert('planner_items', ['id','user_id','kind','text','day','time','done_on','position','created_at','updated_at'],
       [itemId, userId, kind, body, day, time, null, position, createdAt, timestamp]);
@@ -921,9 +981,9 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
     const result = db.prepare('DELETE FROM chat_sessions WHERE id=? AND user_id=?').run(chatId,userId);
     if (!result.changes) fail('Conversation not found.');
   }
-  return { setChatCategory,createProject,updateProject,archiveProject,deleteProject,getProjectPage,saveProjectPage,adoptLegacyProjects,deleteMilestone,createGoal,createTask,updateTask,deleteTask,createEvent,updateEvent,deleteEvent,createMilestone,createFocusEntry,createManualFocusEntry,editFocusEntry,activeTimer,startTimer,pauseTimer,resumeTimer,stopTimer,stopTimerAt,switchTimer,
+  return { setChatCategory,createProject,updateProject,archiveProject,deleteProject,getProjectPage,saveProjectPage,adoptLegacyProjects,deleteMilestone,createGoal,createTask,updateTask,deleteTask,createEvent,updateEvent,deleteEvent,saveEvents,createMilestone,createFocusEntry,createManualFocusEntry,editFocusEntry,activeTimer,startTimer,pauseTimer,resumeTimer,stopTimer,stopTimerAt,switchTimer,
     listProjects,listProjectData,listProjectTaskCandidates,listTasks,listEvents,listFocus,listMilestones,
-    setCompleted,listChats,createChat,renameChat,archiveChat,deleteChat,
+    setCompleted,setTaskStage,listChats,createChat,renameChat,archiveChat,deleteChat,
     listPlannerItems,createPlannerItem,updatePlannerItem,deletePlannerItem,
     listSubjects,getSubject,createSubject,updateSubject,deleteSubject,
     listTopics,addTopic,importTopics,renameTopic,saveTopicOrder,deleteTopics,topicFileText,topicFile,setFilePreview,setTopicPagesFromOutline,

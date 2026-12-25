@@ -322,6 +322,253 @@ Do not implement major proposed changes until they are approved.
 
 ---
 
+### ADR-009 — One black look, one menu, and the learning cycle shown as four phases
+
+**Date:** 2026-12-23 · **Status:** Direction ACCEPTED (owner, 2026-12-23); implementation SUBMITTED, not reviewed · **Author:** Claude · **Related:** HO-054, ADR-006
+
+- **Context**: the owner asked for a better and cleaner UI. Three directions were drawn. The owner chose the black one with parts
+  of the light one (the day as a line of time, the week as rows), asked for study, quiz and benchmark screens, and then chose
+  "Build it" for the combined design.
+- **Decision**: near-black surfaces without nested boxes; the icon rail and the sidebar become one menu with Today, Calendar,
+  Learning, Projects, Chat and Automate; one accent (lilac) for now and next; one colour per subject or project from
+  `src/tones.js`; study and tests fill the window.
+- **Learning**: the 13 stages stay in the database unchanged. The screen shows four phases (`src/cycle-phases.js`). The gauge and
+  the score ring are replaced by Benchmarks: per topic, pre-test against now against what Proficient needs. No single score for a
+  subject, as ADR-006 says.
+- **Not changed**: data model, IPC rules, mastery model, exam rules, keyboard paths, offline behaviour. One read-only channel was
+  added (`learning:mistakes`).
+- **Consequences**: Activities and Analytics stay unreachable from the menu, as before (PF-019 is still the owner's decision).
+
+### ADR-010 — One page for time, and one way to move between screens
+
+**Date:** 2026-12-23 · **Status:** Direction ACCEPTED (owner, 2026-12-23); implementation SUBMITTED, not reviewed · **Author:** Claude · **Related:** HO-055, amends ADR-009 (menu)
+
+- **Context**: after trying the black design the owner asked that Today and Calendar be one page, that the app be less complex, and
+  that pages and features get proper transitions.
+- **Decision, time**: `home` (Today) is the only page for time and shows a day, a week or a month (`prefs.range`). The `calendar`
+  view, the plan panel, the vertical hour grid, the day strip and the flags are removed. Time always runs from left to right. A
+  schedule is a block, a to-do with a time is a dot, and the whole list of to-dos stands only on its day.
+- **Decision, motion**: every change of screen uses the browser's View Transition API through `PerflwMotion.change()`. Reasons: old
+  and new screen can move together without two live copies of a page, a name or a surface can travel from one screen to the other,
+  and nothing in the page has to wait for the motion. The earlier page animations and the cloned project page are removed.
+- **Alternatives**: keeping two pages with a shared component (still two places for one question); an animation library (a new
+  dependency for what Chromium has).
+- **Compatibility**: no data or IPC change. A saved `calendar` page or calendar view opens Today.
+- **Consequences**: the app relies on Chromium 125 or newer for transition types (Electron 38 has 140). Without it, or with reduced
+  motion, screens change at once.
+
+### ADR-011 — Color themes are sets of tokens
+
+**Date:** 2026-12-25 · **Status:** Direction ACCEPTED (owner, 2026-12-25); implementation SUBMITTED, not reviewed · **Author:** Claude · **Related:** HO-056, extends ADR-009
+
+- **Context**: the owner asked for a switch of color theme in Settings. The black design had about 150 colors written into the
+  stylesheets beside its tokens.
+- **Decision**: a theme is one block of token values, chosen by `data-theme` on `<html>`. There are five: Black (default), Midnight and
+  Forest are dark, Daylight and Paper are light. `data-mode` (`dark`, `light`) is for the few rules that depend on it. The choice is
+  a preference of this computer (`perflw-ui-v2`, `theme`), like the other view settings, and is applied before the first paint.
+- **Rules that hold in every theme**: `--now` only for now and next (and one half of the logo), green and red only for right and wrong, text at WCAG AA contrast.
+- **Alternatives**: following the system's light or dark setting (the owner asked for a switch; it can be added as a sixth choice);
+  free color pickers (most choices would be hard to read).
+- **Compatibility**: no data change. One new IPC channel, `window:mode`, sets the window's background color. An unknown saved theme opens Black.
+- **Consequences**: a new color needs a token with a value in all five themes, and a test enforces it.
+
+### ADR-012 — The page changes first and moves after; pictures have an address
+
+**Date:** 2026-12-25 · **Status:** Direction ACCEPTED (owner, 2026-12-25: "its currently laggy"); implementation SUBMITTED, not reviewed · **Author:** Claude · **Related:** HO-057, amends ADR-010 (motion)
+
+- **Context**: the owner found the app laggy. Measured on the owner's computer, a click waited 74 to 171 ms for the new page with
+  motion on and 12 to 45 ms with motion off. A view transition takes a picture of the old screen before the page may change, and
+  restyles the document. Beside that, every photo went into the page as a data URL of up to 7 MB and was decoded in full each time
+  the page was written.
+- **Decision, motion**: `PerflwMotion.change()` changes the page inside the click and then animates the new, live elements with
+  `transform` and `opacity` only. The meaning of the movements (ADR-010) stays: menu up and down, sideways, one level in or out, a
+  name or a surface that travels. The old screen is no longer shown while the new one comes in. A color theme keeps the view
+  transition, because its circle needs both screens and it is a rare action.
+- **Decision, pictures**: `perflw-image://p/<file>?w=<size>` replaces the data URL. The main process answers for the signed-in
+  account only and keeps a smaller copy in `profiles/<user>/small`, made on first use. The CSP allows the scheme for images only.
+- **Alternatives**: shorter view transitions (the wait is before the motion, so it stays); no motion (the owner asked for
+  transitions); thumbnails in the database (a migration for something that can be made again at any time).
+- **Compatibility**: no change to the databases. The stored pictures stay as they are; the folder `small` can be deleted at any time.
+- **Consequences**: clicks and drags hit the real page while it moves, so nothing has to pass them on. Code that measures the page
+  while it moves gets the moving place (see `docs/ARCHITECTURE.md`, item 8).
+
+### ADR-013 — A project page writes like a document and plans like a student
+
+**Date:** 2026-12-25 · **Status:** Direction ACCEPTED (owner, 2026-12-25: "enhance the project page as if it we're better than notion"); implementation SUBMITTED, not reviewed · **Author:** Claude · **Related:** HO-058, PF-027
+
+- **Context**: the editor had plain text only, lists without levels, no paste with structure, and one task list. Copying every
+  feature of a general tool would work against "less complex". What such a tool cannot know without setup is the student's own
+  time: the deadline, the schedules and the subjects are already in Perflow.
+- **Decision, writing**: formatting is a list of ranges beside the plain text (`data.marks`), list levels are `data.levels`. Each
+  line is one `<pj-line contenteditable="plaintext-only">`; the page keeps its own history and stays the source of truth.
+- **Decision, views**: Page, Board and Timeline show the same task rows. There is nothing to set up, and no new kind of record.
+  `tasks.started_at` (migration 3) makes the stage Doing.
+- **Decision, time**: the page proposes; nothing is planned until the person presses the button, and one Undo takes it back.
+- **Alternatives**: an editor library (a large dependency, and its own document model beside ours); one editable area for the whole
+  page (the browser would own the structure); Markdown as the stored text (search, older versions and the cards would show signs);
+  custom database views (setup work, the opposite of what was asked).
+- **Compatibility**: an older version of the app reads the text of the new pages and ignores the ranges. But a database at version 3
+  is refused by a version of the app that knows only version 2; the backup `workspace.sqlite.bak-v2-…` is made before the change.
+- **Consequences**: text fields inside a block (code, table cells, body of a toggle) stay plain. Links lead to the web, a project or a
+  subject only. A list has five levels at most.
+
+### ADR-014 — Every change on the calendar is one step that can be undone; repeating schedules are ordinary rows
+
+**Date:** 2026-12-25 · **Status:** Direction ACCEPTED (owner, 2026-12-25: "make calendar more functional flexible, move-able and drag-able schedule to move it or create"); implementation SUBMITTED, not reviewed · **Author:** Claude · **Related:** HO-059, PF-028, PF-029
+
+- **Context**: schedules could be drawn and edited in a panel, but not moved. Dragging is quick, so it also goes wrong quickly, and a
+  question before every change would take that speed away.
+- **Decision, steps**: every change is `{ put, remove }`. The screen changes at once, one transaction stores it
+  (`workspace:saveEvents`), and its opposite goes into a history for Ctrl+Z. Deleting no longer asks; its message has *Undo*. If
+  saving fails, the screen goes back and says why.
+- **Decision, repeating**: a schedule that repeats is stored as one row for every time, up to 200, with a common `events.series_id`
+  (migration 4). A change is for one row; the message or the panel extends it to the later ones or to all.
+- **Decision, dragging**: pointer events and no drag library. What is held is drawn once for each frame and nothing is saved before
+  the drop.
+- **Alternatives**: a stored rule with exceptions (RFC 5545) needs a second way to read events in Today, the project page, the
+  learning schedule and the free times, for schedules that rarely pass 200 times; a calendar library brings its own look and
+  storage; asking "this one or all?" in the middle of every drag.
+- **Compatibility**: older versions of the app refuse a database at version 4. The backup `workspace.sqlite.bak-v3-…` is made before
+  the change. `events.theme` can now be `tone-1` to `tone-8`, a color that was picked by hand.
+- **Consequences**: a repeating schedule always has an end date. The undo history ends when the app closes. A study session that was
+  deleted by mistake gets its link to the subject back only in the same run of the app.
+
+### ADR-015 — Learning is a path of short rounds; questions come from the student's file first, AI adds to them
+
+**Date:** 2026-12-25 · **Status:** Direction ACCEPTED (owner, 2026-12-25: "redone the learning feature, remake it, make it simple, and something that works and fun", and "recycle our ai's and agentic features toward the learning"); implementation SUBMITTED, not reviewed · **Author:** Claude · **Related:** HO-060, PF-030, PF-031, ADR-005, ADR-006
+
+- **Context**: Learning had a preview panel, a cycle with phases, a question bank, a pre-test, practice and an exam. Before the first
+  question a student had to write or approve questions, start a cycle and choose a test. Without a local AI model there was close to
+  nothing to answer.
+- **Decision, one thing to press**: every page of Learning offers the next round. The app chooses it: reviews that are due, then the
+  topic that is begun, then the next one on the path. The learning cycle starts by itself with the first round.
+- **Decision, questions without AI**: `question-maker.js` writes questions from the sentences of the file. The right answer is always
+  what the file says, and the wrong choices are other words of the same file. It is deterministic, with no model, network or clock.
+- **Decision, the AI keeps its place**: the agents and skills are unchanged and are used where they help: *Explain it* after a wrong answer,
+  *Compare* in Teach it, the Question Writer for more questions, and the Document Analyzer and Subject Assistant on the study
+  page as before. Each has a way to go on without a model.
+- **Decision, no second record of learning**: a round is a practice assessment. Levels keep the rules of `mastery-model.js`; choosing
+  among given answers alone still never reaches Proficient. There are no points, lives or leagues.
+- **Kept**: subjects, files, questions, reviews, scores, the pre-test, practice, the final exam, Benchmarks. The four phases moved to
+  Benchmarks. Only the preview panel is gone.
+- **Alternatives**: a separate game with its own points (two truths about what a student knows); questions from AI only (does not work
+  on a computer without a model, and every question needs a review first); flash cards only (recognition, which the mastery rules cap).
+- **Compatibility**: no migration. A round is a row that older versions read as a practice test.
+- **Consequences**: made questions ask what the file says, not what it implies. Files without full sentences (a scan, a deck of
+  pictures) give none until the Image Reader has read them, and such a topic is not offered as the next round. The writer is tuned to
+  English sentences.
+
+### ADR-016 — Shapes and sounds answer the student, are made in code, and stop when nobody needs them
+
+**Status:** Accepted by the owner's request of 2026-12-25 · **Branch:** `feature/black-redesign` · **Tasks:** PF-032, PF-033
+
+**Owner's words:** "abstract moving shapes that are a bit offset color from the background that hovering like they are on the space, with
+interaction they get a bump or sped up, a slight wave or change of color towards the interaction", and "add sfx interaction, victory,
+lose, neutral flow like clicking or interacting with buttons".
+
+**Decision**
+- The shapes lie behind Learning and its rounds only, not behind Today or Projects, where text and time come first. This is our reading
+  of the request; the picture that came with it shows Learning.
+- `drift-model.js` decides how they move and is pure. `drift.js` draws them as about ten elements that are moved with `transform` only:
+  20 frames a second while they float, 60 for a moment after a touch. Nothing runs while they are covered, while the window is hidden or
+  not in front, or with Reduce motion. When frames come much too late six times in a row, they rest for 12 seconds.
+- A wrong answer sends a light-red wave from the chosen tile, a right one a green wave, everything else the color of the subject. "I
+  don't know" is not wrong and gets no red. Red and green keep their one meaning (ADR-009).
+- Sounds are notes in `sound-model.js` (pure). `sound.js` makes every sound once, a moment after the app has opened, with an
+  `OfflineAudioContext`, keeps it as a short recording in memory (20 takes, 2.7 MB) and plays it with a media element. No sound files, no
+  license, no network. One listener gives every button its quiet click; a place with its own sound calls `PerflwSound.play()`.
+- The page never opens an `AudioContext`. The first version did, and on the owner's computer the first click then held up the whole
+  window for 496 to 569 ms, also when the computer was calm.
+- Settings, Sounds: Off, Quiet, Normal. Normal is the default because the owner asked for the sounds.
+
+**Alternatives:** a canvas or WebGL scene (redraws the window all the time), CSS animations without a model (cannot be pushed), recorded
+sound files (size and licenses), a live `AudioContext` (stops the window when it opens the sound card), a hidden window only for sound
+(another process of about 50 MB).
+
+**Consequences:** a page that wants the shapes calls `PerflwDrift.show(true, tone)` and has no background of its own. Text over a shape
+must stay readable; `test/theme.test.js` checks it in all five themes.
+
+### ADR-017 — Brick by brick: one brick for every day with learning, and a brick stays
+
+**Status:** Accepted by the owner's request of 2026-12-25 · **Branch:** `feature/black-redesign` · **Task:** PF-034
+
+**Owner's words:** "it happens when you do a daily streak, it drops a brick from the top [...] it hits its side bricks which is a perfect
+placement and a word appear 'You built this brick by brick' just a clean minimalist animation big that covers the entire screen".
+
+**Decision**
+- The first round of a day lays one brick, right after the result of that round. It is shown once a day.
+- The wall counts days with learning, not days in a row. A missed day takes no brick away; only the number of days in a row starts again.
+  A wall that falls down would punish the student for one bad day.
+- Nothing new is stored: the days come from the answers that are saved anyway. Only "shown today" is kept in `localStorage`.
+- A click or a key shows the finished wall at once, the next one closes it, so the reward never holds anybody up. With Reduce motion
+  only the finished wall is shown.
+- **Changed by the owner on 2026-12-25** ("Only after the daily quizz streak [...] zoomed in like this, this should be its default size we
+  still keep the left sidebar panel just the center panel gets the animation"): the brick is 45% as wide as the page, in the middle, with
+  its neighbours cut by the edges (`zoom()`, measured from the owner's picture). It fills the page beside the sidebar and no longer the
+  window. The last page of a round shows the sidebar again, so nothing jumps when the brick comes. A click in the sidebar ends it.
+- A brick falls only after the first round of a day. "See your wall" on the Learning page lets nothing fall: the view steps back from the
+  newest brick until the whole wall is seen (`wall()`).
+- Places of the bricks are in `bricks-model.js` (pure); the newest brick is always whole on the page.
+
+**Consequences:** days are counted over ten years of answers in place of 400 days.
+
+### ADR-018 — A file becomes a lesson: short pages to learn from, before the round asks
+
+**Status:** Accepted by the owner's request of 2026-12-25 · **Branch:** `feature/black-redesign` · **Task:** PF-036
+
+**Owner's words:** "I was thinking of the study area to be something we could upload a topic and it turns into a learn-able page like similar
+to this one, but ofc the format is ours I just want ours to feel like a real learning app for the learning page feature". Two study apps of
+the owner (law and color) came with it as examples of the feel.
+
+**Decision**
+- *Learn* comes before *Play*. A new topic with a file offers its lesson first, then a round about the part that was read, then the next
+  part. A topic that was played before stays as it was; its lesson can be opened at any time.
+- The pages are made without a model, from the file's own sentences (`lesson-maker.js`). So a lesson works offline, opens at once, and says
+  nothing that is not in the file. What a sentence is (a meaning, a reason, steps, an example, a warning) decides how the page looks.
+- One idea on a page, a small game after every two or three ideas, never two quick games in a row, "say it back" at the end. A part has at
+  most seven ideas; the maker aims at five.
+- Nothing in a lesson is counted: a wrong tap says so and the student goes on. Levels, reviews, days and bricks come from rounds only.
+- When a model is on, the Subject Assistant adds "In plain words" under the file's own words, with its name. It is asked for the idea on
+  the screen and one ahead, checked in code (no new numbers, words in common with the text), and kept.
+- The design is Perflw's own (colors of the subject, round player's frame, tokens of all five themes). Nothing was copied from the examples.
+
+**Alternatives:** pages written by a model (needs a model, slow on the owner's computer, can say wrong things); one long scrolling page
+(the owner's examples show one step at a time).
+
+**Consequences:** a file that is only pictures has no lesson and says so. How good a page is depends on how the file is written: a list of
+key words gives lists, whole sentences give explanations.
+
+### ADR-019 — Two characters act a lesson out; the app draws, the rules or a model direct
+
+**Status:** Accepted by the owner's requests of 2026-12-25 · **Branch:** `feature/black-redesign` · **Task:** PF-037
+
+**Owner's words:** "are we able to put a real senarious or visuals for learning like a person in drawn or a mascot interacting with another
+mascot for learnings, represents visual learning cater experience to help visually prefered people"; the owner picked "Shape friends" from the
+looks shown; then "we should do assets and movement for these mascots" and "that directing is its only work left then we load those movements
+and motion animation".
+
+**Decision**
+- Each idea of a lesson is a scene of a few beats. The round character asks, the tall one answers. The answer is always a sentence of the
+  student's file; the question is made by rules from what kind of sentence it is. A scene needs no model and works offline.
+- Everything on the stage is our own kit: 68 pictures, two characters with 21 movements, 8 places, hats. No image model and no library.
+- A model, when one is on, only directs. In the same call as the plain words it chooses a movement for each line from the names of the kit, and
+  the app checks each name. The rules keep the lines whose movement is clear (a warning, an example, a reason, steps) and choose the place.
+- "It is like ..." is gone from "In plain words" (ADR-018): a comparison cannot be checked against the file, and one was wrong. A sentence
+  with a number that the file does not have, or gives as "around", is dropped too.
+- Pictures can be switched off (`P`, *Settings*); then a lesson looks as in ADR-018. Reduce motion shows every beat standing still.
+- Nothing moves all the time except a blink every few seconds.
+
+**Why the model does nothing more:** trials on the owner's computer with the installed small model (qwen2.5, 3B). As a writer of scenes it had
+the right form with a wrong fact in it, and took 53 seconds. As a writer of questions from daily life it told of a bike in the rain and
+asked what happened in 1764. As a set designer it put a market in a living room. Choosing a movement for a line is what it does well, in
+about 3 seconds for an idea (`npm run bench:director`). A wrong movement looks odd at worst, a wrong fact is learned.
+
+**Alternatives:** pictures by an image model (none is installed, slow, different every time); a model that writes the scene (see above); a video
+or an animation library (weight, and no way to act out a file it has never seen).
+
+**Consequences:** a sentence without a picture word gets none, which is better than a wrong one. A new subject may need new pictures or words
+in `picture-words.js`.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

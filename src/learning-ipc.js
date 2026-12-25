@@ -14,6 +14,8 @@ const mastery = require('./mastery-model');
 const exam = require('./exam-model');
 const insight = require('./learning-insight');
 const templates = require('./question-templates');
+const { registerRounds } = require('./learning-round-ipc');
+const { registerLessons } = require('./lesson-ipc');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -61,7 +63,7 @@ const totals = assessment => assessment.items.reduce((t, i) => ({
   pending: t.pending + (i.answer && i.answer.gradeStatus === 'pending' ? 1 : 0),
 }), { score: 0, max: 0, pending: 0 });
 
-function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, analysisOf = null, coach = null, now = () => Date.now() }) {
+function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, analysisOf = null, textOf = null, coach = null, now = () => Date.now() }) {
   const store = () => workspace.learningStore();
   const on = (channel, keys, work) => handle(channel, arg => {
     const user = requireUser();
@@ -108,7 +110,8 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
   on('questions:list', ['subjectId', 'topicId', 'status', 'review'], (u, a) => repairPlaceNames(u, store().listQuestions(u, a)));
   on('questions:save', ['question'], (u, a) => store().saveQuestion(u, a));
   on('questions:retire', ['questionId'], (u, a) => store().retireQuestion(u, a));
-  on('questions:delete', ['questionId'], (u, a) => store().deleteQuestion(u, a));
+  /* A question made from a file (ADR-015) is retired instead of deleted; otherwise the next round would make it again. */
+  on('questions:delete', ['questionId'], (u, a) => (String(a.questionId).startsWith('mk-') ? { ...store().retireQuestion(u, a), deleted: true } : store().deleteQuestion(u, a)));
   /* Template drafts from the analysed files (spec §4.8.2). Nothing is stored; the student accepts the ones they want. */
   on('questions:templates', ['subjectId'], (u, a) => {
     const subject = store().listQuestions(u, { subjectId: a.subjectId }) && a.subjectId; // ownership check through the store
@@ -259,17 +262,18 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     return s.listJourneys(u, { subjectId: a.subjectId }).map(journey => {
       const list = s.listAssessments(u, { subjectId: a.subjectId, journeyId: journey.id }).filter(x => x.status !== 'draft');
       const rows = s.journeyEvidence(u, { journeyId: journey.id });
-      const kept = []; const assessments = [];
+      const kept = new Set(); const assessments = [];
       for (const x of list) {
         const excluded = x.status === 'abandoned' || !['submitted', 'graded'].includes(x.status);
+        const round = (x.config && x.config.round) || null; // a round is played many times a day, so it carries no picture of the levels
         let score = null; let max = null; let levels = null;
         if (!excluded) {
           const full = s.getAssessment(u, { assessmentId: x.id }); const t = totals(full); score = t.score; max = t.max;
-          kept.push(x.id);
-          const upto = rows.filter(r => kept.includes(r.assessmentId));
-          levels = journey.topicIds.map(topicId => ({ topicId, title: titles.get(String(topicId)) || '', level: mastery.topicLevel({ items: evidenceItems(upto, topicId), now: now() }).level }));
+          kept.add(x.id);
+          const upto = round ? null : rows.filter(r => kept.has(r.assessmentId));
+          if (upto) levels = journey.topicIds.map(topicId => ({ topicId, title: titles.get(String(topicId)) || '', level: mastery.topicLevel({ items: evidenceItems(upto, topicId), now: now() }).level }));
         }
-        assessments.push({ id: x.id, kind: x.kind, attempt: x.attempt, title: x.title, status: x.status, submittedAt: x.submittedAt, startedAt: x.startedAt, score, max, percent: max ? Math.round((score / max) * 1000) / 10 : null, excluded, levels });
+        assessments.push({ id: x.id, kind: x.kind, attempt: x.attempt, title: x.title, status: x.status, submittedAt: x.submittedAt, startedAt: x.startedAt, score, max, percent: max ? Math.round((score / max) * 1000) / 10 : null, excluded, round, levels });
       }
       return { id: journey.id, title: journey.title, cycle: journey.cycle, stage: journey.stage, status: journey.status, parentId: journey.parentId, assessments };
     });
@@ -424,7 +428,8 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     const dimensions = (Array.isArray(a.dimensions) && a.dimensions.length ? a.dimensions : ['recognition', 'recall']).filter(x => model.DIMENSIONS.includes(x));
     const count = Math.min(25, Math.max(1, Number.isInteger(a.count) ? a.count : 5));
     // Facts already behind a question on this topic are skipped, so pressing Generate again finds new ones (owner, 2026-11-27).
-    const exclude = store().listQuestions(u, { subjectId: a.subjectId }).filter(q => String(q.topicId) === String(row.id) && q.status !== 'retired').flatMap(q => (q.source || []).map(x => x && x.quote).filter(Boolean));
+    // The ones question-maker.js wrote do not count: they cover every fact, and the writer asks about them in its own way.
+    const exclude = store().listQuestions(u, { subjectId: a.subjectId }).filter(q => String(q.topicId) === String(row.id) && q.status !== 'retired' && !String(q.id).startsWith('mk-')).flatMap(q => (q.source || []).map(x => x && x.quote).filter(Boolean));
     const out = await coach.generateQuestions(u, { subjectId: a.subjectId, topic: { id: row.id, title: row.title }, fileId: row.fileId, sections, types, dimensions, count, exclude });
     const saved = out.questions.map(q => store().saveQuestion(u, { question: q })); // saved as 'unreviewed': practice only until a person approves (D3)
     return { saved, rejected: out.rejected, requested: count, exhausted: Boolean(out.exhausted), provenance: out.provenance };
@@ -501,6 +506,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     if (q.type === 'matching') return (r.pairs || []).map(([l, x]) => `${(p.left.find(i => i.id === l) || {}).text} → ${(p.right.find(i => i.id === x) || {}).text}`).join('; ');
     return (r.text || '').trim();
   };
+  const promptLine = q => (q.type === 'truefalse' && q.payload && q.payload.statement ? q.payload.statement : q.prompt); // "True or false?" alone says nothing
   const correctLine = q => {
     const p = q.payload || {};
     if (q.type === 'choice') return (p.correct || []).map(id => (p.options.find(o => o.id === id) || {}).text).join(', ');
@@ -561,13 +567,14 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     for (const w of weak) {
       const missed = assessment.items.filter(i => String(i.topicId) === String(w.topicId)).map(i => ({ i, row: analysis.items.find(x => x.itemId === i.id) }))
         .filter(({ row }) => row.category && row.category !== 'guess').map(({ i, row }) => ({
-          prompt: i.snapshot.prompt, answer: answerLine(i.snapshot, i.answer && i.answer.response), correctAnswer: correctLine(i.snapshot), category: row.category,
+          prompt: promptLine(i.snapshot), answer: answerLine(i.snapshot, i.answer && i.answer.response), correctAnswer: correctLine(i.snapshot), category: row.category,
           explanation: i.snapshot.explanation, source: (i.snapshot.source || []).filter(x => x && x.quote),
         }));
-      let markdown = insight.targetedNote({ topic: { title: w.title || 'Topic' }, analysisSection: null, missed });
+      const { sections } = sectionsFor(u, journey.subjectId, w.topicId);
+      let markdown = insight.targetedNote({ topic: { title: w.title || 'Topic' }, analysisSection: insight.coverOf(sections, missed), missed });
       if (a.useAi === true && coach) { // optional, labelled, from the file's excerpts only; the note works without it
         try {
-          const explained = await coach.explainMistakes(u, { topicTitle: w.title || 'Topic', missed: missed.map(m => m.prompt), sections: sectionsFor(u, journey.subjectId, w.topicId).sections });
+          const explained = await coach.explainMistakes(u, { topicTitle: w.title || 'Topic', missed: missed.map(m => m.prompt), sections });
           if (explained) markdown += `\n## Explanation (AI · ${insight.escapeMarkdown(explained.provenance.model)})\n\n${insight.escapeMarkdown(explained.text)}\n`;
         } catch { /* AI off or failed: the deterministic note stands */ }
       }
@@ -607,6 +614,8 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
       return { topicId, title: titles.get(String(topicId)) || '', level: result.level, items: result.items, dimensions: result.dimensions, finalScore: result.finalScore };
     });
   }
+  const lessons = dataDir && textOf ? registerLessons({ on, workspace, textOf, coach, dataDir, now }) : null;
+  registerRounds({ on, store, workspace, sectionsFor, analysisOf, lessons, coach, topicLevels, updateReviews, moveTo, present, now, today, lines: { prompt: promptLine, answer: answerLine, correct: correctLine } });
   on('mastery:journey', ['journeyId'], (u, a) => {
     const journey = store().getJourney(u, a);
     return { journeyId: journey.id, cycle: journey.cycle, topics: topicLevels(u, journey) };
@@ -639,6 +648,34 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     const journey = journeys[journeys.length - 1];
     return topicLevels(u, journey).map(t => ({ ...t, journeyId: journey.id, cycle: journey.cycle }));
   });
+  /* The questions still missed in the running cycle, per topic: the newest graded answer to each question decides, so a
+     question answered right in a later practice leaves the list. Only submitted assessments are read (answer keys of an open
+     one stay hidden). Counts and questions only; levels come from mastery:subject. */
+  on('learning:mistakes', ['subjectId'], (u, a) => {
+    const s = store(); const journeys = s.listJourneys(u, { subjectId: a.subjectId }).filter(j => j.status !== 'archived');
+    const journey = journeys[journeys.length - 1]; if (!journey) return { journeyId: null, topics: [] };
+    const latest = new Map(); // question → its newest graded answer
+    for (const x of s.listAssessments(u, { subjectId: a.subjectId, journeyId: journey.id })) {
+      if (!['submitted', 'graded'].includes(x.status)) continue;
+      for (const item of s.getAssessment(u, { assessmentId: x.id }).items) {
+        const ans = item.answer;
+        if (ans && (ans.gradeStatus === 'pending' || ans.score == null)) continue;
+        latest.set(String(item.questionId || item.id), { item, ans, kind: x.kind, at: x.submittedAt });
+      }
+    }
+    const byTopic = new Map(journey.topicIds.map(id => [String(id), { topicId: id, answered: 0, correct: 0, missed: [] }]));
+    for (const { item, ans, kind, at } of latest.values()) {
+      const topic = byTopic.get(String(item.topicId)); if (!topic) continue;
+      const q = item.snapshot; topic.answered += 1;
+      if (ans && ans.score >= item.maxScore) { topic.correct += 1; continue; }
+      topic.missed.push({
+        questionId: item.questionId, type: q.type, prompt: promptLine(q), dimension: item.dimension,
+        answer: ans && !ans.dontKnow ? answerLine(q, ans.response) : '', dontKnow: Boolean(ans && ans.dontKnow), correctAnswer: correctLine(q),
+        explanation: q.explanation || '', source: (q.source || [])[0] || null, kind, at,
+      });
+    }
+    return { journeyId: journey.id, topics: [...byTopic.values()] };
+  });
   /* Pre-test vs final per topic and dimension (spec §3.7, §5.4 rule 6). `pre` = diagnostic answers only; `post` = the whole
      cycle with the latest final attempt. `provisional` while a counted open answer is not final. */
   on('mastery:report', ['journeyId'], (u, a) => {
@@ -650,7 +687,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
       const pre = mastery.topicLevel({ items: evidenceItems(rows, topicId, ['diagnostic']), now: at });
       const post = mastery.topicLevel({ items: evidenceItems(rows, topicId), now: at });
       return {
-        topicId, title: titles.get(String(topicId)) || '', pre: { level: pre.level, items: pre.items }, post: { level: post.level, items: post.items },
+        topicId, title: titles.get(String(topicId)) || '', pre: { level: pre.level, items: pre.items, dimensions: pre.dimensions }, post: { level: post.level, items: post.items, dimensions: post.dimensions },
         improvement: mastery.improvement({ items: evidenceItems(rows, topicId), now: at }).dimensions,
       };
     });

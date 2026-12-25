@@ -667,6 +667,7 @@ const FACTUAL = /\b(1[0-9]{3}|20[0-9]{2})\b|\d+(\.\d+)?\s?(%|°\s?[cf]?|percent|
 // Talk about the lesson, the reader or the writer, opinions and anecdotes: never a key point.
 const META = /^(in this (part|section|lecture|chapter|unit|topic)|let(’|')?s\b|let us\b|now\b|next\b|first,? we|we (will|shall|now|can|are going)|you (will|should|need|can|may)|remember to|don(’|')?t forget|read this|see (also|below|above)|note:)|\b(we will (see|look|return|discuss)|we'll|you('ll| will) need|this lecture|this course|the seminar|in class|exam answers?|check your notes|students (often|usually|tend|find)|many students|read (it|this) twice|(a|very) (fascinating|interesting) (story|topic)|deserves a|my (grandfather|grandmother|father|mother|teacher|own)|historians (still )?debate|for exactly this reason|it is worth (noting|mentioning))\b/i;
 const PERSON = /\b(I|me|my|we|our|us|you|your)\b/;
+const isTalk = text => META.test(text); // also read by the lesson maker, which leaves such sentences out
 
 function scoreSentence(text, ctx) {
   const len = text.length;
@@ -861,6 +862,22 @@ function analyze({ blocks, pages }, { fileName, fileType }) {
     sections: sections.map(({ body, ...rest }) => rest), chunks,
     empty: totalChars < 40
   };
+}
+
+/* The words of each section in the file's order, put together again from the chunks: [{ number, level, title, page, lines: [{ kind, text }] }],
+   kind = 'p' (a paragraph), 'li' (a list item) or 'sub' (a sub-heading, or a line that ends in a colon and names what follows). */
+function sectionText(analysis) {
+  const parts = new Map();
+  for (const c of analysis.chunks || []) {
+    const key = `${c.number}|${c.heading}`; const had = parts.get(key); if (had == null) { parts.set(key, c.text); continue; }
+    let same = Math.min(200, had.length, c.text.length); while (same > 0 && !had.endsWith(c.text.slice(0, same))) same -= 1; // long sections are cut with an overlap
+    parts.set(key, same ? had + c.text.slice(same) : `${had}\n${c.text}`);
+  }
+  return (analysis.sections || []).map(s => {
+    const text = parts.get(`${s.number}|${s.number ? `${s.number} ${s.title}` : s.title}`) || '';
+    const lines = text === s.title ? [] : text.split('\n').map(clean).filter(Boolean);
+    return { number: s.number, level: s.level, title: s.title, page: s.page || null, lines: lines.map(l => (l.startsWith('- ') ? { kind: 'li', text: l.slice(2) } : l.length <= 90 && l.endsWith(':') ? { kind: 'sub', text: l.slice(0, -1) } : { kind: 'p', text: l })) };
+  });
 }
 
 // ───────── 3. markdown
@@ -1110,4 +1127,4 @@ function extractiveAnswer(question, hits, max = 3) {
   return out;
 }
 
-module.exports = { isQuizRequest, oneEdit, ocrReading, imageBlocks, applyImages, learningIntent, answerStyle, needsStructure, structureWindows, parseStructure, applyStructure, STRUCTURE, isSmallTalk, isFollowUp, assignPages, extractBlocks, analyze, fileMarkdown, subjectMarkdown, similarDoc, baseName, search, isOverviewQuestion, extractiveAnswer, sentences, terms, LIMITS };
+module.exports = { isTalk, sectionText, isQuizRequest, oneEdit, ocrReading, imageBlocks, applyImages, learningIntent, answerStyle, needsStructure, structureWindows, parseStructure, applyStructure, STRUCTURE, isSmallTalk, isFollowUp, assignPages, extractBlocks, analyze, fileMarkdown, subjectMarkdown, similarDoc, baseName, search, isOverviewQuestion, extractiveAnswer, sentences, terms, LIMITS };

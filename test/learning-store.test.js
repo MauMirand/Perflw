@@ -317,6 +317,15 @@ test('sessions and materials', () => {
   assert.equal(store.getMaterial('u', { materialId: ai.id }).parentMaterialId, note.id);
 });
 
+test('rows saved in the same millisecond keep the order they were saved in', () => {
+  const { store } = setup();
+  const j = store.createJourney('u', { subjectId: 's1' });
+  const materials = Array.from({ length: 40 }, (_, i) => store.addMaterial('u', { subjectId: 's1', journeyId: j.id, topicId: 't1', kind: 'side_note', title: `Note ${i}`, bodyFile: `n${i}.md` }).id);
+  assert.deepEqual(store.listMaterials('u', { journeyId: j.id }).map(m => m.id), materials);
+  const questions = Array.from({ length: 40 }, () => store.saveQuestion('u', { question: choice() }).id);
+  assert.deepEqual(store.listQuestions('u', { subjectId: 's1' }).map(q => q.id), questions);
+});
+
 test('unreadable JSON columns fall back to defaults instead of throwing', () => {
   const { db, store } = setup();
   const q = store.saveQuestion('u', { question: choice() });

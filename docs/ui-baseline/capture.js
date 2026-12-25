@@ -90,7 +90,7 @@ async function main() {
   await submit('#profile-form');
   await waitFor("!document.getElementById('main-page').hidden", 'main page');
   // Learning: one subject with an image and a description
-  const nav = '.nav-item[data-go="learning"], .nav-icon-btn[data-go="learning"], .rail [data-go="learning"]';
+  const nav = '.nav-item[data-go="learning"]';
   await waitFor(`!!document.querySelector(${q(nav)})`, 'learning navigation ready');
   await click(nav);
   await waitFor("document.querySelector('.ln-head h1')?.textContent === 'Learning'", 'learning page');
@@ -115,7 +115,7 @@ async function main() {
   await waitFor("document.querySelectorAll('.ln-file').length === 1 && document.querySelectorAll('[data-topic]').length >= 1", 'PDF topic listed');
   await shoot('03-subject-page');
   // Topic viewer with the side panel (key points)
-  await click('[data-topic] .ln-topic-title');
+  await evaluate("document.querySelector('[data-topic] .ln-topic-title').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 })); true");
   await waitFor("!!document.querySelector('.ln-viewer .ln-pdfv-page canvas')", 'viewer drew the PDF');
   await waitFor("document.querySelectorAll('.ls-sec-title').length >= 2", 'key points sections', 45000);
   await shoot('04-topic-viewer-side-panel');

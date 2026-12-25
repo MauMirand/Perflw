@@ -45,7 +45,7 @@ prototype stage. In the code, package, README, data folder and GitHub repo it is
 | Project foundation | Established | Electron 38.8.6, Node 22, plain CommonJS, no framework or bundler; `npm start/test/build` work (code, test) |
 | Application architecture | Established, sound | Sandboxed renderer, `contextBridge` preload, about 120 IPC channels through one guarded `handle()` (code) |
 | UI/UX system | Implemented | Frameless window, icon rail, collapsible sidebar, 9 core views plus Automation views; about 527 `aria-*` attributes, 62 `:focus-visible` rules, `prefers-reduced-motion` honored (code) |
-| Planner / Calendar | Implemented | Days, Weeks and Months views; plans; time-block schedules with drag; project tasks appear on the calendar (code, smoke test) |
+| Planner (Today) | Implemented | One page with day, week and month; to-dos; time-block schedules with drag; project tasks appear on their day (code, smoke test). On `feature/black-redesign`, not merged; `main` still has a Calendar page |
 | Task management | Implemented | Projects block editor, tasks, milestones, goals (backend only), Routine (resets daily), Activities (code) |
 | Learning | **Built:** document workflow, Ask, notes. **Not built:** assessment, weakness analysis, mastery, journey, final exam | Built (code; `test:learning` smoke PASS on `main` 2026-11-23): subjects, topics, file import (PDF/DOCX/PPTX/MD/TXT), in-app PDF viewer, annotations, document analysis pipeline, image reading through Ollama, grounded Ask (Q&A), saved notes. Not built: pre-test/quizzes, mistake and weakness analysis, computed mastery, journeys, study sessions, final exam: placeholders (`learning.js:5,156-160`). Mastery is **only a manual %** the student types (`learning.js:830`). PF-007 (safe file I/O for learning state) integrated (`5664f56`). Spec: `docs/LEARNING_SYSTEM_SPEC.md` (ADR-004/005/008 accepted; owner diagram questions open, HO-011) |
 | Focus timer | Implemented | Start and stop from the schedule panel; `focus_entries` and `active_timers` (code) |
@@ -58,6 +58,9 @@ prototype stage. In the code, package, README, data folder and GitHub repo it is
 | Multi-agent workflow | In progress | Coordination files committed in `e9cc8ae`; Claude B's identity not yet confirmed |
 
 ---
+
+> **Update 2026-12-25:** the table above is the audit of 2026-11-23. Branch `feature/black-redesign` (HO-053 to HO-063) waits for a
+> review and the owner's decision to merge. It changes the UI/UX row (one menu, new look, one page for time, color themes, new logo, faster pages, new project page, calendar with dragging, Learning as a path of lessons and rounds with shapes, sounds and a daily brick; ADR-009 to ADR-019) and moves the workspace database to version 4. `main` is still `76c2055`.
 
 ## 3. Current Milestones
 
@@ -208,6 +211,14 @@ large libraries, packaging and installer, the behavior of the Office PDF-convers
 | 2026-11-23 | Initial coordination documentation | `e9cc8ae` |
 | 2026-11-23 | Baseline repository audit (Milestone 2) | this file; HANDOFF_LOG HO-002 |
 | 2026-11-23 | Learning System specification proposed | `docs/LEARNING_SYSTEM_SPEC.md`; HO-003 |
+| 2026-12-23 | Bug check, fixes and interaction motion, submitted on a branch, not merged | HANDOFF_LOG HO-053 |
+| 2026-12-23 | Combined black design in the whole app, submitted on a branch, not merged | HANDOFF_LOG HO-054; ADR-009 |
+| 2026-12-25 | New project page (writing, board, timeline, free times, templates), submitted on a branch, not merged | HANDOFF_LOG HO-058; ADR-013 |
+| 2026-12-25 | Calendar with dragging, repeating schedules and undo, and a new sidebar, submitted on a branch, not merged | HANDOFF_LOG HO-059; ADR-014 |
+| 2026-12-25 | Learning made again (path, rounds, questions without AI), and displays on Projects, Today and the week, submitted on a branch, not merged | HANDOFF_LOG HO-060; ADR-015 |
+| 2026-12-25 | Floating shapes, sounds and Brick by brick in Learning, submitted on a branch, not merged | HANDOFF_LOG HO-061; ADR-016, ADR-017 |
+| 2026-12-25 | Lessons: a file becomes short pages to learn from, submitted on a branch, not merged | HANDOFF_LOG HO-062; ADR-018 |
+| 2026-12-25 | Scenes: two characters act a lesson out, submitted on a branch, not merged | HANDOFF_LOG HO-063; ADR-019 |
 
 ---
 

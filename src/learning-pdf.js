@@ -6,6 +6,7 @@
    that page, to that line, which is highlighted. learning.js calls:
      PerflwPdfViewer.show(box, fileId, { page, text })  — mounts the file in box, or jumps when it is already shown
      PerflwPdfViewer.release(box)                       — before box gets other content
+     PerflwPdfViewer.sweep()                            — after the page changed: frees the files no longer on screen
      PerflwPdfViewer.forget(fileId)                      — the file was replaced or deleted */
 (function () {
   const api = window.learningData;
@@ -14,8 +15,10 @@
   const PAD = 18;          // space around the pages, CSS px
   const GAP = 14;          // between pages
   const MAX_DOCS = 3;      // parsed documents kept for quick switching
+  const DRAW_AT = 900;     // a page is drawn when it is this near to the screen, CSS px
+  const DROP_AT = 4000;    // and its picture is freed when it is this far away (one page is 6 to 12 MB)
   const norm = text => String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const reduceMotion = () => document.body.classList.contains('motion-off') || (!document.body.classList.contains('motion-on') && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const reduceMotion = () => window.PerflwMotion.reduced();
 
   let lib = null;
   async function pdfjs() {
@@ -33,8 +36,7 @@
     const promise = (async () => {
       const [pdf, bytes] = await Promise.all([pdfjs(), api.fileBytes(fileId)]);
       const doc = await pdf.getDocument({ data: bytes, isEvalSupported: false, disableFontFace: false, useSystemFonts: true }).promise;
-      const sizes = [];
-      for (let n = 1; n <= doc.numPages; n++) { const v = (await doc.getPage(n)).getViewport({ scale: 1 }); sizes.push({ w: v.width, h: v.height }); }
+      const sizes = await Promise.all(Array.from({ length: doc.numPages }, async (_, i) => { const v = (await doc.getPage(i + 1)).getViewport({ scale: 1 }); return { w: v.width, h: v.height }; }));
       return { doc, sizes, text: new Map() };
     })();
     promise.catch(() => docs.delete(fileId));
@@ -63,7 +65,7 @@
     return entry.text.get(n);
   }
   /* Item range [from, to] on the page that holds the text, or null. Exact prefix first, then the best run of its words. */
-  function findOn(index, text) {
+  function findOn(index, text, exact = false) {
     const want = norm(text); if (!want || !index.str) return null;
     for (const len of [80, 48, 28]) {
       const probe = want.slice(0, len).replace(/\s\S*$/, (m) => (want.length > len ? '' : m)).trim();
@@ -76,6 +78,7 @@
         return { from, to, score: 1, head: (at - index.start[from]) / (index.len[from] || 1), tail: (tail + 1 - index.start[to]) / (index.len[to] || 1) };
       }
     }
+    if (exact) return null;
     const words = [...new Set(want.split(' ').filter(w => w.length > 3))].slice(0, 10);
     if (words.length < 2) return null;
     let best = null;
@@ -93,10 +96,11 @@
   const views = new Map();
 
   function show(box, fileId, target = {}) {
+    sweep();
     let view = views.get(box);
     if (view && view.fileId === fileId && box.contains(view.root)) { jump(view, target); return; }
     if (view) release(box);
-    view = { box, fileId, root: null, pages: [], entry: null, scale: 1, width: 0, observer: null, resize: null, renders: new Map(), token: 0, jumpTicket: 0, pending: target, highlight: null };
+    view = { box, fileId, root: null, pages: [], entry: null, scale: 1, width: 0, observer: null, far: null, resize: null, renders: new Map(), queue: new Set(), drawing: false, token: 0, jumpTicket: 0, pending: target, highlight: null };
     views.set(box, view);
     box.classList.add('ln-doc-pdf');
     box.innerHTML = '<div class="ln-doc-state"><span class="spinner" aria-hidden="true"></span><p>Opening the file…</p></div>';
@@ -134,9 +138,11 @@
     view.root = root;
     layout(view);
     view.observer = new IntersectionObserver(entries => {
+      if (!box.isConnected) { release(box); return; } // the page was left
       for (const e of entries) if (e.isIntersecting) draw(view, Number(e.target.dataset.page));
-    }, { root: box, rootMargin: '900px 0px' });
-    view.pages.forEach(el => view.observer.observe(el));
+    }, { root: box, rootMargin: `${DRAW_AT}px 0px` });
+    view.far = new IntersectionObserver(entries => { for (const e of entries) if (!e.isIntersecting) drop(view, Number(e.target.dataset.page)); }, { root: box, rootMargin: `${DROP_AT}px 0px` });
+    view.pages.forEach(el => { view.observer.observe(el); view.far.observe(el); });
     let timer = null;
     view.resize = new ResizeObserver(() => {
       if (Math.abs(box.clientWidth - view.width) < 2) return;
@@ -161,24 +167,38 @@
     const at = pageAt(view, box.scrollTop);
     const el = view.pages[at - 1]; const frac = el ? (box.scrollTop - el.offsetTop) / el.offsetHeight : 0;
     view.scale = fitScale(view); view.width = box.clientWidth; view.token++;
-    view.renders.forEach(task => { try { task.cancel(); } catch { /* done */ } }); view.renders.clear();
+    view.renders.forEach(task => { try { task.cancel(); } catch { /* done */ } }); view.renders.clear(); view.queue.clear();
     view.pages.forEach(p => { p.dataset.drawn = ''; });
     layout(view);
     if (el) box.scrollTop = el.offsetTop + frac * el.offsetHeight;
-    view.pages.forEach((p, i) => { const r = p.getBoundingClientRect(); const b = box.getBoundingClientRect(); if (r.bottom > b.top - 900 && r.top < b.bottom + 900) draw(view, i + 1); });
+    view.pages.forEach((p, i) => { const r = p.getBoundingClientRect(); const b = box.getBoundingClientRect(); if (r.bottom > b.top - DRAW_AT && r.top < b.bottom + DRAW_AT) draw(view, i + 1); });
     if (view.highlight) paintHighlight(view, view.highlight);
   }
   function pageAt(view, y) {
     let n = 1; for (const el of view.pages) { if (el.offsetTop - GAP <= y) n = Number(el.dataset.page); else break; } return n;
   }
 
-  async function draw(view, n) {
+  /* Pages are drawn one after another, the nearest to the middle of the screen first: several at once would take a part of
+     every frame each, and scrolling would stutter. */
+  function draw(view, n) {
     const el = view.pages[n - 1]; if (!el || el.dataset.drawn === String(view.token)) return;
-    const token = view.token; el.dataset.drawn = String(token);
+    el.dataset.drawn = String(view.token); view.queue.add(n); drawQueue(view);
+  }
+  async function drawQueue(view) {
+    if (view.drawing) return; view.drawing = true;
+    while (view.queue.size) {
+      const middle = view.box.scrollTop + view.box.clientHeight / 2; const away = n => { const el = view.pages[n - 1]; return Math.abs(el.offsetTop + el.offsetHeight / 2 - middle); };
+      const next = [...view.queue].reduce((a, b) => (away(b) < away(a) ? b : a)); view.queue.delete(next);
+      if (view.pages[next - 1].dataset.drawn) await drawPage(view, next);
+    }
+    view.drawing = false;
+  }
+  async function drawPage(view, n) {
+    const el = view.pages[n - 1]; const token = view.token;
     try {
       const pdf = await pdfjs();
       const page = await view.entry.doc.getPage(n);
-      if (token !== view.token || !view.box.contains(el)) return;
+      if (token !== view.token || !view.box.contains(el) || !el.dataset.drawn) return;
       const viewport = page.getViewport({ scale: view.scale });
       const ratio = Math.min(window.devicePixelRatio || 1, 2.5);
       const canvas = document.createElement('canvas');
@@ -188,17 +208,26 @@
       view.renders.set(n, task);
       await task.promise;
       view.renders.delete(n);
-      if (token !== view.token || !view.box.contains(el)) return;
+      if (token !== view.token || !view.box.contains(el) || !el.dataset.drawn) return;
       // Swap in one step so a redrawn page never shows blank.
       const text = document.createElement('div'); text.className = 'textLayer';
       el.querySelectorAll('.ln-pdfv-canvas, .textLayer').forEach(old => old.remove());
       el.prepend(canvas); canvas.after(text);
       const layer = new pdf.TextLayer({ textContentSource: page.streamTextContent(), container: text, viewport });
-      layer.render().catch(() => {});
+      await layer.render().catch(() => {});
     } catch (error) {
       if (error && error.name === 'RenderingCancelledException') return;
       el.dataset.drawn = '';
     }
+  }
+
+  /* A page far from the screen gives its picture back; it is drawn again when it comes near. */
+  function drop(view, n) {
+    const el = view.pages[n - 1]; if (!el || !el.dataset.drawn) return;
+    view.queue.delete(n);
+    const task = view.renders.get(n); if (task) { try { task.cancel(); } catch { /* done */ } view.renders.delete(n); }
+    el.dataset.drawn = '';
+    el.querySelectorAll('.ln-pdfv-canvas, .textLayer').forEach(old => { if (old.tagName === 'CANVAS') { old.width = 0; old.height = 0; } old.remove(); });
   }
 
   /* Jump: the same view scrolls (no reload). With text, the line that holds it is found on that page (else the
@@ -212,7 +241,10 @@
       const order = want ? [want, want + 1, want - 1, want + 2, want - 2] : [];
       for (let n = 1; n <= view.pages.length; n++) if (!order.includes(n)) order.push(n);
       for (const n of order.filter(n => n >= 1 && n <= view.pages.length)) {
-        const found = findOn(await pageIndex(view.entry, n), target.text);
+        const index = await pageIndex(view.entry, n);
+        // A section's heading and first sentence stand together in the file: found as one, the mark starts at the heading.
+        const headed = target.heading && target.heading !== target.text ? findOn(index, `${target.heading} ${target.text}`, true) : null;
+        const found = headed || findOn(index, target.text);
         if (view.jumpTicket !== ticket) return;
         if (found) { page = n; hit = { page: n, ...found }; break; }
         if (!want && n > 40) break; // without a page, stop searching very long files after 40 pages
@@ -277,10 +309,14 @@
     views.delete(box);
     view.jumpTicket = (view.jumpTicket || 0) + 1; view.token++;
     if (view.observer) view.observer.disconnect();
+    if (view.far) view.far.disconnect();
     if (view.resize) view.resize.disconnect();
     view.renders.forEach(task => { try { task.cancel(); } catch { /* done */ } });
+    view.pages.forEach((_, i) => drop(view, i + 1));
     box.classList.remove('ln-doc-pdf');
   }
+  /* Leaving the page removes the box without a word, so views of boxes that are gone are let go here. */
+  function sweep() { for (const box of [...views.keys()]) if (!box.isConnected) release(box); }
   function current(box) { const v = views.get(box); return v && box.contains(v.root || box.firstChild) ? v.fileId : null; }
   function forget(fileId) {
     const p = docs.get(fileId); if (!p) return;
@@ -288,5 +324,5 @@
   }
   function reset() { [...views.keys()].forEach(release); [...docs.keys()].forEach(forget); }
 
-  window.PerflwPdfViewer = Object.freeze({ show, release, current, forget, reset });
+  window.PerflwPdfViewer = Object.freeze({ show, release, sweep, current, forget, reset });
 })();

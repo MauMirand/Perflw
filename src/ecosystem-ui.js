@@ -55,8 +55,8 @@
     function filesHtml(tree, opts) {
       const items = tree.map(item => {
         const depth = item.path.split('/').length - 1; const label = item.path.split('/').pop();
-        if (item.kind === 'dir') return `<li class="eco-tree-dir" style="--depth:${depth}">${esc(label)}/</li>`;
-        return `<li style="--depth:${depth}"><button class="eco-tree-file${item.path === opts.selected ? ' active' : ''}" type="button" data-eco="open-file" data-scope="${opts.scope}" data-path="${esc(item.path)}" aria-current="${item.path === opts.selected}">${esc(label)}</button></li>`;
+        if (item.kind === 'dir') return `<li class="eco-tree-dir" data-depth="${depth}">${esc(label)}/</li>`;
+        return `<li data-depth="${depth}"><button class="eco-tree-file${item.path === opts.selected ? ' active' : ''}" type="button" data-eco="open-file" data-scope="${opts.scope}" data-path="${esc(item.path)}" aria-current="${item.path === opts.selected}">${esc(label)}</button></li>`;
       }).join('');
       const editor = opts.selected
         ? `<div class="eco-editor-head"><span class="eco-editor-name">${esc(opts.selected)}</span><span class="eco-save-state${opts.dirty ? ' dirty' : ''}" role="status">${opts.dirty ? 'Unsaved changes' : 'Saved'}</span>
@@ -360,6 +360,7 @@
       if (!connected()) return;
       const scroll = q('.eco-pane-body')?.scrollTop || 0;
       root.innerHTML = kind === 'skills' ? skillsHtml() : agentsHtml();
+      window.PerflwMotion.fill(root);
       const body = q('.eco-pane-body'); if (body) body.scrollTop = scroll;
       const focus = q('[data-autofocus]'); if (focus) focus.focus();
     }

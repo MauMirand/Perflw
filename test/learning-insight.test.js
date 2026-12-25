@@ -37,7 +37,7 @@ test('loads with require and as a browser global (window.PerflwLearningInsight)'
   const sandbox = {};
   sandbox.globalThis = sandbox;
   vm.runInNewContext(code, sandbox);
-  for (const name of ['categorize', 'rankWeakTopics', 'nextReview', 'targetedNote', 'escapeMarkdown']) {
+  for (const name of ['categorize', 'rankWeakTopics', 'nextReview', 'targetedNote', 'coverOf', 'escapeMarkdown']) {
     assert.equal(typeof sandbox.PerflwLearningInsight[name], 'function', name);
     assert.equal(typeof L[name], 'function', name);
   }
@@ -292,4 +292,18 @@ test('targetedNote: no analysis and no mistakes still gives a valid note', () =>
     '_No analysis is available for this topic yet._', '', '## Your mistakes', '', '_No missed questions for this topic._', '',
   ].join('\n'));
   assert.equal(L.targetedNote(), L.targetedNote({}));
+});
+
+test('coverOf: the sections the missed questions came from, else the first ones; nothing known gives null', () => {
+  const sections = [{ number: '1', title: 'Alleles', description: 'About alleles.', keyPoints: ['a1', 'a2', 'a3', 'a4', 'a5'] }, { number: '2', title: 'Punnett squares', page: 6, description: 'About squares.', keyPoints: ['p1'] }, { title: 'Empty' }];
+  assert.deepEqual(L.coverOf(sections, [{ source: [{ quote: 'q', section: '1 Alleles' }] }]), { description: 'About alleles.', keyPoints: ['a1', 'a2', 'a3', 'a4', 'a5'] });
+  assert.equal(L.coverOf(sections, [{ source: [{ quote: 'q', page: 6 }] }]).description, 'About squares.');
+  const both = L.coverOf(sections, [{ source: [{ quote: 'q', section: 'Elsewhere' }] }]);
+  assert.equal(both.description, 'About alleles.\n\nAbout squares.'); assert.deepEqual(both.keyPoints, ['a1', 'a2', 'a3', 'a4', 'p1']);
+  for (const none of [[], null, [{ title: 'Empty' }]]) assert.equal(L.coverOf(none, []), null);
+});
+
+test('targetedNote: a plain wrong answer gets no "Mistake" line', () => {
+  const note = category => L.targetedNote({ topic: 'Genetics', analysisSection: null, missed: [{ prompt: 'Q', answer: 'x', correctAnswer: 'y', category }] });
+  assert.doesNotMatch(note('incorrect'), /Mistake/); assert.match(note('misconception'), /\*\*Mistake:\*\*/);
 });

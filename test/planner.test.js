@@ -50,6 +50,19 @@ test('whims, routine steps and activities are stored separately; routine keeps o
   assert.equal(store.updatePlannerItem('user-a', first.id, { doneOn: null }).doneOn, null);
 });
 
+test('an item restored by Undo returns to its old place', t => {
+  const store = fixture(t);
+  const [first] = ['Stretch', 'Journal', 'Walk'].map(text => store.createPlannerItem('user-a', { kind: 'routine', text }));
+  store.deletePlannerItem('user-a', first.id);
+  const back = store.createPlannerItem('user-a', { kind: 'routine', text: first.text, at: first.createdAt, position: first.position });
+  assert.equal(back.createdAt, first.createdAt);
+  assert.deepEqual(store.listPlannerItems('user-a', 'routine').map(item => item.text), ['Stretch', 'Journal', 'Walk']);
+  const plan = store.createPlannerItem('user-a', { kind: 'plan', text: 'Read', day: '2026-11-16', at: '2026-11-15T10:00:00.000Z' });
+  assert.equal(plan.createdAt, '2026-11-15T10:00:00.000Z');
+  for (const position of [-1, 1.5, '2', NaN, null]) assert.equal(store.createPlannerItem('user-a', { kind: 'routine', text: 'x', position }).position > 3, true, 'a bad place is ignored');
+  assert.throws(() => store.createPlannerItem('user-a', { kind: 'routine', text: 'x', at: 'yesterday' }), /time/);
+});
+
 test('chat messages belong to a conversation and are removed with it', t => {
   const store = fixture(t);
   const chat = store.createChat('user-a', 'Weekly review');

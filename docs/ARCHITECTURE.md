@@ -53,7 +53,8 @@ strict CSP in `index.html`, external links only via `shell.openExternal` after U
   subset of old columns) reaches the same shape. Workspace v1 includes the tables of the automation modules
   (`createAutomationSchema`, `createSessionSchema`, `createConnectionSchema`); their store constructors no
   longer run DDL. A new schema change is a new numbered migration, never an edit of an applied one. Version 2
-  is reserved for the Learning System tables (LS-005).
+  holds the Learning System tables (LS-005), version 3 adds `tasks.started_at` (ADR-013), version 4 adds `events.series_id`
+  (ADR-014).
 - **Backup**: before the first pending migration on a file that already has tables, a `VACUUM INTO` copy is
   written next to it as `<file>.bak-v<from>-<timestamp>` (written as `.tmp`, checked with `quick_check`, then
   renamed); the newest 3 are kept. A failed backup stops the upgrade before any change. The live file is never
@@ -65,13 +66,19 @@ strict CSP in `index.html`, external links only via `shell.openExternal` after U
 
 | Command | What it proves | Runtime |
 |---|---|---|
-| `npm test` | 126 unit tests over pure modules and the stores (`node --test`) | ~100 s |
+| `npm test` | Unit tests over pure modules and the stores (`node --test`) | ~100 s |
 | `npm run test:electron` | Drives the real app through the UI over the DevTools protocol, with screenshots | minutes |
-| `npm run test:learning`, `test:pdf`, `test:automation` | Feature smoke runs | varies |
+| `npm run test:projects` | The project page with real keys, mouse, clipboard and a restart | ~15 s |
+| `npm run test:calendar` | The calendar with a real mouse and real keys: dragging, repeating, undo, a restart | ~15 s |
+| `npm run test:rounds` | Learning with a real mouse and keys: first file, rounds, second try, sprint, Teach it, the AI helpers with a stand-in model | ~20 s |
+| `npm run test:learning`, `test:pdf`, `test:automation` | Feature smoke runs. `test:learning` and `test:pdf` use the same port, so run them one after the other | varies |
 | `bench:*`, `diag:*` | Quality benchmarks, not pass/fail gates | varies |
 
 Do not pipe a test command into `tail`/`head` when you need its result; the pipe hides the exit code. Use
 `cmd > log 2>&1; echo EXIT=$?`.
+
+`test:electron`, `test:projects`, `test:calendar` and `test:rounds` load `test/quiet-window.js` before the app: the test window opens behind the
+others, never takes the focus and gets no mouse or keys from the person at the computer, so both can work at the same time.
 
 **Every git worktree runs `npm ci` before `npm run test:electron`.** The main process finds a parent folder's
 `node_modules`, but the renderer loads pdf.js by URL from `<app>/node_modules` (`src/learning-pdf.js:23`), so a
@@ -93,6 +100,70 @@ instruction.
    put new features in their own module.
 7. **Style**: CommonJS, 2-space indent, single quotes, `const` by default, early returns, comments say *why*.
    User-facing error text is plain language with no internals.
+
+8. **Motion and measured styles** go through `src/motion.js`. The CSP drops `style="…"` in markup without a visible
+   error, so markup carries data attributes (`data-pct`, `data-depth`) and `PerflwMotion.fill()` applies them; a unit
+   test guards this. Styles that need motion sit under `body.moves`. An entrance that moves the page uses
+   `animation-fill-mode: backwards`, because a kept transform shifts fixed layers inside it.
+   A change of screen goes through `PerflwMotion.change(update, { kind, parts, lead, box, at })`. `kind` says how the screens relate
+   (`down`/`up` in the menu, `next`/`prev` beside it, `in`/`out` one level). Do not write a second kind of page animation. `update`
+   runs at once, inside the click, and only then the new screen moves into place with `transform` and `opacity` (ADR-012). While it
+   moves, `getBoundingClientRect()` gives the moving place: measure inside `update`, or use `offsetTop`. Only a new color theme
+   uses the browser's view transition, because it shows both screens.
+   **Speed.** Write a page first and measure it once. Never put a file into the page as a data URL: a picture of the account gets
+   an address from `src/pictures.js` in the size it is shown in. Free what a page holds when it is left (`PerflwPdfViewer.sweep()`).
+   `npm run bench:speed` shows the time of every click; compare before and after a change to a page.
+9. **Look (ADR-009).** Colours, page margins and sizes are tokens in `:root` of `src/styles.css`. A subject or project gets its
+   colour from `src/tones.js` (`data-tone="0"` to `"8"`), never from a hex value in a page. Lilac (`--now`) is only for now and
+   next, green and red (`--right`, `--wrong`) only for right and wrong. A page has one light button at most.
+   **Themes (ADR-011).** `src/theme.js` runs in `<head>` and puts `data-theme` and `data-mode` on `<html>` before the first paint.
+   Black is in `styles.css`, the other themes in `themes.css`, and each gives every token a value. A stylesheet uses a token, never
+   a color of its own; for a see-through one write `rgb(from var(--text) r g b / .1)`. Only what looks the same in every theme keeps
+   its own colors (covers, photos, the white study paper and the marks on it). `test/theme.test.js` checks the tokens, the
+   contrast of the pairs that are used, and that no other color slips in.
+10. **Words about progress come from pure modules.** `src/cycle-phases.js` turns the 13 stored stages into the four phases and
+   their next step; `src/benchmarks.js` turns levels and skill scores into sentences with the limits of `mastery-model.js`.
+   `src/benchmark-charts.js` draws them and has no numbers of its own. Reading `journey:evaluation` for display uses `peek`.
+11. **Study and tests fill the window** through `body.focus-study` and `body.focus-quiz`; both hide the menu.
+12. **Text of a project page (ADR-013).** The text of a block is plain; its formatting is a list of ranges in `data.marks`. Change
+   both only through `rich-text.js` and `richOf`/`withRich`/`itemsOf`/`withItems` of `project-model.js`, so ranges move with the
+   words. `<pj-line>` is the editable line and answers to `value`, `selectionStart` and `setSelectionRange` like a text field. A
+   change made by the app goes through `line.apply()`; the browser keeps only the `inputType` names it knows. Every edit of a page
+   goes through `change()` or `structural()` in `projects.js`, which feed the one undo history and the saving. Foreign HTML is only
+   read in an inert document (`MD.ready()` and `MD.fromHtml()`) and never put into the page.
+   A page of more than 60 blocks is written in parts when it opens; `blockEl()` and any key or press complete it first.
+13. **A change on the calendar is one step (ADR-014).** It goes through `save()` in `calendar-edit.js` as `{ put, remove }`: the screen
+   changes at once, `workspace:saveEvents` stores it in one transaction, and the opposite step goes into the undo history. Nothing
+   else writes `events` from the calendar. Rules about times are in `calendar-model.js`. While something is carried
+   (`PerflwCalendarDrag.active()`) nothing may paint Today again.
+14. **The sidebar only slides (`src/sidebar.js`).** `.sidebar` is the room it takes; what is seen is `.side-clip`, moved with a
+   transform. The page gets its new width once and its parts slide from where they were. Only what is outside `.side-clip` may be a
+   drag region of the window, because such a region is not cut off with it.
+15. **A learning round is an ordinary practice assessment (ADR-015).** `learning-round-ipc.js` opens it with `config.round`, so its
+   answers, reviews and levels go the same way as those of every other test, and the answer key stays in the main process until an
+   item is answered. Which questions a round holds, what is next on the path and the days in a row are decided in
+   `learning-rounds.js`; questions from a file are written in `question-maker.js`. Both are pure. Lists of tests leave rounds out
+   (`isRound` in `learning-quiz.js`). A question made from a file has an id that starts with `mk-` and is the same each time the file
+   is read, so deleting one only retires it, or it would come back.
+16. **What floats, sounds and falls (ADR-016, ADR-017).** `drift.js` (shapes behind Learning), `sound.js` (clicks and results) and
+   `bricks.js` (the daily brick) each have a pure model beside them with the numbers. Pages only call `PerflwDrift.show/wave/flow`,
+   `PerflwSound.play(name)` and `PerflwBricks.play({ days, streak, tone, fall })`. Something that never ends must stop when it is covered,
+   hidden or behind another window, and moves with `transform` only. A new sound is notes in `sound-model.js`, not a file. Never open an
+   `AudioContext` in the page: it stops the window for half a second on a busy computer. Test windows are muted in `main.js`.
+17. **A lesson is made each time, only the student's place is kept (ADR-018).** `lesson-maker.js` (pure) turns the text of a file
+   (`sectionText` in `learning-intel.js`) into parts and pages; the same file gives the same pages and the same keys. `lesson-ipc.js`
+   keeps what the maker cannot know (parts read, page, plain words by a model) in
+   `learning-files/<account>/lessons/<subjectId>.json`. Every sentence on a page is the file's own, except the block "In plain words",
+   which names the model. Reading writes no answers, so it moves no level, no review and no day. `learning-lesson.js` and
+   `learning-round.js` have the same interface, and `player()` in `learning.js` says which of the two is on the screen.
+18. **A scene is data, the characters are a kit, and a model only directs (ADR-019).** `lesson-scenes.js` (pure, no model) gives each idea its
+   `beats` (who asks what, which blocks of the page answer, which picture, which movement for each character) and a `place`.
+   `learning-scenes.js` draws and plays them. The kit: `mascots.js` (one drawing with separate arms, legs, eyes and mouths),
+   `mascot-moves.js` (named movements as key moments; `tracks()` turns one into keyframes per part), `pictograms.js` with
+   `picture-words.js` (which word gets which picture) and `scene-places.js`. The page always holds the last pose of a movement, so reduced
+   motion needs nothing extra. A new movement, picture or place is one entry in its file; `FOR` in `mascot-moves.js` says who may do
+   a movement, and `MEANS` which ones a model may choose. What it returns is checked against that list in `learning-coach.js`; a wrong name is dropped
+   and the rules' choice stays. Whatever the characters say as a fact is a sentence of the file.
 
 ## 5. Multi-agent workflow
 

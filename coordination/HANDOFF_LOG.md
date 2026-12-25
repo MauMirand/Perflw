@@ -2014,6 +2014,273 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ---
 
+### HO-053 — Claude: bug and error check, screen fixes and interaction motion (branch `feature/ui-motion-and-fixes`)
+
+**Date:** 2026-12-23 · **Status:** SUBMITTED (not reviewed) · not merged · base `main` `76c2055`
+
+- **Owner request:** run a bug and error check, fix what it finds, strengthen the functions and the system, improve the UI and the interaction motion.
+- **Main process:** raw error text no longer reaches the screen (`src/ipc-errors.js`, PF-017). `learning:cancelAsk` requires a signed-in user and `workspace:updateEvent` checks its argument (PF-016, first two items). Lists saved in the same millisecond keep their saved order (`rowid` instead of a random id as tie-break); this was the random failure in `test/learning-store.test.js`.
+- **Learning:** quiz bars and the score ring show the real score (the page's CSP had dropped their inline styles, so they were always full); file trees in Agents and Skills are indented again for the same reason. Targeted notes are formatted instead of raw Markdown, and `chat-render.js` honours backslash escapes. "Mastery Statistics" shows real levels from `masterySubject` in place of a placeholder drawing. A key-point heading marks the heading in the PDF, not the sentence below it. Opening a PDF no longer lets the window scroll by 16 px.
+- **App shell:** two quick page changes end on the second page; New > Schedule and New > Subject open after the page is ready; a failed sign-out keeps the page; a chat that failed to load is read again when reopened; a failed rename keeps the typed text; Undo puts a removed item back in its old place; a second confirm question no longer leaves the first unanswered; midnight never wipes typed text; the calendar no longer overlaps the day plan in a small window; at most three messages at once.
+- **Motion** (`src/motion.js`, new): the menu answers a click at once and its highlight glides; pages rise or drop in by menu order; rows slide to new places; bars continue from their last value; months slide; dialogs, menus, search and messages fade out. State and focus are always correct at once. `body.moves` is the one switch: the setting in Perflw wins over the system setting everywhere (PF-018).
+- **Look and access:** thin visible scrollbars, one checkbox style, secondary text at 4.5:1 or better on panels and cards, press feedback, Tab stays inside dialogs, focus returns after search and menus.
+- **Tests:** new `test/ipc-errors.test.js` and `test/motion.test.js` (includes a guard against inline styles in markup), more cases in `chat-render` and `learning-store`, new steps in the Electron, quiz and PDF smoke tests. One PDF check was out of date: it did not expect the entrances of the "Thinking" block added in `7131dcb`; it now allows one entrance per task row.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 336/336 (321/322 on the base). `test:electron`, `test:learning`, `test:ml1`, `test:pdf` and `test:startup` PASS. `test:pdf` failed on the base at the heading mark. A failed sign-out, midnight, a failed chat load and the file tree were checked in the running app with throwaway scripts.
+- **Not done:** not run on Windows; `test:automation` not run (needs Ollama); PF-016 dropped-path handling; PF-022 (not reproduced); Electron upgrade (PF-005).
+
+---
+
+### HO-054 — Claude: the combined black design in the whole app (branch `feature/black-redesign`)
+
+**Date:** 2026-12-23 · **Status:** SUBMITTED (not reviewed) · not merged · base `feature/ui-motion-and-fixes` `c6b7e5f` (HO-053), so merging this branch brings HO-053 too
+
+- **Owner request:** a better and cleaner UI. The owner picked the black direction with parts of the light one, asked for study, quiz and benchmark screens, and chose "Build it" (ADR-009, PF-023).
+- **Shell:** the icon rail and the sidebar are one menu: Today, Calendar, Learning, Projects, Chat, Automate. *Search or add* replaces the New menu. Subjects and projects can be pinned in the menu. Colours come from tokens in `src/styles.css` and `src/tones.js` (new).
+- **Today and Calendar:** Today opens with what is on now and next, the day as a line of time (`src/day-timeline.js`), then To do, Continue learning and Routine. The week shows one row per day. A new account starts on Today.
+- **Learning:** the subject page shows four phases with the next step (`src/cycle-phases.js`, new). A topic shows the questions missed in it with the place in the file (`learning:mistakes`, new read-only channel). Study, notes and tests fill the window. Benchmarks (`src/benchmarks.js`, `src/benchmark-charts.js`, new) replace the gauge, the score ring and the 13-step track. Results open the missed questions.
+- **Other pages:** Projects as cards with covers; Chat, Automate and Settings without nested boxes; the profile banner moved to Settings.
+- **Bugs fixed on the way:** targeted notes left out what the file says about a missed question; a practice set that was left and resumed forgot which answers were already revealed; a right second try was marked as missed.
+- **Removed from the screen:** the month, Create and Automate cards on the old Home page, the folding menu groups, the purple date card. The menu and *Search or add* reach the same things.
+- **Tests:** new `tones`, `cycle-phases` and `benchmarks` unit tests; `home-layout`, `day-timeline`, `learning-insight` and `learning-ipc` extended; all app tests follow the new pages and keep their function checks (validation, no answer key in an open test, contrast, names, timer, pass mark, next cycle, offline proof, database checks).
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 359/359. `test:electron`, `test:ml1`, `test:learning`, `test:pdf` and `test:startup` PASS. Pages looked at in the running app at 1440×900 and 960×620.
+- **Not done:** not run on Windows. `test:automation` was adapted to the new menu but not run (needs Ollama), so the AI paths with a real model were not checked. `docs/ui-baseline` still holds the old pictures. Activities and Analytics stay out of the menu (PF-019).
+
+### HO-055 — Claude: Today and Calendar as one page, and transitions between screens (branch `feature/black-redesign`)
+
+**Date:** 2026-12-23 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-054 on the same branch, first commit `c8057cc`
+
+- **Owner request (after trying HO-054):** "today and calendar should be one, and it needs to be less complex, and we need a proper and better transition per page or features" (PF-024, ADR-010).
+- **One page:** Today shows the day, the week or the month. The period, the arrows, the switch, New schedule and Start focus stand in one row at the top and stay in place. Date links in projects and search results open the day.
+- **Removed from the screen:** the Calendar entry in the menu, the plan panel, the vertical hour grid, the day strip, the flags with labels, the timer button of the calendar, the "Calendar view" setting, the separate Pinned and Recent lists (now one list of up to four shortcuts), the empty Upcoming card on Projects and the empty Output panel of a new chat. The functions behind them are kept: a timer with its own name is in Search or add.
+- **Transitions:** `PerflwMotion.change()` in `src/motion.js` and "Moving between screens" in `src/styles.css`. Used for the menu, day, week and month, projects and their tabs, subjects, study, benchmarks, tests and their questions, and chat sessions.
+- **Bugs found on the way and fixed:** after a timer was started from its panel, the button still said Start focus; a drag that began while a page was still moving was lost.
+- **Tests:** the app test follows the one page and also checks the kind of each move, a click during the motion, adding and removing a to-do on another day, and the saved range. Unit tests of removed functions (`build`, `lanes`, `dayLine`, `duration`) were removed with them; `change` and `place` have new ones.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 357/357. `test:electron`, `test:ml1`, `test:learning`, `test:pdf` and `test:startup` PASS. Looked at in the running app at 1440×900 and 960×620.
+- **Not done:** `test:automation` was adapted but not run (needs Ollama).
+
+### HO-056 — Claude: color themes in Settings and the Loop logo (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-055 on the same branch, first commit `e8bade0`
+
+- **Owner request:** "I want it to have a switch of color theme in settings, we might need a revamp logo for this" (PF-025, ADR-011).
+- **Themes:** Black, Midnight, Forest, Daylight and Paper. Settings, Appearance, Color theme shows a small picture of each; click or arrow keys choose. The new theme opens in a circle from its picture (kind `theme` in `PerflwMotion.change()`).
+- **Colors:** every color of the interface is a token. The other themes are in `src/themes.css`.
+- **Small changes on the way:** the button of a new schedule says Save, and Cancel beside it is quiet. The hint under Upload photo has some space.
+- **Charts in chat:** the series colors depend on the theme mode (`--series-1` to `--series-8`), in an order that keeps neighbors apart for color-blind readers.
+- **Logo:** the dark half of the old 3D ribbon was hard to see on dark themes and its white half on light ones. The owner chose "Loop" from three ideas (2026-12-25): the ribbon as two flat halves. The app draws it with `--now` and `--text` from the symbol in `src/index.html`; `npm run icons` makes the app icon from the same outlines in `assets/brand/perflw-loop.svg`, on a dark tile. A test keeps the two equal. The old artwork stays in `assets/brand/perflw-logo-source.png`; the two pictures made from it are removed.
+- **Tests:** `test/theme.test.js` (tokens complete, contrast of the pairs in use, no stray colors, one logo) and a theme step in the app test (choice, saved value, arrow keys, kind of move, after a restart).
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 363/363. `test:electron`, `test:ml1`, `test:learning`, `test:pdf` and `test:startup` PASS. In the running app the contrast of all visible text was measured on 33 screens in each of the five themes: none under WCAG AA. Looked at 1440×900 and 960×620, sign-in pages too.
+- **Not done:** `test:automation` was not run (needs Ollama). An interactive visual that the AI wrote with colors of its own keeps those colors.
+
+### HO-057 — Claude: a faster app, and a search for errors (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-056 on the same branch
+
+- **Owner request:** "we just need to enhance the app's quality and performance, its currently laggy and scan for error fixes" (PF-026, ADR-012).
+- **Causes found and fixed:**
+  - Every change of page waited for the browser to take a picture of the old one. The page now changes in the click and moves after it.
+  - Photos were sent and decoded in full size on every repaint. They now have an address and come in the size they are shown in.
+  - A study file kept its drawn pages (6 to 12 MB each) after the page was left, and went on drawing. Its pages are freed, and are drawn one after another, the nearest first.
+  - Every 15 seconds all day columns of the week were written again, which also took the keyboard focus from a schedule. Only the column of the running timer is repainted.
+  - Schedules were searched in full for each day of a week or month. They are kept by day.
+  - The sidebar and the page were measured in between their own writes. They are measured once, at the end.
+- **Errors fixed:** a page process that stops (memory, driver) left an empty window; the page is loaded again, still signed in. The To Do panel of a project could be placed too low when its page arrived during the motion.
+- **Speed (`npm run bench:speed`, Linux container, the same data; time from the click to the new page, and work of the page in ms):** Settings 144 to 12 (work 131 to 16), Today week 145 to 17 (130 to 25), next week 97 to 12 (88 to 17), Projects 79 to 9 (64 to 13), Learning 65 to 11 (50 to 17), Chat 66 to 11 (52 to 15), back from a study file 56 to 13 (166 to 21). The page is ready 184 ms after the start (before: 515 ms). The longest frame of a change is 17 to 34 ms (before: 60 to 173 ms).
+- **Search for errors:** a script pressed 423 different buttons on 22 screens with demo data and listened for exceptions, rejected promises, console errors and error messages: none. `npm audit --omit=dev` found nothing.
+- **Tests:** new `test/pictures.test.js`; the move tests in `test/motion.test.js` and the app test follow the new motion; the app test ends the page process and expects the page back.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 369/369. `test:electron`, `test:ml1`, `test:learning`, `test:pdf` and `test:startup` PASS.
+- **Not done:** `test:automation` was not run (needs Ollama). Opening a PDF for the first time still takes one longer frame, in the PDF library itself.
+
+---
+
+### HO-058 — Claude: a new project page (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-057 on the same branch
+
+- **Owner request:** "enhance the project page as if it we're better than notion" (PF-027, ADR-013).
+- **Writing:** formatted words, links to the web, projects and subjects, Markdown while typing, nested lists, `/` on any line,
+  paste with structure (Google Docs, Word, web, Markdown), pictures by paste and drop, several blocks at once, copy as Markdown.
+- **Tasks:** Board and Timeline beside the page, over the same tasks. New: `workspace:setTaskStage`, `tasks.started_at` (migration 3).
+- **Time:** status, deadline, progress and the next task under the title; free times for one task or for all of them, with one Undo.
+- **Templates:** essay, group project, lab report, exam, presentation, with dates counted back from the deadline.
+- **Errors fixed on the way:** a WebP picture was always refused, although the file window offers it (Electron decodes only PNG and
+  JPEG; also on `main`). A subject opened from Today or a shortcut stayed on "Loading topics" (also on `main`). Text of a finished
+  task was under the contrast limit.
+- **Speed (`npm run bench:speed`, Linux container):** the bench has a new long project (160 blocks, 45 tasks). Its page is there 5 ms
+  after the click, its board after 19 ms, its timeline after 18 ms. The longest frame of opening it went from 91 to 56 ms, by writing
+  a long page in parts and by laying out hidden buttons only when they are shown. The bench now links its tasks to their projects.
+  On the owner's computer the first project opened in 425 ms once: the first emoji on the screen loaded the emoji font inside the
+  click. The font is now loaded while the app is idle.
+- **Tests:** new `test/rich-text.test.js`, `test/project-markdown.test.js`, `test/project-plan.test.js`, more in
+  `test/projects.test.js`, and `npm run test:projects` (`test/project-page-smoke.js`): the page with real keys, mouse, clipboard and a
+  restart. The tests of migration 2 now build a database at version 2.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 393/393. `test:electron`, `test:projects`, `test:startup`,
+  `test:pdf`, `test:learning` and `test:ml1` PASS. `test:learning` failed once ("PDF v2 uploaded") and passed when run again without a
+  change: the test dropped a file while the page was still moving into place. It now waits for the end of the motion. All five themes checked for contrast on every view of the page.
+- **Not done:** `test:automation` was not run (needs Ollama). Not in the page: sharing and comments (the app is offline), links to a
+  single block, columns. Text fields in tables, code and the body of a toggle stay plain.
+- **To know before merging:** the workspace database moves to version 3. An older build then refuses it; the backup made before the
+  change is `workspace.sqlite.bak-v2-<date>`.
+
+### HO-059 — Claude: a calendar that can be moved, and the sidebar (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-058 on the same branch
+
+- **Owner requests:** "make calendar more functional flexible, move-able and drag-able schedule to move it or create or anything you
+  think the uses does" (PF-028, ADR-014) and "better toggle sidebar" (PF-029).
+- **Calendar:** what it can do is one table in `docs/PERFLW_CALENDAR.md`. New files: `calendar-model.js`, `calendar-edit.js`,
+  `calendar-drag.js`, `calendar.css`. New channel `workspace:saveEvents`, new column `events.series_id` (migration 4). The panel has
+  the name, the time and the repetition; notes and type are behind *Add details*. The default cover picture of the panel is gone,
+  and with it `assets/schedule-cover.svg`.
+- **Sidebar:** `src/sidebar.js`. Closed, it is the same list cut off after its icons, so the button and the icons do not move.
+  Resting on the button shows it over the page. The edge is pulled to resize (200 to 360 px) or to close, and clicked to toggle. The
+  name of the app moved to the title bar. Opening and closing changes the page once and then only slides it.
+- **Errors fixed on the way:** a schedule made on another page did not appear on Today until the app was opened again. Moving the
+  start of a schedule in the panel left its end behind.
+- **Speed (`npm run bench:speed`, Linux container):** the bench has three new steps. The sidebar closes 8 ms and opens 14 ms after the
+  click, longest frame 19 ms. Carrying a schedule over the week for two seconds has no frame over 34 ms.
+- **Tests:** new `test/calendar.test.js` and `npm run test:calendar` (`test/calendar-smoke.js`, real mouse and keys, and a restart).
+  `test/electron-smoke.js` checks the menu of a schedule, Undo, and the sidebar with its edge.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 406/406. `test:electron`, `test:calendar`,
+  `test:projects`, `test:startup`, `test:pdf`, `test:learning` and `test:ml1` PASS. `test:learning` failed once because it ran beside `test:pdf` and both use the same port for their stand-in model; alone it passes.
+  Every button of Today, Settings, Projects, Chat and Automate pressed without an error. Contrast checked in all five themes, also for
+  the menu, the panel, what is being dragged and the sidebar. Looked at in the smallest window (960 × 620).
+- **After a run on the owner's computer (Windows, processor 87 to 100% busy with another build):** a click right after a drag was
+  lost when the computer was busy, because a timer decided when the click of the drag was over. The next press decides it now, also
+  for the columns of Today (a fault that was there before). `test:calendar` checks it. The app checks wait up to 20 s instead of 6 s
+  for something to happen. *Search opens* took 1.2 s and the project board 0.5 s once in that run; with the same load in the
+  container this version and the one before it (`569b14b`) both need 5 and 17 ms, and the sidebar went from 91 to 7 to 13 ms.
+- **Second run there (load 90 to 100%, 0.3 to 1.6 GB of memory free):** a schedule dragged by the test stayed at its old time once.
+  The cause is not proven. A drag was ended whenever another window came up, which leaves exactly this result, so it no longer is;
+  a release that the page did not see ends it instead. The test now waits 20 s and reports what is on the screen.
+- **Third run there (`8bab196`):** `test:calendar` passed 2 of 3 times; once a schedule moved by ten minutes ended 15 minutes too far.
+  105 such drags in the container under full load all landed right. The person at the computer pressing one arrow key while the test
+  runs gives the same result, because the test window took the focus and an arrow key moves the schedule that was just dropped. What
+  happened there was not recorded, so this is the likely cause and not a proven one. The three checks with a real mouse and keys now
+  load `test/quiet-window.js`: their window opens behind the others and gets no input from the person. With arrow keys and mouse
+  moves sent to the screen all the time, the old check failed and the three new ones pass. `test:electron` measured the side panel
+  of Learning after a fixed 450 ms; it waits for the width now.
+- **Not done:** `test:automation` was not run (needs Ollama). No all-day schedules, reminders, or import and export of calendar files.
+- **To know before merging:** the workspace database moves to version 4. An older build then refuses it; the backup made before the
+  change is `workspace.sqlite.bak-v3-<date>`.
+
+### HO-060 — Claude: better Projects, Today and week, and Learning made again (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-059 on the same branch
+
+- **Owner requests:** "we need a better designs on these" (Today's lower row, the week's To do column, the project blocks, the Projects
+  page), "on project I want the left side feature the plus and move to not disapear", "remake [learning], make it simple, and something
+  that works and fun", and "recycle our ai's and agentic features toward the learning" (PF-030, PF-031, ADR-015).
+- **Projects, Today, week (`6ee88fa`):** the plus and the handle now touch their block, so the way to them has no gap. New files
+  `project-home.js`, `project-home-model.js`, `project-rail.js`, `today-cards.js`. A due date on a card no longer reads "Jan NaN".
+- **Learning (`32097f8`, `11c93cd`):** new files `question-maker.js`, `learning-rounds.js`, `learning-round-ipc.js`,
+  `learning-round.js`, `learning-path.js`. New channels `round:stock`, `round:start`, `round:grade`, `round:explain`, `round:finish`
+  and `learning:pulse`. The preview panel is gone and the four phases stand on Benchmarks. No migration.
+- **Errors fixed on the way:** the Question Writer found nothing to do because made questions already covered every fact. Benchmarks
+  showed "Loading" for a moment. A topic named after a file showed underscores. `test/electron-smoke.js` failed between 2 and
+  3:30 PM because it named the focus timer after the schedule of that time.
+- **Speed (`npm run bench:speed`, Linux container):** the bench has five new steps. Learning opens in 17 ms, a round in 49 ms, an
+  answer shows after 14 ms, the end after 25 ms; none has a frame over 34 ms.
+- **Tests:** new `test/question-maker.test.js`, `test/learning-rounds.test.js`, `test/learning-round-ipc.test.js`,
+  `test/project-home-model.test.js` and `npm run test:rounds` (`test/learning-round-smoke.js`, real mouse and keys, a stand-in model
+  from `test/fake-ollama.js`).
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 436/436. `test:electron`, `test:rounds`, `test:calendar`,
+  `test:projects`, `test:startup`, `test:pdf`, `test:learning` and `test:ml1` PASS. Looked at in all five themes and in the smallest
+  window (960 × 620).
+- **Not checked:** the AI helpers with a real model (only with the stand-in), `test:automation` (needs Ollama), questions from files in
+  Filipino.
+- **Known limits:** `learning.js` (1,258 lines) and `learning-quiz.js` (1,378 lines) are over the size the project aims for.
+- **After this entry (`5637788`):** Today leads with a subject that can be played, and the end of a round says what was true.
+
+---
+
+### HO-061 — Claude: floating shapes, sounds and Brick by brick in Learning (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-060 on the same branch
+
+- **Owner requests:** shapes "hovering like they are on the space" that react and wave light red on a wrong answer; "sfx interaction,
+  victory, lose, neutral flow"; and the full-screen "brick by brick" for the daily streak (PF-032 to PF-034, ADR-016, ADR-017).
+- **Fix first (`07cdc15`, PF-035):** Play right after adding a file showed "Your file is still being read". `round:start` now answers
+  `{ waiting: true }`, the card says so and the round starts by itself. A file that cannot be read says what to do.
+  Found by `test:rounds` on the owner's computer, where files are read more slowly. `test/slow-files.js` slows them down in a test.
+- **New (`da89261`):** `drift-model.js`, `drift.js`, `drift.css`, `sound-model.js`, `sound.js`, `bricks-model.js`, `bricks.js`,
+  `bricks.css`. `round:finish` and `learning:pulse` also return `days`. Setting "Sounds" (Off, Quiet, Normal). No migration, no new
+  dependency, no sound files. Test windows are muted.
+- **Speed (`npm run bench:speed`, Linux container, no graphics card):** Learning 16 ms, a round 51 ms, an answer 15 ms, the brick 8 ms
+  after its click; no frame over 34 ms in these steps. New rows for a page at rest: Today 0.0%, Learning 2.3%, a question 2.0% of
+  the time busy.
+- **Tests:** new `test/drift-model.test.js`, `test/sound-model.test.js`, `test/bricks-model.test.js`; `test/theme.test.js` checks text over
+  the shapes; `test:rounds` checks waves, sounds, the brick, once a day, the setting and Reduce motion.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 451/451. `test:electron`, `test:rounds`, `test:projects`,
+  `test:calendar`, `test:startup`, `test:ml1`, `test:learning` and `test:pdf` PASS. Looked at in all five themes, at 1440 × 900 and
+  960 × 620. Loudness of every sound measured (clicks 8 to 15 dB under the answers).
+- **Lag found on the owner's computer and fixed:** with `da89261` the first click after the start stopped the window for 496 to 569 ms
+  (`open` in `sound.js`, the new `AudioContext`); without sounds it did not. Sounds are now made ahead and played by media elements:
+  `play()` takes 0.2 ms, at worst 0.5 ms (Linux container). The falling sound was also cut off after half a second and is whole now.
+- **Same computer, `8ba68ff`:** the first click has 5 and 7 ms of script (was 504 and 569) and no step has more than 150 ms.
+- **Round that started by itself, fixed:** while a file was read, the app asked for the round again. Going somewhere else during that
+  question pulled the person back or started the round. `startRound` now compares the place again after the answer. `test/slow-files.js`
+  makes the answer late, and `test:rounds` fails without the fix.
+- **Brick by brick changed on the owner's words:** much bigger, beside the sidebar and not over it, and only after the first round of a
+  day; "See your wall" shows the whole wall without a fall (ADR-017). New `zoom()` in `bricks-model.js` with a test; `test:rounds` checks
+  the place, the size, the sidebar button and leaving through the sidebar. Checks after it: `npm test` 452/452 and the same eight
+  Electron checks PASS.
+- **`npm run bench:speed`** has `--why` (which functions held up a slow step) and `--sound off`, and names the step of an error.
+- **Seen there, not explained:** "Today, week", "New schedule opens" and "Open a project" have one frame of 125 to 307 ms, with and without
+  sounds, with little script. The first two had it before this work too. Single stalls over a second came only in runs at 84% load with 1.4 GB of free memory.
+- **Not checked:** how the sounds are heard on real speakers, `test:automation` (needs Ollama).
+- **Choices of ours the owner may change:** shapes only in Learning; bricks count days with learning and stay after a missed day.
+
+### HO-062 — Claude: lessons, a file as short pages to learn from (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-061 on the same branch
+
+- **Owner request:** "upload a topic and it turns into a learn-able page [...] feel like a real learning app" (PF-036, ADR-018). The owner
+  said of the work up to `f89e72d`: "everything looks good".
+- **New:** `lesson-maker.js` (pages from a file, pure), `lesson-ipc.js` (place, parts, plain words), `learning-lesson.js` and
+  `learning-lesson.css` (player), `lesson-games.js` (seven games). Channels `lesson:open`, `lesson:seen`, `lesson:done`, `lesson:plain`.
+- **Changed:** `learning-intel.js` gives the text of a file in sections (`sectionText`); `question-maker.js` is stricter about what counts
+  as a meaning ("Metals are malleable because ..." was taken for one), which also makes better questions; `round:start` takes a `part`;
+  `nextUp` can say `learn`; `learning-coach.js` has `plainWords`. No migration, no new dependency.
+- **Speed (`npm run bench:speed`, Linux container, no graphics card):** a lesson opens in 56 ms, a page turns in 5 to 8 ms, no frame over
+  34 ms. The maker needs 20 to 66 ms for the seven test files.
+- **Tests:** new `test/lesson-maker.test.js` (every sentence on a page is in the file) and `test/lesson-ipc.test.js`; `test:rounds` goes through
+  a whole lesson, closes it in the middle, plays its games and then the round about it.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 467/467. `test:electron`, `test:rounds`, `test:projects`,
+  `test:calendar`, `test:startup`, `test:ml1`, `test:learning` and `test:pdf` PASS. `test:electron` failed once ("a click that lands while the
+  page still moves is not lost", Today, not touched here) while two other suites ran, and passed when run again. Lessons were looked at in all
+  five themes, at 1440 × 900 and 960 × 620, with eight files.
+- **Not checked:** plain words by a real model (a stand-in model was used); lessons from very long books.
+- **Choices of ours the owner may change:** Learn comes before Play for a new topic; at most seven ideas in a part; nothing in a lesson counts.
+
+### HO-063 — Claude: two characters act a lesson out (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-062 on the same branch
+
+- **Owner request:** scenes with characters for students who learn with their eyes, then "assets and movement for these mascots", with the
+  model as director only (PF-037, ADR-019). The owner picked the look "Shape friends".
+- **New, pure and tested:** `lesson-scenes.js` (beats, place, movements), `picture-words.js`,
+  `pictograms.js` (68), `mascots.js`, `mascot-moves.js` (21 movements), `scene-places.js` (8). **New in the renderer:** `learning-scenes.js`, `.css`.
+- **Changed:** `learning-lesson.js` (pages with beats, `P` and a button for pictures on or off, the model's choices), `lesson-games.js` (one of the
+  two asks and reacts), `learning-coach.js` (`plainWords` also returns `direct`, checked; no comparisons and no numbers more exact than the file; prompt `coach-16`), `lesson-ipc.js`
+  (keeps them), *Settings* has "Pictures in lessons". No migration, no new dependency.
+- **Speed (Linux container, no graphics card, processor slowed down 4 times):** a new scene, a new beat, a step on the road: longest frame 33 ms.
+  Looking at a scene keeps the page about 11% busy in the same test (3% without the slowdown), which is the shapes in the background.
+- **Fixed on the way:** `test:rounds` waited a fixed 5 s for a slow file, which failed on a busy computer; it now opens a gate itself.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 478/478. `test:electron`, `test:rounds`, `test:projects`,
+  `test:calendar`, `test:startup`, `test:ml1`, `test:learning` and `test:pdf` PASS. Scenes were looked at in all five themes, at 1440 × 900
+  and 960 × 620. At 960 × 620 a few game pages scroll by 5 to 40 px.
+- **On the owner's computer (Windows, qwen2.5 3B, `bench:director`, nine ideas of three sample files):** 3.0 s for each idea at `b490f6c`, plain
+  words kept for 8 of 9, 36 of 50 movements kept (the rest are repeats, there the rules' choice stays). Tried and taken out again, because they did not fit the page: a place chosen by the model, a question from daily life
+  written by it, a comparison in the plain words.
+- **Open:** `test:rounds` stopped once on that computer: a page motion did not end within 15 s after a lesson was opened again. It passed there
+  before and twice after, and in the cloud five times at once on a full processor. The check now prints what still moves and whether the window draws frames.
+- **Limits:** plain words of a small model can still be loose ("weak bonds between them" for weak forces); they carry its name. Lessons in
+  other languages than English get fewer pictures.
+- **Choices of ours the owner may change:** pictures are on from the start; which movement goes with which kind of sentence.
+
+---
+
 ## 5. Review Decision Definitions
 
 ### APPROVED

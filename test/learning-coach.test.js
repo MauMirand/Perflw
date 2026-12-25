@@ -172,3 +172,22 @@ test('agent UI: Thinking block with checklist and count, Worked for Ns, task bar
   const log = A.pushStage(A.pushStage([], 'Searching'), 'Reading'); assert.deepEqual(log.map(s => s.status), ['done', 'running']);
   assert.deepEqual(A.finishStages(log, false).map(s => s.status), ['done', 'failed']);
 });
+
+test('plain words may say it more simply, never add to it', () => {
+  const text = 'Steam engines freed factories from rivers because mills no longer needed water power. James Watt improved the engine around 1769. It used 75% less coal.'; const good = 'With steam engines, factories no longer needed rivers for power.'; const say = plain => { const out = coach.parsePlain(JSON.stringify({ plain }), text); return out && out.plain; };
+  assert.equal(say(good), good); assert.equal(say('Steam engines freed 500 factories from the rivers of England.'), null, 'a number that is not in the text'); assert.equal(say('Bananas are yellow and monkeys enjoy eating them all day.'), null, 'about something else'); assert.equal(say(text), null, 'the same words again'); assert.equal(say('Short.'), null); assert.equal(coach.parsePlain('no json', text), null);
+  for (const more of ['It’s like when you really want a toy but your piggy bank is empty.', 'It is like a phone that needs no cable.', 'Imagine a mill on a hill.', 'It started in the year 1769.', 'There were 300 of them.']) assert.equal(say(`${good} ${more}`), good, `without: ${more}`);
+  assert.equal(say(`${good} It got better around 1769. The new one needed 75% less coal.`), `${good} It got better around 1769. The new one needed 75% less coal.`, 'numbers as exact as in the text');
+  assert.equal(say('Factories no longer needed rivers for power for power for power.'), 'Factories no longer needed rivers for power.', 'the same words twice in a row'); assert.equal(say('Factories had steam engines, and mills had steam engines too.'), 'Factories had steam engines, and mills had steam engines too.');
+  const prompt = coach.buildPlainPrompt({ topicTitle: 'The Industrial Revolution', title: 'Steam', text }); assert.match(prompt, /^Say this part of a student's file about "The Industrial Revolution"/); assert.ok(prompt.includes(text));
+});
+
+test('the model directs a scene only with what the app has drawn', () => {
+  const text = 'Steam engines freed factories from rivers because mills no longer needed water power.'; const talk = [{ ask: 'What did steam engines do?', tell: 'They freed factories from rivers.' }, { ask: 'But why?', tell: 'Mills no longer needed water power.' }];
+  const read = (moves, lines = 2, plain = 'With steam engines, factories no longer needed rivers for power.') => (coach.parsePlain(JSON.stringify({ plain, moves }), text, lines) || {}).direct; const good = [{ ask: 'wonder', tell: 'explain' }, { ask: 'think', tell: 'point' }];
+  assert.deepEqual(read(good), { moves: good }); assert.deepEqual(read(good, 2, ''), { moves: good }, 'also when its plain words are of no use'); assert.equal(read([good[0]]), undefined, 'one line has no movement: the usual ones stay');
+  assert.deepEqual(read([good[0], { ask: 'explode', tell: 'point' }]).moves[1], { ask: '', tell: 'point' }, 'a name that does not exist'); assert.deepEqual(read([good[0], { ask: 'nod', tell: 'explain' }]).moves[1], { ask: 'nod', tell: '' }, 'the same one twice in a row');
+  assert.equal(read('dance'), undefined); assert.equal(read([], 0), undefined, 'nothing to direct'); assert.equal(read([{ ask: 'constructor', tell: 'toString' }, {}]), undefined); assert.equal(read([null, null]), undefined);
+  const prompt = coach.buildPlainPrompt({ topicTitle: 'Steam', title: 'Steam', text, talk }); assert.ok(prompt.includes('1. Round: What did steam engines do? Tall: They freed factories from rivers.')); assert.match(prompt, /one entry for each of the 2 lines/); assert.match(prompt, /wonder \(asks something new\)/); assert.doesNotMatch(coach.buildPlainPrompt({ topicTitle: 'Steam', title: 'Steam', text }), /Round/);
+  const shape = coach.plainFormat(2); assert.equal(shape.properties.moves.minItems, 2); assert.ok(shape.required.includes('moves')); assert.ok(!coach.plainFormat(0).required.includes('moves'));
+});

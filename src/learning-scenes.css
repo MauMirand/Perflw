@@ -1,0 +1,116 @@
+/* The scenes of a lesson (learning-scenes.js, ADR-019): two characters, what they say, and the small pictures. Everything takes the
+   colors of the theme and of the subject, so a scene looks at home in all five themes. */
+[data-tone] { --sc-paper: var(--float); --sc-white: #FFFFFF; --sc-dark: #1B1714; --sc-soft: color-mix(in srgb, var(--tone) 38%, var(--main)); }
+
+/* ── The small pictures (pictograms.js) ── */
+.pg { display: block; width: 100%; height: auto; overflow: visible; }
+:is(.pg, .prop) .t { fill: var(--tone); } :is(.pg, .prop) .s { fill: var(--sc-soft); } :is(.pg, .prop) .i { fill: var(--text); } :is(.pg, .prop) .k0 { fill: var(--sc-paper); }
+:is(.pg, .prop) .p { fill: var(--sc-paper); stroke: var(--edge); stroke-width: 2; }
+:is(.pg, .prop) :is(.l, .l2, .lw, .k, .kw, .m) { fill: none; stroke: var(--text); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+:is(.pg, .prop) :is(.k, .kw) { stroke: var(--sc-paper); } :is(.pg, .prop) .m { stroke: var(--tone); } :is(.pg, .prop) :is(.lw, .kw) { stroke-width: 10; }
+:is(.pg, .prop) text { font-weight: 700; text-anchor: middle; } :is(.pg, .prop) .kt { fill: var(--sc-paper); } :is(.pg, .prop) .it { fill: var(--text); }
+
+/* ── The two characters (mascots.js) ── */
+.mc { display: block; width: 100%; height: auto; overflow: visible; }
+.mc .all { transform-origin: 100px 206px; } .mc .leg0 { transform-origin: 82px 172px; } .mc .leg1 { transform-origin: 118px 172px; }
+.mc .lids { transform-origin: 100px 118px; } .mc.tell .lids { transform-origin: 100px 80px; }
+.mc :is(.eyes, .glad, .mouth) { opacity: 0; } .mc :is(.eyes, .glad, .mouth).on { opacity: 1; }
+.mc.ask { --body: var(--tone); --limb: color-mix(in srgb, var(--tone) 84%, var(--sc-dark)); --shoe: var(--text); --face: var(--sc-dark); }
+.mc.tell { --body: var(--text); --limb: color-mix(in srgb, var(--text) 78%, var(--main)); --shoe: var(--tone); --face: var(--main); }
+.mc .body { fill: var(--body); } .mc .white, .mc .cheek { fill: var(--sc-white); } .mc .cheek { opacity: .24; } .mc .dark { fill: var(--sc-dark); }
+.mc :is(.arm, .leg, .foot, .line, .glass) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.mc .arm { stroke: var(--limb); stroke-width: 11; } .mc .hand > circle { fill: var(--limb); } .mc .leg { stroke: var(--body); stroke-width: 12; } .mc .foot { stroke: var(--shoe); stroke-width: 10; }
+.mc .line { stroke: var(--face); stroke-width: 4; } .mc .fill { fill: var(--face); } .mc .glass { stroke: var(--tone); stroke-width: 4; }
+.mc .hat { fill: var(--tone); } .mc :is(.hat-line, .hat-band) { fill: none; stroke: var(--tone); stroke-width: 7; stroke-linecap: round; } .mc .hat-line.thin { stroke-width: 5; } .mc .hat-line-end { fill: var(--tone); } .mc .hat-cut { fill: var(--sc-soft); } .mc .hat-band { stroke: var(--sc-soft); } .mc .hat-glass { fill: var(--sc-soft); stroke: var(--tone); stroke-width: 5; }
+.mc .shade { fill: rgb(var(--shade, 0 0 0) / calc(var(--shade-k, .5) * .22)); }
+
+/* ── The places (scene-places.js) ── */
+.sc-place { display: block; position: absolute; inset: auto 0 0; width: 100%; height: calc(100% + 24px); opacity: .9; }
+.sc-place .a { fill: color-mix(in srgb, var(--tone) 11%, var(--main)); } .sc-place .b { fill: color-mix(in srgb, var(--text) 6%, var(--main)); } .sc-place .c { fill: var(--main); }
+
+.sc-who { flex: none; width: var(--sc-size); cursor: pointer; }
+
+/* ── A scene: what is said above, the two and the picture on the floor ── */
+.ll { --sc-size: 172px; }
+.sc { margin-top: 22px; }
+.sc-say { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); gap: 22px; align-items: end; min-height: 150px; }
+.sc-say.alone { grid-template-columns: minmax(0, 1fr); }
+.sc-bubble { position: relative; justify-self: start; max-width: 100%; padding: 18px 24px 20px; border-radius: 24px; background: var(--card); font-size: 20px; line-height: 1.45; letter-spacing: -0.008em; transform-origin: 40px 100%; overflow-wrap: anywhere; text-wrap: balance; }
+.sc-bubble.tell { justify-self: end; transform-origin: calc(100% - 40px) 100%; }
+.sc-bubble::after { content: ''; position: absolute; top: calc(100% - 3px); left: 44px; width: 26px; height: 20px; background: inherit; clip-path: polygon(0 0, 100% 0, 10% 100%); }
+.sc-bubble.tell::after { left: auto; right: 44px; clip-path: polygon(0 0, 100% 0, 90% 100%); }
+.sc-bubble.ask > p { font-weight: 600; }
+.sc-bubble.strong { background: var(--tone-bg); }
+.sc-bubble.long { font-size: 18px; }
+.sc-bubble p + p { margin-top: 10px; }
+.sc-bubble b { color: var(--tone-fg); font-weight: 600; }
+.sc-bubble .ll-word:is(:hover, [aria-expanded="true"]) { background: var(--card); }
+.sc-bubble small { display: block; margin-top: 10px; color: var(--text-2); font-size: 13.5px; }
+.sc-bubble.warn { background: var(--card); box-shadow: inset 0 0 0 2px var(--tone); }
+.sc-bubble.warn::after { top: calc(100% - 2px); background: var(--tone); }
+.sc-bubble.side { display: flex; align-items: center; gap: 18px; } .sc-bubble.side .pg { flex: none; width: 64px; } .sc-bubble.side p { margin-top: 4px; color: var(--text-2); font-size: 17px; font-weight: 400; }
+.sc-bubble.side strong { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; } .sc-bubble.side.tell { background: var(--tone-bg); }
+.k-sides .sc-say { grid-template-columns: 1fr 1fr; }
+.sc-bubble.wait { all: unset; box-sizing: border-box; position: relative; justify-self: end; display: flex; align-items: center; gap: 7px; padding: 18px 26px; border-radius: 24px; background: var(--tone-bg); color: var(--tone-fg); font-size: 17px; font-weight: 600; cursor: pointer; transform-origin: calc(100% - 40px) 100%; transition: transform 140ms var(--ease-out); }
+.sc-bubble.wait:hover { transform: scale(1.03); } .sc-bubble.wait:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.sc-bubble.wait i { width: 9px; height: 9px; border-radius: 50%; background: var(--tone); } .sc-bubble.wait span { margin-left: 8px; }
+.sc-bubble.step p { display: flex; gap: 16px; align-items: baseline; } .sc-bubble.step em { flex: none; color: var(--tone-fg); font-size: 28px; font-style: normal; font-weight: 600; letter-spacing: -0.03em; line-height: 1; }
+.sc-bubble.board ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px 26px; } .sc-bubble.board ul.two { grid-template-columns: 1fr 1fr; font-size: 17px; }
+.sc-bubble.board li { display: flex; align-items: center; gap: 16px; } .sc-bubble.board .pg { flex: none; width: 46px; } .sc-bubble.board li > i { flex: none; width: 12px; height: 12px; margin: 0 17px; border-radius: 4px; background: var(--tone); }
+.sc-bubble.board strong { display: block; font-weight: 600; }
+
+.sc-floor { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-top: 18px; padding: 0 10px; border-bottom: 2px solid var(--line); }
+.sc-floor > :not(.sc-place) { position: relative; z-index: 1; } .sc-floor > .sc-who { margin-bottom: -7px; }
+.sc-mid { flex: 1; display: flex; justify-content: center; align-self: center; } .sc-mid > .pg { width: calc(var(--sc-size) * .84); transform-origin: 50% 100%; }
+.sc-between { max-width: 260px; color: var(--text-2); font-size: 17px; line-height: 1.45; text-align: center; }
+.sc-amount { position: relative; display: grid; place-items: center; width: calc(var(--sc-size) * .98); height: calc(var(--sc-size) * .98); }
+.sc-amount svg { position: absolute; inset: 0; width: 100%; height: 100%; } .sc-amount circle { fill: none; stroke-width: 17; } .sc-amount .rest { stroke: var(--chip); } .sc-amount .part { stroke: var(--tone); }
+.sc-amount b { position: relative; font-size: calc(var(--sc-size) * .21); font-weight: 600; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.sc-amount:is(.year, .count) { width: auto; min-width: calc(var(--sc-size) * 1.05); height: auto; padding: 26px 28px; border-radius: 22px; background: var(--card); } .sc-amount:is(.year, .count) b { font-size: calc(var(--sc-size) * .32); }
+.sc-amount.year { padding-top: 48px; } .sc-amount.year i { position: absolute; inset: 0 0 auto; height: 26px; border-radius: 22px 22px 0 0; background: var(--tone); }
+
+/* The road: a place for each step, and the asker walks from one to the next. */
+.sc-road { position: relative; flex: 1; padding-top: calc(var(--sc-size) * .74); }
+.sc-road ol { position: relative; list-style: none; margin: 0; padding: 0 0 20px; display: flex; }
+.sc-road ol::before { content: ''; position: absolute; left: 6%; right: 6%; top: 28px; height: 6px; border-radius: 3px; background: repeating-linear-gradient(90deg, var(--rest) 0 14px, transparent 14px 26px); }
+.sc-road li { flex: 1; display: flex; justify-content: center; }
+.sc-road button { all: unset; box-sizing: border-box; position: relative; display: grid; place-items: center; width: 62px; height: 62px; padding: 11px; border-radius: 50%; background: var(--raised); box-shadow: 0 0 0 6px var(--main); cursor: pointer; transition: transform 200ms var(--ease-out), background 200ms ease; }
+.sc-road button .pg { opacity: .5; } .sc-road button b { color: var(--muted); font-size: 20px; font-weight: 600; }
+.sc-road button.been { background: var(--tone-bg); } .sc-road button:is(.been, .here) .pg { opacity: 1; } .sc-road button:is(.been, .here) b { color: var(--tone-fg); }
+.sc-road button.here { background: var(--tone-bg); box-shadow: 0 0 0 6px var(--main), 0 0 0 9px var(--tone); transform: scale(1.08); }
+.sc-road button:hover { transform: scale(1.08); } .sc-road button:focus-visible { outline: 2px solid var(--text); outline-offset: 10px; }
+.sc-road .sc-who { position: absolute; left: 0; top: 0; width: calc(var(--sc-size) * .74); margin-top: -4px; }
+
+.sc-under { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 18px; } .sc-under .ll-src { margin-top: 0; }
+.sc-dots { display: flex; gap: 7px; } .sc-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--rest); transition: background 200ms ease; } .sc-dots i.on { background: var(--tone); } .sc-dots i:only-child { display: none; }
+/* The title and the floor stay where they are from beat to beat, so only what is new moves. */
+.ll-page.sc-on.k-idea { margin: 0 auto auto; padding-top: clamp(0px, 9vh - 48px, 56px); } .ll-page.sc-on.k-idea h1 { font-size: 34px; }
+.ll-pics { margin-left: 6px; -webkit-app-region: no-drag; } .ll-pics svg { width: 20px; height: 20px; } .ll-pics[aria-pressed="true"] { background: var(--tone-bg); color: var(--tone-fg); }
+
+/* ── A game: one of the two asks ── */
+.sc-game { display: grid; grid-template-columns: 124px minmax(0, 1fr); column-gap: 26px; }
+.sc-game > * { grid-column: 1 / -1; }
+.sc-game > .sc-host { grid-column: 1; grid-row: 1 / 3; align-self: end; --sc-size: 124px; margin-bottom: -6px; }
+.sc-game > .lr-kicker { grid-column: 2; grid-row: 1; align-self: end; }
+.sc-game > .lr-prompt { position: relative; grid-column: 2; grid-row: 2; align-self: end; justify-self: start; padding: 18px 26px 20px; border-radius: 24px; background: var(--card); }
+.sc-game > .lr-prompt::before { content: ''; position: absolute; left: -15px; bottom: 26px; width: 18px; height: 24px; background: inherit; clip-path: polygon(100% 0, 100% 100%, 0 78%); }
+
+/* ── The first page and the last ── */
+.sc-cover { --sc-size: 142px; animation: llRise 420ms var(--ease-out) backwards; }
+.sc-cover .sc-floor { gap: 0; margin-top: 0; padding: 0; } .sc-cover .sc-who { width: 50%; }
+.sc-cards { position: relative; display: flex; justify-content: center; height: 128px; margin-bottom: 14px; }
+.sc-cards > div { width: 104px; height: 118px; padding: 17px; margin: 0 -9px; display: grid; place-items: center; border-radius: 18px; background: var(--raised); box-shadow: 0 0 0 1px var(--hair), 0 10px 24px rgb(var(--shade, 0 0 0) / calc(var(--shade-k, .5) * .3)); animation: scCard 460ms var(--ease-out) backwards; }
+.sc-cards .c0.of3 { transform: translateY(10px) rotate(-8deg); } .sc-cards .c1.of3 { z-index: 1; } .sc-cards .c2.of3 { transform: translateY(10px) rotate(8deg); } .sc-cards .c0.of2 { transform: rotate(-5deg); } .sc-cards .c1.of2 { transform: rotate(5deg); }
+.sc-cards .c1 { animation-delay: 90ms; } .sc-cards .c2 { animation-delay: 180ms; }
+@keyframes scCard { from { transform: translateY(40px) scale(.7); opacity: 0; } }
+
+@media (min-width: 1240px) and (min-height: 800px) {
+  .ll { --sc-size: 244px; } .ll-page.sc-on.k-idea h1 { font-size: 40px; } .sc { margin-top: 30px; } .sc-bubble { font-size: 22px; padding: 20px 28px 22px; } .sc-bubble.long { font-size: 20px; } .sc-say { min-height: 176px; } .ll-start:has(.sc-cover) { grid-template-columns: minmax(0, 1fr) 320px; } .sc-cards { height: 150px; } .sc-cards > div { width: 122px; height: 138px; padding: 20px; }
+  .sc-bubble.side p { font-size: 18.5px; } .sc-bubble.side strong { font-size: 27px; } .sc-bubble.side .pg { width: 76px; } .sc-road button { width: 70px; height: 70px; } .sc-road ol::before { top: 32px; } .sc-bubble.board .pg { width: 52px; } .sc-bubble.board ul.two { font-size: 18.5px; }
+}
+@media (max-width: 1080px), (max-height: 700px) {
+  .ll { --sc-size: 132px; } .ll-page.sc-on.k-idea h1 { font-size: 26px; } .sc { margin-top: 14px; } .sc-say { min-height: 104px; gap: 16px; } .sc-floor { margin-top: 14px; } .sc-bubble { padding: 13px 18px 15px; border-radius: 20px; font-size: 17px; } .sc-bubble.long { font-size: 15.5px; } .sc-bubble::after { left: 34px; } .sc-bubble.tell::after { right: 34px; }
+  .sc-bubble.side p { font-size: 15.5px; } .sc-bubble.side strong { font-size: 20px; } .sc-bubble.side .pg { width: 50px; } .sc-bubble.board ul { gap: 9px 20px; } .sc-bubble.board .pg { width: 36px; } .sc-bubble.board ul.two { font-size: 15px; } .sc-bubble.wait { padding: 14px 20px; font-size: 15.5px; }
+  .sc-road button { width: 50px; height: 50px; padding: 9px; } .sc-road ol { padding-bottom: 14px; } .sc-road ol::before { top: 22px; } .sc-under { margin-top: 12px; } .sc-game { grid-template-columns: 92px minmax(0, 1fr); column-gap: 20px; } .sc-game > .sc-host { --sc-size: 92px; } .sc-game > .lr-prompt { padding: 13px 20px 15px; } .sc-game > .ll-line { display: none; } .ll-page:has(.sc-game) { padding: 0; } .sc-game .ll-order { gap: 7px; margin-top: 16px; } .sc-game .ll-order .lr-opt { min-height: 43px; padding-block: 7px; } .sc-cards { height: 104px; } .sc-cards > div { width: 86px; height: 96px; padding: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .sc-cover, .sc-cards > div { animation: none; } .sc-road button, .sc-bubble.wait { transition: none; } }

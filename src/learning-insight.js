@@ -216,6 +216,18 @@ function sourceLine(src) {
   return where.length ? `> — ${where.join(', ')}` : '';
 }
 
+/* The part of a file a targeted note opens with: the sections the missed questions came from (by section name or page), else the
+   first ones of the topic. At most 3 sections and 8 key points → { description, keyPoints } or null when nothing is known. */
+function coverOf(sections, missed) {
+  const all = list(sections).filter(s => isObj(s) && (s.description || list(s.keyPoints).length));
+  const refs = list(missed).flatMap(m => list(m && m.source)).filter(isObj);
+  const named = s => [s.title, `${s.number || ''} ${s.title}`.trim()].map(key);
+  const hit = all.filter(s => refs.some(r => (r.section && named(s).includes(key(r.section))) || (Number.isInteger(r.page) && r.page === s.page)));
+  const chosen = (hit.length ? hit : all).slice(0, 3); if (!chosen.length) return null;
+  const share = Math.max(2, Math.floor(8 / chosen.length));
+  return { description: chosen.map(s => s.description).filter(Boolean).join('\n\n'), keyPoints: chosen.flatMap(s => list(s.keyPoints).slice(0, share)) };
+}
+
 /* targetedNote({ topic, analysisSection, missed }) → Markdown string (deterministic, no AI).
    topic: { title } or a title string. analysisSection: { title?, description?, keyPoints?: [] } or null.
    missed: [{ prompt, answer?, correctAnswer?, category?, explanation?, source?: [{ quote, section?, page? }] }],
@@ -239,7 +251,7 @@ function targetedNote({ topic, analysisSection, missed } = {}) {
     out.push(`### ${i + 1}. ${escapeMarkdown(m.prompt) || 'Question'}`, '');
     out.push(`- **You answered:** ${escapeMarkdown(m.answer) || '_no answer_'}`);
     if (escapeMarkdown(m.correctAnswer)) out.push(`- **Correct answer:** ${escapeMarkdown(m.correctAnswer)}`);
-    if (CATEGORY_LABELS[m.category]) out.push(`- **Mistake:** ${CATEGORY_LABELS[m.category]}`);
+    if (CATEGORY_LABELS[m.category] && m.category !== 'incorrect') out.push(`- **Mistake:** ${CATEGORY_LABELS[m.category]}`);
     if (escapeMarkdown(m.explanation)) out.push(`- **Why:** ${escapeMarkdown(m.explanation)}`);
     out.push('');
     for (const src of list(m.source).filter(s => isObj(s) && escapeMarkdown(s.quote))) {
@@ -254,6 +266,6 @@ function targetedNote({ topic, analysisSection, missed } = {}) {
 
 return {
   CATEGORIES, CATEGORY_LABELS, WEAK_LEVELS, REVIEW_OFFSETS,
-  categorize, rankWeakTopics, nextReview, targetedNote, escapeMarkdown,
+  categorize, rankWeakTopics, nextReview, targetedNote, coverOf, escapeMarkdown,
 };
 });

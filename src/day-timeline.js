@@ -1,5 +1,6 @@
 'use strict';
-/* Calendar side panel ("Today's Plan") as a day timeline: pure ordering rules, shared by the renderer and the tests.
+/* Time on the Today page: the hours a line shows, where a minute stands on it and the sentence that says what is going on
+   right now. Pure rules, shared by the renderer and the tests.
    Items carry minutes since midnight: start (null = anytime), end (null = a point in time). */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -12,33 +13,41 @@
     const v = Number(m[1]) * 60 + Number(m[2]);
     return v >= 0 && v < DAY_MIN ? v : null;
   };
-  /* Anytime items first (in the given order); timed items by start, then end. Each timed row says whether it opens
-     a new hour (for the hour label), and nowAt is the index of the first timed row that starts after `now`
-     (timed.length when all have started; -1 when `now` is null, i.e. not today). */
-  function build(items = [], now = null) {
-    const list = Array.isArray(items) ? items : [];
-    const anytime = list.filter(i => i && i.start == null);
-    const timed = list.filter(i => i && i.start != null)
-      .map((item, order) => ({ item, order }))
-      .sort((a, b) => a.item.start - b.item.start || (a.item.end ?? a.item.start) - (b.item.end ?? b.item.start) || a.order - b.order)
-      .map(x => x.item);
-    let lastHour = null;
-    const rows = timed.map(item => {
-      const hour = Math.floor(item.start / 60);
-      const row = { item, hour, newHour: hour !== lastHour, minutes: item.end != null && item.end > item.start ? item.end - item.start : null };
-      lastHour = hour;
-      return row;
-    });
-    const nowAt = now == null ? -1 : (() => { const i = rows.findIndex(r => r.item.start > now); return i < 0 ? rows.length : i; })();
-    return { anytime, rows, nowAt };
+  const hasLength = i => i.end != null && i.end > i.start;
+  /* Whole hours to show so that every item fits: `from` to `to` (hours) unless something lies outside them. */
+  function axis(items, { from = 8, to = 20, now = null } = {}) {
+    let a = from * 60; let b = to * 60;
+    for (const i of items) { if (i.start == null) continue; a = Math.min(a, i.start); b = Math.max(b, hasLength(i) ? i.end : i.start + 30); }
+    if (now != null) { a = Math.min(a, now); b = Math.max(b, now + 30); }
+    return { from: Math.floor(a / 60), to: Math.min(24, Math.ceil(b / 60)) };
   }
-  /* "45 min", "1 hr", "1 hr 30 min" */
-  function duration(minutes) {
-    if (!(minutes > 0)) return '';
-    const h = Math.floor(minutes / 60); const m = Math.round(minutes % 60);
-    return [h ? `${h} hr${h === 1 ? '' : 's'}` : '', m ? `${m} min` : ''].filter(Boolean).join(' ');
+  const place = (minute, ax) => (minute - ax.from * 60) / ((ax.to - ax.from) * 60) * 100;
+  /* Hour labels: every hour, or every second or third one when there are more hours than `room` labels. */
+  function ticks(ax, room = 12) {
+    const step = [1, 2, 3, 4].find(n => (ax.to - ax.from) / n <= room) || 6;
+    const out = [];
+    for (let h = ax.from; h < ax.to; h++) if (h % step === (step > 1 && ax.from % 2 ? 1 % step : 0)) out.push({ hour: h, at: place(h * 60, ax) });
+    return out;
   }
-  /* Time left until midnight, e.g. "14 hrs 44 min". */
-  const untilEndOfDay = now => duration(Math.max(0, DAY_MIN - now)) || '0 min';
-  return { DAY_MIN, minutesOf, build, duration, untilEndOfDay };
+  const inWords = minutes => {
+    const m = Math.max(1, Math.round(minutes)); const h = Math.floor(m / 60); const r = m % 60;
+    return [h ? `${h} hour${h === 1 ? '' : 's'}` : '', r ? `${r} minute${r === 1 ? '' : 's'}` : ''].filter(Boolean).join(' ');
+  };
+  /* What is going on now and what comes next. Items: { title, start, end, done }. `open` is how many to-dos are left today.
+     kind: running (item = the schedule), soon (item starts within the hour), free (item starts later), open, done, empty. */
+  function rightNow(items, now, { open = 0, clock = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` } = {}) {
+    const timed = items.filter(i => i.start != null && !i.done).sort((a, b) => a.start - b.start);
+    const running = timed.filter(i => hasLength(i) && now >= i.start && now < i.end).sort((a, b) => a.end - b.end)[0] || null;
+    const next = timed.find(i => i.start > now && i !== running) || null;
+    const verb = i => (hasLength(i) ? 'starts' : 'is planned');
+    const then = next ? `${next.title} ${verb(next)} at ${clock(next.start)}.` : '';
+    const left = open ? `${open} thing${open === 1 ? '' : 's'} left to do` : '';
+    if (running) return { kind: 'running', item: running, title: `${inWords(running.end - now)} left of ${running.title}`, line: then ? `Then ${then}` : left ? `${left[0].toUpperCase()}${left.slice(1)} today.` : 'Nothing scheduled after it.' };
+    if (next && next.start - now <= 60) return { kind: 'soon', item: next, title: `${next.title} ${hasLength(next) ? 'starts ' : ''}in ${inWords(next.start - now)}`, line: left ? `${left[0].toUpperCase()}${left.slice(1)} today.` : 'Everything else is done.' };
+    if (next) return { kind: 'free', item: next, title: `Free until ${clock(next.start)}`, line: `Then ${next.title}.` };
+    if (open) return { kind: 'open', item: null, title: left, line: 'Nothing else is scheduled today.' };
+    if (items.length) return { kind: 'done', item: null, title: 'Everything is done for today', line: 'Nothing else is scheduled.' };
+    return { kind: 'empty', item: null, title: 'Your day is open', line: 'Add a to-do below, or click an hour for a schedule.' };
+  }
+  return { minutesOf, axis, place, ticks, inWords, rightNow };
 });

@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('account', Object.freeze({
   register: (email, password, confirmation) => call('auth:register', email, password, confirmation),
   login: (email, password) => call('auth:login', email, password),
   pickImage: () => call('auth:pickImage'),
+  saveImage: bytes => call('auth:saveImage', bytes), // a pasted or dropped picture
   saveProfile: (name, bio, imageName, coverImageName = null, coverTheme = 'aurora', coverPosition = 'center 52%') =>
     call('auth:saveProfile', name, bio, imageName, coverImageName, coverTheme, coverPosition),
   logout: () => call('auth:logout')
@@ -32,6 +33,7 @@ contextBridge.exposeInMainWorld('windowControls', Object.freeze({
   toggleMaximize: () => call('window:toggleMaximize'),
   isMaximized: () => call('window:isMaximized'),
   close: () => call('window:close'),
+  setMode: mode => call('window:mode', mode), // dark or light: the color behind the page while the window is resized
   version: () => call('app:version'),
   onMaximizeChange: listener => {
     if (typeof listener !== 'function') return () => {};
@@ -60,11 +62,13 @@ contextBridge.exposeInMainWorld('workspaceData', Object.freeze({
   createTask: (title,dueAt,projectId,goalId,priority,icon,theme,notes,skill,imageName,skills,schedule) => call('workspace:createTask',title,dueAt,projectId,goalId,priority,icon,theme,notes,skill,imageName,skills,schedule),
   updateTask: (id,task) => call('workspace:updateTask',id,task),
   deleteTask: (id,eventPolicy) => call('workspace:deleteTask',id,eventPolicy),
+  setTaskStage: (id,stage) => call('workspace:setTaskStage',id,stage),
   setCompleted: (entity,id,completed) => call('workspace:complete',entity,id,completed),
   events: () => call('workspace:events'),
   createEvent: (title,startsAt,endsAt,projectId,taskId,theme,eventType,location,notes,imageName) => call('workspace:createEvent',title,startsAt,endsAt,projectId,taskId,theme,eventType,location,notes,imageName),
   updateEvent: (id,event) => call('workspace:updateEvent',id,event),
   deleteEvent: id => call('workspace:deleteEvent',id),
+  saveEvents: step => call('workspace:saveEvents',step),
   milestones: () => call('workspace:milestones'),
   createMilestone: (title,dueAt,projectId) => call('workspace:createMilestone',title,dueAt,projectId),
   focus: () => call('workspace:focus'),
@@ -110,8 +114,20 @@ contextBridge.exposeInMainWorld('learningData', Object.freeze({
   masterySubject: arg => call('mastery:subject', arg),
   learningSummary: arg => call('learning:summary', arg),
   learningHome: arg => call('learning:home', arg),
+  // Learning rounds (ADR-015): what comes next per subject and the days in a row, a round from start to end, an AI check of an answer.
+  learningPulse: arg => call('learning:pulse', arg || {}),
+  lessonOpen: arg => call('lesson:open', arg),
+  lessonSeen: arg => call('lesson:seen', arg),
+  lessonDone: arg => call('lesson:done', arg),
+  lessonPlain: arg => call('lesson:plain', arg),
+  roundStock: arg => call('round:stock', arg),
+  roundStart: arg => call('round:start', arg),
+  roundFinish: arg => call('round:finish', arg),
+  roundGrade: arg => call('round:grade', arg),
+  roundExplain: arg => call('round:explain', arg),
   masteryJourney: arg => call('mastery:journey', arg),
   masteryReport: arg => call('mastery:report', arg),
+  learningMistakes: arg => call('learning:mistakes', arg),
   reviewDue: arg => call('review:due', arg),
   assessmentAnalysis: arg => call('assessment:analysis', arg),
   notesTargeted: arg => call('notes:targeted', arg),

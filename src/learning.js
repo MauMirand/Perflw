@@ -1,8 +1,9 @@
 'use strict';
 /* Learning — subjects kept per learning profile (study / personal).
-   Page: title with the profile switch, a Subjects grid of pockets (+ to create, ⋯ to edit or delete).
-   Click a pocket once: the right-hand preview panel opens. Double-click (or Enter on a previewed pocket): the
-   subject opens as a full page. Topics, study sessions and quizzes are not built yet; their areas are placeholders.
+   Learning: the next round, the days in a row and one card per subject. A click opens the subject's path (ADR-015): its topics in
+   order with a ring for the level, and the card of the chosen one with Play, Teach it, Read and the questions missed there.
+   learning-path.js draws both, learning-round.js plays the rounds. From here also the study page (the file, key points, notes and
+   chat) and, through learning-quiz.js, tests and benchmarks.
    Storage goes through window.learningData (preload → main → workspace.js), scoped to the signed-in account. */
 (function () {
   const api = window.learningData;
@@ -12,9 +13,10 @@
   const PROFILES = { study: 'study', personal: 'personal' };
   const TYPES = [['major', 'Major'], ['minor', 'Minor']];
   let H = null;
-  const L = { status: 'idle', error: '', profile: 'study', subjects: [], preview: null, panel: false, page: null, closing: false, viewer: null };
+  const L = { status: 'idle', error: '', profile: 'study', subjects: [], page: null, topic: null, viewer: null };
   const TM = window.PerflwTopicModel;
   if (!TM) return;
+  const LP = window.PerflwLearningPath; const RD = window.PerflwLearningRound; const LS = window.PerflwLesson; const DR = window.PerflwDrift;
   const T = new Map();   // subjectId → { rows, files } | { error } — topic lists loaded so far
   const TS = { editing: null, uploading: false, fileOver: false, fresh: new Set(), drag: null, sel: new Set(), anchor: null };
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -35,26 +37,26 @@
     const m = Math.round((seconds || 0) / 60); if (!m) return 'No timed study yet';
     const h = Math.floor(m / 60), r = m % 60; return `${h ? `${h}h` : ''}${h && r ? ' ' : ''}${r ? `${r}m` : ''} studied`;
   }
-  function earlierEstimate(s) { return s.mastery || s.minutes ? `Earlier self-estimate (entered manually): ${s.mastery}% mastery · ${spent(s.minutes)}` : 'Not assessed yet · No timed study yet'; }
+  function earlierEstimate(s) { return s.mastery || s.minutes ? `Earlier self-estimate (entered manually): ${s.mastery}% mastery, ${spent(s.minutes)}` : 'Not assessed yet. No timed study yet'; }
   function summaryText(s) {
     const c = summaries.get(s.id);
     if (!c) return earlierEstimate(s);
-    return c.hasEvidence ? `${c.proficientPlus} of ${c.total} topic${c.total === 1 ? '' : 's'} Proficient or better · ${studyTime(c.studySeconds)}` : `${earlierEstimate(s)}${c.studySeconds ? ` · ${studyTime(c.studySeconds)}` : ''}`;
+    return c.hasEvidence ? `${c.proficientPlus} of ${c.total} topic${c.total === 1 ? '' : 's'} Proficient or better, ${studyTime(c.studySeconds)}` : `${earlierEstimate(s)}${c.studySeconds ? `, ${studyTime(c.studySeconds)}` : ''}`;
   }
-  const STAGE_WORDS = { material: 'Material', pretest_setup: 'Pre-test setup', pretest: 'Pre-test', diagnostic: 'Diagnostic', targeted_notes: 'Targeted notes', main_learning: 'Main learning', practice: 'Practice', mistake_analysis: 'Mistake analysis', supplementary: 'Supplementary', final_learning: 'Final learning', final_exam: 'Final exam', report: 'Report', retention: 'Retention check' };
-  const NEXT_WORDS = { session: 'Study session', practice: 'Practice', retention: 'Retention check', final: 'Final exam' };
-  /* The Home card's extra rows: where to continue, what is due, what is scheduled. Filled when the data arrives. */
-  function homeBlock(subjects) {
-    const ids = subjects.map(x => x.id);
-    if (!ids.length || !api.learningHome) return '';
-    api.learningHome({ subjectIds: ids }).then(rows => {
-      const box = document.querySelector('[data-ln-home]'); if (!box) return;
-      const name = id => (subjects.find(x => x.id === id) || {}).name || '';
-      box.innerHTML = rows.length ? `<ul class="t-list ln-home-rows" aria-label="Learning next steps">${rows.slice(0, 3).map(r => `<li><button class="t-item" type="button" data-action="home-subject" data-id="${esc(r.subjectId)}"><span class="t-main"><strong>Continue: ${esc(name(r.subjectId))}</strong><small>${esc(STAGE_WORDS[r.stage] || r.stage)} · cycle ${r.cycle}${r.due ? ` · ${r.due} review${r.due === 1 ? '' : 's'} due` : ''}${r.next ? ` · next: ${esc(NEXT_WORDS[r.next.kind] || r.next.kind)} ${esc(String(r.next.startsAt).replace('T', ' ').slice(0, 16))}` : ''}</small></span></button></li>`).join('')}</ul>` : '';
-    }).catch(() => {});
-    for (const id of ids) loadSummary(id);
-    return '<div data-ln-home aria-live="polite"></div>';
+  /* What comes next in each subject and the days in a row (learning:pulse). Known texts show at once; loadNext() fills in the rest. */
+  const paths = new Map(); // subjectId → { topics, due, next, finalDone, soon }
+  const pulse = { ready: false, days: 0, streak: 0, week: [], today: false };
+  const nextText = id => LP.nextWords(paths.get(id)) || '\u00a0';
+  const PLAYED = ['learn', 'topic', 'teach', 'review', 'mix', 'sprint'];
+  const canPlay = id => (paths.has(id) ? PLAYED.includes((nextOf(id) || {}).kind) : null); // null: not known yet
+  async function loadPulse(ids) {
+    const p = await api.learningPulse({ subjectIds: ids });
+    Object.assign(pulse, { ready: true, days: p.days, streak: p.streak, week: p.week, today: p.today });
+    for (const path of p.subjects) { paths.set(path.subjectId, path); standings.set(path.subjectId, path.topics.map(t => ({ topicId: t.id, level: t.level, items: t.items }))); }
+    for (const id of ids) for (const el of document.querySelectorAll(`[data-ln-next="${CSS.escape(id)}"]`)) el.textContent = nextText(id);
+    if (window.PerflwTodayCards) window.PerflwTodayCards.relearn();
   }
+  function loadNext(ids) { if (ids.length) loadPulse(ids).catch(() => {}); return ''; }
   async function loadSummary(id) {
     if (!api.learningSummary) return;
     try { summaries.set(id, await api.learningSummary({ subjectId: id })); } catch { return; }
@@ -65,13 +67,11 @@
     const h = Math.floor(minutes / 60), m = minutes % 60;
     return `${h ? `${h}h` : ''}${h && m ? ' ' : ''}${m ? `${m}m` : ''} spent`;
   }
-  // A steady colour for subjects without an image, picked from the name.
-  function tone(name) { let n = 0; for (const c of String(name)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return n % 6; }
   const initial = name => esc((String(name).trim()[0] || '?').toUpperCase());
   function art(s, cls) {
     return s.image
       ? `<span class="${cls} ln-art has-img" data-ln-img="${esc(s.image)}" aria-hidden="true"></span>`
-      : `<span class="${cls} ln-art ln-tone-${tone(s.name)}" aria-hidden="true"><b>${initial(s.name)}</b></span>`;
+      : `<span class="${cls} ln-art" data-tone="${H.toneOf(s.id)}" aria-hidden="true"><b>${initial(s.name)}</b></span>`;
   }
 
   // ───────── data
@@ -79,32 +79,30 @@
     L.status = 'loading';
     try { L.subjects = await api.subjects(L.profile); L.status = 'ready'; L.error = ''; }
     catch (error) { L.status = 'error'; L.error = error.message || 'Subjects could not be loaded.'; }
-    if (L.preview && !subject(L.preview)) { L.preview = null; L.panel = false; }
     if (L.page && !subject(L.page)) L.page = null;
   }
   function reset() {
     closeMenu(); closeDialog({ instant: true }); T.clear(); if (window.PerflwAnnotate) window.PerflwAnnotate.reset();
     Object.assign(TS, { editing: null, uploading: false, fileOver: false, drag: null, anchor: null }); TS.fresh.clear(); TS.sel.clear();
-    Object.assign(L, { status: 'idle', error: '', subjects: [], preview: null, panel: false, page: null, viewer: null }); FP.clear(); if (PDFV) PDFV.reset();
+    Object.assign(L, { status: 'idle', error: '', subjects: [], page: null, topic: null, viewer: null }); FP.clear(); standings.clear(); missed.clear(); paths.clear(); pulse.ready = false; forgetPlayers(); if (PDFV) PDFV.reset();
     if (window.PerflwLearningStudy) window.PerflwLearningStudy.reset();
+    if (window.PerflwQuiz) window.PerflwQuiz.forget();
   }
   const visible = () => H && H.view() === 'learning' && $('.ln-root');
   function paint() {
     const root = visible(); if (!root) return;
     root.outerHTML = render();
+    if (PDFV) PDFV.sweep();
     mount();
   }
 
+  /* Between the subjects, a subject and its study page: a level deeper or back, and the subject's name travels along. */
+  const PAGE_NAME = '.ln-page-head h1';
+  const pocketName = id => `[data-ln-subject="${CSS.escape(id)}"] .ln-pocket-title`;
+  const move = (kind, id, lead) => (visible() ? window.PerflwMotion.change(paint, { kind, lead, at: `[data-ln-subject="${CSS.escape(id)}"]`, parts: { page: '#main-panel', side: '#sidebar' } }) : null);
+
   // ───────── rendering
-  function pocket(s) {
-    const selected = L.panel && L.preview === s.id;
-    return `<div class="ln-pocket ln-subject${selected ? ' selected' : ''}${L.fresh === s.id ? ' ln-pocket-new' : ''}" role="button" tabindex="0" data-ln-subject="${esc(s.id)}"
-        aria-label="${esc(s.name)}. Click to preview, double-click to open" aria-pressed="${selected}" title="Click to preview · Double-click to open">
-      ${art(s, 'ln-thumb')}
-      <span class="ln-pocket-title">${esc(s.name)}</span>
-      <button class="ln-more" type="button" data-ln="menu" data-id="${esc(s.id)}" aria-label="Options for ${esc(s.name)}" aria-haspopup="menu" title="Edit or delete">${dots}</button>
-    </div>`;
-  }
+  const pocket = s => LP.subjectHtml(s, paths.get(s.id), { art: art(s, 'ln-thumb'), tone: H.toneOf(s.id), dots, fresh: L.fresh === s.id });
   const dots = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4.5" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="15.5" cy="10" r="1.6"/></svg>';
   // ───────── topics: rendering (order, levels and numbers come from topic-model.js)
   const UPLOAD = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3.5M6 7.5l4-4 4 4M4 13.5v2.5h12v-2.5"/></svg>';
@@ -112,7 +110,13 @@
   const GRIP = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7.5" cy="5" r="1.3"/><circle cx="12.5" cy="5" r="1.3"/><circle cx="7.5" cy="10" r="1.3"/><circle cx="12.5" cy="10" r="1.3"/><circle cx="7.5" cy="15" r="1.3"/><circle cx="12.5" cy="15" r="1.3"/></svg>';
   const INDENT = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M9 10h7M9 15h7M4 9l2.5 2.5L4 14"/></svg>';
   const OUTDENT = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M9 10h7M9 15h7M6.5 9 4 11.5 6.5 14"/></svg>';
+  const BM = window.PerflwBenchmarks;
   const topicsOf = id => T.get(id) || null;
+  const levelOf = (subjectId, topicId) => { const row = (standings.get(subjectId) || []).find(r => String(r.topicId) === String(topicId)); return row ? row.level : 'not_assessed'; };
+  const nextOf = id => { const p = paths.get(id); return p && p.next ? p.next : null; };
+  const pathTopic = (subjectId, topicId) => { const p = paths.get(subjectId); return (p && p.topics.find(t => String(t.id) === String(topicId))) || null; };
+  /* The line under a topic's name: its level, and "Next" for the one the path goes on with. */
+  const levelWords = (topicId, level) => { const n = nextOf(L.page); const next = n && n.topicId === topicId && n.kind !== 'write'; return `${next ? '<b class="lp-next">Next</b>' : ''}<span>${level === 'not_assessed' ? 'Not started' : BM.LEVELS[level]}</span>`; };
   const fileOf = (data, row) => (row.fileId ? data.files.find(f => f.id === row.fileId) : null);
   function topicRow(data, row, nums, counts) {
     const editing = TS.editing === row.id;
@@ -122,7 +126,7 @@
       ? `<input class="field ln-topic-edit" data-ln-topic-edit="${esc(row.id)}" maxlength="${TM.LIMITS.title}" value="${esc(row.title)}" aria-label="Rename ${row.kind === 'milestone' ? 'milestone' : 'topic'}">`
       : row.kind === 'milestone'
         ? `<span class="ln-topic-title" data-ln="topic-rename" data-id="${esc(row.id)}" title="Rename">${esc(row.title)}</span>`
-        : `<span class="ln-topic-title" data-ln="topic-open" data-id="${esc(row.id)}" title="Open">${esc(row.title)}</span>`;
+        : `<span class="ln-topic-title" title="Double-click to read">${esc(row.title)}</span>`;
     const actions = `<span class="ln-row-actions">
         ${row.kind === 'topic' ? `<button class="icon-btn sm" type="button" data-ln="topic-rename" data-id="${esc(row.id)}" aria-label="Rename ${esc(row.title)}" title="Rename (F2)">${PENCIL}</button>` : ''}
         ${row.kind === 'topic' ? `<button class="icon-btn sm" type="button" data-ln="topic-level" data-id="${esc(row.id)}" aria-label="${row.level ? 'Make it a topic' : 'Make it a subtopic'}" title="${row.level ? 'Make topic (Alt+←)' : 'Make subtopic (Alt+→)'}">${row.level ? OUTDENT : INDENT}</button>` : ''}
@@ -135,8 +139,10 @@
     }
     const file = fileOf(data, row);
     const num = nums.get(row.id);
-    return `<li class="ln-topic lvl-${row.level}${fresh}${on ? ' selected' : carried ? ' carried' : ''}" draggable="${!editing}" tabindex="0" data-topic="${esc(row.id)}" aria-label="${num} ${esc(row.title)}${on ? ', selected' : ''}. Enter opens it, Space or Ctrl+click selects, F2 renames, Alt+arrows move it, Alt+left/right change its level.">
-      <span class="ln-grip" aria-hidden="true">${GRIP}</span><span class="ln-num">${num}</span>${title}
+    const chosen = L.topic === row.id; const level = levelOf(L.page, row.id);
+    return `<li class="ln-topic lvl-${row.level}${fresh}${on ? ' selected' : carried ? ' carried' : ''}${chosen ? ' chosen' : ''}" draggable="${!editing}" tabindex="0" data-topic="${esc(row.id)}"${chosen ? ' aria-current="true"' : ''} aria-label="${num} ${esc(row.title)}, ${BM.LEVELS[level]}${on ? ', selected' : ''}. Enter opens it, Space or Ctrl+click selects, F2 renames, Alt+arrows move it, Alt+left/right change its level.">
+      <span class="ln-grip" aria-hidden="true">${GRIP}</span><span class="lp-at" data-ln-ring="${esc(row.id)}">${LP.ring(level, row.level ? 34 : 42, `<span class="ln-num">${num}</span>`)}</span>
+      <span class="lp-name">${title}<span class="ln-level lv-${level}" data-ln-level="${esc(row.id)}">${levelWords(row.id, level)}</span></span>
       ${file ? `<span class="ln-file-chip" title="From ${esc(file.name)}">${esc(file.type.toUpperCase())}</span>` : ''}${actions}</li>`;
   }
   function topicsSection(s) {
@@ -149,129 +155,144 @@
       TS.carried = TS.sel.size && L.page === s.id ? new Set(TM.blocksOf(data.rows, [...TS.sel])) : null;
       list = data.rows.length
         ? `<ol class="ln-topic-list" data-ln-list="${esc(s.id)}">${data.rows.map(row => topicRow(data, row, nums, counts)).join('')}</ol>`
-        : `<p class="ln-soon ln-topics-empty">No topics yet. Upload or drop a PDF, Word, PowerPoint or image file here: each file becomes one topic, and its headings and pictures show in the key points.</p>`;
+        : `<div class="ln-topics-empty"><p>No topics yet. Drop a PDF, Word, PowerPoint or image file here.</p><p class="ln-soon">Each file becomes one topic. Its headings and pictures show in the key points.</p><button class="btn ln-upload" type="button" data-ln="upload" data-id="${esc(s.id)}"${TS.uploading ? ' disabled' : ''}>${TS.uploading ? 'Reading file…' : 'Add files'}</button></div>`;
     }
     const files = data && data.files && data.files.length
-      ? `<div class="ln-files" aria-label="Uploaded files">${data.files.map(f => `<span class="ln-file" title="${esc(f.name)} · ${f.topics} topic${f.topics === 1 ? '' : 's'}"><b>${esc(f.type.toUpperCase())}</b>${esc(f.name)}</span>`).join('')}</div>` : '';
-    return `<section class="ln-block ln-topics${TS.fileOver ? ' file-over' : ''}" data-ln-topics="${esc(s.id)}" aria-labelledby="ln-topics-page">
+      ? `<div class="ln-files" aria-label="Uploaded files"><span class="ln-files-label">${data.files.length === 1 ? 'File' : 'Files'}</span>${data.files.map(f => `<span class="ln-file" title="${esc(f.name)}, ${f.topics} topic${f.topics === 1 ? '' : 's'}">${esc(f.name)}</span>`).join('')}</div>` : '';
+    const empty = !(data && data.rows && data.rows.length);
+    return `<section class="ln-topics${TS.fileOver ? ' file-over' : ''}${empty ? ' none' : ''}" data-ln-topics="${esc(s.id)}" aria-labelledby="ln-topics-page">
       <div class="ln-topics-head">
-        <h3 class="ln-block-title" id="ln-topics-page">Topics</h3>
+        <h2 id="ln-topics-page">Path</h2>
         ${TS.sel.size && L.page === s.id ? `<span class="ln-topics-actions ln-sel-bar" role="toolbar" aria-label="Selected topics">
           <span class="ln-sel-count" aria-live="polite">${TS.sel.size} selected</span>
           <button class="btn btn-sm btn-ghost" type="button" data-ln="sel-clear" title="Clear selection (Esc)">Clear</button>
           <button class="btn btn-sm btn-danger" type="button" data-ln="sel-delete" data-id="${esc(s.id)}" title="Delete selected (Delete)">Delete</button>
-        </span>` : `<span class="ln-topics-actions">
-          <button class="btn btn-sm btn-ghost" type="button" data-ln="milestone-menu" data-id="${esc(s.id)}" aria-haspopup="menu">Milestone</button>
-          <button class="btn btn-sm ln-upload" type="button" data-ln="upload" data-id="${esc(s.id)}"${TS.uploading ? ' disabled' : ''}>${UPLOAD}${TS.uploading ? 'Reading file…' : 'Upload topics'}</button>
-        </span>`}
+        </span>` : empty ? '' : `<button class="ln-add-ms" type="button" data-ln="milestone-menu" data-id="${esc(s.id)}" aria-haspopup="menu" title="Group topics under Prelim, Midterm, Finals or your own name">Add milestone</button>`}
       </div>
       ${list}
+      ${empty ? '' : finalStop(s)}
       ${files}
       <div class="ln-drop-hint" aria-hidden="true">${UPLOAD}<span>Drop to add topics</span></div>
     </section>`;
   }
-  /* Compact, read-only list for the preview panel. */
-  function topicsPreview(s) {
-    const data = topicsOf(s.id);
-    let body;
-    if (!data) body = '<p class="ln-soon">Loading topics…</p>';
-    else if (data.error || !data.rows.length) body = `<p class="ln-soon">${data.error ? esc(data.error) : 'No topics yet. Open the subject to add or upload them.'}</p>`;
-    else {
-      const nums = TM.numbers(data.rows); const shown = data.rows.slice(0, 12);
-      body = `<ol class="ln-mini-topics">${shown.map(r => r.kind === 'milestone'
-        ? `<li class="ln-mini-ms">${esc(r.title)}</li>`
-        : `<li class="lvl-${r.level}"><button class="ln-mini-open" type="button" data-ln="topic-open" data-id="${esc(r.id)}" data-subject="${esc(s.id)}" title="Open"><span class="ln-num">${nums.get(r.id)}</span><span class="ln-mini-title">${esc(r.title)}</span></button></li>`).join('')}</ol>
-        ${data.rows.length > shown.length ? `<button class="link-btn ln-more-topics" type="button" data-ln="open-page" data-id="${esc(s.id)}">+${data.rows.length - shown.length} more</button>` : ''}`;
-    }
-    return `<section class="ln-block" aria-labelledby="ln-topics-panel"><h3 class="ln-block-title" id="ln-topics-panel">Topics</h3>${body}</section>`;
+  function finalStop(s) {
+    const p = paths.get(s.id); const ready = p && p.next.kind === 'final';
+    return `<button class="lp-stop${L.topic === 'final' ? ' chosen' : ''}${p && p.finalDone ? ' done' : ''}" type="button" data-ln="stop-final" aria-pressed="${L.topic === 'final'}"><span class="lp-at"><span class="lp-flag">${p && p.finalDone ? LP.ICON.check : LP.ICON.flag}</span></span><span class="lp-name"><span class="ln-topic-title">Final exam</span><span class="ln-level">${ready ? '<b class="lp-next">Next</b>' : ''}<span>${p && p.finalDone ? 'Taken' : 'The end of the path'}</span></span></span></button>`;
   }
-  function placeholders(big = false) {
-    return `<section class="ln-block" aria-labelledby="ln-stats-${big ? 'page' : 'panel'}">
-        <h3 class="ln-block-title" id="ln-stats-${big ? 'page' : 'panel'}">Mastery Statistics</h3>
-        <p class="ln-soon">Charts arrive with topics and study sessions.</p>
-        <div class="ln-skel-charts" aria-hidden="true">
-          <svg class="ln-skel-pie" viewBox="0 0 120 120"><circle cx="60" cy="60" r="44"/><path d="M60 16 A44 44 0 0 1 102 47 L60 60 Z"/><path d="M60 60 L102 47 A44 44 0 0 1 72 102 Z"/></svg>
-          <svg class="ln-skel-bars" viewBox="0 0 140 90"><path d="M8 4 V84 H136"/><rect x="18" y="64" width="12" height="18"/><rect x="36" y="58" width="12" height="24"/><rect x="54" y="50" width="12" height="32"/><rect x="72" y="42" width="12" height="40"/><rect x="90" y="32" width="12" height="50"/><rect x="108" y="18" width="12" height="64"/></svg>
-        </div>
-      </section>`;
+  /* ───────── the questions missed in the chosen topic (running cycle, newest answer per question) */
+  const missed = new Map(); // subjectId → { topics: [{ topicId, answered, correct, missed: [...] }] } | { error }
+  const missedOf = (subjectId, topicId) => { const d = missed.get(subjectId); return (d && d.topics && d.topics.find(t => String(t.topicId) === String(topicId))) || { answered: 0, correct: 0, missed: [] }; };
+  /* The chosen topic: what the student clicked, else the one the path goes on with, else the topic with the most misses, else the first. */
+  function chosenTopic(subjectId) {
+    const d = topicsOf(subjectId); const topics = d && d.rows ? d.rows.filter(r => r.kind === 'topic') : []; if (!topics.length) return null;
+    const next = nextOf(subjectId); const own = (L.topic && topics.find(t => t.id === L.topic)) || (next && next.topicId && topics.find(t => t.id === next.topicId)); if (own) return own;
+    return topics.filter(t => missedOf(subjectId, t.id).missed.length).sort((a, b) => missedOf(subjectId, b.id).missed.length - missedOf(subjectId, a.id).missed.length)[0] || topics[0];
   }
-  /* Preview panel info: name with its type label and the Learn button on one row, time spent under it, then the description. */
-  function panelInfo(s) {
-    return `<div class="ln-name-row">
-        <div class="ln-name-group">
-          <h2 class="ln-name"><button class="ln-name-link" type="button" data-ln="open-page" data-id="${esc(s.id)}" title="Open subject page">${esc(s.name)}</button></h2>
-          <span class="ln-type ln-type-sm" title="Subject type">${typeLabel(s.type)}</span>
-        </div>
-        <button class="ln-learn" type="button" data-ln="open-subject" data-id="${esc(s.id)}" title="Open the subject page">Learn</button>
-      </div>
-      <p class="ln-spent" data-ln-summary="${esc(s.id)}">${esc(summaryText(s))}</p>
-      <p class="ln-desc ln-panel-desc${s.description ? '' : ' empty-desc'}">${s.description ? esc(s.description) : 'No description yet.'}</p>`;
+  function sourceLink(subjectId, source) {
+    const d = topicsOf(subjectId); const file = source && d && d.files ? d.files.find(f => f.id === source.fileId) : null; const text = BM.place(source, file);
+    if (!text) return '';
+    return file ? `<button class="src-link" type="button" data-ln="source" data-id="${esc(subjectId)}" data-file="${esc(file.id)}" data-page="${Number.isInteger(source.page) ? source.page : ''}" data-text="${esc(source.quote || source.section || '')}" title="Open this part of the file">${H.icon('page')}<span>${esc(text)}</span></button>` : '';
   }
-  function panel() {
-    const s = L.panel ? subject(L.preview) : null;
-    if (!s) return '';
-    return `<aside class="ln-panel${L.closing ? ' closing' : ''}" aria-label="Subject preview: ${esc(s.name)}">
-      <div class="ln-cover"><button class="ln-cover-open" type="button" data-ln="open-page" data-id="${esc(s.id)}" aria-label="Open the ${esc(s.name)} subject page" title="Open subject page">${art(s, 'ln-cover-art')}</button>
-        <button class="ln-panel-toggle" type="button" data-ln="close-panel" aria-label="Close preview" title="Close preview">${H.icon('panel')}</button>
-      </div>
-      <div class="ln-panel-body">
-        ${panelInfo(s)}
-        <hr class="ln-rule">
-        ${topicsPreview(s)}
-        ${placeholders(false)}
-      </div>
-    </aside>`;
+  const answerPair = q => `<p class="qa"><span>${q.answer && q.answer === q.correctAnswer ? 'Right on the second try' : q.dontKnow ? 'You did not know' : q.answer ? `You answered <b>${esc(q.answer)}</b>` : 'You left it open'}</span><span>Correct <b>${esc(q.correctAnswer)}</b></span></p>`;
+  /* The card beside the path: the chosen topic and what to do with it, then what was missed there. */
+  function missedHtml(s) {
+    if (L.topic === 'final') return LP.finalCard(paths.get(s.id));
+    const t = chosenTopic(s.id); const data = missed.get(s.id);
+    if (!t) return '';
+    const m = missedOf(s.id, t.id); const n = m.missed.length; const shown = L.allMissed ? m.missed : m.missed.slice(0, 3);
+    const line = !data ? '' : data.error ? esc(data.error) : !m.answered ? '' : !n ? `${m.answered === 1 ? 'Your one answer is' : `All ${m.answered} answers are`} correct.` : `${m.correct} of ${m.answered} correct. ${n === 1 ? 'Here is the one you missed.' : `Here are the ${n} you missed.`}`;
+    const more = `${line ? `<div class="ln-missed-head"><p class="ln-missed-line">${line}</p>${n ? `<button class="link-btn" type="button" data-ln="practice-missed" data-id="${esc(t.id)}">${n === 1 ? 'Play it' : 'Play these'}</button>` : ''}</div>` : ''}
+      ${n ? `<ul class="ln-missed-list">${shown.map(q => `<li><h3>${esc(q.prompt.replace('_____', '…'))}</h3>${answerPair(q)}${q.explanation ? `<p class="why">${esc(q.explanation)}</p>` : ''}${sourceLink(s.id, q.source)}</li>`).join('')}</ul>${n > shown.length ? `<button class="link-btn" type="button" data-ln="missed-all">Show ${n - shown.length} more</button>` : ''}` : ''}`;
+    return LP.topicCard(pathTopic(s.id, t.id), t, { more, ai: aiOn, writing: writing.has(t.id), reading: Boolean(hold && hold.subjectId === s.id && [null, t.id].includes(hold.arg.topicId || null)), busy: starting });
   }
+  let aiOn = null; // ai:status: { available, reason }. With it the Question Writer and the other helpers are offered
+  const writing = new Set(); // topics the Question Writer works on now
+  /* The levels and the missed questions of a subject, read together; the parts of the page that show them are patched in place. */
+  async function loadProgress(subjectId) {
+    if (api.aiStatus) api.aiStatus().then(ai => { const was = JSON.stringify(aiOn); aiOn = ai; if (JSON.stringify(ai) !== was) paintMissed(subjectId); }).catch(() => {}); // a model may take a moment to answer: the page does not wait for it
+    const [, wrong] = await Promise.all([loadPulse([subjectId]).catch(() => null), api.learningMistakes({ subjectId }).catch(error => ({ error: error.message || 'The missed questions could not be loaded.' }))]);
+    missed.set(subjectId, wrong);
+    paintProgress(subjectId);
+  }
+  function paintProgress(subjectId) {
+    if (!visible()) return;
+    if (L.viewer && L.viewer.subjectId === subjectId) { paintCallout(); return; }
+    const s = subject(subjectId); if (!s || L.page !== subjectId) return;
+    const line = $('[data-ln-line]'); if (line) line.textContent = standingLine(subjectId);
+    for (const el of $$('[data-ln-level]')) { const level = levelOf(subjectId, el.dataset.lnLevel); el.className = `ln-level lv-${level}`; el.innerHTML = levelWords(el.dataset.lnLevel, level); }
+    for (const el of $$('[data-ln-ring]')) { const level = levelOf(subjectId, el.dataset.lnRing); const ring = el.firstElementChild; if (ring && ring.dataset.level !== level) LP.setRing(ring, level); }
+    const stop = $('.lp-stop'); if (stop) { const h = document.createElement('div'); h.innerHTML = finalStop(s); stop.replaceWith(h.firstElementChild); }
+    const box = $('[data-ln-missed]'); if (box) box.innerHTML = missedHtml(s);
+    markChosen(); window.PerflwMotion.fill($('.ln-page'));
+  }
+  function standingLine(subjectId) {
+    const d = topicsOf(subjectId); const levels = standings.get(subjectId);
+    if (!d || !d.rows || !levels) return '\u00a0';
+    const rows = d.rows.filter(r => r.kind === 'topic').map(r => { const own = levels.find(x => String(x.topicId) === String(r.id)); return { title: r.title, level: own ? own.level : 'not_assessed', items: own ? own.items : 0 }; });
+    return BM.standing(rows);
+  }
+  function markChosen() {
+    const t = L.page && L.topic !== 'final' && chosenTopic(L.page);
+    for (const el of $$('[data-ln-list] [data-topic]')) { const on = Boolean(t && el.dataset.topic === t.id); el.classList.toggle('chosen', on); if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current'); }
+  }
+  function chooseTopic(id) {
+    const s = subject(L.page); if (!s || (L.topic === id && !TS.sel.size)) return;
+    L.topic = id; L.allMissed = false; markChosen(); const stop = $('.lp-stop'); if (stop) { stop.classList.toggle('chosen', id === 'final'); stop.setAttribute('aria-pressed', String(id === 'final')); }
+    const box = $('[data-ln-missed]'); if (box) { box.innerHTML = missedHtml(s); box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap'); }
+  }
+  const standings = new Map(); // subjectId → [{ topicId, level, items }]
+  /* The Learning page. The part above the subjects waits for the pulse; its place is kept, so nothing jumps. */
+  function homeTop() {
+    if (!L.subjects.length) return LP.emptyHtml();
+    if (!pulse.ready) return '<div class="lp-hero wait" aria-hidden="true"></div><div class="lp-days wait" aria-hidden="true"></div>';
+    const s = LP.lead(L.subjects, paths);
+    return `${s ? LP.heroHtml(s, paths.get(s.id), H.toneOf(s.id)) : `<section class="lp-hero none"><div class="lp-hero-text"><h2>Add a file to play your first round</h2><p class="lp-what">Open a subject, or drop a file on New subject.</p></div></section>`}${LP.daysHtml(pulse)}`;
+  }
+  const homeGrid = () => `${L.subjects.map(pocket).join('')}${LP.newHtml(TS.uploading)}`;
   function listView() {
     let body;
     if (L.status === 'loading' || L.status === 'idle') body = '<p class="empty">Loading subjects…</p>';
     else if (L.status === 'error') body = `<p class="empty">${esc(L.error)} <button class="link-btn" type="button" data-ln="retry">Try again</button></p>`;
-    else body = `<div class="ln-grid" role="list">
-        <button class="ln-pocket ln-add" type="button" data-ln="create" aria-label="Create subject" title="Create subject">${H.icon('plus')}</button>
-        ${L.subjects.map(pocket).join('')}
-      </div>
-      ${L.subjects.length ? '' : '<p class="ln-hint">No subjects in this profile yet. Use + to create one.</p>'}`;
-    return `<div class="ln-root ln-layout${L.panel && subject(L.preview) ? ' with-panel' : ''}">
-      <div class="ln-main">
+    else body = `<div class="lp-home" data-lp-top>${homeTop()}</div><section class="ln-section" aria-label="Subjects">${L.subjects.length ? '<h2 class="lp-h">Subjects</h2>' : ''}<div class="ln-grid" data-lp-grid>${homeGrid()}</div></section>`;
+    const other = L.profile === 'study' ? 'personal' : 'study';
+    return `<div class="ln-root ln-layout"><div class="ln-main">
         <header class="ln-head">
           <h1 tabindex="-1">Learning</h1>
-          <button class="ln-profile" type="button" data-ln="profile" aria-label="Learning profile: ${L.profile}. Switch to ${L.profile === 'study' ? 'personal' : 'study'}" title="Switch to ${L.profile === 'study' ? 'personal' : 'study'}">${PROFILES[L.profile]}</button>
+          <button class="ln-profile" type="button" data-ln="profile" aria-label="Learning profile: ${L.profile}. Switch to ${other}" title="Switch to ${other}">${PROFILES[L.profile]}</button>
         </header>
-        <section class="ln-section" aria-labelledby="ln-subjects-title">
-          <h2 class="ln-section-title" id="ln-subjects-title">Subjects</h2>
-          ${body}
-        </section>
-      </div>
-      ${panel()}
-    </div>`;
+        ${body}
+      </div></div>`;
   }
+  /* The pulse of every subject arrived: only the parts that show it change, and the focus stays where it is. */
+  function paintHome() {
+    const top = $('[data-lp-top]'); const grid = $('[data-lp-grid]'); if (!visible() || !top || L.page || L.viewer) return;
+    const at = document.activeElement; const held = at && grid.contains(at) && (at.closest('[data-ln-subject]') || {}).dataset; const inner = held && at.dataset.ln;
+    const lead = LP.lead(L.subjects, paths); if (DR && lead) DR.show(true, H.toneOf(lead.id));
+    top.innerHTML = homeTop(); grid.innerHTML = homeGrid(); images(grid);
+    if (held) { const card = $(`[data-ln-subject="${CSS.escape(held.lnSubject)}"]`); const el = card && (inner ? card.querySelector(`[data-ln="${inner}"]`) : card); if (el) el.focus({ preventScroll: true }); }
+  }
+  const images = root => $$('[data-ln-img]', root).forEach(el => { el.style.backgroundImage = `url("${el.dataset.lnImg}")`; });
   function pageView(s) {
-    return `<div class="ln-root ln-page">
-      <div class="ln-page-bar">
-        <button class="btn btn-sm btn-ghost" type="button" data-ln="back">${H.icon('left')}Learning</button>
-        <span class="ln-crumb">${esc(PROFILES[L.profile])}</span>
-        <span class="ln-page-actions">
-          <button class="icon-btn" type="button" data-ln="edit" data-id="${esc(s.id)}" aria-label="Edit subject" title="Edit">${H.icon('edit')}</button>
-          <button class="icon-btn" type="button" data-ln="delete" data-id="${esc(s.id)}" aria-label="Delete subject" title="Delete">${H.icon('trash')}</button>
-        </span>
-      </div>
-      <div class="ln-page-cover">${art(s, 'ln-cover-art')}</div>
+    return `<div class="ln-root ln-page" data-tone="${H.toneOf(s.id)}">
       <header class="ln-page-head">
-        <div class="ln-page-title-line">
-          <div class="ln-title-row">
-            <h1 tabindex="-1">${esc(s.name)}</h1>
-            <span class="ln-type" title="Subject type">${typeLabel(s.type)}</span>
-          </div>
-          <span class="ln-head-actions"><button class="ln-learn ln-learn-lg" type="button" data-ln="learn" data-id="${esc(s.id)}" title="Open the topic viewer">Study</button><button class="ln-learn ln-learn-lg ln-session-btn" type="button" data-ln="start-session" data-id="${esc(s.id)}" title="Start a timed study session">Start your session</button></span>
+        <button class="back-btn" type="button" data-ln="back">${H.icon('left')}<span>Learning</span></button>
+        <div class="ln-title-row">${s.image ? art(s, 'ln-page-art') : '<span class="dot" aria-hidden="true"></span>'}<h1 tabindex="-1">${esc(s.name)}</h1></div>
+        <p class="ln-page-line">${typeLabel(s.type)} subject. <span data-ln-line>${esc(standingLine(s.id))}</span></p>
+        <p class="ln-desc" data-ln-summary="${esc(s.id)}"${s.mastery || s.minutes ? '' : ' hidden'}>${esc(summaryText(s))}</p>
+        ${s.description ? `<p class="ln-desc">${esc(s.description)}</p>` : ''}
+        <div class="ln-head-actions">
+          <button class="btn btn-quiet" type="button" data-ln="sprint" data-id="${esc(s.id)}" title="As many right answers as you can in 60 seconds">${LP.ICON.bolt}Sprint</button>
+          <button class="btn btn-quiet" type="button" data-ln="benchmarks" data-id="${esc(s.id)}">Benchmarks</button>
+          <button class="btn btn-quiet ln-upload" type="button" data-ln="upload" data-id="${esc(s.id)}" title="Each file becomes a topic"${TS.uploading ? ' disabled' : ''}>${TS.uploading ? 'Reading file…' : 'Add files'}</button>
+          <button class="icon-btn" type="button" data-ln="menu" data-id="${esc(s.id)}" aria-label="More for ${esc(s.name)}" aria-haspopup="menu" title="More">${dots}</button>
         </div>
-        <p class="ln-desc${s.description ? '' : ' empty-desc'}">${s.description ? esc(s.description) : 'No description yet.'}</p>
-        <p class="ln-page-stats" data-ln-summary="${esc(s.id)}">${esc(summaryText(s))}</p>
       </header>
-      <div class="ln-page-grid">${topicsSection(s)}<section class="ln-block ln-eval" data-qz-eval aria-labelledby="ln-eval-title"><h3 class="ln-block-title" id="ln-eval-title">Evaluation Cycle</h3><p class="ln-soon">Loading…</p></section></div>
+      <div class="ln-page-grid">${topicsSection(s)}<section class="ln-missed lp-card" data-ln-missed aria-label="Chosen topic">${missedHtml(s)}</section></div>
       <div data-qz-host></div>
     </div>`;
   }
   function render() {
+    const on = player(); if (on) return on.html();
     const v = L.viewer ? subject(L.viewer.subjectId) : null;
     if (v) return viewerView(v);
     const s = L.page ? subject(L.page) : null;
@@ -279,14 +300,22 @@
   }
   function mount() {
     const root = $('.ln-root'); if (!root) return;
-    $$('[data-ln-img]', root).forEach(el => { el.style.backgroundImage = `url("${el.dataset.lnImg}")`; });
+    images(root);
     $$('[data-ln-w]', root).forEach(el => { el.style.width = `${el.dataset.lnW}%`; });
     for (const el of $$('[data-ln-summary]', root)) loadSummary(el.dataset.lnSummary);
+    window.PerflwMotion.fill(root);
     const quiz = $('[data-qz-host]', root); const quizSubject = quiz && L.page ? subject(L.page) : null;
     if (quiz && quizSubject && window.PerflwQuiz) window.PerflwQuiz.mount(quiz, quizSubject);
-    const evalCard = $('[data-qz-eval]', root); if (evalCard && quizSubject && window.PerflwQuiz) window.PerflwQuiz.mountEval(evalCard, quizSubject);
+    if (quizSubject) { markChosen(); loadProgress(L.page); }
+    const playing = player();
+    if (!L.page && !L.viewer && !playing && L.status === 'ready') loadPulse(L.subjects.map(x => x.id)).then(paintHome).catch(() => {});
+    const lead = !L.page && pulse.ready ? LP.lead(L.subjects, paths) : null; const own = L.page || (lead && lead.id);
+    if (DR) DR.show(!L.viewer, own ? H.toneOf(own) : 0); // the floating shapes; an open file is read without them
+    document.body.classList.toggle('focus-study', Boolean(L.viewer) || Boolean(playing && playing.playing())); // the study page, a lesson and a round fill the window (styles.css); when it is over, the sidebar is back
+    if (!quiz) document.body.classList.remove('focus-quiz');
+    if (playing) { playing.mount(); return; }
     if (L.focus) { const el = $(L.focus, root); if (el) el.focus(); L.focus = null; }
-    if (L.viewer) { const box = $('[data-ln-doc]', root); if (box && PDFV) paintDoc(box); else annotate(); syncStudy(); }
+    if (L.viewer) { const box = $('[data-ln-doc]', root); if (box && PDFV) paintDoc(box); else annotate(); syncStudy(); mountSession(); if (!missed.has(L.viewer.subjectId)) loadProgress(L.viewer.subjectId); }
   }
 
   // ───────── topic viewer: top bar (Learning · subject), topic navigator, the file itself, and two side panels
@@ -367,18 +396,37 @@
     return `${notice}<article class="ln-reader">${readerHtml(info, titles)}</article>`;
   }
   function viewerView(s) {
-    return `<div class="ln-root ln-viewer">
-      <div class="ln-viewer-bar">
-        <button class="ln-crumb-btn" type="button" data-ln="viewer-learning">${H.icon('left')}Learning</button>
-        <button class="ln-subject-chip" type="button" data-ln="viewer-subject" title="Back to the subject page">${art(s, 'ln-chip-art')}<span>${esc(s.name)}</span></button>
-        <button class="ln-side-open" type="button" data-ln="side-toggle" aria-label="${sideOpen ? 'Hide' : 'Show'} key points and chat" title="${sideOpen ? 'Hide' : 'Show'} key points and chat" aria-expanded="${sideOpen}">${PANEL_ICON}</button>
+    const t = currentTopic();
+    return `<div class="ln-root ln-viewer" data-tone="${H.toneOf(s.id)}">
+      <div class="focus-bar ln-viewer-bar">
+        <button class="back-btn ln-subject-chip" type="button" data-ln="viewer-subject" title="Back to the subject page (Esc)">${H.icon('left')}<span>${esc(s.name)}</span></button>
+        <strong data-ln-studying>${t ? `Studying ${esc(t.title)}` : ''}</strong>
+        <span class="focus-end"><span class="ln-session" data-qz-session="bar"></span><button class="btn" type="button" data-ln="quiz-me">Quiz me</button>
+          <button class="ln-side-open" type="button" data-ln="side-toggle" aria-label="${sideOpen ? 'Hide' : 'Show'} key points and chat" title="${sideOpen ? 'Hide' : 'Show'} key points and chat" aria-expanded="${sideOpen}">${PANEL_ICON}</button></span>
       </div>
       <div class="ln-viewer-body${sideOpen ? '' : ' side-off'}">
         <nav class="ln-nav" aria-label="Topics">${navHtml()}</nav>
-        <div class="ln-doc-wrap" data-ln-doc-wrap><div class="ln-doc" data-ln-doc>${docHtml()}</div></div>
+        <div class="ln-doc-col"><div data-ln-callout>${calloutHtml()}</div><div class="ln-doc-wrap" data-ln-doc-wrap><div class="ln-doc" data-ln-doc>${docHtml()}</div></div></div>
         <aside class="ln-side" aria-label="Key points and chat"${sideOpen ? '' : ' inert'}>${Study ? Study.html(studyContext()) : ''}</aside>
       </div>
     </div>`;
+  }
+  /* Above the file: a question missed in this topic, one at a time, with a way to try it again. Closed for a topic, it stays closed. */
+  const quietTopics = new Set();
+  function calloutHtml() {
+    const t = L.viewer && currentTopic(); if (!t || quietTopics.has(t.id)) return '';
+    const list = missedOf(L.viewer.subjectId, t.id).missed; if (!list.length) return '';
+    const at = (L.viewer.missAt || 0) % list.length; const q = list[at]; const kind = { diagnostic: 'your pre-test', final: 'your final exam', retention: 'your retention check' }[q.kind] || 'practice';
+    return `<div class="ln-callout" role="note"><div><strong>You missed this in ${kind}</strong><p>${esc(q.prompt)}</p>${answerPair(q)}</div>
+      <span class="ln-callout-actions">${list.length > 1 ? `<button class="btn btn-sm btn-ghost" type="button" data-ln="miss-next" title="The next question you missed here">${at + 1} of ${list.length}</button>` : ''}${q.questionId ? '<button class="btn btn-sm btn-ghost" type="button" data-ln="miss-retry">Try it again</button>' : ''}<button class="icon-btn sm" type="button" data-ln="miss-close" aria-label="Close" title="Close">${H.icon('x')}</button></span></div>`;
+  }
+  function paintCallout() { const box = $('[data-ln-callout]'); if (box) box.innerHTML = calloutHtml(); }
+  /* The bar follows the open topic; the session clock belongs to learning-quiz.js. */
+  function mountSession() {
+    const s = L.viewer && subject(L.viewer.subjectId); const t = currentTopic();
+    const title = $('[data-ln-studying]'); if (title) title.textContent = t ? `Studying ${t.title}` : '';
+    const box = $('.ln-session'); if (!s || !box || !window.PerflwQuiz) return;
+    box.dataset.topic = t ? t.id : ''; window.PerflwQuiz.mountSession(box, s);
   }
   /* The AI side panel collapses to the right from one fixed button at the end of the viewer bar, which never moves
      while the panel is used. Only classes change, so the file, the thread and a streaming reply stay as they are. */
@@ -404,9 +452,12 @@
     // The topic list's numbers for this file's topics (by title), so the notes panel numbers match the navigator.
     const d = t ? viewerRows() : null; const nums = d ? TM.numbers(d.rows) : null;
     const topicNumbers = d ? d.rows.filter(r => r.kind === 'topic' && r.fileId === t.fileId).map(r => [norm(r.title), nums.get(r.id)]) : [];
-    return { subjectId: L.viewer.subjectId, fileId: t ? t.fileId : null, topicTitle: t ? t.title : '', topicPage: t ? (jumpedTo(t) || t.page) : null, jumped: Boolean(t && jumpedTo(t)), topicNumbers, openTopic: openTopicMatch, toast: (text, options) => H.toast(text, options) };
+    return { subjectId: L.viewer.subjectId, fileId: t ? t.fileId : null, topicTitle: t ? t.title : '', topicPage: t ? (jumpedTo(t) || t.page) : null, jumped: Boolean(t && jumpedTo(t)), topicNumbers, mountNotes: box => { const s = L.viewer && subject(L.viewer.subjectId); if (s && window.PerflwQuiz) window.PerflwQuiz.mountSession(box, s); }, openTopic: openTopicMatch, toast: (text, options) => H.toast(text, options) };
   }
-  function syncStudy() { if (Study && L.viewer && $('.ln-viewer')) Study.sync(studyContext()); }
+  function syncStudy() {
+    if (!L.viewer || !$('.ln-viewer')) return;
+    if (Study) Study.sync(studyContext());
+  }
   /* A section or source in the study panels: the topic with that title (the open file first), else the open file's
      topic at or before that page. */
   function openTopicMatch(match) {
@@ -421,7 +472,7 @@
     const hit = topics.find(r => norm(r.title) === key)
       || (page ? topics.filter(r => Number.isInteger(r.page) && r.page <= page).sort((a, b) => b.page - a.page)[0] : null)
       || (t && t.fileId === fileId ? t : topics[0]);
-    L.viewer.jump = { fileId, page, text: String(match.text || match.title || '') };
+    L.viewer.jump = { fileId, page, text: String(match.text || match.title || ''), heading: String(match.heading || '') };
     if (hit.id !== L.viewer.topicId) openViewer(L.viewer.subjectId, hit.id, true);
     else { paintViewer('doc'); syncStudy(); }
   }
@@ -472,7 +523,7 @@
     if (PDFV && info && info.url && !info.error) {
       const j = L.viewer.jump; const jumped = j && j.fileId === t.fileId;
       // A notes/source click lands on its exact text; a topic click on the topic's heading on its page.
-      PDFV.show(box, t.fileId, { page: shownPage(t), text: jumped && j.text ? j.text : t.title });
+      PDFV.show(box, t.fileId, { page: shownPage(t), text: jumped && j.text ? j.text : t.title, heading: jumped ? j.heading : '' });
       annotate();
       return;
     }
@@ -492,18 +543,18 @@
     closeMenu();
     const before = L.viewer && L.viewer.subjectId === subjectId ? currentTopic() : null;
     const jump = keepJump && L.viewer ? L.viewer.jump || null : null;
-    L.viewer = { subjectId, topicId, jump }; L.page = subjectId; L.preview = subjectId;
+    L.viewer = { subjectId, topicId, jump }; L.page = subjectId;
     if ($('.ln-viewer')) {
-      paintViewer('nav');
+      paintViewer('nav'); paintCallout(); mountSession();
       const t = currentTopic();
       const info = t && t.fileId ? FP.get(t.fileId) : null;
       // Same text page: scroll to the heading. A PDF already open in the viewer just scrolls to the topic's page.
       if (before && t && before.fileId === t.fileId && info && !info.url && $('.ln-reader')) settleDoc();
       else paintViewer('doc');
       syncStudy();
-    } else paint();
+    } else await move('in', subjectId, { from: PAGE_NAME, to: '.ln-subject-chip span' });
     await ensureTopics(subjectId);
-    const t = currentTopic();
+    const t = currentTopic(); paintCallout(); mountSession();
     if (t && t.fileId) loadFile(t.fileId);
     if (t && t.fileId && window.PerflwQuiz) window.PerflwQuiz.noteVisit({ subjectId, fileId: t.fileId, section: t.title }); // D13: a study session records what was opened
     syncStudy();
@@ -521,12 +572,112 @@
       openViewer(subjectId, first.id);
     } finally { if (button && button.isConnected) button.disabled = false; }
   }
+  /* The workspace of learning-quiz.js opens over the subject page. */
+  function openQuiz(subjectId, what, id) { hold = null; const s = subject(subjectId); if (s && window.PerflwQuiz) window.PerflwQuiz.open(s, what, id); }
+  /* A source link: the study page at that slide or page, with the text marked. */
+  async function openSource({ subjectId, fileId, page, text }) {
+    await ensureTopics(subjectId);
+    const d = topicsOf(subjectId); const rows = d && d.rows ? d.rows.filter(r => r.kind === 'topic' && r.fileId === fileId) : [];
+    if (!rows.length) { H.toast('That file is no longer in this subject.', { error: true }); return; }
+    const row = (page && rows.filter(r => Number.isInteger(r.page) && r.page <= page).sort((a, b) => b.page - a.page)[0]) || rows[0];
+    L.viewer = { subjectId, topicId: row.id, jump: { fileId, page: page || null, text: text || '', heading: '' } };
+    openViewer(subjectId, row.id, true);
+  }
   function closeViewer(to) {
     const id = L.viewer ? L.viewer.subjectId : null;
     L.viewer = null;
-    if (to === 'subject' && id && subject(id)) { L.page = id; L.focus = '.ln-page-head h1'; paint(); ensureTopics(id); }
-    else { L.page = null; L.focus = id ? `[data-ln-subject="${CSS.escape(id)}"]` : null; paint(); }
+    if (to === 'subject' && id && subject(id)) { L.page = id; L.focus = '.ln-page-head h1'; move('out', id, { from: '.ln-subject-chip span', to: PAGE_NAME }); ensureTopics(id); }
+    else { L.page = null; L.focus = id ? `[data-ln-subject="${CSS.escape(id)}"]` : null; move('out', id || ''); }
   }
+
+  // ───────── lessons and rounds (learning-lesson.js and learning-round.js play them; one of them at a time)
+  const player = () => [LS, RD].find(p => p && p.active()) || null;
+  const forgetPlayers = () => { for (const p of [LS, RD]) if (p) p.forget(); };
+  let starting = false;
+  /* The questions are chosen first (or, for `kind: 'learn'`, the pages of the lesson are made), then the round comes up over whatever page
+     asked for it, Today included. `own`: it was waited for
+     (holdRound), so it only comes when the person is still where they pressed Play. Choosing takes a moment on a busy computer. */
+  async function startRound(subjectId, arg, at = null, own = null) {
+    const s = subject(subjectId); if (!s || starting || !RD) return; starting = true; if (at) at.classList.add('busy');
+    try {
+      const lesson = arg.kind === 'learn'; const from = spot(); const round = lesson ? await api.lessonOpen({ subjectId, topicId: arg.topicId, part: arg.part }) : await api.roundStart({ subjectId, ...arg });
+      if (own ? hold !== own || own.place !== placeNow() : round.waiting && from !== spot()) { // gone somewhere else in the meantime
+        if (own && hold === own) hold = null; paintMissed(subjectId); if (!round.waiting && !lesson) api.roundFinish({ assessmentId: round.assessment.id, verdicts: {} }).catch(() => {}); return;
+      }
+      if (round.waiting) { holdRound(subjectId, arg, at); return; }
+      if (round.empty) { hold = null; H.toast('This file has no text to learn from, for example only pictures. Open it to read it.'); if (visible() && L.page === subjectId) loadProgress(subjectId); return; }
+      const on = player(); hold = null;
+      closeMenu(); L.page = subjectId; L.viewer = null; L.topic = round.topicId || L.topic; L.allMissed = false; TS.editing = null; TS.sel.clear(); document.body.classList.remove('focus-quiz'); if (PDFV) PDFV.sweep();
+      forgetPlayers(); (lesson ? LS : RD).begin(round, s); const how = { kind: on ? 'next' : 'in', at: at && at.isConnected ? at : null };
+      if (H.view() === 'learning') window.PerflwMotion.change(paint, how); else H.go('learning', { how });
+    } catch (error) { hold = null; H.toast(error.message || 'That could not start.', { error: true }); if (visible() && L.page === subjectId) loadProgress(subjectId); }
+    finally { starting = false; if (at && at.isConnected) at.classList.remove('busy'); }
+  }
+  /* Play on a file that is still being read, right after it was added. The card says so and the round starts by itself when there is
+     something to play. Going somewhere else in the meantime takes it back. */
+  let hold = null; // { subjectId, arg, place, since }
+  const spot = () => JSON.stringify([H.view(), L.page, L.topic, L.viewer && L.viewer.topicId]);
+  const placeNow = () => (visible() ? JSON.stringify([L.page, L.topic, L.viewer && L.viewer.topicId]) : '');
+  function holdRound(subjectId, arg, at) {
+    if (hold && hold.subjectId === subjectId && hold.place === placeNow()) { askAgain(hold); return; }
+    const reading = L.viewer && L.viewer.subjectId === subjectId && visible(); // "Quiz me" beside the open file stays there
+    if (!reading) {
+      if (H.view() !== 'learning') H.go('learning', { before: () => { aimAt(subjectId); ensureTopics(subjectId); }, how: { kind: 'in', at } });
+      else if (L.page !== subjectId || player()) openPage(subjectId);
+      if (arg.topicId) chooseTopic(arg.topicId);
+    }
+    hold = { subjectId, arg, place: placeNow(), since: Date.now() }; paintMissed(subjectId);
+    H.toast(`Your file is still being read. ${arg.kind === 'learn' ? 'Your pages open by themselves' : 'The round starts by itself'}.`); askAgain(hold);
+  }
+  function askAgain(own) {
+    setTimeout(() => {
+      if (hold !== own) return;
+      if (own.place !== placeNow() || player()) { hold = null; paintMissed(own.subjectId); return; }
+      if (starting || dialog || TS.editing) askAgain(own); else startRound(own.subjectId, own.arg, $('.lp-card .lp-play'), own);
+    }, Date.now() - own.since < 20000 ? 500 : 2000);
+  }
+  /* The next thing of a subject: a round, or its page when something else comes first (a file, a question, the final exam). */
+  async function playNext(subjectId, at = null, known = null) {
+    if (!subject(subjectId)) return;
+    let n = known; if (!n) { if (!paths.has(subjectId)) await loadPulse([subjectId]).catch(() => {}); n = nextOf(subjectId); }
+    if (n && PLAYED.includes(n.kind)) { startRound(subjectId, { kind: n.kind, ...(n.topicId ? { topicId: n.topicId } : {}), ...(n.kind === 'topic' && n.part ? { part: n.part } : {}) }, at); return; }
+    forgetPlayers();
+    if (H.view() !== 'learning') { H.go('learning', { before: () => { aimAt(subjectId); L.topic = n && n.kind === 'final' ? 'final' : null; ensureTopics(subjectId); }, how: { kind: 'in', at } }); return; }
+    openPage(subjectId); if (n && n.kind === 'final') chooseTopic('final');
+  }
+  const playMissed = (subjectId, list, at) => startRound(subjectId, { kind: 'missed', only: list.map(q => q.questionId).filter(Boolean) }, at);
+  /* The pre-test needs questions of every topic, so the missing ones are made first. */
+  async function pretest(subjectId, at) {
+    if (at) at.disabled = true;
+    let waiting = 0; try { ({ waiting } = await api.roundStock({ subjectId })); } catch { /* the pre-test says what is missing */ }
+    if (at && at.isConnected) at.disabled = false;
+    if (waiting) { H.toast('Your file is still being read. Try the pre-test again in a moment.'); return; }
+    openQuiz(subjectId, 'diagnostic');
+  }
+  async function aiMore(subjectId, topicId) {
+    if (writing.has(topicId)) return; writing.add(topicId); paintMissed(subjectId);
+    try {
+      const out = await api.questionsGenerate({ subjectId, topicId, types: ['choice', 'truefalse'], dimensions: ['recall', 'understanding'], count: 6 });
+      H.toast(out.saved.length ? `${out.saved.length} new question${out.saved.length === 1 ? '' : 's'} in this topic. Play to meet them.` : 'The Question Writer found nothing new in this file.');
+    } catch (error) { H.toast(error.message || 'The Question Writer could not finish.', { error: true }); }
+    writing.delete(topicId); if (visible() && L.page === subjectId) loadProgress(subjectId);
+  }
+  function paintMissed(subjectId) { const box = $('[data-ln-missed]'); const s = subject(subjectId); if (box && s && L.page === subjectId) box.innerHTML = missedHtml(s); }
+  /* What the round player asks for when it is over. */
+  const roundHooks = {
+    leave: end => { const id = L.page; if (!id || !subject(id)) { L.page = null; paint(); return; } openPage(id, { back: true }); if (end && end.empty) say('The round is closed. Nothing was counted.'); },
+    done: () => { if (visible()) window.PerflwMotion.change(paint, { kind: 'next' }); },
+    next: (id, n) => playNext(id, null, n),
+    final: id => { openPage(id); chooseTopic('final'); },
+  };
+  /* What the lesson player asks for. The round after a part of a lesson asks about that part. */
+  const lessonHooks = {
+    leave: () => { const id = L.page; if (!id || !subject(id)) { L.page = null; paint(); return; } openPage(id, { back: true }); },
+    play: (id, { topicId, part }, at) => startRound(id, { kind: 'topic', topicId, part }, at),
+    open: (id, arg, at) => startRound(id, { kind: 'learn', ...arg }, at),
+    source: place => { LS.forget(); openSource(place); },
+  };
+  const say = text => { if (H.announce) H.announce(text); };
 
   // ───────── topics: data and actions
   async function ensureTopics(subjectId, force = false) {
@@ -543,8 +694,11 @@
     if (section && L.page === subjectId) {
       const holder = document.createElement('div'); holder.innerHTML = topicsSection(s);
       section.replaceWith(holder.firstElementChild);
+      const box = $('[data-ln-missed]'); if (box) box.innerHTML = missedHtml(s);
+      const line = $('[data-ln-line]'); if (line) line.textContent = standingLine(subjectId);
+      const add = $('.ln-page-head [data-ln="upload"]'); if (add) { add.disabled = TS.uploading; add.textContent = TS.uploading ? 'Reading file…' : 'Add files'; }
+      markChosen(); window.PerflwMotion.fill($('.ln-page'));
     }
-    if (L.panel && L.preview === subjectId && !L.closing) syncPanel(false);
     if (L.viewer && L.viewer.subjectId === subjectId) { paintViewer('nav'); syncStudy(); }
     if (TS.focus) { const el = $(TS.focus); if (el) { el.focus(); if (el.select && TS.focus.includes('edit')) el.select(); } TS.focus = null; }
     if (TS.fresh.size) { const ids = [...TS.fresh]; setTimeout(() => { ids.forEach(id => TS.fresh.delete(id)); $$('.ln-new').forEach(el => el.classList.remove('ln-new')); }, 900); }
@@ -596,7 +750,7 @@
     }
     const index = d.rows.findIndex(r => r.id === id);
     const neighbour = d.rows.slice(index + ids.length).find(Boolean) || d.rows.slice(0, index).pop();
-    await topicCall(subjectId, () => api.deleteTopics(subjectId, ids), neighbour ? rowSel(neighbour.id) : `[data-ln-topics="${CSS.escape(subjectId)}"] [data-ln="upload"]`);
+    await topicCall(subjectId, () => api.deleteTopics(subjectId, ids), neighbour ? rowSel(neighbour.id) : '.ln-page-head [data-ln="upload"]');
   }
   /* Multi-select on the subject page: Ctrl/Cmd+click toggles a row, Shift+click selects a range, a click on a row's
      free space selects only it. Space toggles the focused row, Shift+↑/↓ extends, Ctrl+A selects all, Esc clears. */
@@ -627,7 +781,7 @@
     const last = d.rows.findIndex(r => r.id === ids[ids.length - 1]);
     const neighbour = d.rows.slice(last + 1).find(r => !ids.includes(r.id)) || d.rows.slice(0, last).reverse().find(r => !ids.includes(r.id));
     TS.sel.clear(); TS.anchor = null;
-    await topicCall(subjectId, () => api.deleteTopics(subjectId, ids), neighbour ? rowSel(neighbour.id) : `[data-ln-topics="${CSS.escape(subjectId)}"] [data-ln="upload"]`);
+    await topicCall(subjectId, () => api.deleteTopics(subjectId, ids), neighbour ? rowSel(neighbour.id) : '.ln-page-head [data-ln="upload"]');
   }
   function startRename(id) {
     TS.editing = id; TS.focus = `[data-ln-topic-edit="${CSS.escape(id)}"]`;
@@ -657,12 +811,13 @@
           const file = result.files.find(f => f.id === result.fileId);
           const name = file ? file.name : 'the file';
           T.set(subjectId, { rows: result.rows, files: result.files });
-          H.toast(`Added ${name} as one topic. Its headings are in the key points.${result.note ? ` ${result.note}` : ''}`, { timeout: 6000 });
+          H.toast(`Added ${name}. Press Learn to go through it page by page.${result.note ? ` ${result.note}` : ''}`, { timeout: 6000 });
         } catch (error) { H.toast(`${job && job.name ? `${job.name}: ` : ''}${error.message || 'The file could not be added.'}`, { error: true }); }
       }
     } finally {
-      TS.uploading = false; TS.focus = firstAdded ? rowSel(firstAdded) : null;
+      TS.uploading = false; TS.focus = firstAdded ? rowSel(firstAdded) : null; if (firstAdded) L.topic = firstAdded;
       paintTopics(subjectId);
+      if (firstAdded && L.page === subjectId) loadProgress(subjectId); // the path has a new stop
     }
   }
   function openMilestoneMenu(anchor, subjectId) {
@@ -703,10 +858,10 @@
   }
   // Files dragged in from outside the app: drop anywhere on the Topics card to upload them.
   const hasFiles = event => !TS.drag && visible() && event.dataTransfer && [...event.dataTransfer.types].includes('Files');
-  const fileCard = event => (event.target.closest ? event.target.closest('.ln-topics') : null);
+  const fileCard = event => (event.target.closest ? event.target.closest('.ln-topics, [data-lp-new]') : null);
   function setFileOver(card) {
     TS.fileOver = Boolean(card);
-    $$('.ln-topics.file-over').forEach(el => { if (el !== card) el.classList.remove('file-over'); });
+    $$('.ln-topics.file-over, .lp-new.file-over').forEach(el => { if (el !== card) el.classList.remove('file-over'); });
     if (card) card.classList.add('file-over');
   }
   function onFileDragOver(event) {
@@ -732,7 +887,7 @@
     if (hasFiles(event)) {
       event.preventDefault();
       const card = fileCard(event); setFileOver(null);
-      if (card && !TS.uploading && event.dataTransfer.files.length) upload(card.dataset.lnTopics, event.dataTransfer.files);
+      if (card && !TS.uploading && event.dataTransfer.files.length) { if (card.dataset.lnTopics) upload(card.dataset.lnTopics, event.dataTransfer.files); else subjectFrom([...event.dataTransfer.files]); }
       return;
     }
     const target = dropTarget(event); if (!target || target.subjectId !== TS.drag.subjectId) return;
@@ -741,62 +896,38 @@
     if (ids) { const d = topicsOf(target.subjectId); if (d && d.rows) commitOrder(target.subjectId, TM.moveManyBefore(d.rows, ids, target.beforeId), id); }
     else moveTopic(target.subjectId, id, target.beforeId);
   }
+  /* A file dropped on New subject: the subject takes its name and opens with it. The name can be changed at any time. */
+  async function subjectFrom(files) {
+    const name = files[0].name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'New subject';
+    try { const saved = await api.createSubject(L.profile, { name, type: 'major', description: '', imageName: null }); L.subjects.push(saved); if (H.refreshNav) H.refreshNav(); openPage(saved.id); await upload(saved.id, files); }
+    catch (error) { H.toast(error.message || 'The subject could not be created.', { error: true }); }
+  }
   function onDragEnd() { TS.drag = null; clearDrop(); $$('.dragging').forEach(el => el.classList.remove('dragging')); }
 
   // ───────── navigation between list, preview and page
   /* Preview changes only the panel and the pockets' selected state, never the grid itself, so the second click
      of a double-click lands on the same pocket element and the dblclick event still fires. */
-  function syncPanel(animate) {
-    const root = $('.ln-layout'); if (!root) return;
-    $$('[data-ln-subject]', root).forEach(card => {
-      const on = L.panel && card.dataset.lnSubject === L.preview;
-      card.classList.toggle('selected', on); card.setAttribute('aria-pressed', String(on));
-    });
-    const old = $('.ln-panel', root);
-    const html = panel();
-    root.classList.toggle('with-panel', Boolean(html));
-    if (!html) { if (old) old.remove(); return; }
-    const holder = document.createElement('div'); holder.innerHTML = html;
-    const aside = holder.firstElementChild;
-    if (old) old.replaceWith(aside); else root.append(aside);
-    $$('[data-ln-img]', aside).forEach(el => { el.style.backgroundImage = `url("${el.dataset.lnImg}")`; });
-    if (animate && !old && !H.reduceMotion()) aside.classList.add('opening');
-  }
-  let closeTimer = null;
-  function preview(id) {
-    clearTimeout(closeTimer);
-    if (L.preview === id && L.panel && !L.closing) return;
-    L.preview = id; L.panel = true; L.closing = false;
-    syncPanel(true);
-    ensureTopics(id);
-  }
-  function closePanel() {
-    const aside = $('.ln-panel');
-    const finish = () => {
-      L.panel = false; L.closing = false; syncPanel(false);
-      const card = L.preview && $(`[data-ln-subject="${CSS.escape(L.preview)}"]`); if (card) card.focus();
-    };
-    if (!aside || H.reduceMotion()) { finish(); return; }
-    L.closing = true;
-    aside.classList.remove('opening'); aside.classList.add('closing');
-    closeTimer = setTimeout(finish, 170);
-  }
-  function openPage(id) {
-    if (!subject(id)) return;
-    closeMenu();
-    L.page = id; L.preview = id; L.viewer = null; L.focus = '.ln-page-head h1'; // the subject page, never a topic left open earlier
+  /* `still`: something else opens over the page right away, and that is the move to show. */
+  /* The next paint shows this subject's page, never a topic left open earlier. */
+  function aimAt(id) {
+    if (L.page !== id) { L.topic = null; L.allMissed = false; }
+    L.page = id; L.viewer = null; L.focus = '.ln-page-head h1'; forgetPlayers();
     TS.editing = null; TS.sel.clear(); TS.anchor = null;
-    paint();
+  }
+  function openPage(id, { still = false, back: returns = false } = {}) {
+    if (!subject(id)) return;
+    closeMenu(); aimAt(id);
+    if (still) paint(); else if (returns) window.PerflwMotion.change(paint, { kind: 'out', parts: { page: '#main-panel', side: '#sidebar' } }); else move('in', id, { from: pocketName(id), to: PAGE_NAME });
     ensureTopics(id);
   }
   function back() {
     const id = L.page; L.page = null; L.focus = id ? `[data-ln-subject="${CSS.escape(id)}"]` : null;
-    paint();
+    move('out', id || '', { from: PAGE_NAME, to: pocketName(id || '') });
   }
   async function switchProfile() {
     L.profile = L.profile === 'study' ? 'personal' : 'study';
     try { localStorage.setItem(PROFILE_KEY, L.profile); } catch { /* ignore */ }
-    L.preview = null; L.panel = false; L.page = null; L.viewer = null; L.focus = '[data-ln="profile"]';
+    L.page = null; L.viewer = null; L.focus = '[data-ln="profile"]';
     L.status = 'loading'; paint(); if (H.refreshNav) H.refreshNav();
     await load(); paint();
   }
@@ -808,13 +939,14 @@
     const { el, anchor } = menu; menu = null; el.remove();
     if (anchor && anchor.isConnected) anchor.setAttribute('aria-expanded', 'false');
   }
+  const editItems = id => `<button class="menu-item" type="button" role="menuitem" data-ln="edit" data-id="${esc(id)}">${H.icon('edit')}Edit</button>
+      <button class="menu-item danger" type="button" role="menuitem" data-ln="delete" data-id="${esc(id)}">${H.icon('trash')}Delete</button>`;
   function openMenu(anchor, id, html = null) {
     if (menu && menu.id === id && menu.anchor === anchor) { closeMenu(); return; }
     closeMenu();
     const el = document.createElement('div');
     el.className = 'menu ln-menu'; el.setAttribute('role', 'menu');
-    el.innerHTML = html || `<button class="menu-item" type="button" role="menuitem" data-ln="edit" data-id="${esc(id)}">${H.icon('edit')}Edit</button>
-      <button class="menu-item danger" type="button" role="menuitem" data-ln="delete" data-id="${esc(id)}">${H.icon('trash')}Delete</button>`;
+    el.innerHTML = html || editItems(id);
     document.body.append(el);
     const r = anchor.getBoundingClientRect();
     const left = Math.min(window.innerWidth - el.offsetWidth - 8, r.left);
@@ -937,7 +1069,7 @@
       const saved = id ? await api.updateSubject(id, payload) : await api.createSubject(L.profile, payload);
       if (id) L.subjects = L.subjects.map(s => (s.id === id ? saved : s)); else L.subjects.push(saved);
       closeDialog();
-      if (!id) { L.preview = saved.id; L.panel = true; L.fresh = saved.id; L.focus = `[data-ln-subject="${CSS.escape(saved.id)}"]`; }
+      if (!id) { L.fresh = saved.id; L.focus = `[data-ln-subject="${CSS.escape(saved.id)}"]`; }
       paint();
       L.fresh = null; // the new pocket pops in once, not on every repaint
       H.toast(id ? 'Subject saved.' : 'Subject created.');
@@ -963,7 +1095,6 @@
       T.delete(id);
       if (window.PerflwLearningStudy) window.PerflwLearningStudy.forget(id);
       if (L.viewer && L.viewer.subjectId === id) L.viewer = null;
-      if (L.preview === id) { L.preview = null; L.panel = false; }
       if (L.page === id) L.page = null;
       paint();
       H.toast('Subject deleted.');
@@ -972,13 +1103,16 @@
 
   // ───────── events (bound once on the document, like the other modules)
   function onClick(event) {
+    const on = player(); if (on && visible() && on.click(event)) return;
     if (menu && !event.target.closest('.ln-menu') && !event.target.closest('[data-ln="menu"]')) closeMenu();
     if (dialog && event.target === dialog.el) { closeDialog(); return; }
-    // Topic rows on the subject page: Ctrl/Cmd/Shift+click selects instead of opening; a click on free space selects.
+    // Topic rows on the subject page: a click chooses the topic (its missed questions show beside the list), Ctrl/Cmd/Shift+click selects.
     const rowEl = L.page && event.target.closest ? event.target.closest('[data-ln-list] [data-topic]') : null;
     if (rowEl && !event.target.closest('.ln-row-actions, input')) {
       const multi = event.ctrlKey || event.metaKey; const range = event.shiftKey;
-      if (multi || range || !event.target.closest('[data-ln]')) { event.preventDefault(); selectRow(L.page, rowEl.dataset.topic, { toggle: multi, range }); return; }
+      if (multi || range) { event.preventDefault(); selectRow(L.page, rowEl.dataset.topic, { toggle: multi, range }); return; }
+      if (TS.sel.size) clearSelection(L.page, rowEl.dataset.topic);
+      if (rowEl.classList.contains('ln-topic')) { chooseTopic(rowEl.dataset.topic); return; }
     }
     if (L.page && TS.sel.size && !event.target.closest('[data-ln-list], .ln-sel-bar, .overlay, .menu')) clearSelection(L.page);
     const control = event.target.closest('[data-ln]');
@@ -988,18 +1122,24 @@
         case 'sel-clear': clearSelection(L.page); return;
         case 'sel-delete': deleteSelected(id); return;
         case 'create': openDialog(); return;
-        case 'menu': event.stopPropagation(); openMenu(control, id); return;
-        case 'upload': upload(id); return;
+        case 'menu': event.stopPropagation(); openMenu(control, id, `<button class="menu-item" type="button" role="menuitem" data-ln="learn" data-id="${esc(id)}">${H.icon('page')}Read the files</button><button class="menu-item" type="button" role="menuitem" data-ln="start-session" data-id="${esc(id)}">${H.icon('clock')}Start a study session</button>${editItems(id)}`); return;
+        case 'benchmarks': openQuiz(id, 'home'); return;
+        case 'practice-missed': playMissed(L.page, missedOf(L.page, id).missed, control); return;
+        case 'missed-all': { L.allMissed = true; const box = $('[data-ln-missed]'); if (box) box.innerHTML = missedHtml(subject(L.page)); return; }
+        case 'source': openSource({ subjectId: id, fileId: control.dataset.file, page: Number(control.dataset.page) || null, text: control.dataset.text }); return;
+        case 'quiz-me': { const v = L.viewer; if (v) startRound(v.subjectId, { kind: 'topic', topicId: v.topicId }, control); return; }
+        case 'miss-next': L.viewer.missAt = (L.viewer.missAt || 0) + 1; paintCallout(); return;
+        case 'miss-close': { const t = currentTopic(); if (t) quietTopics.add(t.id); paintCallout(); return; }
+        case 'miss-retry': { const v = L.viewer; const list = missedOf(v.subjectId, v.topicId).missed; const q = list[(v.missAt || 0) % list.length]; if (q) playMissed(v.subjectId, [q], control); return; }
+        case 'upload': upload(id || L.page); return;
         case 'milestone-menu': openMilestoneMenu(control, id); return;
         case 'add-milestone': closeMenu(); addMilestone(id, control.dataset.value); return;
         case 'custom-milestone': closeMenu(); addMilestone(id, 'New milestone', true); return;
         case 'topic-rename': if (!TS.editing) startRename(id); return;
         case 'topic-open': openViewer(control.dataset.subject || L.page, id); return;
-        case 'learn': learn(id, control); return;
-        case 'open-subject': openPage(id); return; // the side panel's Learn opens the subject page (owner, 2026-11-28); Study there opens the viewer
-        case 'start-session': if (window.PerflwQuiz) window.PerflwQuiz.startSession(id); return;
+        case 'learn': closeMenu(); learn(id, control); return;
+        case 'start-session': closeMenu(); if (window.PerflwQuiz) window.PerflwQuiz.startSession(subject(id)).then(() => learn(id)).catch(error => H.toast(error.message, { error: true })); return;
         case 'viewer-topic': L.viewer.jump = null; openViewer(L.viewer.subjectId, id); return;
-        case 'viewer-learning': closeViewer('list'); return;
         case 'side-toggle': toggleSide(); return;
         case 'viewer-subject': closeViewer('subject'); return;
         case 'viewer-reload': { const t = currentTopic(); if (t && t.fileId) { FP.delete(t.fileId); if (PDFV) PDFV.forget(t.fileId); paintViewer('doc'); loadFile(t.fileId, true); } return; }
@@ -1009,8 +1149,17 @@
         case 'topics-retry': ensureTopics(id, true); return;
         case 'edit': openDialog(id); return;
         case 'delete': remove(id); return;
-        case 'close-panel': closePanel(); return;
-        case 'open-page': openPage(id); return;
+        case 'play-next': playNext(id, control); return;
+        case 'lesson': startRound(L.page, { kind: 'learn', topicId: id }, control); return;
+        case 'play': { const t = pathTopic(L.page, id); startRound(L.page, { kind: 'topic', topicId: id, ...(t && t.lesson && t.lesson.ask ? { part: t.lesson.ask } : {}) }, control); return; }
+        case 'teach': startRound(L.page, { kind: 'teach', topicId: id }, control); return;
+        case 'wall': if (window.PerflwBricks) window.PerflwBricks.play({ days: pulse.days, streak: pulse.streak, tone: Number(document.getElementById('drift').dataset.tone) || 0, fall: false }); return;
+        case 'sprint': startRound(id, { kind: 'sprint' }, control); return;
+        case 'stop-final': chooseTopic('final'); return;
+        case 'final-open': { const p = paths.get(L.page); openQuiz(L.page, p && p.finalDone ? 'home' : 'final'); return; }
+        case 'pretest': pretest(L.page, control); return;
+        case 'write': openQuiz(L.page, 'bank'); return;
+        case 'ai-more': aiMore(L.page, id); return;
         case 'back': back(); return;
         case 'profile': switchProfile(); return;
         case 'retry': load().then(paint); return;
@@ -1022,11 +1171,11 @@
       }
     }
     const card = event.target.closest('[data-ln-subject]');
-    if (card && event.detail <= 1) preview(card.dataset.lnSubject);
+    if (card && !L.page) openPage(card.dataset.lnSubject);
   }
   function onDblClick(event) {
-    const card = event.target.closest('[data-ln-subject]');
-    if (card && !event.target.closest('[data-ln="menu"]')) openPage(card.dataset.lnSubject);
+    const topic = L.page && event.target.closest('[data-ln-list] .ln-topic');
+    if (topic && !event.target.closest('.ln-row-actions, input')) openViewer(L.page, topic.dataset.topic);
   }
   function onKey(event) {
     if (dialog) {
@@ -1052,6 +1201,7 @@
       return;
     }
     if (!visible()) return;
+    const on = player(); if (on && !document.querySelector('.overlay:not([hidden])')) { on.key(event); return; }
     // Rename field: Enter saves, Escape cancels
     if (event.target.dataset && event.target.dataset.lnTopicEdit) {
       if (event.key === 'Enter') { event.preventDefault(); finishRename(event.target, true); }
@@ -1079,7 +1229,7 @@
       }
       if (!event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
         const rows = $$('[data-topic]', topicEl.parentElement); const i = rows.indexOf(topicEl);
-        const next = rows[i + (event.key === 'ArrowUp' ? -1 : 1)]; if (next) { event.preventDefault(); next.focus(); }
+        const next = rows[i + (event.key === 'ArrowUp' ? -1 : 1)]; if (next) { event.preventDefault(); next.focus(); if (next.classList.contains('ln-topic')) chooseTopic(next.dataset.topic); }
         return;
       }
     }
@@ -1087,7 +1237,7 @@
     if (card && event.target === card && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       const id = card.dataset.lnSubject;
-      if (event.key === 'Enter' && L.panel && L.preview === id) openPage(id); else preview(id);
+      openPage(id);
       return;
     }
     if (event.key === 'Escape' && event.target.matches && event.target.matches('[data-ls-input]')) return; // the Ask field blurs first
@@ -1096,7 +1246,6 @@
       if (L.viewer) { event.preventDefault(); closeViewer('subject'); }
       else if (L.page && TS.sel.size) { event.preventDefault(); clearSelection(L.page); }
       else if (L.page) { event.preventDefault(); back(); }
-      else if (L.panel) { event.preventDefault(); closePanel(); }
     }
   }
   function onInput(event) {
@@ -1111,8 +1260,8 @@
   }
 
   function init(helpers) {
-    H = helpers;
-    if (window.PerflwQuiz) window.PerflwQuiz.init(helpers);
+    H = helpers; if (RD) RD.init(helpers, roundHooks); if (LS) LS.init(helpers, lessonHooks);
+    if (window.PerflwQuiz) window.PerflwQuiz.init({ ...helpers, openSource, openStudy: id => learn(id), upload: id => upload(id), refreshPage: id => loadProgress(id) });
     document.addEventListener('click', onClick);
     document.addEventListener('dblclick', onDblClick);
     document.addEventListener('keydown', onKey, true);
@@ -1139,18 +1288,21 @@
      left open. Already on Learning: repaint in place. From another view: the state is reset and go() renders it. */
   function home() {
     closeMenu(); closeDialog({ instant: true });
+    const on = player(); if (on && on.playing()) on.settle(); else forgetPlayers();
     if (!L.page && !L.viewer) return;
+    const id = L.page || ''; const lead = L.viewer ? null : { from: PAGE_NAME, to: pocketName(id) };
     L.page = null; L.viewer = null; TS.editing = null;
-    if (visible()) paint();
+    move('out', id, lead);
   }
 
   window.PerflwLearning = {
-    init, load, reset, render, mount, home, homeBlock, summaryText: sub => summaryText(sub),
+    init, load, reset, render, mount, home, nextText, canPlay, loadNext, summaryText: sub => summaryText(sub),
     profile: () => L.profile,
     list: () => L.subjects.slice(),
-    open: id => { if (subject(id)) { L.page = id; L.preview = id; } },
+    open: id => { if (subject(id)) { aimAt(id); ensureTopics(id); } }, // from Today, a shortcut or a link in a project
     openSide: () => toggleSide(true),
     toast: (text, error = false) => H.toast(text, error ? { error: true } : undefined),
+    play: (id, at) => playNext(id, at),
     create: () => openDialog()
   };
 })();

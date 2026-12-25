@@ -15,6 +15,7 @@ const FIXTURES = path.join(__dirname, 'fixtures', 'schema');
 const fixture = name => JSON.parse(fs.readFileSync(path.join(FIXTURES, name), 'utf8'));
 const NO_SECRETS = { available: () => false, encrypt: () => Buffer.alloc(0), decrypt: () => '' };
 const V1 = WORKSPACE_MIGRATIONS.slice(0, 1);
+const V2 = WORKSPACE_MIGRATIONS.slice(0, 2); // these tests are about migration 2; later ones have their own tests
 const T = '2026-11-23T10:00:00.000Z';
 
 function sandbox(t) {
@@ -65,13 +66,12 @@ test('JOURNEY_STAGES: the 13 frozen keys of spec §2.2 stages 3–15, in order',
   assert.deepEqual([...JOURNEY_STAGES], ['material', 'pretest_setup', 'pretest', 'diagnostic', 'targeted_notes', 'main_learning',
     'practice', 'mistake_analysis', 'supplementary', 'final_learning', 'final_exam', 'report', 'retention']);
   assert.ok(Object.isFrozen(JOURNEY_STAGES));
-  assert.equal(WORKSPACE_MIGRATIONS.length, 2);
   assert.equal(WORKSPACE_MIGRATIONS[1].up, learningSchemaV2);
 });
 
 test('fresh install reaches user_version 2, equals the v2 fixture, and every v1 object is unchanged', t => {
   const box = sandbox(t);
-  const workspace = box.track(createWorkspace(box.root));
+  const workspace = box.track(createWorkspace(box.root, { migrations: V2 }));
   workspace.connectionStore(NO_SECRETS);
   workspace.close();
   const got = dumpSchema(box.file);
@@ -106,7 +106,7 @@ test('upgrade from v1 with rows in subjects, topics, files, events, focus entrie
   const before = Object.fromEntries(v1Tables.map(name => [name, rows(raw, name)]));
   raw.close();
 
-  box.track(createWorkspace(box.root)).close();
+  box.track(createWorkspace(box.root, { migrations: V2 })).close();
   const db = box.open({ readOnly: true });
   assert.equal(userVersion(db), 2);
   for (const name of v1Tables) assert.deepEqual(rows(db, name), before[name], `${name}: rows identical`);
@@ -123,7 +123,7 @@ test('upgrade from v1 with rows in subjects, topics, files, events, focus entrie
   const bytes = fs.readFileSync(box.file);
   db.close();
 
-  box.track(createWorkspace(box.root)).close();
+  box.track(createWorkspace(box.root, { migrations: V2 })).close();
   assert.equal(listBackups(box.file).length, 1, 'second start makes no backup');
   assert.ok(fs.readFileSync(box.file).equals(bytes), 'second start leaves the file byte-identical');
 });
@@ -149,7 +149,7 @@ test('injected failure inside migration 2: stays v1, no new table, backup exists
   copy.close();
 
   // The next normal start applies migration 2 to the same file.
-  box.track(createWorkspace(box.root)).close();
+  box.track(createWorkspace(box.root, { migrations: V2 })).close();
   const after = box.open({ readOnly: true });
   assert.equal(userVersion(after), 2);
 });

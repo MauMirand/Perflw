@@ -49,6 +49,18 @@ test('model text can never become markup or script', () => {
   for (const match of html.matchAll(/<a ([^>]*)>/g)) assert.match(match[1], /^class="md-link" href="#" data-href="https?:\/\/[^"<>]*" title="https?:\/\/[^"<>]*"$/);
 });
 
+test('a backslash shows the next punctuation mark as it is, in text and in links but not in code', () => {
+  const line = text => R.markdown(text).html;
+  assert.equal(line('R\\&D \\*not bold\\* snake\\_case \\<b\\>'), '<p>R&amp;D *not bold* snake_case &lt;b&gt;</p>');
+  assert.equal(line('`a\\_b` and \\`c\\`'), '<p><code class="md-code">a\\_b</code> and `c`</p>');
+  assert.equal(line('C:\\Users'), '<p>C:\\Users</p>', 'a backslash before a letter stays');
+  assert.doesNotMatch(line('\\[x\\](https://e.com)'), /">x</);
+  assert.match(line('see https://e.com/a\\_b'), /data-href="https:\/\/e\.com\/a_b" title="https:\/\/e\.com\/a_b">https:\/\/e\.com\/a_b</);
+  assert.match(line('[`run`](https://e.com)'), /data-href="https:\/\/e\.com"[^>]*><code class="md-code">run<\/code><\/a>/);
+  for (const text of ['https://e.com/`"onclick=x`', '[x](https://e.com/`"onclick=x`)', '[x](https://e.com/\\"onclick=x)']) assertSafe(line(text));
+  assert.doesNotMatch(line('https://e.com/`"onclick=x`'), /<a /);
+});
+
 test('special blocks become placeholders, stay pending while streaming, and can be switched off', () => {
   const text = 'Here:\n\n```chart\n{"type":"bar","x":["a"],"series":[{"data":[1]}]}\n```\n\n```visual\n<button>Hi</button>\n```\n\n```mermaid\nflowchart TD\nA-->B\n```\n\n```options\n{"options":["a","b"]}\n```';
   const done = R.markdown(text);

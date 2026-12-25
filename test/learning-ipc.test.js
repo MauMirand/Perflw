@@ -88,12 +88,13 @@ test('every channel is registered and every preload learningData channel exists 
   const t = setup();
   const registered = [...t.handlers.keys()].sort();
   assert.deepEqual(registered, [
-    'ai:status', 'assessment:abandon', 'assessment:acceptGrade', 'assessment:aiGrade', 'assessment:analysis', 'assessment:check', 'assessment:create', 'assessment:get', 'assessment:grade', 'assessment:list', 'assessment:results', 'assessment:retakeStatus', 'assessment:retry', 'journey:evaluation', 'learning:history', 'learning:home', 'learning:summary', 'retention:status',
+    'ai:status', 'assessment:abandon', 'assessment:acceptGrade', 'assessment:aiGrade', 'assessment:analysis', 'assessment:check', 'assessment:create', 'assessment:get', 'assessment:grade', 'assessment:list', 'assessment:results', 'assessment:retakeStatus', 'assessment:retry', 'journey:evaluation', 'learning:history', 'learning:home', 'learning:mistakes', 'learning:summary', 'retention:status',
     'assessment:saveAnswer', 'assessment:start', 'assessment:submit', 'exam:attempts', 'exam:preview', 'journey:create', 'journey:get', 'journey:list', 'journey:update',
     'mastery:journey', 'mastery:report', 'mastery:subject', 'notes:list', 'notes:targeted', 'questions:delete', 'questions:generate', 'questions:list', 'questions:retire', 'questions:review', 'questions:save', 'questions:templates', 'review:due', 'schedule:cancel', 'schedule:create', 'schedule:list', 'schedule:update',
+    'learning:pulse', 'round:explain', 'round:finish', 'round:grade', 'round:start', 'round:stock',
   ].sort());
   const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
-  const used = [...preload.matchAll(/call\('((?:ai|journey|questions|assessment|mastery|exam|notes|review|retention|schedule):[A-Za-z]+|learning:history|learning:home|learning:summary)'/g)].map(m => m[1]).sort();
+  const used = [...preload.matchAll(/call\('((?:ai|journey|questions|assessment|mastery|exam|notes|review|retention|schedule|round):[A-Za-z]+|learning:history|learning:pulse|learning:home|learning:mistakes|learning:summary)'/g)].map(m => m[1]).sort();
   assert.deepEqual(used, registered, 'preload and handlers list the same channels');
 });
 
@@ -341,6 +342,7 @@ test('mastery:report compares the pre-test with the whole cycle per topic', () =
   const a = report.topics.find(x => x.topicId === 't1');
   assert.ok(a.pre.items >= 1 && a.post.items >= a.pre.items, 'post includes the pre-test answers plus the final');
   assert.deepEqual(Object.keys(a.improvement).sort(), ['application', 'recall', 'recognition', 'understanding']);
+  for (const side of [a.pre, a.post]) assert.ok(side.dimensions.recognition.items >= 1 && 'score' in side.dimensions.recall, 'both sides carry the four skills (Benchmarks page)');
   assert.equal(report.provisional, false);
 });
 
@@ -379,12 +381,40 @@ test('targeted notes: one Markdown file per weak topic, from the student\'s own 
   const notes = await t.call('notes:targeted', { journeyId: journey.id });
   assert.ok(notes.length >= 1 && notes.every(n => n.kind === 'targeted_note' && n.text.startsWith('# Targeted note: Topic ')));
   assert.ok(notes.every(n => /\*\*You answered:\*\*/.test(n.text)), 'it quotes what the student answered');
+  assert.ok(notes.every(n => /About t[12]\./.test(n.text) && /Point (one|three)\./.test(n.text) && !/No analysis is available/.test(n.text)), 'it opens with what the file says about the topic');
+  assert.ok(!notes.some(n => /### \d+\. TF 1/.test(n.text)), 'a true/false question is named by its statement');
   const file = path.join(t.dir, 'learning-files', 'u', 'journeys', journey.id, notes[0].bodyFile);
   assert.equal(fs.readFileSync(file, 'utf8'), notes[0].text, 'the file is what is returned');
   assert.equal(t.call('notes:list', { journeyId: journey.id, kind: 'targeted_note' }).length, notes.length);
   t.as({ id: 'v' });
   await assert.rejects(async () => t.call('notes:targeted', { journeyId: journey.id }), /not found/i);
   assert.throws(() => t.call('notes:list', { journeyId: journey.id }), /not found/i);
+});
+
+test('learning:mistakes: the newest answer to each question decides; open assessments and other accounts stay out', () => {
+  const t = setup(); seed(t);
+  assert.deepEqual(t.call('learning:mistakes', { subjectId: 's1' }), { journeyId: null, topics: [] });
+  const journey = t.call('journey:create', { subjectId: 's1' });
+  runDiagnostic(t, journey, wrongChoice);
+  const before = t.call('learning:mistakes', { subjectId: 's1' });
+  assert.equal(before.journeyId, journey.id);
+  assert.deepEqual(before.topics.map(x => x.topicId).sort(), ['t1', 't2']);
+  const t1 = before.topics.find(x => x.topicId === 't1'); const t2 = before.topics.find(x => x.topicId === 't2');
+  assert.equal(t1.correct, 0); assert.equal(t1.missed.length, t1.answered);
+  const one = t1.missed.find(m => m.type === 'choice');
+  assert.equal(one.answer, 'A'); assert.equal(one.correctAnswer, 'B'); assert.equal(one.source.quote, 'the source says B'); assert.equal(one.kind, 'diagnostic');
+  assert.ok(t1.missed.find(m => m.type === 'matching').dontKnow, 'I don\'t know is marked');
+  assert.equal(t2.missed.find(m => m.type === 'truefalse').prompt, 'Water is wet', 'the statement, not "True or false?"');
+  // The same question answered right in a later practice leaves the list, but only after that practice is submitted.
+  const practice = t.call('assessment:create', { subjectId: 's1', journeyId: journey.id, kind: 'practice', config: { only: [one.questionId] } }).assessment;
+  t.call('assessment:start', { assessmentId: practice.id });
+  t.call('assessment:saveAnswer', { itemId: practice.items[0].id, response: { choice: ['b'] } });
+  const missed = () => t.call('learning:mistakes', { subjectId: 's1' }).topics.find(x => x.topicId === 't1');
+  assert.ok(missed().missed.some(m => m.questionId === one.questionId), 'an open practice does not count yet');
+  t.call('assessment:submit', { assessmentId: practice.id });
+  assert.ok(!missed().missed.some(m => m.questionId === one.questionId)); assert.equal(missed().correct, 1); assert.equal(missed().answered, t1.answered);
+  t.as({ id: 'v' });
+  assert.throws(() => t.call('learning:mistakes', { subjectId: 's1' }), /not found/i);
 });
 
 test('review queue: a mistake enters box 1, practice moves it, due mistakes come first in the next practice set', () => {

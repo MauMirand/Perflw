@@ -3,60 +3,114 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data: blob: 'self'; worker-src 'self'; frame-src perflw-sandbox: perflw-doc:; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data: blob: perflw-image: 'self'; media-src blob:; worker-src 'self'; frame-src perflw-sandbox: perflw-doc:; form-action 'none'; base-uri 'none'">
   <title>Perflw</title>
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="projects.css">
+  <link rel="stylesheet" href="project-page.css">
+  <link rel="stylesheet" href="project-home.css">
+  <link rel="stylesheet" href="today-cards.css">
   <link rel="stylesheet" href="schedule-blocks.css">
+  <link rel="stylesheet" href="calendar.css">
   <link rel="stylesheet" href="learning.css">
+  <link rel="stylesheet" href="learning-cycle.css">
+  <link rel="stylesheet" href="learning-path.css">
+  <link rel="stylesheet" href="learning-round.css">
+  <link rel="stylesheet" href="learning-lesson.css">
+  <link rel="stylesheet" href="learning-scenes.css">
+  <link rel="stylesheet" href="drift.css">
+  <link rel="stylesheet" href="bricks.css">
+  <link rel="stylesheet" href="themes.css">
+  <script src="motion.js" defer></script>
+  <script src="drift-model.js" defer></script>
+  <script src="drift.js" defer></script>
+  <script src="sound-model.js" defer></script>
+  <script src="sound.js" defer></script>
+  <script src="bricks-model.js" defer></script>
+  <script src="bricks.js" defer></script>
+  <script src="tones.js" defer></script>
+  <script src="sidebar.js" defer></script>
+  <script src="cycle-phases.js" defer></script>
+  <script src="mastery-model.js" defer></script>
+  <script src="learning-rounds.js" defer></script>
+  <script src="benchmarks.js" defer></script>
+  <script src="benchmark-charts.js" defer></script>
   <script src="automation/engine.js" defer></script>
   <script src="ecosystem-ui.js" defer></script>
   <script src="automation.js" defer></script>
   <script src="agent-ui.js" defer></script>
   <script src="chat-render.js" defer></script>
   <script src="chat.js" defer></script>
+  <script src="rich-text.js" defer></script>
   <script src="project-model.js" defer></script>
+  <script src="project-markdown.js" defer></script>
+  <script src="project-plan.js" defer></script>
+  <script src="project-format.js" defer></script>
+  <script src="project-views.js" defer></script>
+  <script src="project-planner.js" defer></script>
+  <script src="project-rail.js" defer></script>
+  <script src="project-home-model.js" defer></script>
+  <script src="project-home.js" defer></script>
   <script src="projects.js" defer></script>
+  <script src="calendar-model.js" defer></script>
   <script src="schedule-blocks.js" defer></script>
+  <script src="calendar-edit.js" defer></script>
+  <script src="calendar-drag.js" defer></script>
   <script src="day-timeline.js" defer></script>
   <script src="topic-model.js" defer></script>
   <script src="learning-pdf.js" defer></script>
   <script src="learning-study.js" defer></script>
   <script src="learning-annotate.js" defer></script>
   <script src="learning-quiz.js" defer></script>
+  <script src="learning-path.js" defer></script>
+  <script src="learning-round.js" defer></script>
+  <script src="pictograms.js" defer></script>
+  <script src="mascots.js" defer></script>
+  <script src="mascot-moves.js" defer></script>
+  <script src="scene-places.js" defer></script>
+  <script src="learning-scenes.js" defer></script>
+  <script src="lesson-games.js" defer></script>
+  <script src="learning-lesson.js" defer></script>
   <script src="learning.js" defer></script>
   <script src="home-layout.js" defer></script>
+  <script src="today-cards.js" defer></script>
   <script src="renderer.js" defer></script>
 </head>
 <body class="is-auth">
+  <!-- The Loop, in the colors of the theme. Same outlines as assets/brand/perflw-loop.svg, which the app icon is made from. -->
+  <svg width="0" height="0" class="logo-source" aria-hidden="true"><symbol id="logo" viewBox="0 0 64 64">
+    <path class="logo-now" d="M43.46 7.97C48.27 9.27 52.63 12.02 55.57 15.93C58.51 19.84 59.91 24.82 59.59 29.74C59.27 34.65 57.32 39.46 54.27 43.56C51.23 47.66 47.08 51.07 42.40 53.41C37.72 55.75 32.52 57.02 27.44 56.96A8.7 8.7 0 0 0 28.89 44.53C31.84 44.34 35.06 43.38 37.90 41.77C40.73 40.16 43.16 37.91 44.78 35.52C46.39 33.14 47.18 30.65 47.23 28.54C47.29 26.44 46.70 24.70 45.56 23.25C44.42 21.80 42.64 20.59 40.22 19.94A6.2 6.2 0 0 1 43.46 7.97z"/>
+    <path class="logo-ink" d="M20.54 56.03C15.73 54.73 11.37 51.98 8.43 48.07C5.49 44.16 4.09 39.18 4.41 34.26C4.73 29.35 6.68 24.54 9.73 20.44C12.77 16.34 16.92 12.93 21.60 10.59C26.28 8.25 31.48 6.98 36.56 7.04A8.7 8.7 0 0 0 35.11 19.47C32.16 19.66 28.94 20.62 26.10 22.23C23.27 23.84 20.84 26.09 19.22 28.48C17.61 30.86 16.82 33.35 16.77 35.46C16.71 37.56 17.30 39.30 18.44 40.75C19.58 42.20 21.36 43.41 23.78 44.06A6.2 6.2 0 0 1 20.54 56.03z"/>
+  </symbol></svg>
   <div class="shell">
-    <!-- Icon rail -->
-    <aside class="rail" aria-label="Quick actions">
-      <img class="rail-logo" src="../assets/brand/perflw-icon.png" alt="Perflw" width="37" height="37">
-      <div class="rail-anchor">
-        <button class="icon-btn rail-btn" id="rail-account" type="button" aria-label="Account" aria-haspopup="menu" aria-expanded="false" data-tip="Account">
-          <span class="rail-avatar" id="rail-avatar"></span>
+    <div class="drift" id="drift" aria-hidden="true" hidden></div>
+    <!-- Sidebar: search, pages, pinned subjects and projects, account -->
+    <div class="brand" aria-hidden="true"><svg class="side-logo"><use href="#logo"/></svg><span class="side-name">Perflw</span></div>
+    <nav aria-label="Main" class="sidebar" id="sidebar">
+      <div class="side-clip"><div class="side-in">
+      <div class="side-head">
+        <button class="icon-btn sidebar-toggle" id="sidebar-toggle" type="button" aria-label="Close sidebar" aria-expanded="true" title="Close sidebar (Ctrl+B)">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="3"/><rect class="toggle-fill" x="5" y="6" width="4" height="8" rx="1.2" fill="currentColor" stroke="none"/></svg>
         </button>
       </div>
-      <button class="icon-btn rail-btn" type="button" aria-label="Home" data-go="home" data-tip="Home">
-        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M9.293 2.293a1 1 0 0 1 1.414 0l7 7A1 1 0 0 1 17 11h-1v7a1 1 0 0 1-1 1h-4v-5H9v5H5a1 1 0 0 1-1-1v-7H3a1 1 0 0 1-.707-1.707l7-7z"/></svg>
+      <button class="side-search" id="side-search" type="button" aria-label="Search or add (Ctrl+K)" data-tip="Search or add">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5"/><line x1="12.8" y1="12.8" x2="16.5" y2="16.5"/></svg>
+        <span>Search or add</span><kbd>Ctrl K</kbd>
       </button>
-      <div class="rail-anchor">
-        <button class="icon-btn rail-btn" id="rail-new" type="button" aria-label="New item" aria-haspopup="menu" aria-expanded="false" data-tip="New">
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><line x1="10" y1="6.5" x2="10" y2="13.5"/><line x1="6.5" y1="10" x2="13.5" y2="10"/></svg>
+      <div id="sidebar-body" class="side-body"></div>
+      <div class="side-foot">
+        <button class="side-account" id="side-account" type="button" aria-label="Account" aria-haspopup="menu" aria-expanded="false" data-tip="Account">
+          <span class="side-avatar" id="side-avatar"></span><span class="side-user" id="side-user"></span>
+        </button>
+        <button class="icon-btn side-settings" type="button" aria-label="Settings" data-go="settings" data-tip="Settings">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M8.6 2.8h2.8l.4 2 1.6.9 1.9-.7 1.4 2.4-1.5 1.4v1.8l1.5 1.4-1.4 2.4-1.9-.7-1.6.9-.4 2H8.6l-.4-2-1.6-.9-1.9.7-1.4-2.4 1.5-1.4V8.8L3.3 7.4 4.7 5l1.9.7 1.6-.9z"/></svg>
         </button>
       </div>
-      <button class="icon-btn rail-btn" id="rail-search" type="button" aria-label="Search (Ctrl+K)" data-tip="Search">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5"/><line x1="13" y1="13" x2="17.5" y2="17.5"/></svg>
-      </button>
-      <button class="icon-btn rail-btn" type="button" aria-label="Chat" data-go="chat" data-tip="Chat">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 4.5h13v9h-8l-4 3v-3h-1z"/></svg>
-      </button>
-      <span class="rail-spacer"></span>
-      <button class="icon-btn rail-btn" type="button" aria-label="Settings" data-go="settings" data-tip="Settings">
-        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 0 1-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 0 1 .947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 0 1 2.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 0 1 2.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 0 1 .947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 0 1-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 0 1-2.287-.947zM10 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg>
-      </button>
-    </aside>
+      </div></div>
+      <div class="side-edge" id="side-edge" role="separator" aria-orientation="vertical" aria-label="Width of the sidebar" aria-valuemin="68" aria-valuemax="360" aria-valuenow="236" tabindex="0"></div>
+    </nav>
+    <span class="side-tip" id="side-tip" aria-hidden="true"></span>
 
     <div class="column">
       <!-- Window bar -->
@@ -81,7 +135,7 @@
       <section id="login-page" class="auth-scene" hidden>
         <div class="auth-shell">
           <aside class="auth-brand" aria-hidden="true">
-            <div class="auth-brand-mark"><img src="../assets/brand/perflw-icon.png" alt="" width="28" height="28"><span>Perflw</span></div>
+            <div class="auth-brand-mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>Perflw</span></div>
             <div class="auth-brand-copy">
               <h2>Plan, study and automate in one quiet place.</h2>
               <ul class="auth-points">
@@ -90,7 +144,7 @@
                 <li><span class="auth-point-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="9" width="11" height="8" rx="2"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg></span><span>Offline-first: your data stays on this computer</span></li>
               </ul>
             </div>
-            <p class="auth-brand-foot">Local account · AI runs on your own Ollama by default</p>
+            <p class="auth-brand-foot">Local account. AI runs on your own Ollama by default.</p>
           </aside>
           <form class="auth-card auth-form" id="login-form" novalidate>
             <header class="auth-head">
@@ -116,7 +170,7 @@
       <section id="register-page" class="auth-scene" hidden>
         <div class="auth-shell">
           <aside class="auth-brand" aria-hidden="true">
-            <div class="auth-brand-mark"><img src="../assets/brand/perflw-icon.png" alt="" width="28" height="28"><span>Perflw</span></div>
+            <div class="auth-brand-mark"><svg aria-hidden="true"><use href="#logo"/></svg><span>Perflw</span></div>
             <div class="auth-brand-copy">
               <h2>Plan, study and automate in one quiet place.</h2>
               <ul class="auth-points">
@@ -125,7 +179,7 @@
                 <li><span class="auth-point-icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="9" width="11" height="8" rx="2"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg></span><span>Offline-first: your data stays on this computer</span></li>
               </ul>
             </div>
-            <p class="auth-brand-foot">Local account · AI runs on your own Ollama by default</p>
+            <p class="auth-brand-foot">Local account. AI runs on your own Ollama by default.</p>
           </aside>
           <form class="auth-card auth-form" id="register-form" novalidate>
             <header class="auth-head">
@@ -163,7 +217,7 @@
           <p class="form-feedback" role="alert" hidden></p>
           <div class="photo-row">
             <div class="avatar avatar-lg" id="profile-preview"></div>
-            <div><button id="pick-image" class="btn btn-ghost" type="button">Upload photo</button><p class="hint">PNG, JPG or WebP · up to 5 MB</p></div>
+            <div><button id="pick-image" class="btn btn-ghost" type="button">Upload photo</button><p class="hint">PNG, JPG or WebP up to 5 MB</p></div>
           </div>
           <label for="profile-name">Display name</label>
           <input class="field" id="profile-name" name="displayName" maxlength="80" autocomplete="nickname" placeholder="How should we call you?" required>
@@ -176,12 +230,6 @@
 
       <!-- Workspace -->
       <div id="main-page" class="workspace" hidden>
-        <nav aria-label="Main" class="sidebar" id="sidebar">
-          <button class="icon-btn sidebar-toggle" id="sidebar-toggle" type="button" aria-label="Collapse sidebar" aria-expanded="true">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2" stroke-width="1.5"/><line x1="8" y1="3" x2="8" y2="17"/></svg>
-          </button>
-          <div id="sidebar-body"></div>
-        </nav>
         <main class="main-panel" id="main-panel" tabindex="-1">
           <div class="stage" id="stage"></div>
         </main>
@@ -191,13 +239,12 @@
 
   <!-- Floating layers -->
   <div class="menu" id="account-menu" role="menu" aria-label="Account" hidden></div>
-  <div class="menu" id="new-menu" role="menu" aria-label="Create new" hidden></div>
   <div class="menu af-menu" id="af-menu" role="menu" aria-label="Workflow options" hidden></div>
   <div class="overlay" id="search-overlay" hidden>
-    <div class="search-box" role="dialog" aria-modal="true" aria-label="Search">
+    <div class="search-box" role="dialog" aria-modal="true" aria-label="Search or add">
       <div class="search-input-row">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5"/><line x1="13" y1="13" x2="17.5" y2="17.5"/></svg>
-        <input id="search-input" type="search" placeholder="Search schedules, to-dos, subjects, projects, routine, chats…" aria-label="Search" autocomplete="off">
+        <input id="search-input" type="search" role="combobox" aria-expanded="true" aria-controls="search-results" aria-autocomplete="list" placeholder="Search, or type a to-do to add" aria-label="Search or add" autocomplete="off">
         <kbd>Esc</kbd>
       </div>
       <ul class="search-results" id="search-results" role="listbox" aria-label="Results"></ul>

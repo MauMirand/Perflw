@@ -66,16 +66,20 @@ function highlight(code, language) {
 function inline(text) {
   const kept = [];
   const keep = html => { kept.push(html); return `\u0000${kept.length - 1}\u0000`; };
-  // Code spans first, so nothing inside them is treated as markup.
-  let value = String(text).replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_m, _ticks, code) => keep(`<code class="md-code">${esc(code.trim())}</code>`));
+  const show = value => value.replace(/\u0000(\d+)\u0000/g, (_m, index) => kept[Number(index)]);
+  // Code spans first, so nothing inside them is treated as markup. Outside a span, a backslash before a punctuation
+  // mark shows that mark as it is: targeted notes escape the student's own words this way.
+  let value = String(text).replace(/\\([!-/:-@[-`{-~])|(`+)([^`]|[^`][\s\S]*?[^`])\2(?!`)/g, (_m, mark, _ticks, code) => keep(mark ? esc(mark) : `<code class="md-code">${esc(code.trim())}</code>`));
   value = esc(value);
   // Links: [label](http…) and bare http(s) addresses. They never navigate the app; a click asks the main process.
-  value = value.replace(/\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)]{1,2000})\)/g, (_m, label, url) => keep(`<a class="md-link" href="#" data-href="${url}" title="${url}">${label}</a>`));
-  value = value.replace(/(^|[\s(])(https?:\/\/[^\s<)]{1,2000}[^\s<).,;:!?])/g, (_m, lead, url) => `${lead}${keep(`<a class="md-link" href="#" data-href="${url}" title="${url}">${url}</a>`)}`);
+  // An address holding a code span (the only "<" possible here) is left as text, so no markup lands in an attribute.
+  const link = (whole, address, label) => { const url = show(address); return url.includes('<') ? whole : keep(`<a class="md-link" href="#" data-href="${url}" title="${url}">${show(label)}</a>`); };
+  value = value.replace(/\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)]{1,2000})\)/g, (whole, label, url) => link(whole, url, label));
+  value = value.replace(/(^|[\s(])(https?:\/\/[^\s<)]{1,2000}[^\s<).,;:!?])/g, (_m, lead, url) => `${lead}${link(url, url, url)}`);
   value = value.replace(/\*\*([^\s*](?:[^*]*[^\s*])?)\*\*/g, '<strong>$1</strong>').replace(/(^|[^\w])__([^\s_](?:[^_]*[^\s_])?)__(?!\w)/g, '$1<strong>$2</strong>');
   value = value.replace(/(^|[^*\w])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![*\w])/g, '$1<em>$2</em>').replace(/(^|[^\w])_([^\s_](?:[^_\n]*[^\s_])?)_(?!\w)/g, '$1<em>$2</em>');
   value = value.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
-  return value.replace(/\u0000(\d+)\u0000/g, (_m, index) => kept[Number(index)]);
+  return show(value);
 }
 
 // ───────────────────────── block Markdown
@@ -167,7 +171,7 @@ function markdown(source, { streaming = false, visuals = true } = {}) {
 }
 
 // ───────────────────────── charts (SVG drawn here from validated data)
-const PALETTE = ['#9B8AE0', '#62CDB5', '#E3B45F', '#F08A8A', '#6FA8DC', '#B7C96B', '#D48BC8', '#A9A6A3'];
+const PALETTE = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `var(--series-${n})`); // set per theme mode in the stylesheets
 const CHART_TYPES = ['bar', 'line', 'area', 'pie', 'scatter'];
 const num = value => (typeof value === 'number' && Number.isFinite(value) ? value : typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : null);
 const fmt = value => { const abs = Math.abs(value); return abs >= 1e9 ? `${+(value / 1e9).toFixed(1)}B` : abs >= 1e6 ? `${+(value / 1e6).toFixed(1)}M` : abs >= 1e4 ? `${+(value / 1e3).toFixed(1)}k` : String(+value.toFixed(abs < 10 ? 2 : abs < 100 ? 1 : 0)); };
@@ -377,7 +381,11 @@ function cleanOptions(raw) {
 // ───────────────────────── hydration (browser only)
 const frames = new Map(); // contentWindow → { frame, html, ready }
 let listening = false;
-const VISUAL_BASE = '<style>html{color-scheme:dark}body{margin:0;padding:14px;font:13.5px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#ECEAE8;background:#1C1B1B}*{box-sizing:border-box}button,input,select,textarea{font:inherit;color:inherit;background:#2B2C2D;border:1px solid #3A3B3C;border-radius:7px;padding:6px 10px}button{cursor:pointer}button:hover{background:#343536}table{border-collapse:collapse}th,td{padding:6px 10px;border-bottom:1px solid #3A3B3C;text-align:left}a{color:#B8A9F0}h1,h2,h3{margin:0 0 8px}</style>';
+/* The frame around a generated visual has no access to the page, so it gets the colors of the theme when it is made. */
+const visualBase = () => {
+  const css = getComputedStyle(document.documentElement); const c = name => css.getPropertyValue(`--${name}`).trim();
+  return `<style>html{color-scheme:${document.documentElement.dataset.mode === 'light' ? 'light' : 'dark'}}body{margin:0;padding:14px;font:13.5px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:${c('text')};background:${c('card')}}*{box-sizing:border-box}button,input,select,textarea{font:inherit;color:inherit;background:${c('chip')};border:1px solid ${c('line')};border-radius:7px;padding:6px 10px}button{cursor:pointer}button:hover{background:${c('chip-on')}}table{border-collapse:collapse}th,td{padding:6px 10px;border-bottom:1px solid ${c('line')};text-align:left}a{color:${c('now')}}h1,h2,h3{margin:0 0 8px}</style>`;
+};
 const VISUAL_TAIL = '<script>(function(){var last=0;function report(){var h=Math.ceil(Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0));if(h!==last){last=h;parent.postMessage({type:"size",height:h},"*");}}try{new ResizeObserver(report).observe(document.documentElement);}catch(e){}addEventListener("load",report);setTimeout(report,60);setTimeout(report,400);})();</script>';
 function listen() {
   if (listening) return; listening = true;
@@ -405,7 +413,7 @@ function mountVisual(el, source) {
     frame.className = 'vis-frame'; frame.setAttribute('sandbox', 'allow-scripts'); frame.setAttribute('title', 'Generated interactive visual'); frame.setAttribute('referrerpolicy', 'no-referrer');
     frame.src = 'perflw-sandbox://frame/';
     stage.append(frame);
-    const entry = { frame, wrap: stage, ready: false, html: `<!doctype html><html><head><meta charset="utf-8">${VISUAL_BASE}</head><body>${source}${VISUAL_TAIL}</body></html>` };
+    const entry = { frame, wrap: stage, ready: false, html: `<!doctype html><html><head><meta charset="utf-8">${visualBase()}</head><body>${source}${VISUAL_TAIL}</body></html>` };
     frames.set(frame.contentWindow, entry);
     setTimeout(() => { if (!entry.ready && frame.isConnected) { stage.classList.remove('is-loading'); stage.innerHTML = '<p class="md-fail-note">The isolated frame did not start, so this visual cannot be shown. Its code is available above.</p>'; } }, 5000);
   };

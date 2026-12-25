@@ -1,0 +1,120 @@
+/* A round (learning-round.js, ADR-015): it fills the window like the study page (body.focus-study, styles.css). One question in the
+   middle, the answers under it, and a strip at the bottom that says how it went. */
+.lr { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--main); }
+.lr-top { background: transparent; }
+.lr-x svg { width: 18px; height: 18px; }
+.lr-bar { flex: 1; max-width: 720px; height: 12px; margin: 0 auto; border-radius: 6px; background: var(--chip); overflow: hidden; }
+.lr-bar i { display: block; height: 100%; width: 0; border-radius: 6px; background: var(--tone); transform-origin: left; transition: width 380ms var(--ease-out); }
+.lr-bar.time i { transition: none; }
+.lr-count { flex: none; min-width: 96px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 12px; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.lr-count small { color: var(--muted); font-size: 14px; }
+.lr-count small.soon { color: var(--wrong); font-weight: 600; }
+.lr-count b { font-weight: 600; font-size: 17px; }
+.lr-row { display: inline-flex; align-items: center; gap: 5px; color: var(--tone-fg); animation: lrPop 320ms var(--ease-out); }
+.lr-count b.lr-row { font-size: 14.5px; }
+.lr-row svg { width: 16px; height: 16px; }
+@keyframes lrPop { from { transform: scale(.7); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } }
+
+.lr-stage { flex: 1; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; padding: 16px 32px 32px; }
+.lr-card { width: 100%; max-width: 760px; margin: auto; }
+.lr-card.wide { max-width: 980px; }
+.lr-kicker { display: flex; align-items: center; gap: 7px; color: var(--tone-fg); font-size: 14.5px; font-weight: 600; }
+.lr-kicker svg { width: 16px; height: 16px; }
+.lr-prompt { margin-top: 10px; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.35; outline: none; overflow-wrap: anywhere; text-wrap: pretty; }
+.lr-prompt.long { font-size: 23px; letter-spacing: -0.015em; line-height: 1.45; }
+.lr-gap { display: inline-block; min-width: 96px; padding: 0 10px; border-radius: 8px; background: var(--chip); box-shadow: inset 0 -3px 0 var(--edge); text-align: center; transition: background 180ms ease; }
+.lr-gap b { font-weight: inherit; }
+.lr-gap.full { min-width: 0; box-shadow: none; }
+.lr-gap.full.right { background: var(--right-bg); color: var(--right); }
+.lr-gap.full.wrong { background: var(--chip); }
+
+.lr-opts { display: grid; gap: 10px; margin-top: 30px; }
+.lr-opts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.lr-opt { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 18px 12px 14px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--line); color: var(--text); font-size: 16px; font-weight: 500; line-height: 1.4; cursor: pointer; transition: background 120ms ease, box-shadow 120ms ease, transform 120ms var(--ease-out), opacity 160ms ease; }
+.lr-opt > span { min-width: 0; overflow-wrap: anywhere; }
+.lr-opt kbd { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: var(--chip); color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; }
+.lr-opt kbd svg { width: 17px; height: 17px; stroke-width: 2.4; }
+.lr-opt:hover:enabled { background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--edge); transform: translateY(-1px); }
+.lr-opt:active:enabled { transform: scale(.985); }
+.lr-opt:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.lr-opt:disabled { cursor: default; }
+.lr-opt.picked, .lr-pair[aria-pressed="true"] { background: var(--tone-bg); box-shadow: inset 0 0 0 2px var(--tone); }
+.lr-opt.right { background: var(--right-bg); box-shadow: inset 0 0 0 2px var(--right); }
+.lr-opt.right kbd { background: var(--right); color: var(--ink); }
+.lr-opt.wrong { background: var(--wrong-bg); box-shadow: inset 0 0 0 2px var(--wrong); }
+.lr-opt.wrong kbd { background: var(--wrong); color: var(--ink); }
+.lr-opt.rest { opacity: .5; }
+.lr-opts.tf .lr-opt { justify-content: center; min-height: 84px; font-size: 19px; font-weight: 600; }
+.lr-pairs { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; margin-top: 28px; }
+.lr-pairs > div { display: grid; gap: 10px; align-content: start; grid-auto-rows: 1fr; }
+.lr-pair { min-height: 60px; font-size: 15px; }
+.lr-pair.set { background: var(--tone-bg); box-shadow: inset 0 0 0 1.5px var(--tone); }
+.lr-pair.set kbd { background: var(--tone); color: var(--ink); }
+.lr-text { width: 100%; margin-top: 26px; padding: 16px 18px; border-radius: 14px; font-size: 16px; line-height: 1.6; resize: none; height: 176px; }
+
+.lr-foot { flex: none; min-height: 108px; padding: 20px 32px 24px; display: flex; border-top: 1px solid var(--hair); transition: background 160ms ease; }
+.lr-foot.right { background: var(--right-bg); border-color: transparent; }
+.lr-foot.wrong { background: var(--wrong-bg); border-color: transparent; }
+.lr-foot-in { width: 100%; max-width: 760px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 28px; }
+.lr-foot-in.wide { max-width: 980px; }
+.lr-tip { color: var(--muted); font-size: 14px; }
+.lr-do { flex: none; display: flex; gap: 10px; }
+.lr-foot .btn { height: 46px; padding: 0 22px; border-radius: 23px; font-size: 15px; }
+.lr-foot:is(.right, .wrong) .btn-quiet { background: rgb(from var(--text) r g b / .1); }
+.lr-foot:is(.right, .wrong) .btn-quiet:hover { background: rgb(from var(--text) r g b / .17); }
+.lr-said { min-width: 0; max-height: 34vh; overflow: hidden auto; }
+.lr-said > strong { display: flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
+.lr-foot.right .lr-said > strong { color: var(--right); }
+.lr-foot.wrong .lr-said > strong { color: var(--wrong); }
+.lr-said > strong svg { width: 20px; height: 20px; stroke-width: 2.4; }
+.lr-said p { margin-top: 4px; color: var(--text-2); font-size: 14.5px; line-height: 1.5; max-width: 62ch; overflow-wrap: anywhere; }
+.lr-said p b { color: var(--text); font-weight: 600; }
+.lr-said .lr-later, .lr-said .lr-wait, .lr-by { color: var(--muted); font-size: 13.5px; }
+/* The button fills while a right answer waits to go on by itself. */
+.lr-auto { position: relative; overflow: hidden; isolation: isolate; }
+.lr-auto::before { content: ''; position: absolute; z-index: -1; inset: 0; background: rgb(from var(--ink) r g b / .16); transform-origin: left; animation: lrFill 950ms linear both; }
+@keyframes lrFill { from { transform: scaleX(0); } }
+
+.lr-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 28px; margin-top: 26px; }
+.lr-compare h2 { margin-bottom: 10px; font-size: 15px; font-weight: 600; color: var(--muted); }
+.lr-mine { padding: 16px 18px; border-radius: 14px; background: var(--card); font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lr-tick { all: unset; box-sizing: border-box; display: flex; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 12px; cursor: pointer; font-size: 15px; line-height: 1.5; transition: background 120ms ease; }
+.lr-tick + .lr-tick { margin-top: 4px; }
+.lr-tick:hover:enabled { background: var(--card); }
+.lr-tick:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.lr-tick i { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 7px; box-shadow: inset 0 0 0 1.5px var(--edge-2); color: transparent; }
+.lr-tick i svg { width: 15px; height: 15px; stroke-width: 2.6; }
+.lr-tick.on { background: var(--right-bg); }
+.lr-tick.on i { background: var(--right); box-shadow: none; color: var(--ink); }
+.lr-tick:disabled { cursor: default; }
+.lr-tick:disabled i { display: none; }
+.lr-tick small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
+.lr-by { margin-top: 10px; }
+
+/* Messages stand above the strip with the buttons. */
+body:has(.lr-foot) .toasts { bottom: 126px; }
+
+/* ── What the round changed ── */
+.lr-end .lr-top > strong { margin-right: auto; }
+.lr-final { width: 100%; max-width: 720px; margin: auto; }
+.lr-final h1 { font-size: 44px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; outline: none; }
+.lr-sub { margin-top: 8px; color: var(--text-2); font-size: 17px; }
+.lr-gains { display: grid; gap: 10px; margin-top: 30px; }
+.lr-gain { display: flex; align-items: center; gap: 18px; min-height: 90px; padding: 14px 22px; border-radius: 16px; background: var(--card); }
+.lr-gain strong { display: block; font-size: 16.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.lr-gain small { color: var(--muted); font-size: 14.5px; }
+.lr-gain.days { flex-direction: row-reverse; justify-content: space-between; }
+.lr-missed { margin-top: 30px; }
+.lr-missed h2 { font-size: 16px; font-weight: 600; }
+.lr-missed ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.lr-missed li { color: var(--text-2); font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.lr-missed li b { color: var(--text); font-weight: 600; }
+.lr-missed > small { display: block; margin-top: 10px; color: var(--muted); font-size: 13.5px; }
+.lr-end .lr-foot-in { max-width: 720px; }
+.lr-go span { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lr-sparks { position: fixed; z-index: 60; width: 0; height: 0; pointer-events: none; }
+.lr-sparks i { position: absolute; width: 9px; height: 9px; margin: -4px; border-radius: 3px; background: var(--tone); }
+.lr-sparks .c1 { background: var(--now); border-radius: 50%; } .lr-sparks .c2 { background: var(--right); width: 6px; height: 12px; } .lr-sparks .c3 { background: var(--text); border-radius: 50%; width: 6px; height: 6px; }
+
+@media (max-width: 1080px), (max-height: 700px) { .lr-prompt { font-size: 24px; } .lr-prompt.long { font-size: 20px; } .lr-opts { margin-top: 22px; } .lr-opt { min-height: 54px; } .lr-foot { min-height: 92px; padding: 14px 28px 16px; } .lr-final h1 { font-size: 36px; } }
+@media (prefers-reduced-motion: reduce) { .lr-bar i, .lr-opt { transition: none; } .lr-row, .lr-auto::before { animation: none; } }

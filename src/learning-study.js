@@ -108,7 +108,7 @@
       const on = active && s.number === active.number;
       const points = s.keyPoints.map(p => `<li><button class="ls-point" type="button" data-ls="point" data-title="${esc(s.title)}" data-page="${s.page || ''}" data-text="${esc(p)}" title="Show this in the file">${esc(p)}</button></li>`).join('');
       return `<li class="ls-sec lvl-${Math.max(1, s.level)}${on ? ' current' : ''}"${on ? ' aria-current="true"' : ''} data-ls-sec="${esc(s.number)}">
-        <button class="ls-sec-head" type="button" data-ls="section" data-title="${esc(s.title)}" data-page="${s.page || ''}" data-text="${esc(s.description || s.title)}" title="Show this part of the file">${s.number ? `<span class="ls-num">${esc(shown.get(s.number) || s.number)}</span>` : ''}<span class="ls-sec-title">${esc(s.title)}</span></button>
+        <button class="ls-sec-head" type="button" data-ls="section" data-title="${esc(s.title)}" data-page="${s.page || ''}" data-text="${esc(s.description || s.title)}" title="Show this part of the file">${s.number && !/^\d+[.)\s]/.test(s.title) ? `<span class="ls-num">${esc(shown.get(s.number) || s.number)}</span>` : ''}<span class="ls-sec-title">${esc(s.title)}</span></button>
         ${s.description ? `<p class="ls-desc">${esc(s.description)}</p>` : ''}${points ? `<ul class="ls-points">${points}</ul>` : ''}${pictureHtml(s)}</li>`;
     }).join('');
     return `${head}${overview}<ol class="ls-secs">${rows}</ol>`;
@@ -117,9 +117,10 @@
     const ctx = S.ctx; const notes = ctx ? N.get(ctx.subjectId) : null;
     if (!notes) return '<div class="ls-state"><span class="spinner" aria-hidden="true"></span></div>';
     const prefs = S.prefs || [];
-    const prefsHtml = prefs.length ? `<section class="ls-prefs" aria-label="Answer preferences"><p class="ls-label">Answer preferences · all subjects</p><ul class="ls-notes">${prefs.map(p => `<li class="ls-note pref"><p>${esc(p.text)}</p><button class="ls-icon-btn ls-note-del" type="button" data-ls="pref-delete" data-id="${esc(p.id)}" aria-label="Delete preference" title="Delete preference">${icon('close')}</button></li>`).join('')}</ul></section>` : '';
-    if (!notes.length) return `${prefsHtml}<p class="ls-empty">Notes from your answers appear here. Ask a question below to start.</p>`;
-    return `${prefsHtml}<ul class="ls-notes">${notes.map(n => `<li class="ls-note${n.origin === 'user' ? ' mine' : ''}"><p>${esc(n.text)}</p><small>${esc(n.origin === 'user' ? 'From you' : (n.sources || []).join(', ') || 'From an answer')}</small><button class="ls-icon-btn ls-note-del" type="button" data-ls="note-delete" data-id="${esc(n.id)}" aria-label="Delete note" title="Delete note">${icon('close')}</button></li>`).join('')}</ul>`;
+    const prefsHtml = prefs.length ? `<section class="ls-prefs" aria-label="Answer preferences"><p class="ls-label">Answer preferences for all subjects</p><ul class="ls-notes">${prefs.map(p => `<li class="ls-note pref"><p>${esc(p.text)}</p><button class="ls-icon-btn ls-note-del" type="button" data-ls="pref-delete" data-id="${esc(p.id)}" aria-label="Delete preference" title="Delete preference">${icon('close')}</button></li>`).join('')}</ul></section>` : '';
+    const session = '<div data-qz-session="notes"></div>';
+    if (!notes.length) return `${session}${prefsHtml}<p class="ls-empty">Notes from your answers appear here. Ask a question below to start.</p>`;
+    return `${session}${prefsHtml}<ul class="ls-notes">${notes.map(n => `<li class="ls-note${n.origin === 'user' ? ' mine' : ''}"><p>${esc(n.text)}</p><small>${esc(n.origin === 'user' ? 'From you' : (n.sources || []).join(', ') || 'From an answer')}</small><button class="ls-icon-btn ls-note-del" type="button" data-ls="note-delete" data-id="${esc(n.id)}" aria-label="Delete note" title="Delete note">${icon('close')}</button></li>`).join('')}</ul>`;
   }
   function tabsHtml() {
     const count = S.ctx && N.get(S.ctx.subjectId) ? N.get(S.ctx.subjectId).length : 0;
@@ -139,6 +140,7 @@
     const top = body.scrollTop;
     body.innerHTML = notesBodyHtml();
     body.scrollTop = top;
+    const session = $('[data-qz-session="notes"]', body); if (session && S.ctx.mountNotes) S.ctx.mountNotes(session); // notes of the running study session
   }
   /* The Key points / Notes view; the Chat view keeps its own thread box (never rebuilt by a tab switch). */
   function notesBodyHtml() {
@@ -300,7 +302,7 @@
       case 'tab': setTab(control.dataset.tab); return;
       case 'reanalyze': if (ctx.fileId) { A.set(ctx.fileId, { status: 'pending' }); paintNotes(); api.reanalyze(ctx.fileId).catch(error => { A.set(ctx.fileId, { status: 'error', error: error.message }); paintNotes(); }); } return;
       case 'open-md': api.openNotesFile(ctx.subjectId, control.dataset.doc || null).catch(error => ctx.toast && ctx.toast(error.message || 'The notes file could not be opened.', { error: true })); return;
-      case 'section': case 'point': if (window.PerflwQuiz && control.dataset.title) window.PerflwQuiz.noteVisit({ subjectId: ctx.subjectId, fileId: ctx.fileId, section: control.dataset.title }); if (typeof ctx.openTopic === 'function') ctx.openTopic({ title: control.dataset.title, page: Number(control.dataset.page) || null, fileId: ctx.fileId, text: control.dataset.text }); return;
+      case 'section': case 'point': if (window.PerflwQuiz && control.dataset.title) window.PerflwQuiz.noteVisit({ subjectId: ctx.subjectId, fileId: ctx.fileId, section: control.dataset.title }); if (typeof ctx.openTopic === 'function') ctx.openTopic({ title: control.dataset.title, page: Number(control.dataset.page) || null, fileId: ctx.fileId, text: control.dataset.text, heading: control.dataset.ls === 'section' ? control.dataset.title : '' }); return;
       case 'note-delete': {
         const id = control.dataset.id;
         N.set(ctx.subjectId, (N.get(ctx.subjectId) || []).filter(n => n.id !== id)); paintNotes();

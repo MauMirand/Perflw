@@ -1,0 +1,16 @@
+/* The floating shapes behind Learning (drift.js, ADR-016). The layer lies under the page and the menu; the page has no background of its
+   own there. A shape is the color of the subject, almost see-through, so text stays readable over it (test/theme.test.js). */
+.shell { isolation: isolate; }
+.drift { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; animation: driftIn 700ms ease-out; }
+.drift[hidden] { display: none; }
+@keyframes driftIn { from { opacity: 0; } }
+.dr { position: absolute; left: 0; top: 0; display: block; will-change: transform; }
+.dr-body { display: block; width: 100%; height: 100%; }
+.dr svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: rgb(from var(--tone) r g b / calc(.035 + .05 * var(--dr-near))); }
+.dr .line { fill: none; stroke: rgb(from var(--tone) r g b / calc(.05 + .07 * var(--dr-near))); stroke-width: 15; stroke-linecap: round; }
+.dr .line.thin { stroke-width: 9; }
+.dr .dr-tint { opacity: 0; }
+.dr .dr-tint.touch { fill: rgb(from var(--tone) r g b / .16); } .dr .dr-tint.touch .line { fill: none; stroke: rgb(from var(--tone) r g b / .26); }
+.dr .dr-tint.wrong { fill: rgb(from var(--wrong) r g b / .2); } .dr .dr-tint.wrong .line { fill: none; stroke: rgb(from var(--wrong) r g b / .32); }
+.dr .dr-tint.right { fill: rgb(from var(--right) r g b / .2); } .dr .dr-tint.right .line { fill: none; stroke: rgb(from var(--right) r g b / .32); }
+.lr { background: transparent; }

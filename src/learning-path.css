@@ -1,0 +1,125 @@
+/* The Learning page and a subject's path (learning-path.js, ADR-015). A ring's four parts are the four levels; its color is the
+   subject's own (--tone), set by [data-tone] on a parent. */
+
+/* ── Rings and the days of the week ── */
+.lp-ring { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; }
+.lp-ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lp-ring circle { stroke: var(--rest); stroke-width: 4.5; stroke-linecap: round; transition: stroke 420ms var(--ease); }
+.lp-ring circle.on { stroke: var(--tone); }
+.lp-ring.s34 { width: 34px; height: 34px; }
+.lp-ring.s58 { width: 58px; height: 58px; }
+.lp-ring.s76 { width: 76px; height: 76px; }
+.lp-ring.s132 { width: 148px; height: 148px; }
+.lp-ring.s132 circle { stroke-width: 3.4; }
+.lp-in { position: relative; display: inline-flex; align-items: center; justify-content: center; color: var(--tone); }
+.lp-in svg { width: 20px; height: 20px; }
+.lp-ring.s132 .lp-in svg { width: 44px; height: 44px; }
+.lp-ring.grew { animation: lpGrew 620ms var(--ease-out); }
+@keyframes lpGrew { 40% { transform: scale(1.12); } }
+.lp-week { display: inline-flex; gap: 6px; }
+.lp-week i { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--chip); color: var(--muted); font-size: 12px; font-style: normal; font-weight: 600; }
+.lp-week i.later { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--dim); }
+.lp-week i.today { box-shadow: inset 0 0 0 2px var(--now); }
+.lp-week i.on { background: var(--text); color: var(--ink); }
+.lp-week i svg { width: 14px; height: 14px; stroke-width: 2.4; }
+
+/* ── The one button that plays ── */
+.lp-play { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 48px; padding: 0 26px 0 20px; border-radius: 24px; background: var(--text); color: var(--ink); font-size: 15.5px; font-weight: 600; cursor: pointer; transition: background 140ms ease, transform 140ms var(--ease-out); }
+.lp-play svg { width: 19px; height: 19px; }
+.lp-play:hover { background: var(--strong); transform: translateY(-1px) scale(1.02); }
+.lp-play:active { transform: scale(.97); }
+.lp-play:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.lp-play:disabled, .busy:is(.lp-play, .lp-go, .btn) { opacity: .6; cursor: default; }
+
+/* ── The Learning page: the next round and the days, then the subjects ── */
+.lp-home { display: grid; grid-template-columns: minmax(0, 1fr) 292px; gap: 12px; }
+.lp-hero { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 32px; min-height: 236px; padding: 28px 48px 28px 32px; border-radius: 20px; background: var(--tone-bg, var(--card)); overflow: hidden; }
+.lp-hero.wait, .lp-days.wait { background: var(--card); }
+.lp-hero-text { min-width: 0; }
+.lp-of { color: var(--tone-fg); font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-hero h2 { margin-top: 4px; font-size: 34px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lp-what { margin-top: 8px; color: var(--text-2); font-size: 15px; line-height: 1.5; }
+.lp-hero .lp-play { margin-top: 22px; }
+.lp-hero-art { flex: none; }
+.lp-hero-art circle:not(.on) { stroke: rgb(from var(--tone) r g b / .22); }
+.lp-hero.none { background: var(--card); min-height: 168px; }
+.lp-hero.none h2 { font-size: 26px; }
+.lp-days { display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 24px; border-radius: 20px; background: var(--card); }
+.lp-streak { display: flex; align-items: baseline; gap: 10px; }
+.lp-streak b { font-size: 44px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.lp-streak span { color: var(--text-2); font-size: 15px; }
+.lp-days .lp-note { margin: 0; }
+.lp-note { margin-top: 14px; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.lp-h { margin-bottom: 12px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.ln-subject { min-height: 118px; padding: 16px 60px 16px 16px; }
+.lp-mini { grid-column: 1 / -1; display: flex; align-items: center; gap: 5px; margin-top: 14px; min-height: 8px; }
+.lp-mini i { flex: 0 1 22px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--tone) var(--at, 0%), var(--rest) var(--at, 0%)); }
+.lp-mini .n-1 { --at: 25%; } .lp-mini .n-2 { --at: 50%; } .lp-mini .n-3 { --at: 75%; } .lp-mini .n-4 { --at: 100%; }
+.lp-mini small { margin-left: 3px; color: var(--dim); font-size: 12px; }
+.ln-subject .ln-more { top: 12px; margin-top: 0; right: 14px; }
+.lp-go { all: unset; box-sizing: border-box; position: absolute; right: 12px; bottom: 12px; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--chip); color: var(--text); cursor: pointer; transition: background 130ms ease, color 130ms ease, transform 130ms var(--ease-out); }
+.lp-go svg { width: 16px; height: 16px; }
+.lp-go:hover { background: var(--text); color: var(--ink); transform: scale(1.08); }
+.lp-go:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.ln-pocket:active:has(:is(.lp-go, .ln-more):active) { transform: none; }
+.lp-new { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 14px; align-content: center; min-height: 118px; padding: 16px; border-radius: 12px; border: 1.5px dashed var(--line); color: var(--muted); font-size: 13px; line-height: 1.4; cursor: pointer; transition: background 140ms ease, border-color 140ms ease; }
+.lp-new-i { grid-row: 1 / 3; width: 48px; height: 48px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--raised); color: var(--text-2); }
+.lp-new-i svg { width: 20px; height: 20px; }
+.lp-new strong { align-self: end; color: var(--text); font-size: 15px; font-weight: 600; }
+.lp-new:hover { background: var(--card); border-color: var(--edge); }
+.lp-new.file-over { background: var(--now-bg); border-color: var(--now); }
+.lp-new:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.lp-first { grid-column: 1 / -1; padding: 36px 36px 40px; border-radius: 20px; background: var(--card); }
+.lp-first h2 { font-size: 30px; font-weight: 600; letter-spacing: -0.025em; }
+.lp-first ol { list-style: none; margin: 24px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+.lp-first li { display: flex; gap: 14px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.lp-first li b { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: var(--chip); color: var(--text); font-size: 14px; }
+.lp-first strong { display: block; color: var(--text); font-size: 15px; }
+
+/* ── The path: rings on a line, in the order of the topics ── */
+.ln-topic, .lp-stop { min-height: 62px; }
+.lp-at { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 42px; margin-left: 6px; }
+/* The piece of line between two rings. A milestone is a break in the line, and so is the start. */
+.lp-at::before { content: ''; position: absolute; left: 50%; top: -19px; width: 3px; height: 16px; margin-left: -1.5px; border-radius: 2px; background: var(--line); }
+.ln-topic-list > :first-child .lp-at::before, .ln-milestone + .ln-topic .lp-at::before, .ln-topic.lvl-1 .lp-at::before { display: none; }
+.lp-at .ln-num { position: relative; min-width: 0; color: var(--text-2); font-size: 13.5px; font-weight: 600; }
+.ln-topic.lvl-1 .ln-num { font-size: 11.5px; }
+.lp-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.lp-name .ln-topic-title { flex: none; font-size: 15px; }
+.lp-name .ln-level { gap: 7px; font-size: 13px; }
+.lp-next { color: var(--now); font-weight: 600; }
+.lp-stop { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: center; gap: 10px; width: calc(100% + 28px); min-height: 62px; margin: 2px -14px 0; padding: 6px 14px; border-radius: 10px; cursor: pointer; transition: background 120ms ease; }
+.lp-stop:hover { background: var(--card); }
+.lp-stop.chosen { background: var(--raised); }
+.lp-stop:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.lp-flag { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; background: var(--chip); color: var(--text-2); }
+.lp-flag svg { width: 20px; height: 20px; }
+.lp-stop.done .lp-flag { background: var(--tone); color: var(--ink); }
+
+/* ── The card of the chosen topic ── */
+.lp-card { position: sticky; top: 8px; padding: 26px 28px 28px; border-radius: 18px; background: var(--card); }
+.lp-top { display: flex; align-items: center; gap: 20px; }
+.lp-top > div { min-width: 0; }
+.lp-top h2 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; overflow-wrap: anywhere; }
+.lp-top .lp-flag { width: 76px; height: 76px; }
+.lp-top .lp-flag svg { width: 32px; height: 32px; }
+.lp-level { margin-top: 3px; color: var(--muted); font-size: 14.5px; }
+.lp-hint { margin-top: 18px; color: var(--text-2); font-size: 15px; line-height: 1.5; max-width: 52ch; }
+.lp-do { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
+.lp-do .btn { height: 48px; padding: 0 20px 0 16px; border-radius: 24px; background: var(--chip); }
+.lp-do .btn:hover { background: var(--chip-on); }
+.lp-do .btn svg { width: 18px; height: 18px; }
+.lp-ai { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; color: var(--muted); font-size: 13.5px; cursor: pointer; border-radius: 6px; }
+.lp-ai svg { width: 15px; height: 15px; }
+p.lp-ai { cursor: default; }
+.lp-ai svg { flex: none; }
+button.lp-ai:hover { color: var(--text); }
+.lp-ai:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.lp-ai:disabled { cursor: default; }
+.lp-card .ln-missed-head { margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--line); align-items: baseline; }
+.lp-card .ln-missed-list { margin-top: 18px; gap: 24px; }
+.lp-card .ln-missed-head .link-btn { flex: none; margin-top: 0; }
+
+@media (max-width: 1080px) { .lp-home { grid-template-columns: minmax(0, 1fr) 260px; } .lp-hero { padding: 24px 28px; gap: 20px; } .lp-hero h2 { font-size: 28px; } .lp-hero-art .lp-ring { width: 112px; height: 112px; } .lp-week { gap: 4px; } .lp-days { padding: 20px; } .lp-card { padding: 20px; } .lp-top { gap: 14px; } .lp-top :is(.lp-ring, .lp-flag) { width: 56px; height: 56px; } .lp-top h2 { font-size: 20px; } }
+@media (max-width: 860px) { .lp-card { position: static; } .lp-home { grid-template-columns: minmax(0, 1fr); } .lp-first ol { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .lp-ring.grew { animation: none; } .lp-ring circle { transition: none; } }

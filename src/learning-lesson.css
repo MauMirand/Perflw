@@ -1,0 +1,160 @@
+/* A lesson (learning-lesson.js, lesson-games.js, ADR-018). It fills the window like a round and shares its frame, its answer tiles and its
+   strip at the bottom (.lr-…, learning-round.css). Here: the pages, their blocks and the small games. */
+.ll .lr-top { position: relative; }
+.ll .lr-count { margin-left: auto; }
+.ll-dots { position: absolute; left: 50%; width: min(800px, 100% - 520px); translate: -50% 0; display: flex; gap: 5px; }
+.ll-dots button { all: unset; flex: 1 1 0; min-width: 0; padding: 12px 0; cursor: pointer; -webkit-app-region: no-drag; }
+.ll-dots i { display: block; height: 6px; border-radius: 3px; background: var(--chip); transition: background 240ms ease, transform 240ms var(--ease-out); }
+.ll-dots .on i { background: var(--tone); }
+.ll-dots .now i { transform: scaleY(1.7); }
+.ll-dots button:enabled:hover i { transform: scaleY(1.7); }
+.ll-dots button:disabled { cursor: default; }
+.ll-dots button:focus-visible { outline: 2px solid var(--text); outline-offset: -4px; border-radius: 6px; }
+
+.ll-page { width: 100%; max-width: 860px; margin: auto; padding: 8px 0; }
+.ll-page > * { animation: llRise 420ms var(--ease-out) backwards; }
+.ll-page > :nth-child(3) { animation-delay: 50ms; } .ll-page > :nth-child(4) { animation-delay: 110ms; } .ll-page > :nth-child(5) { animation-delay: 170ms; } .ll-page > :nth-child(n+6) { animation-delay: 230ms; }
+@keyframes llRise { from { opacity: 0; transform: translateY(14px); } }
+.ll .lr-kicker span { color: var(--muted); font-weight: 500; }
+.ll h1 { outline: none; }
+.ll-page:is(.k-idea, .k-start, .k-end) h1 { margin-top: 8px; font-size: 38px; font-weight: 600; letter-spacing: -0.028em; line-height: 1.15; overflow-wrap: anywhere; text-wrap: balance; }
+.ll-page h2 { font-size: 14.5px; font-weight: 600; color: var(--tone-fg); }
+
+/* ── The blocks of an idea ── */
+.ll-lead { margin-top: 18px; font-size: 22px; line-height: 1.5; letter-spacing: -0.01em; text-wrap: pretty; overflow-wrap: anywhere; }
+.ll-text { margin-top: 16px; color: var(--text-2); font-size: 17.5px; line-height: 1.6; text-wrap: pretty; overflow-wrap: anywhere; }
+.ll-key { color: var(--tone-fg); font-weight: 600; }
+.ll-word { all: unset; cursor: pointer; text-decoration: underline dotted 1.5px; text-decoration-color: var(--tone); text-underline-offset: 5px; border-radius: 4px; transition: background 120ms ease; }
+.ll-word:is(:hover, [aria-expanded="true"]) { background: var(--tone-bg); color: var(--tone-fg); }
+.ll-word:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.ll-words, .ll-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 24px; }
+.ll-words > h2, .ll-list > h2 { grid-column: 1 / -1; }
+.ll-term { padding: 18px 20px 20px; border-radius: 16px; background: var(--card); overflow-wrap: anywhere; }
+.ll-term strong { display: block; font-size: 19px; font-weight: 600; letter-spacing: -0.015em; }
+.ll-term strong::before { content: ''; display: block; width: 26px; height: 5px; margin-bottom: 12px; border-radius: 3px; background: var(--tone); }
+.ll-term p { margin-top: 6px; color: var(--text-2); font-size: 16px; line-height: 1.5; }
+.ll-two { grid-template-columns: 1fr 1fr; }
+.ll-two .ll-term { padding: 24px 24px 26px; }
+.ll-two .ll-term + .ll-term { background: var(--tone-bg); }
+.ll-two strong { font-size: 24px; }
+.ll-two p { font-size: 17.5px; }
+.ll-list { margin-top: 24px; }
+.ll-list ul, .ll-list ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.ll-list h2 + * { margin-top: 12px; }
+.ll-list li { position: relative; padding-left: 26px; font-size: 19px; line-height: 1.5; text-wrap: pretty; overflow-wrap: anywhere; }
+.ll-list ul li::before { content: ''; position: absolute; left: 2px; top: .52em; width: 9px; height: 9px; border-radius: 3px; background: var(--tone); }
+.ll-list ol li { display: flex; gap: 16px; padding-left: 0; }
+.ll-list ol i { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; margin-top: -2px; border-radius: 50%; background: var(--tone-bg); color: var(--tone-fg); font-size: 15px; font-style: normal; font-weight: 600; }
+.ll-list ol li:not(:last-child) i::after { content: ''; position: absolute; top: 38px; left: 16px; width: 2px; height: calc(100% - 24px); min-height: 8px; background: var(--line); }
+.ll-why { margin-top: 24px; padding: 20px 24px; border-radius: 16px; background: var(--card); font-size: 19px; line-height: 1.5; }
+.ll-why button { all: unset; margin-top: 12px; padding: 7px 18px; border-radius: 17px; background: var(--tone-bg); color: var(--tone-fg); font-size: 15px; font-weight: 600; cursor: pointer; transition: transform 140ms var(--ease-out); }
+.ll-why button[hidden] { display: none; }
+.ll-why button:hover { transform: scale(1.05); }
+.ll-why button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.ll-because { margin-top: 10px; color: var(--text-2); }
+.ll-because b { color: var(--tone-fg); font-weight: 600; }
+.ll-number { display: flex; align-items: center; gap: 26px; margin-top: 24px; }
+.ll-number b { flex: none; color: var(--tone-fg); font-size: 60px; font-weight: 600; letter-spacing: -0.045em; line-height: 1; font-variant-numeric: tabular-nums; }
+.ll-number p { color: var(--text-2); font-size: 17.5px; line-height: 1.55; }
+.ll-box { margin-top: 24px; padding: 18px 22px 20px; border-radius: 16px; background: var(--tone-bg); }
+.ll-box p { margin-top: 6px; font-size: 17.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.ll-box.watch { background: transparent; box-shadow: inset 0 0 0 1.5px var(--edge); }
+.ll-box.watch h2 { color: var(--text); }
+.ll-plain { margin-top: 24px; padding: 20px 24px 18px; border-radius: 18px; background: var(--card); }
+.ll-plain p { margin-top: 6px; font-size: 19px; line-height: 1.5; text-wrap: pretty; }
+.ll-plain small, .ll-wait { display: block; margin-top: 12px; color: var(--muted); font-size: 13.5px; }
+.ll-src { margin-top: 26px; }
+
+/* ── The first page and the last ── */
+.ll-start { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 48px; align-items: center; }
+.ll-page:is(.k-start, .k-end) h1 { font-size: 52px; letter-spacing: -0.035em; line-height: 1.06; }
+.ll-line { margin-top: 14px; color: var(--text-2); font-size: 17.5px; line-height: 1.55; }
+.ll-goals { margin-top: 28px; }
+.ll-goals ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.ll-goals li { display: flex; align-items: center; gap: 14px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
+.ll-goals li i { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--edge); }
+.ll-end .ll-goals li i { background: var(--tone); box-shadow: none; color: var(--ink); animation: llTick 420ms var(--ease-out) backwards; }
+.ll-end .ll-goals li:nth-child(1) i { animation-delay: 420ms; } .ll-end .ll-goals li:nth-child(2) i { animation-delay: 620ms; } .ll-end .ll-goals li:nth-child(3) i { animation-delay: 820ms; }
+.ll-end i svg { width: 15px; height: 15px; stroke-width: 2.6; }
+@keyframes llTick { from { transform: scale(0); } 60% { transform: scale(1.25); } }
+/* The pages as a small fan of sheets, in the subject's color. */
+.ll-fan { position: relative; height: 300px; }
+.ll-fan > div { position: absolute; left: 50%; top: 50%; width: 178px; height: 232px; margin: -116px 0 0 -89px; padding: 26px 24px; border-radius: 20px; background: var(--raised); box-shadow: 0 0 0 1px var(--hair), 0 14px 34px rgb(var(--shade, 0 0 0) / calc(var(--shade-k, .5) * .5)); transform-origin: 50% 120%; animation: llFan 620ms var(--ease-out) backwards; }
+.ll-fan .f0 { transform: rotate(-15deg); } .ll-fan .f1 { transform: rotate(-5deg); } .ll-fan .f2 { transform: rotate(5deg); } .ll-fan .f3 { transform: rotate(15deg); background: var(--tone-bg); }
+.ll-fan .f1 { animation-delay: 60ms; } .ll-fan .f2 { animation-delay: 120ms; } .ll-fan .f3 { animation-delay: 180ms; }
+@keyframes llFan { from { transform: rotate(0) translateY(30px); opacity: 0; } }
+.ll-fan i { display: block; height: 9px; border-radius: 5px; background: var(--rest); }
+.ll-fan i + i { margin-top: 11px; } .ll-fan i:nth-child(1) { width: 70%; height: 13px; background: var(--tone); } .ll-fan i:nth-child(3) { width: 78%; }
+.ll-fan b { display: block; height: 68px; margin-top: 22px; border-radius: 12px; background: rgb(from var(--tone) r g b / .3); }
+.ll-parts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 34px; }
+.ll-parts button { all: unset; box-sizing: border-box; max-width: 300px; display: inline-flex; align-items: center; gap: 10px; height: 42px; padding: 0 18px 0 8px; border-radius: 21px; background: var(--card); color: var(--text-2); font-size: 14.5px; cursor: pointer; }
+.ll-parts span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ll-parts i { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--chip); color: var(--text-2); font-size: 13px; font-style: normal; font-weight: 600; }
+.ll-parts .done i { background: var(--tone); color: var(--ink); } .ll-parts svg { width: 14px; height: 14px; stroke-width: 2.6; }
+.ll-parts button:hover { background: var(--raised); color: var(--text); }
+.ll-parts [aria-current] { box-shadow: inset 0 0 0 2px var(--tone); color: var(--text); font-weight: 600; }
+.ll-parts button:focus-visible, .ll-chip:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.ll-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
+.ll-chips h2 { flex: 1 0 100%; margin-bottom: 4px; }
+.ll-chip { all: unset; padding: 8px 16px; border-radius: 18px; background: var(--card); font-size: 15px; font-weight: 500; cursor: pointer; }
+.ll-chip:is(:hover, [aria-expanded="true"]) { background: var(--tone-bg); color: var(--tone-fg); }
+.ll-end .ll-chips + .ll-line { margin-top: 28px; }
+
+/* ── The strip at the bottom, and the meaning of a word ── */
+.ll-foot { min-height: 92px; padding: 16px 32px 18px; align-items: center; }
+.ll-foot .lr-foot-in { max-width: 860px; }
+.ll-foot .btn svg { width: 18px; height: 18px; }
+.ll-foot .btn { gap: 8px; }
+.ll-pop { position: fixed; z-index: 50; width: max-content; max-width: 340px; padding: 14px 18px 16px; border-radius: 14px; background: var(--float); box-shadow: 0 0 0 1px var(--line), 0 14px 40px rgb(var(--shade, 0 0 0) / var(--shade-k, .5)); }
+.ll-pop[hidden] { display: none; }
+.ll-pop strong { font-size: 15.5px; font-weight: 600; color: var(--tone-fg); }
+.ll-pop p { margin-top: 3px; color: var(--text-2); font-size: 15px; line-height: 1.5; }
+
+/* ── The small games ── */
+.ll-note { min-height: 26px; margin-top: 18px; color: var(--text-2); font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.ll-note.right { color: var(--right); } .ll-note.wrong { color: var(--wrong); } .ll-note span { color: var(--text-2); }
+.ll .lr-pair.right kbd { background: var(--right); color: var(--ink); }
+.ll .lr-pair kbd:empty, .ll-order kbd:empty { display: none; }
+.ll-order { display: grid; gap: 10px; margin-top: 28px; }
+.ll-bins { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 28px; }
+.ll-bins > button { all: unset; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-start; min-height: 218px; padding: 18px; border-radius: 18px; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--line); cursor: pointer; transition: background 120ms ease, box-shadow 120ms ease; }
+.ll-bins > button:enabled:hover { background: var(--raised); box-shadow: inset 0 0 0 2px var(--tone); }
+.ll-bins > button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.ll-bins > button:disabled { cursor: default; }
+.ll-bin-name { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.ll-bin-name kbd { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: var(--tone-bg); color: var(--tone-fg); font: inherit; font-size: 13.5px; font-weight: 600; }
+.ll-bin { display: grid; gap: 8px; margin-top: 14px; }
+.ll-bin i { padding: 9px 13px; border-radius: 10px; background: var(--tone-bg); color: var(--tone-fg); font-size: 14.5px; font-style: normal; line-height: 1.4; }
+.ll-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 28px; perspective: 1400px; }
+.ll-cards.n2, .ll-cards.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ll-card { all: unset; position: relative; display: grid; min-height: 152px; cursor: pointer; transform-style: preserve-3d; transition: transform 460ms var(--ease-out); }
+.ll-card.up { transform: rotateY(180deg); }
+.ll-card span { grid-area: 1 / 1; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 18px 20px; border-radius: 18px; backface-visibility: hidden; overflow-wrap: anywhere; }
+.ll-card .front { align-items: center; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--line); text-align: center; font-size: 20px; letter-spacing: -0.015em; }
+.ll-card .front b { font-weight: 600; }
+.ll-card:hover .front { background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--tone); }
+.ll-card .back { transform: rotateY(180deg); background: var(--tone-bg); font-size: 15px; line-height: 1.45; }
+.ll-card .back b { color: var(--tone-fg); font-size: 14px; font-weight: 600; }
+.ll-card:focus-visible span { outline: 2px solid var(--text); outline-offset: 3px; }
+.ll-back { display: grid; gap: 10px; margin-top: 24px; }
+.ll-back button { all: unset; box-sizing: border-box; display: flex; align-items: flex-start; gap: 14px; min-height: 58px; padding: 15px 20px 15px 16px; border-radius: 14px; background: var(--chip); color: var(--muted); font-size: 17px; line-height: 1.5; cursor: pointer; transition: background 200ms ease; }
+.ll-back button:hover:not(.up) { background: var(--chip-on); color: var(--text); }
+.ll-back button.up { background: var(--card); color: var(--text); cursor: default; }
+.ll-back button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.ll-back i { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--rest); color: var(--text); font-size: 13px; font-style: normal; font-weight: 600; }
+.ll-back .up i { background: var(--tone); color: var(--ink); }
+.ll-back svg { width: 15px; height: 15px; stroke-width: 2.6; }
+.ll-back span { min-width: 0; overflow-wrap: anywhere; }
+
+/* A big window gets big words. */
+@media (min-width: 1240px) and (min-height: 800px) {
+  .ll-page.k-idea h1 { font-size: 46px; } .ll-lead { margin-top: 22px; font-size: 26px; line-height: 1.45; } .ll-text { margin-top: 18px; font-size: 20px; } .ll-list li, .ll-why, .ll-plain p { font-size: 21px; } .ll-box p, .ll-number p, .ll-two p { font-size: 19px; }
+  .ll-term { padding: 22px 24px 24px; } .ll-term strong { font-size: 21px; } .ll-term p { font-size: 17.5px; } .ll-two .ll-term { padding: 30px 30px 32px; } .ll-two strong { font-size: 28px; } .ll-words, .ll-two, .ll-list, .ll-why, .ll-number, .ll-box { margin-top: 30px; }
+  .ll-number b { font-size: 76px; } .ll-page:is(.k-start, .k-end) h1 { font-size: 60px; } .ll-line { font-size: 19px; } .ll-goals li { font-size: 20px; } .ll-card { min-height: 172px; } .ll-card .front { font-size: 22px; } .ll-card .back { font-size: 16px; }
+}
+@media (max-width: 1080px), (max-height: 700px) {
+  .ll-page:is(.k-idea) h1 { font-size: 30px; } .ll-page:is(.k-start, .k-end) h1 { font-size: 40px; } .ll-lead { margin-top: 12px; font-size: 19px; } .ll-text, .ll-box p, .ll-number p { font-size: 16px; } .ll-text { margin-top: 12px; }
+  .ll-words, .ll-two, .ll-list, .ll-why, .ll-number, .ll-box { margin-top: 18px; } .ll-list li, .ll-why { font-size: 17px; } .ll-number b { font-size: 48px; } .ll-start { grid-template-columns: minmax(0, 1fr) 240px; gap: 32px; } .ll-fan { height: 240px; scale: .82; }
+  .ll-goals { margin-top: 20px; } .ll-goals li { font-size: 16.5px; } .ll-bins > button { min-height: 168px; } .ll-card { min-height: 124px; } .ll-foot { min-height: 76px; padding: 12px 28px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .ll-page > *, .ll-fan > div, .ll-end .ll-goals li i { animation: none; } .ll-card, .ll-dots i { transition: none; } }

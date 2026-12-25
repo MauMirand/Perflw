@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createWorkspace } = require('../src/workspace');
+const { createWorkspace, WORKSPACE_MIGRATIONS } = require('../src/workspace');
 const M = require('../src/project-model');
 
 // Opens a workspace in a fresh folder. Stores are closed before the folder is removed (Windows keeps open files locked).
@@ -339,4 +339,82 @@ test('To Do panel edits persist on the project task rows: add, edit, toggle, acr
   const [again] = store.listProjectData('user-a', project).tasks;
   assert.equal(again.due_at, null); assert.equal(again.priority, 'low'); assert.equal(again.completed_at, null);
   assert.throws(() => store.updateTask('user-b', id, { title: 'Hijack', dueAt: null, priority: 'low' }), /not found/);
+});
+
+// ── formatting, levels and several blocks (ADR-013)
+test('formatted text and list levels stay with the words through every edit and across a restart', t => {
+  const home = tempRoot(t); let store = home.open();
+  const id = store.createProject('user-a', 'Formatted');
+  const text = block('paragraph', 'one bold two', { marks: [[4, 8, 'b'], [90, 95, 'i']] });
+  const list = M.withItems(block('bullet'), [{ text: 'a', marks: [], level: 0 }, { text: 'link', marks: [[0, 4, 'a', 'https://a.test']], level: 1 }, { text: 'c', marks: [], level: 4 }]);
+  assert.deepEqual(list.data.levels, [0, 1, 2], 'an item is at most one level under the item above it');
+  store.saveProjectPage('user-a', id, { blocks: M.cleanBlocks([text, list]) }); store.close();
+  store = home.open();
+  const [saved, savedList] = store.getProjectPage('user-a', id).blocks;
+  assert.equal(saved.text, 'one bold two', 'the stored text has no formatting characters');
+  assert.deepEqual(saved.data.marks, [[4, 8, 'b']], 'a range outside the text is dropped');
+  assert.deepEqual(M.itemsOf(savedList).map(x => [x.text, x.level, x.marks.length]), [['a', 0, 0], ['link', 1, 1], ['c', 2, 0]]);
+
+  const cut = M.split([saved], 0, 6);
+  assert.deepEqual(cut.blocks.map(b => [b.text, b.data.marks]), [['one bo', [[4, 6, 'b']]], ['ld two', [[0, 2, 'b']]]]);
+  assert.deepEqual(M.mergeBack(cut.blocks, 1).blocks.map(b => [b.text, b.data.marks]), [['one bold two', [[4, 8, 'b']]]]);
+  assert.deepEqual(M.changeType([saved], 0, 'h2')[0].data.marks, [[4, 8, 'b']]);
+  assert.equal(M.changeType([saved], 0, 'code')[0].data.marks, undefined, 'code is plain');
+});
+
+test('Tab moves an item with everything under it; Enter and Backspace go one level out first', () => {
+  const list = M.withItems(block('bullet'), ['a', 'b', 'c', 'd'].map((text, i) => ({ text, marks: [], level: [0, 0, 1, 0][i] })));
+  const levels = blocks => M.itemsOf(blocks[0]).map(x => x.level);
+  assert.deepEqual(levels(M.listLevel([list], 0, 1, 1)), [0, 1, 2, 0]);
+  assert.deepEqual(levels(M.listLevel([list], 0, 0, 1)), [0, 0, 1, 0], 'the first item stays');
+  assert.deepEqual(levels(M.listLevel([list], 0, 2, 1)), [0, 0, 1, 0], 'never two levels at once');
+  const back = M.listBack([list], 0, 2); assert.deepEqual([levels(back.blocks), back.line], [[0, 0, 0, 0], 2]);
+  const open = M.withItems(block('bullet'), [{ text: 'a', marks: [], level: 0 }, { text: '', marks: [], level: 1 }]);
+  const out = M.listEnter([open], 0, 1, 0); assert.deepEqual([out.blocks.length, levels(out.blocks)], [1, [0, 0]]);
+  assert.equal(M.listEnter(out.blocks, 0, 1, 0).blocks[1].type, 'paragraph', 'the second Enter leaves the list');
+  assert.deepEqual(M.itemLabels([0, 1, 1, 0], 1), ['1.', 'a.', 'b.', '2.']);
+});
+
+test('a line in the middle of a text becomes its own block; the lines around it stay', () => {
+  const text = block('paragraph', 'above\n# title\nbelow', { marks: [[8, 13, 'i']] });
+  const next = M.turnLine([text], 0, 9, 'h1', 2);
+  assert.deepEqual(next.blocks.map(b => [b.type, b.text]), [['paragraph', 'above'], ['h1', 'title'], ['paragraph', 'below']]);
+  assert.deepEqual(next.blocks[1].data.marks, [[0, 5, 'i']]);
+  assert.equal(next.focus, next.blocks[1].id);
+  assert.deepEqual(M.turnLine([block('paragraph', '/table')], 0, 6, 'table', 6).blocks.map(b => [b.type, b.text]), [['table', '']]);
+});
+
+test('several blocks move, copy and go together', () => {
+  const blocks = ['a', 'b', 'c', 'd', 'e'].map(x => block('paragraph', x)); const text = list => list.map(b => b.text).join('');
+  const ids = [blocks[1].id, blocks[2].id];
+  assert.equal(text(M.moveAll(blocks, ids, 0)), 'bcade');
+  assert.equal(text(M.moveAll(blocks, ids, 5)), 'adebc');
+  assert.equal(text(M.moveAll(blocks, ids, 2)), 'abcde');
+  assert.equal(text(M.removeAll(blocks, ids)), 'ade');
+  const copies = M.copies(blocks.slice(1, 3));
+  assert.equal(text(copies), 'bc'); assert.ok(copies.every(b => !ids.includes(b.id)), 'a copy is a new block');
+});
+
+test('a task moves through To do, Doing and Done, only for its own account', t => {
+  const store = fixture(t); const project = store.createProject('user-a', 'Board');
+  const id = store.createTask('user-a', 'Draft', null, project);
+  const row = () => { const x = store.listProjectData('user-a', project).tasks.find(y => y.id === id); return [!!x.started_at, !!x.completed_at]; };
+  assert.deepEqual(row(), [false, false]);
+  store.setTaskStage('user-a', id, 'doing'); assert.deepEqual(row(), [true, false]);
+  store.setTaskStage('user-a', id, 'done'); assert.deepEqual(row(), [true, true], 'the start is kept');
+  store.setCompleted('user-a', 'task', id, false); assert.deepEqual(row(), [true, false], 'unticked, it is in Doing again');
+  store.setTaskStage('user-a', id, 'todo'); assert.deepEqual(row(), [false, false]);
+  assert.throws(() => store.setTaskStage('user-b', id, 'done'), /Task not found/);
+  assert.throws(() => store.setTaskStage('user-a', id, 'later'), /Choose To do, Doing or Done/);
+});
+
+test('a database from before the board keeps every task and gets a backup first (migration 3)', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'perflw-stage-')); const stores = [];
+  t.after(() => { for (const s of stores) { try { s.close(); } catch { /* already closed */ } } fs.rmSync(root, { recursive: true, force: true }); });
+  const old = createWorkspace(root, { migrations: WORKSPACE_MIGRATIONS.slice(0, 2) }); stores.push(old);
+  const project = old.createProject('user-a', 'Old'); const id = old.createTask('user-a', 'Kept', null, project); old.close();
+  const store = createWorkspace(root); stores.push(store);
+  store.setTaskStage('user-a', id, 'doing');
+  assert.deepEqual(store.listProjectData('user-a', project).tasks.map(x => [x.title, !!x.started_at]), [['Kept', true]]);
+  assert.equal(fs.readdirSync(root).filter(name => /\.bak-v2-/.test(name)).length, 1);
 });
