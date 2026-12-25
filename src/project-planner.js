@@ -96,8 +96,15 @@
       default: return false;
     }
   }
+  /* The first emoji on the screen makes the system load its emoji font, which takes longer than all the rest of a page. That is done
+     while the app has nothing to do, and not in the click that opens a project. */
+  function warmEmoji() {
+    const box = document.createElement('div'); box.className = 'pj-start-card pj-warm'; box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = `<span>${[...L.TEMPLATES.map(t => t.icon), ...M.CALLOUT_ICONS].join('')}</span>`; document.body.append(box); void box.offsetWidth; box.remove();
+  }
+
   function init(tools) {
-    C = tools;
+    C = tools; requestIdleCallback(warmEmoji, { timeout: 5000 });
     document.addEventListener('pointerdown', event => { if (S && event.target.closest && !event.target.closest('#pj-plan')) close(); }, true);
     document.addEventListener('change', event => { const page = C.page(); if (page && page.start && event.target.matches && event.target.matches('[data-start-day]') && event.target.value) { page.start.day = event.target.value < C.today() ? C.today() : event.target.value; paintStart(page); $('[data-start-day]').focus(); } });
   }

@@ -2109,6 +2109,8 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Speed (`npm run bench:speed`, Linux container):** the bench has a new long project (160 blocks, 45 tasks). Its page is there 5 ms
   after the click, its board after 19 ms, its timeline after 18 ms. The longest frame of opening it went from 91 to 56 ms, by writing
   a long page in parts and by laying out hidden buttons only when they are shown. The bench now links its tasks to their projects.
+  On the owner's computer the first project opened in 425 ms once: the first emoji on the screen loaded the emoji font inside the
+  click. The font is now loaded while the app is idle.
 - **Tests:** new `test/rich-text.test.js`, `test/project-markdown.test.js`, `test/project-plan.test.js`, more in
   `test/projects.test.js`, and `npm run test:projects` (`test/project-page-smoke.js`): the page with real keys, mouse, clipboard and a
   restart. The tests of migration 2 now build a database at version 2.
