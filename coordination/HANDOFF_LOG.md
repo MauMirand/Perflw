@@ -2262,15 +2262,21 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **New, pure and tested:** `lesson-scenes.js` (beats, place, movements, the answer to a daily-life question), `picture-words.js`,
   `pictograms.js` (68), `mascots.js`, `mascot-moves.js` (21 movements), `scene-places.js` (8). **New in the renderer:** `learning-scenes.js`, `.css`.
 - **Changed:** `learning-lesson.js` (pages with beats, `P` and a button for pictures on or off, the model's choices), `lesson-games.js` (one of the
-  two asks and reacts), `learning-coach.js` (`plainWords` also returns `life` and `direct`, both checked; prompt `coach-14`), `lesson-ipc.js`
+  two asks and reacts), `learning-coach.js` (`plainWords` also returns `life` and `direct`, both checked, and no comparison any more; prompt `coach-15`), `lesson-ipc.js`
   (keeps them), *Settings* has "Pictures in lessons". No migration, no new dependency.
 - **Speed (Linux container, no graphics card, processor slowed down 4 times):** a new scene, a new beat, a step on the road: longest frame 33 ms.
   Looking at a scene keeps the page about 11% busy in the same test (3% without the slowdown), which is the shapes in the background.
 - **Fixed on the way:** `test:rounds` waited a fixed 5 s for a slow file, which failed on a busy computer; it now opens a gate itself.
-- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 478/478. `test:electron`, `test:rounds`, `test:projects`,
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 479/479. `test:electron`, `test:rounds`, `test:projects`,
   `test:calendar`, `test:startup`, `test:ml1`, `test:learning` and `test:pdf` PASS. Scenes were looked at in all five themes, at 1440 × 900
   and 960 × 620. At 960 × 620 a few game pages scroll by 5 to 40 px.
-- **Not checked:** how well a real small model directs (a stand-in model was used); lessons in other languages than English get fewer pictures.
+- **On the owner's computer (Windows, qwen2.5 3B):** `bench:director`, nine ideas of three sample files: 4.5 s for each idea, 34 of 50 movements
+  kept, a usable question from daily life for 7 of 9 (before the last rules about the answer), the place nearly always "class", so the rules
+  choose it. The first trial had a wrong comparison ("you demand more cups when you raise the price"); comparisons are gone since then.
+- **Open:** `test:rounds` stopped once on that computer: a page motion did not end within 15 s after a lesson was opened again. It passed there
+  before, and in the cloud five times at once on a full processor. The check now prints what still moves and whether the window draws frames.
+- **Limits:** plain words of a small model can still be loose ("weak bonds between them" for weak forces); they carry its name. Lessons in
+  other languages than English get fewer pictures.
 - **Choices of ours the owner may change:** pictures are on from the start; which movement goes with which kind of sentence.
 
 ---

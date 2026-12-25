@@ -369,22 +369,22 @@ TEXT: ${clip(text, 1600)}
 Reply with ONE JSON object and nothing else: {"plain":"<two or three short sentences with easy words, only facts from the text>","life":"<one sentence: something small that happened to me, with I or my>","question":"<what I ask about it; the text answers it; it ends with ?>"${talk.length ? ',"place":"…","moves":[…]' : ''}}
 Never add a number, name or fact that the text does not have. Never mention "the text", a page or a section. "life" and "question" belong together and never give the answer, for example, in a text about rust: "life":"I left my bike in the rain and now it has orange spots.","question":"Why does iron turn orange?"${directions(talk)}`;
 }
-/* → { plain, life, direct } or null. The model may put things simply, it may not add to them: every number must stand in the text, a part of
+/* → { plain, life, direct } or null when nothing of it can be used; each of the three stands on its own, `plain` may be ''. The model may put things simply, it may not add to them: every number must stand in the text, a part of
    its words must be the text's own, and saying the text again word for word is no help. `life` is only ever a question about something the
    text names; the answer to it is a sentence of the file (lesson-scenes.js), because a small model gets facts wrong (ADR-019). For the same
    reason it makes no comparisons: "it is like ..." cannot be checked, and one was wrong. */
-const MINE = /\b(I|I'm|I'll|my|me|we|our|us)\b/i; const TELLS = /\b(because|explain(s|ed)?|means|Tall|Round)\b/i;
+const MINE = /\b(I|I'm|I'll|my|me|we|our|us)\b/i; const TELLS = /\b(because|explain(s|ed)?|means|Tall|Round)\b/i; const SCHOOL = /\b(learn(ed|t|ing)?|stud(y|ied|ying)|teacher|class|lesson|homework|read about|curious|confused)\b/i; // "I was curious about it" is no situation
 function situation(json, text, honest) {
   const life = clip(json.life, 140).replace(/([^.!?])$/, '$1.'); const question = clip(json.question, 110); const both = `${life} ${question}`;
-  return life.length >= 15 && /[.!]$/.test(life) && MINE.test(life) && /^[^?]+\?$/.test(question) && question.length >= 10 && !TELLS.test(both) && honest(both) && QM.shares(question, text) ? both : '';
+  return life.length >= 15 && /[.!]$/.test(life) && MINE.test(life) && /^[^?]+\?$/.test(question) && question.length >= 10 && !TELLS.test(both) && !SCHOOL.test(life) && honest(both) && QM.shares(question, text) ? both : '';
 }
 /* Small models say a few words twice in a row: "at each price at each price". */
 const once = t => String(t || '').replace(/\b(\w+(?:\s+\w+){1,6})(?:\s+\1\b)+/gi, '$1');
 function parsePlain(reply, text, lines = 0) {
   const json = extractJson(reply); if (!json) return null;
   const numbers = t => (String(t).match(/\d+(?:[.,]\d+)*/g) || []); const known = new Set(numbers(text)); const honest = t => numbers(t).every(n => known.has(n)) && !OUT_OF_CONTEXT.test(t);
-  const plain = clip(once(json.plain), 420); if (plain.length < 25 || !honest(plain) || overlap(plain, text) < 0.2 || norm(text).includes(norm(plain)) || new RegExp(NOT_IN_FILE).test(plain)) return null;
-  const direct = directed(json, lines); return { ...(direct ? { direct } : {}), plain, life: situation(json, text, honest) };
+  const said = clip(once(json.plain), 420); const plain = said.length < 25 || !honest(said) || overlap(said, text) < 0.2 || norm(text).includes(norm(said)) || new RegExp(NOT_IN_FILE).test(said) ? '' : said;
+  const direct = directed(json, lines); const life = situation(json, text, honest); return plain || life || direct ? { ...(direct ? { direct } : {}), plain, life } : null;
 }
 /* → the cleaned text, or null when the model refused or said nothing. */
 function cleanProse(text, max) {

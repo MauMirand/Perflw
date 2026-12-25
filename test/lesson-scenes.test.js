@@ -75,6 +75,14 @@ test('both characters are drawn in every pose and mood, from classes only', () =
   assert.equal(MC.svg('ask', { pose: 'fly' }), MC.svg('ask'), 'an unknown pose stands'); assert.notEqual(MC.svg('ask', { look: 'up' }), MC.svg('ask', { look: 'down' }));
 });
 
+test('a question from daily life gets the sentence of the file that answers it, or is not asked', () => {
+  const p = page([lead('Demand', 'Demand is the quantity of a good that consumers want to buy.'), { kind: 'text', text: ['When the price of a good rises, the quantity demanded falls.'] }, { kind: 'watch', text: ['Many students mix up demand with the quantity demanded.'] }]);
+  const life = SC.lifeOf(p, 'I saw that milk was more expensive, so I bought juice. What happens to the quantity demanded when the price goes up?'); assert.equal(life.tell, 'When the price of a good rises, the quantity demanded falls.'); assert.ok(PG.NAMES.includes(life.pic));
+  assert.equal(SC.lifeOf(p, 'I saw a toy I wanted, but it cost too much. What do students often confuse demand with?').tell, 'Many students mix up demand with the quantity demanded.', 'not the first sentence that says demand'); assert.equal(SC.lifeOf(p, 'I saw a toy I wanted. How do shops earn money with demand?'), null, 'one word in common is no answer'); assert.equal(SC.lifeOf(p, ''), null);
+  assert.equal(SC.lifeOf(p, 'I bought juice. Why does demand go down when the price goes up?'), null, 'the file does not say why here');
+  assert.match(SC.lifeOf(page([lead('', 'Atoms bond to reach a more stable arrangement.')]), 'I saw salt crystals grow. Why do atoms bond?').tell, /^Atoms bond to reach/);
+});
+
 test('a page plays where its pictures belong, and the two do not repeat themselves', () => {
   const at = (...blocks) => SC.placeOf(beats(...blocks)); assert.equal(at(lead('bill', 'A bill is a proposed law that Congress votes on.')), 'state'); assert.equal(at(lead('cell', 'A cell is the smallest unit of life.')), 'lab'); assert.equal(SC.placeOf(SC.beatsOf(page([lead('', 'More of it.')], { title: 'More', said: 'more' }))), 'class');
   const talk = beats(lead('', 'x '.repeat(130)), ...[1, 2, 3].map(() => ({ kind: 'text', text: ['y '.repeat(130)] }))); assert.equal(talk.length, 4); for (let i = 1; i < talk.length; i += 1) assert.notDeepEqual(talk[i].act, talk[i - 1].act);

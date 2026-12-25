@@ -48,7 +48,7 @@
   };
   function plainHtml(p) {
     const own = S.plain[p.key]; if (own && own.plain) return `<div class="ll-plain"><h2>In plain words</h2><p>${esc(own.plain)}</p><small>Subject Assistant${own.by ? ` (${esc(own.by)})` : ''}, from your file</small></div>`;
-    return S.ai && !S.none.has(p.key) ? '<p class="ll-wait">The Subject Assistant puts this in plain words…</p>' : '';
+    return S.ai && !own && !S.none.has(p.key) ? '<p class="ll-wait">The Subject Assistant puts this in plain words…</p>' : '';
   }
   function ideaHtml(p) {
     const n = S.pages.filter(x => x.kind === 'idea').length;
@@ -60,12 +60,13 @@
   // ───────── an idea as a scene
   /* The beats of a page. What the Subject Assistant said in plain words is one more, and a situation from the student's day the last.
      It also directs: the movements it chose take the place of the usual ones, where a beat leaves that open. */
-  const beatsOf = p => { const own = S.plain[p.key]; if (!own || !own.plain) return p.beats; const moves = own.direct && own.direct.moves.length === p.beats.length ? own.direct.moves : null; const life = own.life ? [{ kind: 'life', mood: 'life', ask: own.life.ask, at: [0], pic: own.life.pic, own }] : [];
-    return [...(moves ? p.beats.map((b, i) => (!b.mood && ['talk', 'amount', 'board'].includes(b.kind) ? { ...b, act: { ask: moves[i].ask || b.act.ask, tell: moves[i].tell || b.act.tell } } : b)) : p.beats), { kind: 'plain', mood: 'plain', ask: 'Can you say that more simply?', at: [0], pic: 'idea', own }, ...life]; };
+  const beatsOf = p => { const own = S.plain[p.key]; if (!own) return p.beats; const moves = own.direct && own.direct.moves.length === p.beats.length ? own.direct.moves : null; const life = own.life ? [{ kind: 'life', mood: 'life', ask: own.life.ask, at: [0], pic: own.life.pic, own }] : [];
+    return [...(moves ? p.beats.map((b, i) => (!b.mood && ['talk', 'amount', 'board'].includes(b.kind) ? { ...b, act: { ask: moves[i].ask || b.act.ask, tell: moves[i].tell || b.act.tell } } : b)) : p.beats), ...(own.plain ? [{ kind: 'plain', mood: 'plain', ask: 'Can you say that more simply?', at: [0], pic: 'idea', own }] : []), ...life]; };
   const stepsOf = (p, beat) => (beat.kind === 'path' ? p.blocks[beat.at[0]].items.length : 1);
   const now = () => beatsOf(page())[S.beat]; 
-  /* The place of a page stays what it was when the page came, also when the model's choice arrives later. */
-  const placeOf = p => { if (!S.places.has(p.key)) S.places.set(p.key, (S.plain[p.key] && S.plain[p.key].direct && S.plain[p.key].direct.place) || p.place); return S.places.get(p.key); };
+  /* The model chooses a place only where the words of the page name none: a small one took a living room for a market. The place of a page
+     stays what it was when the page came, also when the choice arrives later. */
+  const placeOf = p => { if (!S.places.has(p.key)) S.places.set(p.key, (p.place === 'class' && S.plain[p.key] && S.plain[p.key].direct && S.plain[p.key].direct.place) || p.place); return S.places.get(p.key); };
   const how = () => ({ rich, step: S.step, place: placeOf(page()), open: S.opened.has(`${page().key}:${S.beat}`) });
   const beatDots = p => beatsOf(p).map((_, i) => `<i class="${i <= S.beat ? 'on' : ''}"></i>`).join('');
   function sceneHtml(p) {
@@ -174,7 +175,7 @@
   async function plainWords() {
     if (!S || !S.ai || S.asking) return; const mine = S; const ahead = S.pages.slice(S.at).filter(p => p.kind === 'idea').slice(0, 2); const p = ahead.find(x => !S.plain[x.key] && !S.none.has(x.key)); if (!p) return;
     S.asking = p.key; if (page() === p) showPlain(p);
-    try { const own = await D().lessonPlain({ subjectId: S.subject.id, topicId: S.topicId, idea: p.key }); if (S !== mine) return; if (own && own.plain) S.plain[p.key] = own; else S.none.add(p.key); }
+    try { const own = await D().lessonPlain({ subjectId: S.subject.id, topicId: S.topicId, idea: p.key }); if (S !== mine) return; if (own && !own.none) S.plain[p.key] = own; if (!own || !own.plain) S.none.add(p.key); }
     catch { if (S !== mine) return; S.ai = false; } // the model is gone: the file's own words are enough
     S.asking = ''; if (page() === p) showPlain(p); plainWords();
   }
