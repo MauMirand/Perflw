@@ -59,7 +59,7 @@ prototype stage. In the code, package, README, data folder and GitHub repo it is
 
 ---
 
-> **On a branch, waiting for the owner:** `fix/window-buttons` (HO-065): window buttons in a lesson, question cards, new Benchmarks page.
+> **Merged after that:** `fix/window-buttons` as `bc7e1d9` (HO-065): window buttons in a lesson, question cards, new Benchmarks page.
 >
 > **Update 2026-12-25:** the table above is the audit of 2026-11-23. The owner had `feature/black-redesign` (HO-053 to HO-063)
 > merged into `main` as `cc265e6` (HO-064). Nobody but its author reviewed it. It changes the UI/UX row (one menu, new look, one page for time, color themes, new logo, faster pages, new project page, calendar with dragging, Learning as a path of lessons and rounds with shapes, sounds and a daily brick; ADR-009 to ADR-019) and moves the workspace database to version 4.

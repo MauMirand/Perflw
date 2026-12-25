@@ -86,8 +86,8 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-034 | Brick by brick: the reward for the first round of a day, big and beside the sidebar (ADR-017) | P2 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `da89261`. No migration |
 | PF-036 | Lessons: a file becomes short pages to learn from, with small games, before the round (ADR-018) | P1 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-062), not reviewed | PF-031 | Branch `feature/black-redesign`. No migration, no new dependency |
 | PF-037 | Scenes: two characters act a lesson out, with a kit of movements, pictures and places; a model only directs (ADR-019) | P1 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-063), not reviewed | PF-036 | Branch `feature/black-redesign`. No migration, no new dependency |
-| PF-038 | Window buttons in a lesson, the account menu and lists without pictures work again; half sentences are no questions | P1 | **IN REVIEW** by the owner (2026-12-25, owner request; HO-065) | PF-037 | Branch `fix/window-buttons` |
-| PF-039 | Question bank as cards with a pocket, new Benchmarks page (ADR-020) | P1 | **IN REVIEW** by the owner (2026-12-25, owner request; HO-065) | PF-037 | Branch `fix/window-buttons`. No migration, no new dependency |
+| PF-038 | Window buttons in a lesson, the account menu and lists without pictures work again; half sentences are no questions | P1 | **INTEGRATED** (`bc7e1d9`, 2026-12-25, owner request; HO-065), not reviewed | PF-037 | Branch `fix/window-buttons` |
+| PF-039 | Question bank as cards with a pocket, new Benchmarks page (ADR-020) | P1 | **INTEGRATED** (`bc7e1d9`, 2026-12-25, owner request; HO-065), not reviewed | PF-037 | Branch `fix/window-buttons`. No migration, no new dependency |
 | PF-035 | Play right after adding a file waits for the file and does not show an error | P1 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `07cdc15` |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.

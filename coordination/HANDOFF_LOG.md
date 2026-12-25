@@ -2292,7 +2292,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-065 — Claude: window buttons, question cards and a new Benchmarks page (branch `fix/window-buttons`)
 
-**Date:** 2026-12-25 · **Tasks:** PF-038, PF-039 · **Status:** ready for the owner's review, not merged
+**Date:** 2026-12-25 · **Tasks:** PF-038, PF-039 · **Status:** INTEGRATED as `bc7e1d9` on the owner's word ("Merge and update everyday app") · not reviewed by a second agent
 
 - **Window buttons in a lesson (owner report).** Minimize, maximize and close took no clicks. Electron adds and removes the areas that move the
   window in the order of the document, whatever lies on top, so the bar of a lesson took the buttons' place. The bar now leaves their
