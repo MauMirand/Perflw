@@ -2315,7 +2315,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-066 — Claude: a better question maker, and a question bank that fills by skill (branch `feature/question-maker`)
 
-**Date:** 2026-12-25 · **Tasks:** PF-040, PF-041, PF-042 · **Status:** READY FOR REVIEW, not merged · not reviewed by a second agent
+**Date:** 2026-12-25 · **Tasks:** PF-040, PF-041, PF-042 · **Status:** INTEGRATED as `da5c307` on the owner's word ("Merge and update both apps") · not reviewed by a second agent
 
 - **Owner request:** ADR-021. Commits `61b645c` (maker), `234f063` (plan, supply, handlers), `49db316` (AI writer), `07a4319` (page).
 - **Before and after,** the same four sample files (Supply and demand, Agrarian reform, Chemical bonding, Photosynthesis). True or false: 16 of 21 questions
