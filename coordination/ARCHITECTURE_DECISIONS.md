@@ -596,6 +596,34 @@ each question, and motion for reading a list); one dot plot for all topics (what
 **Consequences:** `question-cards.js` and `question-cards.css`, `benchmarks.css` are new; `levelPlot` is gone from `benchmark-charts.js`. The
 characters of ADR-019 are used outside lessons for the first time, through the same drawing and movements.
 
+### ADR-021 — The question maker reads what a sentence says, and a bank is filled by skill
+
+**Status:** Accepted by the owner's request of 2026-12-25 · **Branch:** `feature/question-maker` · **Tasks:** PF-040, PF-041, PF-042
+
+**Owner's words:** "we need better enhanced question maker, we need to enhance our benchmarks when it comes to making the question banks"
+
+**What was wrong.** On four sample files the maker gave 21 questions, 16 of them true or false, 13 of those the sentence of the file as it is. There were
+no application questions, and "explain it" was the only kind for understanding. A topic needs understanding answers to become Proficient, so it could not
+get there, and nothing on the page said why. A file with a title slide of the same name as its topic gave the questions of that slide only.
+
+**Decision**
+- **The maker reads a sentence before it asks.** Rules find a reason ("because", "so"), an effect ("when …"), what something does, a case of an idea, a
+  claim, a definition. Each gives its own kind of question. The right answer is still the file's own words. Wrong ones are the right one turned into its
+  opposite, or what the file says about something else. A rule that is not sure gives nothing.
+- **A topic wants 2 recognition, 4 recall, 4 understanding and 2 application questions**, the final exam 50 in all. Benchmarks and the question bank
+  show this as slots, and one button fills them: from the files first, then with the AI writer. The AI writer's questions wait for the student's check (ADR-007).
+- **The AI writer gets one skill at a time.** Application has a prompt of its own that asks for a new everyday case. Code checks that a
+  case is new and that an understanding question asks for a reason. A choice is answered blind twice, the second time with its options turned around.
+- **Better questions replace unused ones.** Questions of the first version that were never in a test, never edited and never thrown away are
+  replaced by at least as many new ones when the bank is read. Everything else stays as it is.
+- **The only topic of a file has all of the file**, whatever its slides are called.
+
+**Alternatives:** let the model write everything (slow, needs Ollama, and a small model gets facts wrong when it writes freely); a language library for
+grammar (a large dependency for a handful of patterns); more true or false questions (they fill the bank but not the skills).
+
+**Consequences:** English sentences only, like the rules before. The first draft kinds of `question-templates.js` are gone. The word lists in
+`question-lexicon.js` decide what is found; a sentence with a verb that is not in them only gives a missing word or true or false.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

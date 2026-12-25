@@ -9,9 +9,12 @@
    ignored. Anything unusable is rejected, never guessed. Output is stamped with provider, model, prompt version and time (§6.4).
    `runAgent` is injected, so this module is tested with a fake one and needs no network. */
 const model = require('./assessment-model');
+const TPL = require('./question-templates');
+const LANG = require('./question-language'); // reads what a sentence says, as question-maker.js does
+const { definitionOf } = require('./question-facts');
 
 const MOVES = require('./mascot-moves').MEANS;
-const PROMPT_VERSION = 'coach-16';
+const PROMPT_VERSION = 'coach-17';
 const fail = message => { throw new Error(message); };
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const norm = text => String(text == null ? '' : text).toLowerCase().replace(/[\s ]+/g, ' ').replace(/[^\p{L}\p{N} ]/gu, '').trim();
@@ -91,6 +94,11 @@ const EXAMPLE = { // about bees, on purpose: an example from another subject can
   truefalse: '{"statement":"A colony usually has several queens laying eggs at the same time.","correct":false,"dimension":"recall","difficulty":1}',
   explain: '{"prompt":"Explain how bees keep the hive warm in winter.","dimension":"understanding","difficulty":2,"rubric":["Says the bees cluster together","Says they shiver their flight muscles to make heat"]}',
 };
+/* The skills Proficient asks for get an example of their own: a small model copies the shape of its example more than it follows the words. */
+const EXAMPLE_OF = {
+  understanding: '{"prompt":"Why does a colony of bees not freeze in winter?","options":["It moves to a warmer place","The bees stop moving to save food","The bees cluster together and shiver","The wax of the comb gives off heat"],"correct":"c"}',
+  application: '{"prompt":"Ana opens her hive on a freezing morning in January. What does she most likely see?","options":["An empty hive, because all bees are out collecting nectar","The bees packed together in a shivering ball","The bees lying still and far apart","Several queens laying eggs"],"correct":"b"}',
+};
 const TYPE_RULES = {
   choice: 'Exactly 4 options with ids a, b, c, d. Exactly ONE option is correct according to the excerpt. Each of the other three must be FALSE according to the excerpt (it contradicts what the excerpt says); never use another true fact from the excerpt as a wrong option. The right option must not repeat the question. Put it in a random position. No "all of the above".',
   truefalse: 'The statement is ONE short sentence with ONE fact. Make it FALSE about half the time by swapping that fact for a wrong one (a direction, a name, a number, an effect); do not just add "not". Otherwise TRUE, reworded. "correct" must match. Set "prompt" to "True or false?".',
@@ -103,7 +111,23 @@ function stemHint(dimension, excerpt) {
   if (dimension === 'recall') return '"What", "Which" or "Name"';
   return '"Which" or "What"';
 }
+/* Using a fact in a new case is another job than asking for it, so it has a prompt of its own. */
+function buildCasePrompt({ topicTitle, excerpt, difficulty, avoid, fact }) {
+  return `Write ONE choice question about "${topicTitle}" in which a student has to USE what this excerpt says:
+
+[${excerpt.ref}] ${excerpt.title}: ${excerpt.text}
+
+${fact ? `Ask about THIS fact of the excerpt: "${fact}"\n` : ''}Skill (dimension): application — ${SKILL_HINT.application}. Difficulty: ${difficulty} (1 easy, 2 medium, 3 hard).
+First write one short sentence with a new everyday case that is NOT in the excerpt: a person, a shop, a plant, a number. Then ask what happens, or what this is a case of.
+The fact decides the answer. Do not say the fact in the question.
+Rules: Exactly 4 options. Exactly ONE is right: it follows from the fact. Each of the other three must be WRONG according to the fact. All four are about as long. No "all of the above".
+Never mention a slide, page, section or chapter number, and never say "the excerpt", "the text", "the fact" or "the passage".
+${avoid.length ? `Do not repeat these questions: ${avoid.map(x => `"${clip(x, 90)}"`).join('; ')}\n` : ''}
+Reply with ONE short JSON object in exactly this shape and nothing else, no explanation (this example is about another text):
+${EXAMPLE_OF.application}`;
+}
 function buildOneQuestionPrompt({ topicTitle, excerpt, type, dimension, difficulty, avoid, fact }) {
+  if (type === 'choice' && dimension === 'application') return buildCasePrompt({ topicTitle, excerpt, difficulty, avoid, fact });
   return `Write ONE ${type} question about "${topicTitle}" for a student, using ONLY this excerpt:
 
 [${excerpt.ref}] ${excerpt.title}: ${excerpt.text}
@@ -115,7 +139,7 @@ Test the meaning, not a copied phrase: reword it in your own words. Never add a 
 The question must make sense on its own: never mention a slide, page, section or chapter number, and never say "the excerpt", "the text" or "the passage".
 ${avoid.length ? `Do not repeat these questions: ${avoid.map(x => `"${clip(x, 90)}"`).join('; ')}\n` : ''}
 Reply with ONE short JSON object in exactly this shape and nothing else, no explanation (this example is about another text):
-${EXAMPLE[type]}`;
+${(type === 'choice' && EXAMPLE_OF[dimension]) || EXAMPLE[type]}`;
 }
 /* The check: the model ANSWERS the question blind from the excerpt (a small model answers far more reliably than it judges); the draft is
    kept only when that answer matches its key. */
@@ -139,7 +163,7 @@ function tidy(raw, { type, dimension, difficulty, excerpt, fact }) {
   if (isObj(q.question) && !q.prompt) Object.assign(q, q.question);
   q.type = type;
   const d = Number(q.difficulty); q.difficulty = [1, 2, 3].includes(d) ? d : { easy: 1, medium: 2, hard: 3 }[String(q.difficulty).toLowerCase()] || difficulty;
-  q.dimension = model.DIMENSIONS.includes(String(q.dimension).toLowerCase()) ? String(q.dimension).toLowerCase() : dimension;
+  q.dimension = dimension; // what was asked for; skillProblem checks that it is that
   q.explanation = typeof q.explanation === 'string' ? q.explanation : '';
   const p = isObj(q.payload) ? { ...q.payload } : {};
   if (type === 'choice') {
@@ -209,8 +233,40 @@ function whyProblem(q, excerpt) {
   if (/^\s*what happens (when|if)\b/i.test(stem) && !CAUSAL.test(excerpt.text)) return 'It asks what happens, but the excerpt states no cause or effect.';
   return null;
 }
+/* Does it ask for the skill it was written for? "What is a gene?" is no understanding, and a case must bring something new. */
+const EXPLAINS = /\b(why|how|what (happens|happened|would|will)|differ(s|ent|ence)?|explains?|reasons?|results?|effects?|causes?|leads?|because)\b/i;
+function skillProblem(q, { excerpt, fact }) {
+  if (q.type !== 'choice') return null; const prompt = String(q.prompt || '');
+  if (q.dimension === 'understanding' && !EXPLAINS.test(prompt)) return 'It asks for a fact, not for an explanation.';
+  if (q.dimension !== 'application') return null;
+  if (LANG.words(prompt).filter(w => !LANG.COMMON.has(w) && !LANG.shares(w, `${excerpt.title} ${excerpt.text}`)).length < 2) return 'It brings no new case.';
+  return fact && overlap(fact, prompt) > 0.7 ? 'It tells the fact it should ask for.' : null;
+}
+/* The options in an order the question decides: a small model likes to put the right one where its example has it. */
+function shuffled(q) {
+  const { options, correct } = q.payload; const order = LANG.mixed(options, q.prompt, o => o.text);
+  q.payload = { ...q.payload, options: order.map((o, i) => ({ id: 'abcdef'[i], text: o.text })), correct: order.flatMap((o, i) => (correct.includes(o.id) ? ['abcdef'[i]] : [])) };
+}
+/* Answered blind from the excerpt, does the key hold? A choice is asked twice, the second time with its options turned around, so that a
+   lucky letter does not count. → { ok, calls } */
+async function holds(verify, excerpt, draft) {
+  const p = draft.payload; const orders = draft.type === 'choice' ? [p.options, [...p.options].reverse()] : [null]; let calls = 0;
+  for (const order of orders) {
+    const options = order && order.map((o, i) => ({ id: 'abcdef'[i], text: o.text })); const key = order ? 'abcdef'[order.findIndex(o => o.id === p.correct[0])] : p.correct;
+    const got = extractJson(await verify(buildSolvePrompt({ excerpt, q: options ? { ...draft, payload: { ...p, options } } : draft }), { temperature: 0, maxTokens: 24, format: order ? SCHEMA.solveChoice : SCHEMA.solveTf, think: false }));
+    const answer = got && got.answer; calls += 1;
+    const said = order ? String(answer || '').trim().toLowerCase().replace(/[^a-f]/g, '') : typeof answer === 'boolean' ? answer : /^true$/i.test(String(answer)) ? true : /^false$/i.test(String(answer)) ? false : null;
+    if (said !== key) return { ok: false, calls };
+  }
+  return { ok: true, calls };
+}
+/* Sentences that can carry a skill come first: one with a reason for understanding, one that says what something is or does for a new case. */
+function carries(fact, dimension) {
+  if (dimension === 'understanding') return Boolean(LANG.reasonIn(fact) || LANG.effectIn(fact) || CAUSAL.test(fact));
+  return dimension !== 'application' || Boolean(definitionOf(fact) || LANG.effectIn(fact) || LANG.doingIn(fact) || LANG.claimIn(fact) || LANG.reasonIn(fact));
+}
 function factsOf(excerpts) {
-  const lists = excerpts.map(e => sentences(e.text).map(fact => ({ excerpt: e, fact })));
+  const lists = excerpts.map(e => sentences(e.text).filter(TPL.isWhole).map(fact => ({ excerpt: e, fact })));
   const out = []; for (let i = 0; out.length < 200 && lists.some(l => l[i]); i++) for (const l of lists) if (l[i]) out.push(l[i]);
   return out;
 }
@@ -218,7 +274,7 @@ function factsOf(excerpts) {
    sentence-level facts, excerpt-level slots as before. "All possible questions" = every uncovered fact, capped at `count`. */
 function planSlots({ excerpts, types, dimensions, count, exclude = [] }) {
   const skip = new Set(exclude.map(norm));
-  const facts = factsOf(excerpts).filter(f => !skip.has(norm(f.fact)));
+  const facts = factsOf(excerpts).filter(f => !skip.has(norm(f.fact))).sort((a, b) => dimensions.length === 1 ? carries(b.fact, dimensions[0]) - carries(a.fact, dimensions[0]) : 0);
   const order = ['choice', 'truefalse', 'choice', 'explain', 'truefalse', 'choice', 'explain'].filter(t => types.includes(t));
   const typeList = order.length ? order : types;
   const dimFor = (t, i) => (t === 'explain' ? ['understanding', 'recall'] : t === 'choice' ? (i % 2 ? ['application', 'recognition'] : ['recognition', 'understanding']) : ['recall', 'recognition']).find(d => dimensions.includes(d)) || dimensions[0];
@@ -242,7 +298,7 @@ async function writeQuestions(run, { topicTitle, excerpts, types, dimensions, co
     if (!raw) { calls++; raw = extractJson(await run(`Your last reply was not valid JSON. Reply again with ONLY the JSON object for this request:\n\n${clip(text, 3000)}`, { temperature: 0, maxTokens: 320, format: SCHEMA[slot.type], think: false })); }
     if (!raw) { rejected.push({ index, reason: 'The model did not return usable JSON.' }); continue; }
     const q = tidy(raw.questions && Array.isArray(raw.questions) ? raw.questions[0] : raw, slot);
-    const problem = sanityProblem(q) || whyProblem(q, slot.excerpt) || contextProblem(q);
+    const problem = sanityProblem(q) || whyProblem(q, slot.excerpt) || contextProblem(q) || skillProblem(q, slot);
     if (problem) { rejected.push({ index, reason: problem }); continue; }
     const parsed = parseQuestions(JSON.stringify({ questions: [q] }), { ...ctx, excerpts });
     if (!parsed.questions.length) { rejected.push({ index, reason: (parsed.rejected[0] || {}).reason || 'Rejected.' }); continue; }
@@ -261,12 +317,9 @@ async function writeQuestions(run, { topicTitle, excerpts, types, dimensions, co
       if (!(draft.payload.rubric || []).every(r => overlap(r.criterion, ex) >= 0.55)) { rejected.push({ index, reason: 'A rubric point is not in the excerpt.' }); continue; }
       if ((draft.payload.rubric || []).some(r => overlap(r.criterion, draft.prompt) > 0.75)) { rejected.push({ index, reason: 'A rubric point only repeats the question.' }); continue; }
     } else {
-      calls++;
-      const got = extractJson(await verify(buildSolvePrompt({ excerpt: slot.excerpt, q: draft }), { temperature: 0, maxTokens: 24, format: draft.type === 'choice' ? SCHEMA.solveChoice : SCHEMA.solveTf, think: false }));
-      const answer = got && got.answer;
-      const agrees = draft.type === 'choice' ? String(answer || '').trim().toLowerCase().replace(/[^a-f]/g, '') === String(draft.payload.correct[0])
-        : (typeof answer === 'boolean' ? answer : /^true$/i.test(String(answer)) ? true : /^false$/i.test(String(answer)) ? false : null) === draft.payload.correct;
-      if (!agrees) { rejected.push({ index, reason: 'Answered blind from the excerpt, the key did not hold.' }); continue; }
+      if (draft.type === 'choice') shuffled(draft);
+      const checked = await holds(verify, slot.excerpt, draft); calls += checked.calls;
+      if (!checked.ok) { rejected.push({ index, reason: 'Answered blind from the excerpt, the key did not hold.' }); continue; }
     }
     // The proof is the excerpt sentence that best matches the question and its key (the model's own quote can point at the wrong one).
     const pd = draft.payload || {};

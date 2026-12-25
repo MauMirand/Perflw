@@ -53,10 +53,10 @@
         <div class="qp-front">${confirm ? `<span class="qp-note" role="alert">Delete it for good?</span><span class="qp-tools">${act('delete-no', 'Keep', true)}${act('delete-yes', 'Delete')}</span>` : `<span class="qp-note">${esc(note)}</span><span class="qp-tools">${tools}</span>`}</div></div></li>`;
   }
 
-  /* Which questions the list shows. filter = { topicId, type, show: '' in use | 'review' | 'retired' }. */
-  function pick(questions, { topicId = '', type = '', show = '' } = {}) {
+  /* Which questions the list shows. filter = { topicId, type, skill, show: '' in use | 'review' | 'retired' }. */
+  function pick(questions, { topicId = '', type = '', skill = '', show = '' } = {}) {
     const inUse = q => q.status === 'active' && q.review !== 'rejected';
-    return questions.filter(q => (!topicId || String(q.topicId) === String(topicId)) && (!type || q.type === type) && (show === 'retired' ? !inUse(q) : show === 'review' ? inUse(q) && q.review === 'unreviewed' : inUse(q)));
+    return questions.filter(q => (!topicId || String(q.topicId) === String(topicId)) && (!type || q.type === type) && (!skill || q.dimension === skill) && (show === 'retired' ? !inUse(q) : show === 'review' ? inUse(q) && q.review === 'unreviewed' : inUse(q)));
   }
   /* The questions under the names of their topics, in the order of the topics. → [{ title, questions }] */
   function groups(questions, topics) {

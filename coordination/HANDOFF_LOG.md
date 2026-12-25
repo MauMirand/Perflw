@@ -2313,6 +2313,23 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Known limits:** a line such as "Focuses on the needs of customers." has lost its subject too, but cannot be told from "Genes in the cell …"
   without grammar, so it may still become a question. A lesson still shows a line that starts in the middle, under its heading.
 
+### HO-066 — Claude: a better question maker, and a question bank that fills by skill (branch `feature/question-maker`)
+
+**Date:** 2026-12-25 · **Tasks:** PF-040, PF-041, PF-042 · **Status:** READY FOR REVIEW, not merged · not reviewed by a second agent
+
+- **Owner request:** ADR-021. Commits `61b645c` (maker), `234f063` (plan, supply, handlers), `49db316` (AI writer), `07a4319` (page).
+- **Before and after,** the same four sample files (Supply and demand, Agrarian reform, Chemical bonding, Photosynthesis). True or false: 16 of 21 questions
+  before, 22% to 25% per file now. Seven files now give 28 to 61 questions each, with 5 to 17 for understanding. `npm run bench:questions` prints it.
+- **Application** depends on the file: a file that gives no example of anything gives none (3 of the 7 give some). That is what the AI writer is for.
+- **Speed:** a file with 348 sections and 879 sentences takes about 0.9 s (before 1.4 to 2 s), a usual one a few milliseconds.
+- **Existing banks:** unused questions of the first version are replaced when the bank is opened or a round starts. Used, edited, retired and
+  hand-written ones are not touched.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 513/513. `test:rounds`, `test:ml1`, `test:learning`, `test:projects`,
+  `test:calendar`, `test:pdf` and `test:startup` passed. `test:electron` failed once at "a drag along a row sets start and end" while two other
+  suites ran beside it, and passed when run again. Both pages looked at in all five themes and at 960×620, no dead or broken parts.
+- **Not checked:** the AI writer with a real model. The tests use a stand-in; `npm run bench:questions -- --ai qwen2.5:3b` runs it where Ollama is.
+  `test:automation` needs Ollama too.
+
 ---
 
 ## 5. Review Decision Definitions

@@ -18,7 +18,9 @@ function insert(db, table, values) {
   db.prepare(`INSERT INTO ${table} (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`).run(...Object.values(values));
 }
 
-function setup() {
+const SHORT_FILE = { status: 'ready', sections: [{ number: '1', title: 'Topic t1', page: 1, description: 'About t1.', keyPoints: ['Point one.', 'Point two.'] }, { number: '2', title: 'Topic t2', page: 2, description: 'About t2.', keyPoints: ['Point three.', 'Point four.'] }] };
+const [, stakeholders] = require('./fixtures/question-files'); // a file with whole sentences, for what is made from files
+function setup({ file = SHORT_FILE } = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
   for (const migration of WORKSPACE_MIGRATIONS) migration.up(db);
@@ -46,7 +48,7 @@ function setup() {
   registerLearningIpc({
     handle: (channel, action) => handlers.set(channel, action),
     requireUser: () => { userChecks += 1; if (!user) throw new Error('Your session has expired. Log in again.'); return user; },
-    workspace, dataDir: dir, coach, analysisOf: (userId, fileId) => ({ status: 'ready', sections: [{ number: '1', title: 'Topic t1', page: 1, description: 'About t1.', keyPoints: ['Point one.', 'Point two.'] }, { number: '2', title: 'Topic t2', page: 2, description: 'About t2.', keyPoints: ['Point three.', 'Point four.'] }] }), now: () => clock.now,
+    workspace, dataDir: dir, coach, analysisOf: () => file, now: () => clock.now,
   });
   return {
     call: (channel, arg) => handlers.get(channel)(arg),
@@ -90,7 +92,7 @@ test('every channel is registered and every preload learningData channel exists 
   assert.deepEqual(registered, [
     'ai:status', 'assessment:abandon', 'assessment:acceptGrade', 'assessment:aiGrade', 'assessment:analysis', 'assessment:check', 'assessment:create', 'assessment:get', 'assessment:grade', 'assessment:list', 'assessment:results', 'assessment:retakeStatus', 'assessment:retry', 'journey:evaluation', 'learning:history', 'learning:home', 'learning:mistakes', 'learning:summary', 'retention:status',
     'assessment:saveAnswer', 'assessment:start', 'assessment:submit', 'exam:attempts', 'exam:preview', 'journey:create', 'journey:get', 'journey:list', 'journey:update',
-    'mastery:journey', 'mastery:report', 'mastery:subject', 'notes:list', 'notes:targeted', 'questions:delete', 'questions:generate', 'questions:list', 'questions:retire', 'questions:review', 'questions:save', 'questions:templates', 'review:due', 'schedule:cancel', 'schedule:create', 'schedule:list', 'schedule:update',
+    'mastery:journey', 'mastery:report', 'mastery:subject', 'notes:list', 'notes:targeted', 'questions:delete', 'questions:fill', 'questions:generate', 'questions:list', 'questions:retire', 'questions:review', 'questions:save', 'questions:templates', 'review:due', 'schedule:cancel', 'schedule:create', 'schedule:list', 'schedule:update',
     'learning:pulse', 'round:explain', 'round:finish', 'round:grade', 'round:start', 'round:stock',
   ].sort());
   const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.js'), 'utf8');
@@ -449,8 +451,19 @@ test('practice these: exactly the listed questions', () => {
   assert.deepEqual(made.items.map(i => i.question.id).sort(), only.sort());
 });
 
+test('the fill button makes what the skills lack from the files, says what is left, and names what the AI writer could work from', () => {
+  const t = setup({ file: { status: 'ready', ...stakeholders } });
+  t.rawDb.prepare("INSERT INTO subject_topics (id,user_id,subject_id,kind,title,position,created_at,updated_at) VALUES ('t3','u','s1','topic','No file',2,?,?)").run(T, T);
+  const out = t.call('questions:fill', { subjectId: 's1' }); const bank = t.call('questions:list', { subjectId: 's1' });
+  assert.ok(out.made.length >= 24, String(out.made.length)); assert.deepEqual(bank.map(q => q.id).sort(), [...out.made].sort());
+  for (const topicId of ['t1', 't2']) for (const skill of ['recognition', 'recall', 'understanding']) assert.ok(bank.filter(q => q.topicId === topicId && q.dimension === skill).length >= 2, `${topicId} ${skill}`);
+  assert.deepEqual(out.left.filter(x => x.topicId === 't3').map(x => [x.file, x.notes, x.count]), [['', false, 12]], 'a topic without a file and notes: nothing to write from');
+  const again = t.call('questions:fill', { subjectId: 's1', topicId: 't1' }); assert.ok(again.made.every(id => !out.made.includes(id)), 'never the same question twice');
+  t.as({ id: 'v' }); assert.throws(() => t.call('questions:fill', { subjectId: 's1' }), /not found/i);
+});
+
 test('template drafts come from analysed files, are not stored, and are hidden once accepted', () => {
-  const t = setup();
+  const t = setup({ file: { status: 'ready', ...stakeholders } });
   const first = t.call('questions:templates', { subjectId: 's1' });
   assert.ok(first.drafts.length >= 4 && first.analysed === 1 && first.files === 1);
   assert.equal(t.call('questions:list', { subjectId: 's1' }).length, 0, 'drafts are not stored');

@@ -11,12 +11,13 @@ const intel = require('../src/learning-intel');
 const corpus = require('./fixtures/qgen-corpus');
 
 const genetics = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'genetics-analysis.json'), 'utf8'));
-const make = (file, title = 'Genetics') => maker.questionsFor({ subjectId: 's1', topic: { id: 't1', title, fileId: 'f1' }, file });
+const make = (file, title = 'Genetics', whole = true) => maker.questionsFor({ subjectId: 's1', topic: { id: 't1', title, fileId: 'f1', whole }, file });
+const samples = [[genetics, 'Genetics'], ...[...corpus, ...require('./fixtures/question-files')].map(c => [{ sections: c.sections, keywords: c.keywords || [] }, c.title])];
 const answer = q => q.payload.options.find(o => o.id === q.payload.correct[0]).text;
-const kind = q => q.id.split('-')[2];
+const kind = q => q.id.split('-')[2].replace(/\d$/, ''); // the number is the version of the rule
 
 test('every question passes the question rules and carries its sentence as the source', () => {
-  for (const [file, title] of [[genetics, 'Genetics'], ...corpus.map(c => [{ sections: c.sections, keywords: [] }, c.title])]) {
+  for (const [file, title] of samples) {
     const made = make(file, title); assert.ok(made.length >= 12, `${title}: ${made.length} questions`);
     for (const q of made) {
       const checked = model.validateQuestion(q); assert.ok(checked.ok, `${q.id}: ${checked.errors}`);
@@ -62,8 +63,39 @@ test('numbers: a year gets years, a percentage stays under 100, two numbers are 
 });
 
 test('a topic asks about its own part of the file; the rest only lends words', () => {
-  const made = make(genetics, '3 Punnett squares'); assert.ok(made.length);
+  const made = make(genetics, '3 Punnett squares', false); assert.ok(made.length);
   for (const q of made.filter(x => ['gap', 'truth'].includes(kind(x)))) assert.equal(q.source[0].section, '3 Punnett squares');
+});
+
+test('most questions ask for more than true or false, and every skill a file can carry is asked', () => {
+  const counts = samples.map(([file, title]) => {
+    const made = make(file, title); const share = made.filter(q => q.type === 'truefalse').length / made.length;
+    assert.ok(share <= 0.36, `${title}: ${Math.round(share * 100)}% true or false`);
+    for (const skill of ['recognition', 'recall', 'understanding']) assert.ok(made.filter(q => q.dimension === skill).length >= 4, `${title}: ${skill}`);
+    return made.filter(q => q.dimension === 'application').length;
+  });
+  assert.ok(counts.filter(Boolean).length >= 3, `application questions: ${counts}`);
+});
+
+test('no question gives itself away or can be read two ways', () => {
+  for (const [file, title] of samples) for (const q of make(file, title).filter(x => x.type === 'choice')) {
+    const texts = q.payload.options.map(o => o.text); const at = `${title}: ${q.prompt} [${texts.join(' | ')}]`;
+    assert.equal(new Set(texts.map(t => t.toLowerCase())).size, texts.length, `the same option twice. ${at}`); assert.ok(texts.length >= 3 && texts.length <= 4, at);
+    assert.ok(!/\b(it|they|this|these|those|he|she)\b/i.test(q.prompt.replace(/Which of these|this an example of|has this meaning/, '')) || q.prompt.includes(maker.GAP), `it leans on another sentence. ${at}`);
+    assert.ok(!/undefined|null|\s{2}|\.\.|\?\?|,\s*\?/.test(q.prompt + texts.join('')), at);
+    const others = texts.filter(t => t !== answer(q)); assert.ok(answer(q).length < 40 || others.some(t => t.length >= answer(q).length * 0.5), `the right one is much the longest. ${at}`);
+  }
+});
+
+test('a file whose first slide has the name of the topic still gives all its questions', () => {
+  const { topicOf } = require('../src/question-templates'); const [file] = require('./fixtures/question-files'); const row = { id: 't1', title: file.title, fileId: 'f1' };
+  const alone = maker.questionsFor({ subjectId: 's1', topic: topicOf(row, [row]), file }); const shared = maker.questionsFor({ subjectId: 's1', topic: topicOf(row, [row, { id: 't2', title: 'Balance sheet', fileId: 'f1' }]), file });
+  assert.ok(alone.length > 30 && shared.length < 10, `${alone.length}, ${shared.length}`);
+});
+
+test('ids: the same question of the first version is known, so what was thrown away stays away', () => {
+  const [q] = make(genetics); assert.match(q.id, /^mk-t1-[a-z]+2-[0-9a-z]+$/); assert.ok(!maker.isOld(q));
+  assert.equal(maker.oldId(q.id), q.id.replace(/^(mk-t1-[a-z]+)2-/, '$1-')); assert.ok(maker.isOld({ id: 'mk-t1-gap-abc' })); assert.ok(!maker.isOld({ id: 'q-1' })); assert.equal(maker.oldId('q-1'), 'q-1');
 });
 
 test('bullet points of slides work, and a file without sentences gives nothing', async () => {
@@ -88,5 +120,5 @@ test('half a sentence and a heading are no questions; a heading in capitals is c
   assert.ok(!maker.isBroken({ ...old('STATEMENT OF CHANGES IN EQUITY'), id: 'written-by-the-student' }));
 });
 test('for every test file: a question made today is never called broken', () => {
-  for (const [file, title] of [[genetics, 'Genetics'], ...corpus.map(c => [{ sections: c.sections, keywords: [] }, c.title])]) for (const q of make(file, title)) assert.ok(!maker.isBroken(q), q.source.map(s => s.quote).join(' | '));
+  for (const [file, title] of samples) for (const q of make(file, title)) assert.ok(!maker.isBroken(q), q.source.map(s => s.quote).join(' | '));
 });

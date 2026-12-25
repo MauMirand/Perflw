@@ -371,12 +371,13 @@ app.whenReady().then(() => {
   });
   registerLearningIpc({ handle, requireUser, workspace, dataDir: root, analysisOf: (userId, fileId) => learningFlow.fileAnalysis(userId, fileId), textOf: (userId, fileId) => learningFlow.fileText(userId, fileId), coach: createLearningCoach({ ecosystem, agents: learningFlow.agents }) });
   { // the same AI coach and file lookup serve the quiz handlers and the study session
+    const templates = require('./question-templates');
     const coach = createLearningCoach({ ecosystem, agents: learningFlow.agents });
     const sectionsFor = (userId, subjectId, topicId) => {
       try {
-        const row = workspace.listTopics(userId, subjectId).rows.find(r => String(r.id) === String(topicId));
+        const { rows } = workspace.listTopics(userId, subjectId); const row = rows.find(r => String(r.id) === String(topicId));
         const analysis = row && row.fileId ? learningFlow.fileAnalysis(userId, row.fileId) : null;
-        return { sections: analysis && analysis.status === 'ready' ? require('./question-templates').sectionsOf({ id: row.id, title: row.title }, analysis) : [] };
+        return { sections: analysis && analysis.status === 'ready' ? templates.sectionsOf(templates.topicOf(row, rows), analysis) : [] };
       } catch { return { sections: [] }; }
     };
     registerStudySessionIpc({ handle, requireUser, workspace, dataDir: root, coach, sectionsFor });

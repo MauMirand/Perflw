@@ -244,7 +244,12 @@ async function main() {
   await waitFor("document.querySelectorAll('.qz-q').length === 1", 'type filter');
   await fill('[data-qz-form="bank-filter"] [name="type"]', '');
   await waitFor("document.querySelectorAll('.qz-q').length === 13", 'filter cleared');
-  assert.ok(await evaluate("(() => { const b = document.querySelector('[data-qz=ai-quick]'); return !!b && /Generate questions/.test(b.textContent) && b.classList.contains('qz-go') && (!b.disabled || b.title.length > 5); })()"), 'one-click Generate questions is the main bank action');
+  assert.ok(await evaluate("(() => { const b = document.querySelector('.qz-top-actions [data-qz=fill]'); return !!b && b.textContent === 'Make questions' && b.classList.contains('qz-go') && !b.disabled; })()"), 'one button that makes what is missing is the main bank action');
+  // The topics by skill: every field shows its questions, pressed again all of them.
+  assert.match(await evaluate("document.querySelector('.qs-say').textContent"), /^Your topics still need .* questions\.$/); assert.equal(await evaluate("document.querySelectorAll('.qs-cell').length"), 4);
+  await evaluate("document.querySelector('.qs-cell[data-skill=\"understanding\"]').focus()"); await click('.qs-cell[data-skill="understanding"]'); await waitFor("document.querySelectorAll('.qz-q').length === 1 && document.activeElement.dataset.skill === 'understanding'", 'one understanding question, and the focus stays on its field');
+  await click('.qs-cell[data-skill="understanding"]'); await waitFor("document.querySelectorAll('.qz-q').length === 13", 'all of them again');
+  await click('[data-qz="fill"]'); await waitFor("/has no file yet\\. Add one and Perflw makes its questions/.test(document.querySelector('.qz-gen-done')?.textContent || '')", 'a topic without a file: it says what to do');
   assert.ok(await evaluate("(() => { const b = document.querySelector('[data-qz=ai-generate]'); return !!b && (!b.disabled || b.title.length > 5); })()"), 'Generate with AI is always visible; when disabled its tooltip says why');
   step(`AI controls: Generate with AI is ${await evaluate("document.querySelector('[data-qz=ai-generate]').disabled ? 'disabled (no model here), with the reason as its tooltip' : 'enabled (a local model was found)'")}`);
   await click('[data-qz="templates"]');
@@ -568,10 +573,10 @@ async function main() {
   step('topic scope: Prelim period picked, practice drawn only from it and named after it, Entire subject restored, Escape closes the picker');
   // Live AI (only with QZ_LIVE_AI=1: it needs a local model and takes minutes): one-click generation reads "Skewing." while it runs.
   if (process.env.QZ_LIVE_AI === '1') {
-    await section('bank'); await waitFor("!!document.querySelector('[data-qz=\"ai-quick\"]') && !document.querySelector('[data-qz=\"ai-quick\"]').disabled", 'Generate questions enabled');
+    await section('bank'); await waitFor("!!document.querySelector('[data-qz=\"fill\"]') && !document.querySelector('[data-qz=\"fill\"]').disabled", 'Make questions enabled');
     const before = await evaluate(`window.learningData.questionsList({ subjectId: ${q(subjectId)} }).then(l => l.length)`);
     const t0 = Date.now();
-    await click('[data-qz="ai-quick"]');
+    await click('[data-qz="fill"]');
     await waitFor("/^Skewing\.{1,3}$/.test(document.querySelector('[data-qz-gen-label]').textContent)", 'the button reads Skewing.');
     const a1 = await evaluate("document.querySelector('[data-qz-gen-label]').textContent"); await sleep(500);
     const a2 = await evaluate("document.querySelector('[data-qz-gen-label]').textContent");

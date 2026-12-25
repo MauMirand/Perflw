@@ -14,7 +14,8 @@ const mastery = require('./mastery-model');
 const exam = require('./exam-model');
 const insight = require('./learning-insight');
 const templates = require('./question-templates');
-const { registerRounds, retireBroken } = require('./learning-round-ipc');
+const { registerRounds } = require('./learning-round-ipc');
+const { createSupply } = require('./question-supply');
 const { registerLessons } = require('./lesson-ipc');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -65,6 +66,7 @@ const totals = assessment => assessment.items.reduce((t, i) => ({
 
 function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, analysisOf = null, textOf = null, coach = null, now = () => Date.now() }) {
   const store = () => workspace.learningStore();
+  const supply = createSupply({ store, workspace, analysisOf });
   const on = (channel, keys, work) => handle(channel, arg => {
     const user = requireUser();
     return work(user.id, pick(arg, keys, channel));
@@ -107,22 +109,17 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
       try { return store().saveQuestion(u, { question: { ...q, prompt } }); } catch { return q; }
     });
   }
-  on('questions:list', ['subjectId', 'topicId', 'status', 'review'], (u, a) => { retireBroken(store(), u, a.subjectId); return repairPlaceNames(u, store().listQuestions(u, a)); });
+  on('questions:list', ['subjectId', 'topicId', 'status', 'review'], (u, a) => { supply.refresh(u, a.subjectId); return repairPlaceNames(u, store().listQuestions(u, a)); });
   on('questions:save', ['question'], (u, a) => store().saveQuestion(u, a));
   on('questions:retire', ['questionId'], (u, a) => store().retireQuestion(u, a));
   /* A question made from a file (ADR-015) is retired instead of deleted; otherwise the next round would make it again. */
   on('questions:delete', ['questionId'], (u, a) => (String(a.questionId).startsWith('mk-') ? { ...store().retireQuestion(u, a), deleted: true } : store().deleteQuestion(u, a)));
-  /* Template drafts from the analysed files (spec §4.8.2). Nothing is stored; the student accepts the ones they want. */
-  on('questions:templates', ['subjectId'], (u, a) => {
-    const subject = store().listQuestions(u, { subjectId: a.subjectId }) && a.subjectId; // ownership check through the store
-    const rows = workspace.listTopics(u, subject).rows.filter(r => r.kind === 'topic' && r.fileId);
-    const files = {};
-    for (const fileId of new Set(rows.map(r => r.fileId))) {
-      try { const analysis = analysisOf ? analysisOf(u, fileId) : null; if (analysis && analysis.status === 'ready') files[fileId] = analysis; } catch { /* a file that cannot be read gives no drafts */ }
-    }
-    const taken = new Set(store().listQuestions(u, { subjectId: subject }).map(q => q.id));
-    const drafts = templates.templateQuestions({ subjectId: subject, topics: rows.map(r => ({ id: r.id, title: r.title, fileId: r.fileId })), files }).filter(d => !taken.has(d.id));
-    return { drafts, analysed: Object.keys(files).length, files: new Set(rows.map(r => r.fileId)).size };
+  /* What the files can still give (question-maker.js). Nothing is stored; the student accepts the ones they want. */
+  on('questions:templates', ['subjectId'], (u, a) => supply.drafts(u, a.subjectId));
+  /* The one button of the bank: makes what the topics' skills and the final exam still lack (question-supply.js, ADR-021). */
+  on('questions:fill', ['subjectId', 'topicId'], (u, a) => {
+    const out = supply.fill(u, a); // the AI writer can also work from the student's notes on a topic
+    return { ...out, left: out.left.map(t => ({ ...t, notes: noteSections(u, a.subjectId, t.topicId).length > 0 })) };
   });
 
   // ───────── choosing the questions of an assessment (shared by create and the exam preview)
@@ -202,7 +199,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
       const row = rows.find(x => String(x.id) === topicId) || {};
       let missingSections = [];
       if (row.fileId && analysisOf) {
-        try { const analysis = analysisOf(u, row.fileId); if (analysis && analysis.status === 'ready') missingSections = templates.sectionsOf({ id: topicId, title: row.title }, analysis).map(x => x.title).filter(title => !sections.has(`${row.fileId}\u0000${String(title).toLowerCase()}`)); } catch { /* an unreadable file adds no requirement */ }
+        try { const analysis = analysisOf(u, row.fileId); if (analysis && analysis.status === 'ready') missingSections = templates.sectionsOf(templates.topicOf(row, rows), analysis).map(x => x.title).filter(title => !sections.has(`${row.fileId}\u0000${String(title).toLowerCase()}`)); } catch { /* an unreadable file adds no requirement */ }
       }
       const notes = a.journeyId ? s.listMaterials(u, { journeyId: a.journeyId, topicId, kind: 'targeted_note' }) : [];
       out.push({ topicId, title: row.title || '', percent: Math.round((r.score / r.max) * 1000) / 10, missingSections, missingNotes: notes.filter(n => !materials.has(n.id)).map(n => ({ id: n.id, title: n.title })) });
@@ -413,9 +410,9 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
   // ───────── AI helpers (optional, ADR-007): questions drafted from the student's own file, and provisional grades of written answers
   const needCoach = () => coach || fail('AI is not available in this build.');
   const sectionsFor = (u, subjectId, topicId) => {
-    const row = workspace.listTopics(u, subjectId).rows.find(r => String(r.id) === String(topicId));
+    const { rows } = workspace.listTopics(u, subjectId); const row = rows.find(r => String(r.id) === String(topicId));
     if (!row || !row.fileId || !analysisOf) return { row, sections: [] };
-    try { const analysis = analysisOf(u, row.fileId); return { row, sections: analysis && analysis.status === 'ready' ? templates.sectionsOf({ id: row.id, title: row.title }, analysis) : [] }; } catch { return { row, sections: [] }; }
+    try { const analysis = analysisOf(u, row.fileId); return { row, sections: analysis && analysis.status === 'ready' ? templates.sectionsOf(templates.topicOf(row, rows), analysis) : [] }; } catch { return { row, sections: [] }; }
   };
   on('ai:status', [], async u => (coach ? coach.status(u) : { available: false, reason: 'AI is not available in this build.' }));
   on('questions:generate', ['subjectId', 'topicId', 'types', 'dimensions', 'count'], async (u, a) => {
@@ -615,7 +612,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     });
   }
   const lessons = dataDir && textOf ? registerLessons({ on, workspace, textOf, coach, dataDir, now }) : null;
-  registerRounds({ on, store, workspace, sectionsFor, analysisOf, lessons, coach, topicLevels, updateReviews, moveTo, present, now, today, lines: { prompt: promptLine, answer: answerLine, correct: correctLine } });
+  registerRounds({ on, store, workspace, sectionsFor, supply, lessons, coach, topicLevels, updateReviews, moveTo, present, now, today, lines: { prompt: promptLine, answer: answerLine, correct: correctLine } });
   on('mastery:journey', ['journeyId'], (u, a) => {
     const journey = store().getJourney(u, a);
     return { journeyId: journey.id, cycle: journey.cycle, topics: topicLevels(u, journey) };

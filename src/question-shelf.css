@@ -1,0 +1,27 @@
+/* How well the question bank is filled (question-shelf.js, ADR-021): a small card stands in a slot for every question. */
+.qs-slots { display: inline-flex; gap: 4px; }
+.qs-slots i, .qs-key i { width: 11px; height: 15px; box-sizing: border-box; border: 1.5px dashed rgb(from var(--muted) r g b / .55); border-radius: 3px; }
+.qs-slots i.on, .qs-key i.on { border: 0; background: var(--tone); } .qs-slots i.wait, .qs-key i.wait { border: 1.5px solid var(--tone); }
+body.moves .qs-slots i.fresh { animation: qsDrop 380ms var(--ease-out) backwards; } @keyframes qsDrop { from { opacity: 0; transform: translateY(-14px); } }
+body.moves .qs-slots i.fresh:nth-child(2) { animation-delay: 70ms; } body.moves .qs-slots i.fresh:nth-child(3) { animation-delay: 140ms; } body.moves .qs-slots i.fresh:nth-child(4) { animation-delay: 210ms; }
+
+/* ── The panel of the Question bank ── */
+.qs-panel { margin: 0 0 18px; border-radius: 18px; background: var(--card); }
+.qs-panel summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 22px; border-radius: 18px; cursor: pointer; list-style: none; font-size: 14.5px; }
+.qs-panel summary::-webkit-details-marker { display: none; }
+.qs-panel summary::after { content: ''; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 0; border: solid var(--muted); border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); transition: transform 180ms var(--ease-out); }
+.qs-panel[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+.qs-panel summary:hover::after { border-color: var(--text); }
+.qs-table { max-height: 262px; padding: 0 12px 0 22px; overflow-y: auto; }
+.qs-row { display: grid; grid-template-columns: minmax(120px, 1.5fr) repeat(4, minmax(0, 1fr)); gap: 6px; align-items: center; min-height: 44px; }
+.qs-heads { position: sticky; top: 0; z-index: 1; min-height: 28px; background: var(--card); color: var(--muted); font-size: 13px; } .qs-heads span { padding-left: 12px; }
+.qs-topic { overflow: hidden; font-size: 14.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.qs-cell { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; min-width: 0; height: 38px; padding: 0 12px; border-radius: 10px; cursor: pointer; transition: background 140ms ease; }
+.qs-cell:hover { background: var(--raised); } .qs-cell.on { background: var(--chip); } .qs-cell:focus-visible { outline: 2px solid var(--focus, var(--text)); outline-offset: -2px; }
+.qs-n { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; } .qs-cell.short .qs-n { color: var(--text); font-weight: 600; }
+.qs-key { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; padding: 10px 22px 18px; color: var(--muted); font-size: 13px; }
+.qs-key span { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ── The same slots under the rings of Benchmarks ── */
+.bm-bank { margin-top: 9px; } .bm-bank .qs-slots { display: flex; }
+.bm-lack { display: grid; justify-items: center; gap: 8px; margin-top: 12px; text-align: center; } .bm-lack p { max-width: 36ch; color: var(--muted); font-size: 13.5px; line-height: 1.45; text-wrap: balance; }

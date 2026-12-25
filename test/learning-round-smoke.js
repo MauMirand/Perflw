@@ -267,10 +267,13 @@ async function run() {
   step('the Question Writer adds questions to a topic');
 
   // Sprint: a clock, no footer to press, and the own best to beat.
+  const all = new Map(); for (const x of await evaluate("window.learningData.subjects('study').then(s => window.learningData.questionsList({ subjectId: s[0].id }))")) { // at least the first answer is right
+    if (x.type === 'choice') all.set(x.prompt.replace(/_{3,}/, '\u00a0'), x.payload.options.find(o => o.id === x.payload.correct[0]).text); if (x.type === 'truefalse') all.set(x.payload.statement, x.payload.correct ? 'True' : 'False');
+  }
   await click('.ln-page-head [data-ln="sprint"]'); await waitFor("/^060 s$/.test(document.querySelector('[data-lr-count]')?.textContent || '')", 'the clock starts at 60 s');
-  for (let i = 0; i < 3; i += 1) { await evaluate("window.__card = document.querySelector('[data-lr-card]')"); await answer(known); await waitFor("document.querySelector('[data-lr-card]') !== window.__card", 'the next question comes by itself'); }
+  for (let i = 0; i < 3; i += 1) { await evaluate("window.__card = document.querySelector('[data-lr-card]')"); await answer(i ? known : all); await waitFor("document.querySelector('[data-lr-card]') !== window.__card", 'the next question comes by itself'); }
   await shot('7-sprint'); await key('Escape'); await waitFor("/^\\d right in \\d+ seconds$/.test(document.querySelector('.lr-final h1')?.textContent || '')", 'the sprint says how many');
-  assert.match(await text('.lr-sub'), /first sprint/); await click('.lr-foot [data-lr="close"]'); await waitFor("!!document.querySelector('.lp-card')", 'back'); await still();
+  assert.match(await text('.lr-final h1'), /^[1-3] right/); assert.match(await text('.lr-sub'), /first sprint/); await click('.lr-foot [data-lr="close"]'); await waitFor("!!document.querySelector('.lp-card')", 'back'); await still();
   step('a sprint against the clock');
 
   // The Learning page and Today lead into the same round.
@@ -304,6 +307,20 @@ async function run() {
   await sleep(200); const calm = await float(); await sleep(600); assert.deepEqual(await float(), calm, 'with Reduce motion they stand still'); assert.equal((await evaluate('window.PerflwDrift.state()')).running, false);
   await click('[data-ln="wall"]'); await waitFor("!!document.querySelector('.bricks.done') && !document.querySelector('.bk.falling')", 'only the finished wall'); await key('Enter'); await waitFor("!document.querySelector('.bricks')", 'and closed');
   step('the wall again, the shapes and sounds where they belong, and Reduce motion');
+
+  // Benchmarks says what a topic lacks; one button makes it from the file, then the writer covers the rest.
+  await cdp('Emulation.setEmulatedMedia', { features: [] }); await click('[data-ln-subject][aria-label^="Genetics notes"]'); await waitFor("!!document.querySelector('.ln-page-head [data-ln=benchmarks]')", 'its subject'); await still(); await click('.ln-page-head [data-ln="benchmarks"]'); await waitFor("document.querySelectorAll('.bm-one .qs-slots').length === 4", 'the slots of the four skills'); await still();
+  await click('.qz-sections [data-qz="bank"]'); await waitFor("!!document.querySelector('.qs-panel')", 'the bank by topic and skill'); await still();
+  // Half of the topic is thrown away first, so that there is something to fill.
+  await evaluate("window.learningData.subjects('study').then(s => window.learningData.questionsList({ subjectId: s[0].id })).then(all => Promise.all(all.filter(x => x.dimension !== 'recognition').map(x => window.learningData.questionsRetire({ questionId: x.id }))))");
+  await click('.qz-sections [data-qz="home"]'); await waitFor("/still needs .* questions?\\.$/.test(document.querySelector('.bm-lack p')?.textContent || '')", 'Benchmarks says what is missing'); await still(); await shot('6-lacks'); await click('.qz-sections [data-qz="bank"]'); await waitFor("!!document.querySelector('.qs-panel[open]')", 'open while something is missing'); await still();
+  const ready = () => count('.qs-slots .on'); const before = await ready(); const lot = (await questions()).own; await click('.qz-top-actions [data-qz="fill"]');
+  await waitFor("!!document.querySelector('.qz-gen-done') && !document.querySelector('.qz-gen.running')", 'the bank is filled', 60000); await still(); await shot('6-bank');
+  assert.match(await text('.qz-gen-done'), /^\d+ new questions from your files\./); assert.ok(await ready() > before && (await questions()).own > lot, 'more slots are filled'); assert.equal(await count('.qs-panel[open]'), 1, 'the panel stays open');
+  assert.equal(await evaluate("window.learningData.subjects('study').then(s => window.learningData.questionsList({ subjectId: s[0].id })).then(all => all.some(x => x.origin === 'generated' && x.review === 'approved'))"), false, 'what the model wrote waits for the student');
+  await click('.back-btn[data-qz="collapse"]'); await waitFor("!!document.querySelector('.lp-card')", 'back to the path'); await still();
+  step('one button fills the question bank by topic and skill');
+
   assert.deepEqual(pageErrors, [], 'no page errors'); assert.deepEqual(outside, [], 'nothing left the computer');
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.toast.error')].map(t => t.textContent)"), [], 'no error toasts');
 }

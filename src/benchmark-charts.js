@@ -40,10 +40,10 @@
   }
 
   /* The four skills of one topic as rings. A mark on the ring says what Proficient needs, a dot what the pre-test was. */
-  function skillRings(topic) {
+  function skillRings(topic, bank = () => null) { // bank(skill) → { html, text }: how many questions there are to ask
     const turn = v => Math.round(v * 3.6 * 10) / 10; const ring = '<circle cx="50" cy="50" r="42"';
     return `<ul class="bm-rings">${BM.skills(topic).map(s => `<li class="bm-ring-of" data-skill="${s.name}"><span class="bm-round"><svg viewBox="0 0 100 100" aria-hidden="true">${ring} class="rest"/>${s.now ? `${ring} class="now" pathLength="100" stroke-dasharray="${s.now} 100" data-ring="${s.now}"/>` : ''}${s.need == null ? '' : `<path class="need" d="M50 1v15" transform="rotate(${turn(s.need)} 50 50)"/>`}${s.before == null || !s.now ? '' : `<circle class="was" cx="50" cy="8" r="4.5" transform="rotate(${turn(s.before)} 50 50)"/>`}</svg><b class="bm-num">${s.now == null ? '<span class="sr-only">No score</span>' : `${s.now}%`}</b></span>
-      <span class="bm-skill-name">${s.label}</span><span class="bm-note">${esc(s.text)}${s.before == null ? '' : `<span class="sr-only">. Pre-test: ${s.before}%</span>`}</span></li>`).join('')}</ul>${ringLegend}`;
+      <span class="bm-skill-name">${s.label}</span><span class="bm-note">${esc(s.text)}${s.before == null ? '' : `<span class="sr-only">. Pre-test: ${s.before}%</span>`}</span>${(b => (b ? `<span class="bm-bank" title="${esc(b.text)} in your bank">${b.html}<span class="sr-only">. ${esc(b.text)} in your bank</span></span>` : ''))(bank(s.name))}</li>`).join('')}</ul>${ringLegend}`;
   }
   const ringLegend = '<p class="bm-legend" aria-hidden="true"><span><i class="k-need"></i>Needed for Proficient</span><span><i class="k-was"></i>Pre-test</span></p>';
   /* What the final exam still needs, as a wall: a brick for each approved question. At most 60 bricks, so one can stand for several. */

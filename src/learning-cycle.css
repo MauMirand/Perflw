@@ -342,7 +342,7 @@ body.moves {
 .btn.qz-gen.running:disabled { opacity: 1; cursor: progress; }
 .qz-gen-spark { position: absolute; inset: 0; pointer-events: none; }
 .qz-gen-status { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
-.qz-gen-done { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 0 0 24px; padding: 14px 16px 14px 20px; border-radius: 12px; background: var(--right-bg); font-size: 14px; }
+.qz-gen-done { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 0 0 24px; padding: 14px 16px 14px 20px; border-radius: 12px; background: var(--card); font-size: 14px; }
 @keyframes qz-gen-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 body.moves .qz-gen.running .qz-gen-spark { background: linear-gradient(100deg, transparent 20%, rgb(from var(--ink) r g b / .22) 50%, transparent 80%); animation: qz-gen-sweep 1.3s ease-in-out infinite; }
 /* Notes of a running study session, in the side panel of the study page. */
