@@ -2279,6 +2279,17 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
   other languages than English get fewer pictures.
 - **Choices of ours the owner may change:** pictures are on from the start; which movement goes with which kind of sentence.
 
+### HO-064 — Claude: `feature/black-redesign` merged into `main`
+
+**Date:** 2026-12-25 · **Status:** INTEGRATED as `cc265e6` on the owner's word ("merge") · not reviewed by a second agent
+
+- **What:** HO-053 to HO-063, 60 commits, no conflicts. `main` was still `76c2055`, so the merged files are the files of the branch (`6f610e6`).
+- **Checks on those files (Linux container):** `npm test` 478/478, `test:electron`, `test:rounds`, `test:ml1`, `test:projects`, `test:calendar`,
+  `test:startup`, `test:learning` and `test:pdf` passed. On the owner's computer: `npm test` 478/478. Not run: `test:automation`, which needs Ollama.
+- **Data:** the first start moves the workspace database to version 4 and keeps a copy (`workspace.sqlite.bak-v<old>-<date>`). An older
+  build refuses the new file, so going back means putting that copy back.
+- **To undo:** `git revert -m 1 cc265e6`.
+
 ---
 
 ## 5. Review Decision Definitions
