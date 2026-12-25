@@ -150,6 +150,12 @@ instruction.
    `PerflwSound.play(name)` and `PerflwBricks.play({ days, streak, tone, fall })`. Something that never ends must stop when it is covered,
    hidden or behind another window, and moves with `transform` only. A new sound is notes in `sound-model.js`, not a file. Never open an
    `AudioContext` in the page: it stops the window for half a second on a busy computer. Test windows are muted in `main.js`.
+17. **A lesson is made each time, only the student's place is kept (ADR-018).** `lesson-maker.js` (pure) turns the text of a file
+   (`sectionText` in `learning-intel.js`) into parts and pages; the same file gives the same pages and the same keys. `lesson-ipc.js`
+   keeps what the maker cannot know (parts read, page, plain words by a model) in
+   `learning-files/<account>/lessons/<subjectId>.json`. Every sentence on a page is the file's own, except the block "In plain words",
+   which names the model. Reading writes no answers, so it moves no level, no review and no day. `learning-lesson.js` and
+   `learning-round.js` have the same interface, and `player()` in `learning.js` says which of the two is on the screen.
 
 ## 5. Multi-agent workflow
 

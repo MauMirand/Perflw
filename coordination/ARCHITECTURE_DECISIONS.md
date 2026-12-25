@@ -512,6 +512,32 @@ placement and a word appear 'You built this brick by brick' just a clean minimal
 
 **Consequences:** days are counted over ten years of answers in place of 400 days.
 
+### ADR-018 — A file becomes a lesson: short pages to learn from, before the round asks
+
+**Status:** Accepted by the owner's request of 2026-12-25 · **Branch:** `feature/black-redesign` · **Task:** PF-036
+
+**Owner's words:** "I was thinking of the study area to be something we could upload a topic and it turns into a learn-able page like similar
+to this one, but ofc the format is ours I just want ours to feel like a real learning app for the learning page feature". Two study apps of
+the owner (law and color) came with it as examples of the feel.
+
+**Decision**
+- *Learn* comes before *Play*. A new topic with a file offers its lesson first, then a round about the part that was read, then the next
+  part. A topic that was played before stays as it was; its lesson can be opened at any time.
+- The pages are made without a model, from the file's own sentences (`lesson-maker.js`). So a lesson works offline, opens at once, and says
+  nothing that is not in the file. What a sentence is (a meaning, a reason, steps, an example, a warning) decides how the page looks.
+- One idea on a page, a small game after every two or three ideas, never two quick games in a row, "say it back" at the end. A part has at
+  most seven ideas; the maker aims at five.
+- Nothing in a lesson is counted: a wrong tap says so and the student goes on. Levels, reviews, days and bricks come from rounds only.
+- When a model is on, the Subject Assistant adds "In plain words" under the file's own words, with its name. It is asked for the idea on
+  the screen and one ahead, checked in code (no new numbers, words in common with the text), and kept.
+- The design is Perflw's own (colors of the subject, round player's frame, tokens of all five themes). Nothing was copied from the examples.
+
+**Alternatives:** pages written by a model (needs a model, slow on the owner's computer, can say wrong things); one long scrolling page
+(the owner's examples show one step at a time).
+
+**Consequences:** a file that is only pictures has no lesson and says so. How good a page is depends on how the file is written: a list of
+key words gives lists, whole sentences give explanations.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

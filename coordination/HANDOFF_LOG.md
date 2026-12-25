@@ -2231,6 +2231,28 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Not checked:** how the sounds are heard on real speakers, `test:automation` (needs Ollama).
 - **Choices of ours the owner may change:** shapes only in Learning; bricks count days with learning and stay after a missed day.
 
+### HO-062 — Claude: lessons, a file as short pages to learn from (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-061 on the same branch
+
+- **Owner request:** "upload a topic and it turns into a learn-able page [...] feel like a real learning app" (PF-036, ADR-018). The owner
+  said of the work up to `f89e72d`: "everything looks good".
+- **New:** `lesson-maker.js` (pages from a file, pure), `lesson-ipc.js` (place, parts, plain words), `learning-lesson.js` and
+  `learning-lesson.css` (player), `lesson-games.js` (seven games). Channels `lesson:open`, `lesson:seen`, `lesson:done`, `lesson:plain`.
+- **Changed:** `learning-intel.js` gives the text of a file in sections (`sectionText`); `question-maker.js` is stricter about what counts
+  as a meaning ("Metals are malleable because ..." was taken for one), which also makes better questions; `round:start` takes a `part`;
+  `nextUp` can say `learn`; `learning-coach.js` has `plainWords`. No migration, no new dependency.
+- **Speed (`npm run bench:speed`, Linux container, no graphics card):** a lesson opens in 56 ms, a page turns in 5 to 8 ms, no frame over
+  34 ms. The maker needs 20 to 66 ms for the seven test files.
+- **Tests:** new `test/lesson-maker.test.js` (every sentence on a page is in the file) and `test/lesson-ipc.test.js`; `test:rounds` goes through
+  a whole lesson, closes it in the middle, plays its games and then the round about it.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 467/467. `test:electron`, `test:rounds`, `test:projects`,
+  `test:calendar`, `test:startup`, `test:ml1`, `test:learning` and `test:pdf` PASS. `test:electron` failed once ("a click that lands while the
+  page still moves is not lost", Today, not touched here) while two other suites ran, and passed when run again. Lessons were looked at in all
+  five themes, at 1440 × 900 and 960 × 620, with eight files.
+- **Not checked:** plain words by a real model (a stand-in model was used); lessons from very long books.
+- **Choices of ours the owner may change:** Learn comes before Play for a new topic; at most seven ideas in a part; nothing in a lesson counts.
+
 ---
 
 ## 5. Review Decision Definitions
