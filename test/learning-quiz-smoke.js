@@ -584,7 +584,7 @@ main().then(() => 0, async error => { console.error(`FAIL: ${error.message}`); t
       const { DatabaseSync } = require('node:sqlite');
       db = new DatabaseSync(path.join(root, 'workspace.sqlite'), { readOnly: true });
       const one = sql => db.prepare(sql).get();
-      assert.equal(one('PRAGMA user_version').user_version, 2, 'workspace is at migration 2');
+      assert.equal(one('PRAGMA user_version').user_version, 3, 'workspace is at migration 3');
       assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [], 'no broken foreign key');
       assert.equal(one('SELECT count(*) AS n FROM active_timers').n, 0, 'no ghost timer');
       assert.equal(one('SELECT count(*) AS n FROM learning_sessions WHERE ended_at IS NULL').n, 0, 'every study session is ended');
@@ -593,7 +593,7 @@ main().then(() => 0, async error => { console.error(`FAIL: ${error.message}`); t
       assert.equal(one("SELECT count(*) AS n FROM focus_entries WHERE source='learning'").n, 1, 'exactly one focus entry from the study session');
       const stray = []; (function walk(dir) { for (const name of fs.readdirSync(dir)) { const f = path.join(dir, name); if (fs.statSync(f).isDirectory()) walk(f); else if (/\.tmp/.test(name)) stray.push(f); } })(root);
       assert.deepEqual(stray, [], 'no temp file left in the data folder');
-      console.log('PASS invariants: migration 2, no broken keys, no ghost timer, sessions ended, one learning focus entry, no temp files');
+      console.log('PASS invariants: migration 3, no broken keys, no ghost timer, sessions ended, one learning focus entry, no temp files');
     } catch (error) { console.error(`FAIL: ${error.message}`); finalCode = 1; } finally { if (db) db.close(); }
   }
   fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });

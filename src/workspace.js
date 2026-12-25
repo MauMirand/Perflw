@@ -197,7 +197,11 @@ function workspaceSchemaV1(db) {
   createConnectionSchema(db);
 }
 
-const WORKSPACE_MIGRATIONS = Object.freeze([{ version: 1, up: workspaceSchemaV1 }, { version: 2, up: require('./learning-schema').learningSchemaV2 }]);
+/* Migration 3 (ADR-013): when work on a task began. It makes the "Doing" column of a project's board. */
+function taskStartedV3(db) { db.exec('ALTER TABLE tasks ADD COLUMN started_at TEXT'); }
+
+const WORKSPACE_MIGRATIONS = Object.freeze([{ version: 1, up: workspaceSchemaV1 },
+  { version: 2, up: require('./learning-schema').learningSchemaV2 }, { version: 3, up: taskStartedV3 }]);
 
 function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -834,6 +838,15 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
       .run(completed ? now() : null,recordId,userId);
     if (!result.changes) fail('Record not found.');
   }
+  /* The board of a project: To do, Doing and Done. A task keeps the moment it was started when it is done. */
+  function setTaskStage(userId, taskId, stage) {
+    if (!['todo','doing','done'].includes(stage)) fail('Choose To do, Doing or Done.');
+    const at = now();
+    const result = stage === 'done' ? db.prepare('UPDATE tasks SET completed_at=COALESCE(completed_at,?) WHERE id=? AND user_id=?').run(at,taskId,userId)
+      : stage === 'doing' ? db.prepare('UPDATE tasks SET completed_at=NULL,started_at=COALESCE(started_at,?) WHERE id=? AND user_id=?').run(at,taskId,userId)
+        : db.prepare('UPDATE tasks SET completed_at=NULL,started_at=NULL WHERE id=? AND user_id=?').run(taskId,userId);
+    if (!result.changes) fail('Task not found.');
+  }
   const PLANNER_KINDS = ['plan','whim','routine','activity','learning'];
   const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
   const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -925,7 +938,7 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
   }
   return { setChatCategory,createProject,updateProject,archiveProject,deleteProject,getProjectPage,saveProjectPage,adoptLegacyProjects,deleteMilestone,createGoal,createTask,updateTask,deleteTask,createEvent,updateEvent,deleteEvent,createMilestone,createFocusEntry,createManualFocusEntry,editFocusEntry,activeTimer,startTimer,pauseTimer,resumeTimer,stopTimer,stopTimerAt,switchTimer,
     listProjects,listProjectData,listProjectTaskCandidates,listTasks,listEvents,listFocus,listMilestones,
-    setCompleted,listChats,createChat,renameChat,archiveChat,deleteChat,
+    setCompleted,setTaskStage,listChats,createChat,renameChat,archiveChat,deleteChat,
     listPlannerItems,createPlannerItem,updatePlannerItem,deletePlannerItem,
     listSubjects,getSubject,createSubject,updateSubject,deleteSubject,
     listTopics,addTopic,importTopics,renameTopic,saveTopicOrder,deleteTopics,topicFileText,topicFile,setFilePreview,setTopicPagesFromOutline,
