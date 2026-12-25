@@ -412,6 +412,27 @@ Do not implement major proposed changes until they are approved.
 - **Consequences**: text fields inside a block (code, table cells, body of a toggle) stay plain. Links lead to the web, a project or a
   subject only. A list has five levels at most.
 
+### ADR-014 — Every change on the calendar is one step that can be undone; repeating schedules are ordinary rows
+
+**Date:** 2026-12-25 · **Status:** Direction ACCEPTED (owner, 2026-12-25: "make calendar more functional flexible, move-able and drag-able schedule to move it or create"); implementation SUBMITTED, not reviewed · **Author:** Claude · **Related:** HO-059, PF-028, PF-029
+
+- **Context**: schedules could be drawn and edited in a panel, but not moved. Dragging is quick, so it also goes wrong quickly, and a
+  question before every change would take that speed away.
+- **Decision, steps**: every change is `{ put, remove }`. The screen changes at once, one transaction stores it
+  (`workspace:saveEvents`), and its opposite goes into a history for Ctrl+Z. Deleting no longer asks; its message has *Undo*. If
+  saving fails, the screen goes back and says why.
+- **Decision, repeating**: a schedule that repeats is stored as one row for every time, up to 200, with a common `events.series_id`
+  (migration 4). A change is for one row; the message or the panel extends it to the later ones or to all.
+- **Decision, dragging**: pointer events and no drag library. What is held is drawn once for each frame and nothing is saved before
+  the drop.
+- **Alternatives**: a stored rule with exceptions (RFC 5545) needs a second way to read events in Today, the project page, the
+  learning schedule and the free times, for schedules that rarely pass 200 times; a calendar library brings its own look and
+  storage; asking "this one or all?" in the middle of every drag.
+- **Compatibility**: older versions of the app refuse a database at version 4. The backup `workspace.sqlite.bak-v3-…` is made before
+  the change. `events.theme` can now be `tone-1` to `tone-8`, a color that was picked by hand.
+- **Consequences**: a repeating schedule always has an end date. The undo history ends when the app closes. A study session that was
+  deleted by mistake gets its link to the subject back only in the same run of the app.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

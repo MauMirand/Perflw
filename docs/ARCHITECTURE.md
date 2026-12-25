@@ -53,7 +53,8 @@ strict CSP in `index.html`, external links only via `shell.openExternal` after U
   subset of old columns) reaches the same shape. Workspace v1 includes the tables of the automation modules
   (`createAutomationSchema`, `createSessionSchema`, `createConnectionSchema`); their store constructors no
   longer run DDL. A new schema change is a new numbered migration, never an edit of an applied one. Version 2
-  holds the Learning System tables (LS-005), version 3 adds `tasks.started_at` (ADR-013).
+  holds the Learning System tables (LS-005), version 3 adds `tasks.started_at` (ADR-013), version 4 adds `events.series_id`
+  (ADR-014).
 - **Backup**: before the first pending migration on a file that already has tables, a `VACUUM INTO` copy is
   written next to it as `<file>.bak-v<from>-<timestamp>` (written as `.tmp`, checked with `quick_check`, then
   renamed); the newest 3 are kept. A failed backup stops the upgrade before any change. The live file is never
@@ -68,6 +69,7 @@ strict CSP in `index.html`, external links only via `shell.openExternal` after U
 | `npm test` | Unit tests over pure modules and the stores (`node --test`) | ~100 s |
 | `npm run test:electron` | Drives the real app through the UI over the DevTools protocol, with screenshots | minutes |
 | `npm run test:projects` | The project page with real keys, mouse, clipboard and a restart | ~15 s |
+| `npm run test:calendar` | The calendar with a real mouse and real keys: dragging, repeating, undo, a restart | ~15 s |
 | `npm run test:learning`, `test:pdf`, `test:automation` | Feature smoke runs | varies |
 | `bench:*`, `diag:*` | Quality benchmarks, not pass/fail gates | varies |
 
@@ -126,6 +128,13 @@ instruction.
    goes through `change()` or `structural()` in `projects.js`, which feed the one undo history and the saving. Foreign HTML is only
    read in an inert document (`MD.ready()` and `MD.fromHtml()`) and never put into the page.
    A page of more than 60 blocks is written in parts when it opens; `blockEl()` and any key or press complete it first.
+13. **A change on the calendar is one step (ADR-014).** It goes through `save()` in `calendar-edit.js` as `{ put, remove }`: the screen
+   changes at once, `workspace:saveEvents` stores it in one transaction, and the opposite step goes into the undo history. Nothing
+   else writes `events` from the calendar. Rules about times are in `calendar-model.js`. While something is carried
+   (`PerflwCalendarDrag.active()`) nothing may paint Today again.
+14. **The sidebar only slides (`src/sidebar.js`).** `.sidebar` is the room it takes; what is seen is `.side-clip`, moved with a
+   transform. The page gets its new width once and its parts slide from where they were. Only what is outside `.side-clip` may be a
+   drag region of the window, because such a region is not cut off with it.
 
 ## 5. Multi-agent workflow
 

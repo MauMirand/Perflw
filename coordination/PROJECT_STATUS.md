@@ -59,7 +59,7 @@ prototype stage. In the code, package, README, data folder and GitHub repo it is
 
 ---
 
-> **Update 2026-12-25:** the table above is the audit of 2026-11-23. Branch `feature/black-redesign` (HO-053 to HO-058) waits for a
+> **Update 2026-12-25:** the table above is the audit of 2026-11-23. Branch `feature/black-redesign` (HO-053 to HO-059) waits for a
 > review and the owner's decision to merge. It changes the UI/UX row (one menu, new look, one page for time, color themes, new logo, faster pages, new project page; ADR-009 to ADR-013) and moves the workspace database to version 3. `main` is still `76c2055`.
 
 ## 3. Current Milestones
@@ -214,6 +214,7 @@ large libraries, packaging and installer, the behavior of the Office PDF-convers
 | 2026-12-23 | Bug check, fixes and interaction motion, submitted on a branch, not merged | HANDOFF_LOG HO-053 |
 | 2026-12-23 | Combined black design in the whole app, submitted on a branch, not merged | HANDOFF_LOG HO-054; ADR-009 |
 | 2026-12-25 | New project page (writing, board, timeline, free times, templates), submitted on a branch, not merged | HANDOFF_LOG HO-058; ADR-013 |
+| 2026-12-25 | Calendar with dragging, repeating schedules and undo, and a new sidebar, submitted on a branch, not merged | HANDOFF_LOG HO-059; ADR-014 |
 
 ---
 

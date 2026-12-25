@@ -2122,6 +2122,33 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **To know before merging:** the workspace database moves to version 3. An older build then refuses it; the backup made before the
   change is `workspace.sqlite.bak-v2-<date>`.
 
+### HO-059 — Claude: a calendar that can be moved, and the sidebar (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-058 on the same branch
+
+- **Owner requests:** "make calendar more functional flexible, move-able and drag-able schedule to move it or create or anything you
+  think the uses does" (PF-028, ADR-014) and "better toggle sidebar" (PF-029).
+- **Calendar:** what it can do is one table in `docs/PERFLW_CALENDAR.md`. New files: `calendar-model.js`, `calendar-edit.js`,
+  `calendar-drag.js`, `calendar.css`. New channel `workspace:saveEvents`, new column `events.series_id` (migration 4). The panel has
+  the name, the time and the repetition; notes and type are behind *Add details*. The default cover picture of the panel is gone,
+  and with it `assets/schedule-cover.svg`.
+- **Sidebar:** `src/sidebar.js`. Closed, it is the same list cut off after its icons, so the button and the icons do not move.
+  Resting on the button shows it over the page. The edge is pulled to resize (200 to 360 px) or to close, and clicked to toggle. The
+  name of the app moved to the title bar. Opening and closing changes the page once and then only slides it.
+- **Errors fixed on the way:** a schedule made on another page did not appear on Today until the app was opened again. Moving the
+  start of a schedule in the panel left its end behind.
+- **Speed (`npm run bench:speed`, Linux container):** the bench has three new steps. The sidebar closes 8 ms and opens 14 ms after the
+  click, longest frame 19 ms. Carrying a schedule over the week for two seconds has no frame over 34 ms.
+- **Tests:** new `test/calendar.test.js` and `npm run test:calendar` (`test/calendar-smoke.js`, real mouse and keys, and a restart).
+  `test/electron-smoke.js` checks the menu of a schedule, Undo, and the sidebar with its edge.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 406/406. `test:electron`, `test:calendar`,
+  `test:projects`, `test:startup`, `test:pdf`, `test:learning` and `test:ml1` PASS. `test:learning` failed once because it ran beside `test:pdf` and both use the same port for their stand-in model; alone it passes.
+  Every button of Today, Settings, Projects, Chat and Automate pressed without an error. Contrast checked in all five themes, also for
+  the menu, the panel, what is being dragged and the sidebar. Looked at in the smallest window (960 × 620).
+- **Not done:** `test:automation` was not run (needs Ollama). No all-day schedules, reminders, or import and export of calendar files.
+- **To know before merging:** the workspace database moves to version 4. An older build then refuses it; the backup made before the
+  change is `workspace.sqlite.bak-v3-<date>`.
+
 ---
 
 ## 5. Review Decision Definitions
