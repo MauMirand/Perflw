@@ -2358,6 +2358,22 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Checks (Linux container, Node 22):** `npm test` 522 of 522 before the last three rules, and all again after them. `test:rounds` 14 of 14.
 - **Known limit:** questions the AI wrote before (`coach-17`) stay in the bank until the student refuses them.
 
+### HO-069 — Claude: the study page and the mascots in Learning (branch `feature/study-page`, from `main` `0c5d943`)
+
+**Date:** 2026-12-26 · **Task:** PF-045 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+
+- **Why:** the owner, with a picture of a scanned file on the study page: "we need a cleaner and better ui/ux when it comes to viewing topics", then "we need to
+  include mascots on the study/learning area feature".
+- **What:** ADR-023. New: `sentence-ends.js`, `study-guide.js`, `learning-guide.js` and `.css`. Rebuilt: the viewer in `learning.js`, the panel in `learning-study.js`,
+  zoom and page number in `learning-pdf.js`. A character on the strip of a round (`learning-round.js`), at the next step on the Learning page and on the card of a topic (`learning-path.js`).
+- **Content:** sentences are no longer cut after "Sec.", "No." or "Pres."; no lead-ins as key points; "Explain Overview" asks about an idea of the file;
+  a missed question without a stored answer shows none instead of an empty line. `ANALYSIS_VERSION` 3 has the files read again once.
+- **Checks (Linux container, Node 22):** `npm test` 529 of 529. `test:rounds` 14 and `test:ml1` 30 steps, `test:learning`, `test:pdf` and `test:electron` pass.
+  Changed on purpose: two texts the tests look for, and `test:pdf` now lets a point of a Word file stand one page after its heading.
+- **Speed (demo data, a PDF open):** longest frame 50 ms when a file opens or the panel slides, 67 ms at a zoom step, 17 ms for scrolling, tabs and the menu.
+- **Looked at:** all five themes; 960×620, 1440×900 and 1919×1016; the pictures switched off; keyboard in the topics menu.
+- **Known limits:** not tried on Windows yet. With the panel open, a window under 1000 px shows it over the right part of the file; the button beside "Quiz me" closes it.
+
 ---
 
 ## 5. Review Decision Definitions

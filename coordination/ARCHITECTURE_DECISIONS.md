@@ -648,6 +648,31 @@ about a garden for a file on chemical bonds, some had a wrong key. Answering its
 **Consequences:** fewer application questions, for the file must have an idea or a cause. A small model can still tell a case with a wrong detail, above all in
 chemistry, so these questions keep waiting for the student's check (ADR-007). Understanding questions still are written whole by the model.
 
+### ADR-023 — The study page: the file first, and a character that says one thing at a time
+
+**Status:** Proposed, waits for the owner's word on the merge · **Branch:** `feature/study-page` · **Task:** PF-045
+
+**What was wrong.** The owner asked for "a cleaner and better ui/ux when it comes to viewing topics" and for mascots "on the study/learning area feature".
+A list of one topic took a column of its own, the tools lay on the file, the name of the file stood on the page four times, and the key points
+showed broken sentences ("… as stated in Article II, Sec."), lead-ins without their list and an empty "Correct".
+
+**Decision**
+- **The file has the room.** The topics are a menu under the title. Marking tools, page number and zoom stand in one row under the file. What one seldom
+  needs (name of the file, versions, notes by a model) is in "About this file" at the end of the key points. "Quiz me" is the one primary button.
+- **One message at a time.** `study-guide.js` (pure) picks what the guide says: a question just answered right, a missed question, how the
+  reading is going, the file in short, or a tip. The round character asks and does not know, the tall one explains, as in the lessons (ADR-019).
+- **The characters have a job wherever they stand:** one at the next step on the Learning page and on the card of a topic, one on the strip of a round where it reacts to
+  an answer, both on its last page. They wave once when a page opens and then stand still, answer to a click, and go away with the pictures setting. On narrow
+  windows they leave first.
+- **A key point is a whole thought.** `sentence-ends.js` says where a sentence ends, for the key points and for the question maker. A line that only
+  leads to a list, or ends in the middle, is no key point. Headings in capitals are shown calmly; the stored title stays as it is.
+- **Files are analyzed again once** (`ANALYSIS_VERSION` 3), in the background, when they are opened. Nothing of the student's changes.
+
+**Alternatives:** keep the column of topics and make it narrower (still a column for one line); a character with a speech bubble over the file (covers what is read).
+
+**Consequences:** more moving pictures on more pages, so nothing there may run without end. A Word file has no pages of its own: a key point there carries
+the page of its heading, and the viewer finds the words when they stand on the next one.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.
