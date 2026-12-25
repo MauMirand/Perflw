@@ -20,7 +20,7 @@
      fresh: the character was not there before, so it has no pose to come from. */
   function play(el, moves, { delay = 0, fresh = false } = {}) {
     if (!el) return; const [name, ...rest] = [].concat(moves); const { who, hat, prop } = el.dataset; const from = fresh ? {} : MV.endOf(el.dataset.move);
-    clearTimeout(el.later); el.dataset.move = name; el.innerHTML = MC.svg(who, { ...MV.endOf(name), hat, prop });
+    const drawn = fresh && el.dataset.move === name; clearTimeout(el.later); el.dataset.move = name; if (!drawn) el.innerHTML = MC.svg(who, { ...MV.endOf(name), hat, prop });
     if (MO.reduced()) { if (rest.length) play(el, rest); return; }
     const { ms, parts } = MV.tracks(who, name, from); run(el.firstElementChild, parts, ms, delay); wake(); if (rest.length) el.later = setTimeout(() => { if (el.isConnected) play(el, rest); }, delay + ms + 40);
   }
@@ -51,7 +51,7 @@
   /* rich(text): the text with the words that open their meaning (learning-lesson.js). step: the place on the road. open: the answer to a why is shown. */
   function sayHtml(beat, blocks, { rich, step, open }) {
     const b = blocks[0]; const ask = bubble('ask', `<p>${esc(beat.ask)}</p>`);
-    if (beat.kind === 'plain') return ask + bubble('tell', `<p>${esc(beat.own.plain)}</p>${beat.own.like ? `<p class="more">${esc(beat.own.like)}</p>` : ''}<small>${by(beat.own)}, from your file</small>`, ' strong');
+    if (beat.kind === 'plain') return ask + bubble('tell', `<p>${esc(beat.own.plain)}</p><small>${by(beat.own)}, from your file</small>`, ' strong');
     if (beat.kind === 'life') return ask + bubble('tell', `<p>${esc(beat.own.life.tell)}</p><small>From your file. The question is by the ${by(beat.own)}.</small>`, ' strong');
     if (beat.kind === 'sides') return b.items.map((w, i) => bubble(i ? 'tell' : 'ask', `${beat.pics[0] && beat.pics[1] ? PG.svg(beat.pics[i]) : ''}<div><strong>${esc(w.word)}</strong><p>${esc(w.meaning)}</p></div>`, ' side')).join('');
     if (beat.kind === 'why') return ask + (open ? bubble('tell', `<p><b>Because</b> ${esc(b.because)}.</p>`, ' strong') : '<button class="sc-bubble tell wait" type="button" data-ll="why" aria-expanded="false"><i></i><i></i><i></i><span>Think first, then tap here</span></button>');

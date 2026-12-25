@@ -11,8 +11,8 @@
 const model = require('./assessment-model');
 const QM = require('./question-maker');
 
-const MOVES = require('./mascot-moves').FOR; const PLACES = require('./scene-places').NAMES;
-const PROMPT_VERSION = 'coach-14';
+const MOVES = require('./mascot-moves').MEANS; const PLACES = require('./scene-places').NAMES;
+const PROMPT_VERSION = 'coach-15';
 const fail = message => { throw new Error(message); };
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const norm = text => String(text == null ? '' : text).toLowerCase().replace(/[\s ]+/g, ' ').replace(/[^\p{L}\p{N} ]/gu, '').trim();
@@ -343,15 +343,22 @@ ${source}`;
 // ───────── a page of a lesson in plain words (ADR-018)
 /* The model also directs the scene of the page: a place and a movement for each of the two characters, line by line. It can only choose
    from what the app has drawn (mascot-moves.js, scene-places.js), so a bad choice looks odd at worst and teaches nothing wrong. */
-const plainFormat = lines => ({ type: 'object', properties: { plain: STR, like: STR, life: STR, ...(lines ? { place: { type: 'string', enum: PLACES }, moves: { type: 'array', minItems: lines, maxItems: lines, items: { type: 'object', properties: { ask: { type: 'string', enum: MOVES.ask }, tell: { type: 'string', enum: MOVES.tell } }, required: ['ask', 'tell'] } } } : {}) }, required: ['plain', 'like', 'life', ...(lines ? ['place', 'moves'] : [])] });
+const plainFormat = lines => ({ type: 'object', properties: { plain: STR, life: STR, question: STR, ...(lines ? { place: { type: 'string', enum: PLACES }, moves: { type: 'array', minItems: lines, maxItems: lines, items: { type: 'object', properties: { ask: { type: 'string', enum: Object.keys(MOVES.ask) }, tell: { type: 'string', enum: Object.keys(MOVES.tell) } }, required: ['ask', 'tell'] } } } : {}) }, required: ['plain', 'life', 'question', ...(lines ? ['place', 'moves'] : [])] });
+const meanings = who => Object.entries(MOVES[who]).map(([name, says]) => `${name} (${says})`).join(', ');
 const directions = talk => (talk.length ? `
 
 Two characters act the part out. Round asks, Tall answers:
 ${talk.map((l, i) => `${i + 1}. Round: ${clip(l.ask, 120)} Tall: ${clip(l.tell, 160)}`).join('\n')}
-Direct them. "place" is where it happens: ${PLACES.join(', ')}. "moves" has one entry per line, in order: {"ask":"<what Round does: ${MOVES.ask.join(', ')}>","tell":"<what Tall does: ${MOVES.tell.join(', ')}>"}. Choose what fits the line, and not the same one twice in a row.` : '');
+Direct them. "moves" has one entry for each of the ${talk.length} lines, in order. Read the line, then choose the movement that shows it. Do not use one twice in a row.
+"ask", what Round does: ${meanings('ask')}.
+"tell", what Tall does: ${meanings('tell')}.
+"place", where it happens: ${PLACES.join(', ')}.` : '');
+/* A name that does not exist, and the same movement as in the line before, is '': there the usual movement stays (learning-lesson.js).
+   A classroom is what a page has anyway when nothing fits better, so it is no choice. */
 function directed(json, lines) {
-  const moves = Array.isArray(json.moves) ? json.moves.slice(0, lines) : []; const good = moves.length === lines && moves.every(m => m && MOVES.ask.includes(m.ask) && MOVES.tell.includes(m.tell)); const place = PLACES.includes(json.place) ? json.place : '';
-  return lines && (good || place) ? { place, moves: good ? moves.map(m => ({ ask: m.ask, tell: m.tell })) : [] } : null;
+  const own = (who, i) => { const m = json.moves[i] && json.moves[i][who]; return Object.hasOwn(MOVES[who], m || '') && (!i || !json.moves[i - 1] || json.moves[i - 1][who] !== m) ? m : ''; };
+  const moves = Array.isArray(json.moves) && json.moves.length >= lines ? Array.from({ length: lines }, (_, i) => ({ ask: own('ask', i), tell: own('tell', i) })) : []; const place = PLACES.includes(json.place) && json.place !== 'class' ? json.place : ''; const any = moves.some(m => m.ask || m.tell);
+  return lines && (any || place) ? { place, moves: any ? moves : [] } : null;
 }
 function buildPlainPrompt({ topicTitle, title, text, talk = [] }) {
   return `Say this part of a student's file about "${topicTitle}" in plain words, for a student who hears it for the first time.
@@ -359,19 +366,25 @@ function buildPlainPrompt({ topicTitle, title, text, talk = [] }) {
 PART: ${title}
 TEXT: ${clip(text, 1600)}
 
-Reply with ONE JSON object and nothing else: {"plain":"<two or three short sentences with easy words, only facts from the text>","like":"<one short sentence that compares the main idea to something from daily life>","life":"<one short situation from a student's own day, told with I or my, that ends with a question the text answers>"${talk.length ? ',"place":"…","moves":[…]' : ''}}
-Never add a number, name or fact that the text does not have. Never mention "the text", a page or a section. If a comparison would be wrong, use "" for "like". Never give the answer in "life"; if nothing from daily life fits, use "".${directions(talk)}`;
+Reply with ONE JSON object and nothing else: {"plain":"<two or three short sentences with easy words, only facts from the text>","life":"<one sentence: something small that happened to me, with I or my>","question":"<what I ask about it; the text answers it; it ends with ?>"${talk.length ? ',"place":"…","moves":[…]' : ''}}
+Never add a number, name or fact that the text does not have. Never mention "the text", a page or a section. "life" and "question" belong together and never give the answer, for example, in a text about rust: "life":"I left my bike in the rain and now it has orange spots.","question":"Why does iron turn orange?"${directions(talk)}`;
 }
-/* → { plain, like, life } or null. The model may put things simply, it may not add to them: every number must stand in the text, a part of
+/* → { plain, life, direct } or null. The model may put things simply, it may not add to them: every number must stand in the text, a part of
    its words must be the text's own, and saying the text again word for word is no help. `life` is only ever a question about something the
-   text names; the answer to it is a sentence of the file (lesson-scenes.js), because a small model gets facts wrong (ADR-019). */
-const MINE = /\b(I|I'm|I'll|my|me|we|our|us|you|your|friend|classmate|mother|father|sister|brother)\b/i;
-const situation = (value, text, honest) => { const life = clip(value, 200); return life.length >= 30 && /\?$/.test(life) && MINE.test(life) && honest(life) && QM.shares(life, text) ? life : ''; };
+   text names; the answer to it is a sentence of the file (lesson-scenes.js), because a small model gets facts wrong (ADR-019). For the same
+   reason it makes no comparisons: "it is like ..." cannot be checked, and one was wrong. */
+const MINE = /\b(I|I'm|I'll|my|me|we|our|us)\b/i; const TELLS = /\b(because|explain(s|ed)?|means|Tall|Round)\b/i;
+function situation(json, text, honest) {
+  const life = clip(json.life, 140).replace(/([^.!?])$/, '$1.'); const question = clip(json.question, 110); const both = `${life} ${question}`;
+  return life.length >= 15 && /[.!]$/.test(life) && MINE.test(life) && /^[^?]+\?$/.test(question) && question.length >= 10 && !TELLS.test(both) && honest(both) && QM.shares(question, text) ? both : '';
+}
+/* Small models say a few words twice in a row: "at each price at each price". */
+const once = t => String(t || '').replace(/\b(\w+(?:\s+\w+){1,6})(?:\s+\1\b)+/gi, '$1');
 function parsePlain(reply, text, lines = 0) {
   const json = extractJson(reply); if (!json) return null;
   const numbers = t => (String(t).match(/\d+(?:[.,]\d+)*/g) || []); const known = new Set(numbers(text)); const honest = t => numbers(t).every(n => known.has(n)) && !OUT_OF_CONTEXT.test(t);
-  const plain = clip(json.plain, 420); if (plain.length < 25 || !honest(plain) || overlap(plain, text) < 0.2 || norm(text).includes(norm(plain)) || new RegExp(NOT_IN_FILE).test(plain)) return null;
-  const like = clip(json.like, 240); const direct = directed(json, lines); return { ...(direct ? { direct } : {}), plain, like: like.length >= 15 && honest(like) && norm(like) !== norm(plain) ? like : '', life: situation(json.life, text, honest) };
+  const plain = clip(once(json.plain), 420); if (plain.length < 25 || !honest(plain) || overlap(plain, text) < 0.2 || norm(text).includes(norm(plain)) || new RegExp(NOT_IN_FILE).test(plain)) return null;
+  const direct = directed(json, lines); return { ...(direct ? { direct } : {}), plain, life: situation(json, text, honest) };
 }
 /* → the cleaned text, or null when the model refused or said nothing. */
 function cleanProse(text, max) {
@@ -451,4 +464,4 @@ function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
   return { status, generateQuestions, gradeOpenAnswer, checkNote, explainMistakes, plainWords };
 }
 
-module.exports = { parsePlain, buildPlainPrompt, writeQuestions, createLearningCoach, cleanProse, buildNoteHelpPrompt, buildExplainPrompt, extractJson, excerptsOf, parseQuestions, buildGradingPrompt, parseVerdicts, PROMPT_VERSION, sanityProblem, whyProblem };
+module.exports = { parsePlain, plainFormat, buildPlainPrompt, writeQuestions, createLearningCoach, cleanProse, buildNoteHelpPrompt, buildExplainPrompt, extractJson, excerptsOf, parseQuestions, buildGradingPrompt, parseVerdicts, PROMPT_VERSION, sanityProblem, whyProblem };

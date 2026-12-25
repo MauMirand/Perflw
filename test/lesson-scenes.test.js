@@ -88,7 +88,7 @@ test('every movement is a whole one: it starts where the character stands and en
     if (got.armFront && name !== 'enter') assert.ok(got.armFront[0].d.includes(MC.arm(who, 'front', 'cheer')), name); if (got.armFront) assert.ok(got.armFront[got.armFront.length - 1].d.includes(MC.arm(who, 'front', end.pose)), name);
     if (got.all) assert.match(got.all[got.all.length - 1].transform, /scale\(1, 1\)$/, `${name} ends unsqueezed`);
   }
-  for (const who of ['ask', 'tell']) { for (const name of MV.FOR[who]) assert.ok(MV.NAMES.includes(name)); assert.ok(!MV.has(who, 'explode')); } const steps = MV.stride('ask', 3, -1); assert.equal(steps.leg0.length, 7);
+  for (const who of ['ask', 'tell']) { for (const name of Object.keys(MV.MEANS[who])) assert.ok(MV.has(who, name), `${name} is for ${who}`); for (const name of MV.FOR[who]) assert.ok(MV.NAMES.includes(name)); assert.ok(!MV.has(who, 'explode')); } const steps = MV.stride('ask', 3, -1); assert.equal(steps.leg0.length, 7);
 });
 
 test('every place is drawn from classes only', () => {

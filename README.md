@@ -130,6 +130,7 @@ The renderer is sandboxed with Node integration disabled and a strict Content-Se
 
 **Benchmarks** for the Learning notes:
 - `npm run bench:speed` fills an empty app with a lot of data (12 projects, 164 schedules, large photos, a 30-page PDF), opens every page and prints how long each click takes. Your own data is not touched. Close other heavy programs first.
+- `npm run bench:director` lets the local Ollama model direct a few lesson scenes and prints what it chose, what the app kept and how long it took.
 - `npm run bench:learning` scores rule-based key points against a reference set; add `-- --ai` to include the AI overview.
 - `npm run bench:pictures` runs the Image Reader on generated infographics with exact answer keys: steps, a table, Title Case columns, small text, low contrast, a chart, plus three held-out scenes never used for tuning. It scores text, numbers, headings, table rows, key facts in the notes (as an upload and as a picture on a slide), lookup by questions, and time per picture.
   - `-- --model <name>` tries another OCR model.

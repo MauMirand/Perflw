@@ -47,7 +47,7 @@
     watch: b => `<div class="ll-box watch"><h2>Watch out</h2><p>${rich(b.text)}</p></div>`,
   };
   function plainHtml(p) {
-    const own = S.plain[p.key]; if (own && own.plain) return `<div class="ll-plain"><h2>In plain words</h2><p>${esc(own.plain)}</p>${own.like ? `<p class="ll-like">${esc(own.like)}</p>` : ''}<small>Subject Assistant${own.by ? ` (${esc(own.by)})` : ''}, from your file</small></div>`;
+    const own = S.plain[p.key]; if (own && own.plain) return `<div class="ll-plain"><h2>In plain words</h2><p>${esc(own.plain)}</p><small>Subject Assistant${own.by ? ` (${esc(own.by)})` : ''}, from your file</small></div>`;
     return S.ai && !S.none.has(p.key) ? '<p class="ll-wait">The Subject Assistant puts this in plain words…</p>' : '';
   }
   function ideaHtml(p) {
@@ -61,7 +61,7 @@
   /* The beats of a page. What the Subject Assistant said in plain words is one more, and a situation from the student's day the last.
      It also directs: the movements it chose take the place of the usual ones, where a beat leaves that open. */
   const beatsOf = p => { const own = S.plain[p.key]; if (!own || !own.plain) return p.beats; const moves = own.direct && own.direct.moves.length === p.beats.length ? own.direct.moves : null; const life = own.life ? [{ kind: 'life', mood: 'life', ask: own.life.ask, at: [0], pic: own.life.pic, own }] : [];
-    return [...(moves ? p.beats.map((b, i) => (['talk', 'amount', 'board'].includes(b.kind) ? { ...b, act: moves[i] } : b)) : p.beats), { kind: 'plain', mood: 'plain', ask: 'Can you say that more simply?', at: [0], pic: 'idea', own }, ...life]; };
+    return [...(moves ? p.beats.map((b, i) => (!b.mood && ['talk', 'amount', 'board'].includes(b.kind) ? { ...b, act: { ask: moves[i].ask || b.act.ask, tell: moves[i].tell || b.act.tell } } : b)) : p.beats), { kind: 'plain', mood: 'plain', ask: 'Can you say that more simply?', at: [0], pic: 'idea', own }, ...life]; };
   const stepsOf = (p, beat) => (beat.kind === 'path' ? p.blocks[beat.at[0]].items.length : 1);
   const now = () => beatsOf(page())[S.beat]; 
   /* The place of a page stays what it was when the page came, also when the model's choice arrives later. */
