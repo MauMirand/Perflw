@@ -2190,6 +2190,32 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Not checked:** the AI helpers with a real model (only with the stand-in), `test:automation` (needs Ollama), questions from files in
   Filipino.
 - **Known limits:** `learning.js` (1,258 lines) and `learning-quiz.js` (1,378 lines) are over the size the project aims for.
+- **After this entry (`5637788`):** Today leads with a subject that can be played, and the end of a round says what was true.
+
+---
+
+### HO-061 — Claude: floating shapes, sounds and Brick by brick in Learning (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-060 on the same branch
+
+- **Owner requests:** shapes "hovering like they are on the space" that react and wave light red on a wrong answer; "sfx interaction,
+  victory, lose, neutral flow"; and the full-screen "brick by brick" for the daily streak (PF-032 to PF-034, ADR-016, ADR-017).
+- **Fix first (`07cdc15`, PF-035):** Play right after adding a file showed "Your file is still being read". `round:start` now answers
+  `{ waiting: true }`, the card says so and the round starts by itself. A file that cannot be read says what to do.
+  Found by `test:rounds` on the owner's computer, where files are read more slowly. `test/slow-files.js` slows them down in a test.
+- **New (`da89261`):** `drift-model.js`, `drift.js`, `drift.css`, `sound-model.js`, `sound.js`, `bricks-model.js`, `bricks.js`,
+  `bricks.css`. `round:finish` and `learning:pulse` also return `days`. Setting "Sounds" (Off, Quiet, Normal). No migration, no new
+  dependency, no sound files. Test windows are muted.
+- **Speed (`npm run bench:speed`, Linux container, no graphics card):** Learning 16 ms, a round 51 ms, an answer 15 ms, the brick 8 ms
+  after its click; no frame over 34 ms in these steps. New rows for a page at rest: Today 0.0%, Learning 2.3%, a question 2.0% of
+  the time busy.
+- **Tests:** new `test/drift-model.test.js`, `test/sound-model.test.js`, `test/bricks-model.test.js`; `test/theme.test.js` checks text over
+  the shapes; `test:rounds` checks waves, sounds, the brick, once a day, the setting and Reduce motion.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 450/450. `test:electron`, `test:rounds`, `test:projects`,
+  `test:calendar`, `test:startup`, `test:ml1`, `test:learning` and `test:pdf` PASS. Looked at in all five themes, at 1440 × 900 and
+  960 × 620. Loudness of every sound measured (clicks 8 to 15 dB under the answers).
+- **Not checked:** how the sounds are heard on real speakers, `test:automation` (needs Ollama).
+- **Choices of ours the owner may change:** shapes only in Learning; bricks count days with learning and stay after a missed day.
 
 ---
 

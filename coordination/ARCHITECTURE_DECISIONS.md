@@ -458,6 +458,50 @@ Do not implement major proposed changes until they are approved.
   pictures) give none until the Image Reader has read them, and such a topic is not offered as the next round. The writer is tuned to
   English sentences.
 
+### ADR-016 — Shapes and sounds answer the student, are made in code, and stop when nobody needs them
+
+**Status:** Accepted by the owner's request of 2026-12-25 · **Branch:** `feature/black-redesign` · **Tasks:** PF-032, PF-033
+
+**Owner's words:** "abstract moving shapes that are a bit offset color from the background that hovering like they are on the space, with
+interaction they get a bump or sped up, a slight wave or change of color towards the interaction", and "add sfx interaction, victory,
+lose, neutral flow like clicking or interacting with buttons".
+
+**Decision**
+- The shapes lie behind Learning and its rounds only, not behind Today or Projects, where text and time come first. This is our reading
+  of the request; the picture that came with it shows Learning.
+- `drift-model.js` decides how they move and is pure. `drift.js` draws them as about ten elements that are moved with `transform` only:
+  20 frames a second while they float, 60 for a moment after a touch. Nothing runs while they are covered, while the window is hidden or
+  not in front, or with Reduce motion. When frames come much too late six times in a row, they rest for 12 seconds.
+- A wrong answer sends a light-red wave from the chosen tile, a right one a green wave, everything else the color of the subject. "I
+  don't know" is not wrong and gets no red. Red and green keep their one meaning (ADR-009).
+- Sounds are notes in `sound-model.js` (pure), played with Web Audio by `sound.js`. No sound files, no license, no network. One listener
+  gives every button its quiet click; a place with its own sound calls `PerflwSound.play()`. The sound card is let go after 30 seconds.
+- Settings, Sounds: Off, Quiet, Normal. Normal is the default because the owner asked for the sounds.
+
+**Alternatives:** a canvas or WebGL scene (redraws the window all the time), CSS animations without a model (cannot be pushed), recorded
+sound files (size and licenses).
+
+**Consequences:** a page that wants the shapes calls `PerflwDrift.show(true, tone)` and has no background of its own. Text over a shape
+must stay readable; `test/theme.test.js` checks it in all five themes.
+
+### ADR-017 — Brick by brick: one brick for every day with learning, and a brick stays
+
+**Status:** Accepted by the owner's request of 2026-12-25 · **Branch:** `feature/black-redesign` · **Task:** PF-034
+
+**Owner's words:** "it happens when you do a daily streak, it drops a brick from the top [...] it hits its side bricks which is a perfect
+placement and a word appear 'You built this brick by brick' just a clean minimalist animation big that covers the entire screen".
+
+**Decision**
+- The first round of a day lays one brick, right after the result of that round. It is shown once a day.
+- The wall counts days with learning, not days in a row. A missed day takes no brick away; only the number of days in a row starts again.
+  A wall that falls down would punish the student for one bad day.
+- Nothing new is stored: the days come from the answers that are saved anyway. Only "shown today" is kept in `localStorage`.
+- A click or a key shows the finished wall at once, the next one closes it, so the reward never holds anybody up. With Reduce motion
+  only the finished wall is shown. "See your wall" on the Learning page plays it again.
+- Places of the bricks are in `bricks-model.js` (pure); the newest brick is always whole in the window.
+
+**Consequences:** days are counted over ten years of answers in place of 400 days.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.
