@@ -390,9 +390,10 @@
 
   /* A running study session. `bar`: the clock and End session (or Start session) in the study bar. `notes`: the session's own notes,
      at the top of the Notes tab. Both are drawn into [data-qz-session] boxes that other modules place. */
+  const CLOCK = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M10 5.8V10l2.8 1.8"/></svg>';
   function sessionView(S, part) {
     const st = S.study; const a = st.active;
-    if (part === 'bar') return a ? `<span class="focus-clock" role="timer" aria-label="Time studied"><i aria-hidden="true"></i><span data-qz-study-time>${a.elapsedSeconds == null ? 'Clock stopped' : clock(st.base + (Date.now() - st.t0) / 1000)}</span></span>${btn('study-end', 'End session', '', 'btn btn-quiet')}` : btn('study-start', 'Start session', 'title="Time this study session"', 'btn btn-quiet');
+    if (part === 'bar') return a ? `<span class="focus-clock" role="timer" aria-label="Time studied"><i aria-hidden="true"></i><span data-qz-study-time>${a.elapsedSeconds == null ? 'Clock stopped' : clock(st.base + (Date.now() - st.t0) / 1000)}</span></span>${btn('study-end', 'End session', '', 'btn btn-quiet')}` : btn('study-start', `${CLOCK}Start session`, 'title="Time this study session"', 'btn focus-start');
     if (!a) return '';
     const notes = st.notes.map(n => `<li class="qz-note"><p>${esc(n.text || '(empty)')}</p><p class="qz-row">${ghost('check-note', 'Check my note', S.ai.available ? `data-id="${esc(n.id)}" title="The AI reads your note and your file and suggests gaps; it never changes your note"` : `disabled title="${esc(S.ai.reason)}"`)}</p>${(n.aiHelp || []).map(h => `<div class="qz-help"><p class="ln-soon">Suggestion from the AI${h.provenance ? ` (${esc(h.provenance.model)})` : ''}</p><p>${esc(h.text)}</p></div>`).join('')}</li>`).join('');
     return `<section class="qz-session" aria-label="Notes from this session"><form class="qz-form" data-qz-form="note" novalidate><label class="ln-field"><span>Note for this session</span><textarea class="field field-area" name="text" rows="3" maxlength="20000">${esc(st.draft || '')}</textarea></label>

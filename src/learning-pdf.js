@@ -7,7 +7,9 @@
      PerflwPdfViewer.show(box, fileId, { page, text })  — mounts the file in box, or jumps when it is already shown
      PerflwPdfViewer.release(box)                       — before box gets other content
      PerflwPdfViewer.sweep()                            — after the page changed: frees the files no longer on screen
-     PerflwPdfViewer.forget(fileId)                      — the file was replaced or deleted */
+     PerflwPdfViewer.forget(fileId)                      — the file was replaced or deleted
+   In the row under the file ([data-pdfv-page] and [data-pdfv-zoom] beside the box) it says which page is shown and zooms. Ctrl with the
+   wheel zooms too, and the spot under the pointer stays where it is. */
 (function () {
   const api = window.learningData;
   if (!api || !api.fileBytes) return;
@@ -17,6 +19,9 @@
   const MAX_DOCS = 3;      // parsed documents kept for quick switching
   const DRAW_AT = 900;     // a page is drawn when it is this near to the screen, CSS px
   const DROP_AT = 4000;    // and its picture is freed when it is this far away (one page is 6 to 12 MB)
+  const TALL = 980;        // a page higher than wide is not drawn wider than this: longer lines are hard to read
+  const ZOOM = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5, 3]; // times the width that fits
+  const MAX_SIDE = 6000;   // no page is drawn larger than this, device px
   const norm = text => String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const reduceMotion = () => window.PerflwMotion.reduced();
 
@@ -100,7 +105,7 @@
     let view = views.get(box);
     if (view && view.fileId === fileId && box.contains(view.root)) { jump(view, target); return; }
     if (view) release(box);
-    view = { box, fileId, root: null, pages: [], entry: null, scale: 1, width: 0, observer: null, far: null, resize: null, renders: new Map(), queue: new Set(), drawing: false, token: 0, jumpTicket: 0, pending: target, highlight: null };
+    view = { box, fileId, root: null, pages: [], entry: null, zoom: 1, page: 0, scale: 1, width: 0, observer: null, far: null, resize: null, renders: new Map(), queue: new Set(), drawing: false, token: 0, jumpTicket: 0, pending: target, highlight: null };
     views.set(box, view);
     box.classList.add('ln-doc-pdf');
     box.innerHTML = '<div class="ln-doc-state"><span class="spinner" aria-hidden="true"></span><p>Opening the file…</p></div>';
@@ -118,8 +123,8 @@
 
   function fitScale(view) {
     const w = Math.max(200, view.box.clientWidth - PAD * 2);
-    const widest = Math.max(...view.entry.sizes.map(s => s.w));
-    return Math.min(4, w / widest);
+    const widest = view.entry.sizes.reduce((a, s) => (s.w > a.w ? s : a));
+    return Math.min(4, (widest.h > widest.w ? Math.min(w, TALL) : w) / widest.w * view.zoom);
   }
   function build(view) {
     const { box, entry } = view;
@@ -149,6 +154,31 @@
       clearTimeout(timer); timer = setTimeout(() => rescale(view), 120);
     });
     view.resize.observe(box);
+    box.addEventListener('scroll', view.onScroll = () => { if (view.raf) return; view.raf = requestAnimationFrame(() => { view.raf = 0; if (views.get(box) === view) tellPage(view); }); }, { passive: true });
+    box.addEventListener('wheel', view.onWheel = event => { if (!event.ctrlKey) return; event.preventDefault(); view.turned = (view.turned || 0) + event.deltaY; if (Math.abs(view.turned) < 60) return; const by = view.turned < 0 ? 1 : -1; view.turned = 0; zoomBy(view, by, event); }, { passive: false });
+    foot(view);
+  }
+
+  // ───────── the row under the file: the page and the zoom
+  const beside = (view, name) => { const wrap = view.box.parentElement; return wrap && wrap.querySelector(`[data-pdfv-${name}]`); };
+  const SIGN = { out: 'M5 10h10', in: 'M5 10h10M10 5v10' };
+  function foot(view) {
+    const zoom = beside(view, 'zoom'); view.page = 0; tellPage(view); if (!zoom) return;
+    const at = ZOOM.indexOf(view.zoom); const btn = (act, label, off) => `<button class="ln-foot-btn" type="button" data-pdfv="${act}" aria-label="${label}" title="${label}"${off ? ' disabled' : ''}><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="${SIGN[act]}"/></svg></button>`;
+    zoom.innerHTML = `${btn('out', 'Smaller', at === 0)}<button class="ln-foot-fit" type="button" data-pdfv="fit" title="Fit the page">${view.zoom === 1 ? 'Fit' : `${Math.round(view.zoom * 100)}%`}</button>${btn('in', 'Larger', at === ZOOM.length - 1)}`;
+    zoom.onclick = event => { const b = event.target.closest('[data-pdfv]'); if (!b) return; const act = b.dataset.pdfv; if (act === 'fit') setZoom(view, 1); else zoomBy(view, act === 'in' ? 1 : -1); const again = zoom.querySelector(`[data-pdfv="${act}"]:not(:disabled)`) || zoom.querySelector('[data-pdfv="fit"]'); again.focus({ preventScroll: true }); };
+  }
+  function tellPage(view) {
+    const el = beside(view, 'page'); if (!el || !view.pages.length) return; const n = pageAt(view, view.box.scrollTop + view.box.clientHeight * 0.4);
+    if (n !== view.page) { view.page = n; el.textContent = `Page ${n} of ${view.pages.length}`; }
+  }
+  function clearFoot(view) { for (const name of ['page', 'zoom']) { const el = beside(view, name); if (el) { el.innerHTML = ''; el.onclick = null; } } }
+  const zoomBy = (view, by, at) => setZoom(view, ZOOM[Math.max(0, Math.min(ZOOM.length - 1, ZOOM.indexOf(view.zoom) + by))], at);
+  /* The spot in the middle of the box, or under the pointer, stays where it is. */
+  function setZoom(view, zoom, at = null) {
+    if (zoom === view.zoom || !view.root) return; const { box } = view; const r = box.getBoundingClientRect(); const x = at ? at.clientX - r.left : box.clientWidth / 2; const y = at ? at.clientY - r.top : box.clientHeight / 2;
+    const el = view.pages[pageAt(view, box.scrollTop + y) - 1]; const fx = (box.scrollLeft + x - el.offsetLeft) / el.offsetWidth; const fy = (box.scrollTop + y - el.offsetTop) / el.offsetHeight;
+    view.zoom = zoom; rescale(view); box.scrollLeft = el.offsetLeft + fx * el.offsetWidth - x; box.scrollTop = el.offsetTop + fy * el.offsetHeight - y; near(view); foot(view);
   }
   function layout(view) {
     view.pages.forEach((el, i) => {
@@ -171,9 +201,10 @@
     view.pages.forEach(p => { p.dataset.drawn = ''; });
     layout(view);
     if (el) box.scrollTop = el.offsetTop + frac * el.offsetHeight;
-    view.pages.forEach((p, i) => { const r = p.getBoundingClientRect(); const b = box.getBoundingClientRect(); if (r.bottom > b.top - DRAW_AT && r.top < b.bottom + DRAW_AT) draw(view, i + 1); });
+    near(view);
     if (view.highlight) paintHighlight(view, view.highlight);
   }
+  function near(view) { const b = view.box.getBoundingClientRect(); view.pages.forEach((p, i) => { const r = p.getBoundingClientRect(); if (r.bottom > b.top - DRAW_AT && r.top < b.bottom + DRAW_AT) draw(view, i + 1); }); }
   function pageAt(view, y) {
     let n = 1; for (const el of view.pages) { if (el.offsetTop - GAP <= y) n = Number(el.dataset.page); else break; } return n;
   }
@@ -200,7 +231,7 @@
       const page = await view.entry.doc.getPage(n);
       if (token !== view.token || !view.box.contains(el) || !el.dataset.drawn) return;
       const viewport = page.getViewport({ scale: view.scale });
-      const ratio = Math.min(window.devicePixelRatio || 1, 2.5);
+      const ratio = Math.min(window.devicePixelRatio || 1, 2.5, MAX_SIDE / Math.max(viewport.width, viewport.height));
       const canvas = document.createElement('canvas');
       canvas.width = Math.floor(viewport.width * ratio); canvas.height = Math.floor(viewport.height * ratio);
       canvas.className = 'ln-pdfv-canvas';
@@ -311,6 +342,7 @@
     if (view.observer) view.observer.disconnect();
     if (view.far) view.far.disconnect();
     if (view.resize) view.resize.disconnect();
+    if (view.onScroll) { box.removeEventListener('scroll', view.onScroll); box.removeEventListener('wheel', view.onWheel); clearFoot(view); }
     view.renders.forEach(task => { try { task.cancel(); } catch { /* done */ } });
     view.pages.forEach((_, i) => drop(view, i + 1));
     box.classList.remove('ln-doc-pdf');

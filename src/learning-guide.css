@@ -1,0 +1,21 @@
+/* The guide on the study page (learning-guide.js, ADR-023): one of the two characters stands on a card above the key points. */
+[data-sg]:not(:empty) { margin-bottom: 24px; }
+.sg { --sc-size: 92px; }
+.sg-top { display: flex; align-items: flex-end; gap: 8px; min-height: 44px; padding: 0 10px; }
+.sg.tell .sg-top { flex-direction: row-reverse; }
+.sg-top strong { flex: 1; min-width: 0; padding: 0 0 14px; font-size: 17px; font-weight: 600; line-height: 1.3; letter-spacing: -.012em; text-wrap: balance; }
+.sg-top small { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; font-weight: 400; letter-spacing: 0; }
+.sg-top .sc-who { position: relative; z-index: 1; margin-bottom: -7px; }
+.sg-card { position: relative; padding: 16px 18px 18px; border-radius: 18px; background: var(--tone-bg); color: var(--text); font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.sg.k-missed .sg-card { padding-right: 42px; }
+.sg-close { position: absolute; top: 10px; right: 10px; color: var(--text-2); } .sg-close:hover { background: rgb(from var(--text) r g b / .1); }
+.sg-answer { display: grid; gap: 8px; margin-top: 12px; animation: sgOpen 220ms var(--ease-out); } .sg-answer span { display: block; color: var(--text-2); font-size: 13px; } .sg-answer b { font-weight: 600; }
+@keyframes sgOpen { from { opacity: 0; transform: translateY(-4px); } }
+.sg-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 14px -24px 0 0; }
+.sg-btn { height: 36px; padding: 0 16px; border-radius: 18px; font-size: 14px; background: rgb(from var(--text) r g b / .1); color: var(--text); } .sg-btn:hover { background: rgb(from var(--text) r g b / .17); }
+.sg-do .link-btn { font-size: 13.5px; color: var(--text); }
+/* On an empty page of the panel one of them stands alone. */
+.ln-side :is(.ls-none, .ls-ask-empty) { --sc-size: 104px; }
+/* Low windows: the key points keep the room. */
+@media (max-height: 760px) { .sg { --sc-size: 72px; } .ln-side :is(.ls-none, .ls-ask-empty) { --sc-size: 80px; } .sg-card { padding: 13px 16px 15px; } }
+@media (prefers-reduced-motion: reduce) { .sg-answer { animation: none; } }

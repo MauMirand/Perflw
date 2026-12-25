@@ -193,7 +193,7 @@
     if (!text) return '';
     return file ? `<button class="src-link" type="button" data-ln="source" data-id="${esc(subjectId)}" data-file="${esc(file.id)}" data-page="${Number.isInteger(source.page) ? source.page : ''}" data-text="${esc(source.quote || source.section || '')}" title="Open this part of the file">${H.icon('page')}<span>${esc(text)}</span></button>` : '';
   }
-  const answerPair = q => `<p class="qa"><span>${q.answer && q.answer === q.correctAnswer ? 'Right on the second try' : q.dontKnow ? 'You did not know' : q.answer ? `You answered <b>${esc(q.answer)}</b>` : 'You left it open'}</span><span>Correct <b>${esc(q.correctAnswer)}</b></span></p>`;
+  const answerPair = q => { const { mine, right } = window.PerflwStudyGuide.answers(q); const half = x => `<span>${esc(x.label)}${x.text ? ` <b>${esc(x.text)}</b>` : ''}</span>`; return `<p class="qa">${half(mine)}${right ? half(right) : ''}</p>`; };
   /* The card beside the path: the chosen topic and what to do with it, then what was missed there. */
   function missedHtml(s) {
     if (L.topic === 'final') return LP.finalCard(paths.get(s.id));
@@ -203,8 +203,9 @@
     const line = !data ? '' : data.error ? esc(data.error) : !m.answered ? '' : !n ? `${m.answered === 1 ? 'Your one answer is' : `All ${m.answered} answers are`} correct.` : `${m.correct} of ${m.answered} correct. ${n === 1 ? 'Here is the one you missed.' : `Here are the ${n} you missed.`}`;
     const more = `${line ? `<div class="ln-missed-head"><p class="ln-missed-line">${line}</p>${n ? `<button class="link-btn" type="button" data-ln="practice-missed" data-id="${esc(t.id)}">${n === 1 ? 'Play it' : 'Play these'}</button>` : ''}</div>` : ''}
       ${n ? `<ul class="ln-missed-list">${shown.map(q => `<li><h3>${esc(q.prompt.replace('_____', '…'))}</h3>${answerPair(q)}${q.explanation ? `<p class="why">${esc(q.explanation)}</p>` : ''}${sourceLink(s.id, q.source)}</li>`).join('')}</ul>${n > shown.length ? `<button class="link-btn" type="button" data-ln="missed-all">Show ${n - shown.length} more</button>` : ''}` : ''}`;
-    return LP.topicCard(pathTopic(s.id, t.id), t, { more, ai: aiOn, writing: writing.has(t.id), reading: Boolean(hold && hold.subjectId === s.id && [null, t.id].includes(hold.arg.topicId || null)), busy: starting });
+    return LP.topicCard(pathTopic(s.id, t.id), t, { more, friend, ai: aiOn, writing: writing.has(t.id), reading: Boolean(hold && hold.subjectId === s.id && [null, t.id].includes(hold.arg.topicId || null)), busy: starting });
   }
+  const friend = (who, move) => window.PerflwGuide.figure({ pictures: () => H.pictures.get() }, who, move);
   let aiOn = null; // ai:status: { available, reason }. With it the Question Writer and the other helpers are offered
   const writing = new Set(); // topics the Question Writer works on now
   /* The levels and the missed questions of a subject, read together; the parts of the page that show them are patched in place. */
@@ -222,7 +223,7 @@
     for (const el of $$('[data-ln-level]')) { const level = levelOf(subjectId, el.dataset.lnLevel); el.className = `ln-level lv-${level}`; el.innerHTML = levelWords(el.dataset.lnLevel, level); }
     for (const el of $$('[data-ln-ring]')) { const level = levelOf(subjectId, el.dataset.lnRing); const ring = el.firstElementChild; if (ring && ring.dataset.level !== level) LP.setRing(ring, level); }
     const stop = $('.lp-stop'); if (stop) { const h = document.createElement('div'); h.innerHTML = finalStop(s); stop.replaceWith(h.firstElementChild); }
-    const box = $('[data-ln-missed]'); if (box) box.innerHTML = missedHtml(s);
+    const box = $('[data-ln-missed]'); if (box) { box.innerHTML = missedHtml(s); greet(box); }
     markChosen(); window.PerflwMotion.fill($('.ln-page'));
   }
   function standingLine(subjectId) {
@@ -238,15 +239,15 @@
   function chooseTopic(id) {
     const s = subject(L.page); if (!s || (L.topic === id && !TS.sel.size)) return;
     L.topic = id; L.allMissed = false; markChosen(); const stop = $('.lp-stop'); if (stop) { stop.classList.toggle('chosen', id === 'final'); stop.setAttribute('aria-pressed', String(id === 'final')); }
-    const box = $('[data-ln-missed]'); if (box) { box.innerHTML = missedHtml(s); box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap'); }
+    const box = $('[data-ln-missed]'); if (box) { box.innerHTML = missedHtml(s); box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap'); window.PerflwGuide.greet(box); }
   }
   const standings = new Map(); // subjectId → [{ topicId, level, items }]
   /* The Learning page. The part above the subjects waits for the pulse; its place is kept, so nothing jumps. */
   function homeTop() {
-    if (!L.subjects.length) return LP.emptyHtml();
+    if (!L.subjects.length) return LP.emptyHtml(friend);
     if (!pulse.ready) return '<div class="lp-hero wait" aria-hidden="true"></div><div class="lp-days wait" aria-hidden="true"></div>';
     const s = LP.lead(L.subjects, paths);
-    return `${s ? LP.heroHtml(s, paths.get(s.id), H.toneOf(s.id)) : `<section class="lp-hero none"><div class="lp-hero-text"><h2>Add a file to play your first round</h2><p class="lp-what">Open a subject, or drop a file on New subject.</p></div></section>`}${LP.daysHtml(pulse)}`;
+    return `${s ? LP.heroHtml(s, paths.get(s.id), H.toneOf(s.id), friend) : `<section class="lp-hero none"><div class="lp-hero-text"><h2>Add a file to play your first round</h2><p class="lp-what">Open a subject, or drop a file on New subject.</p></div></section>`}${LP.daysHtml(pulse)}`;
   }
   const homeGrid = () => `${L.subjects.map(pocket).join('')}${LP.newHtml(TS.uploading)}`;
   function listView() {
@@ -268,9 +269,12 @@
     const top = $('[data-lp-top]'); const grid = $('[data-lp-grid]'); if (!visible() || !top || L.page || L.viewer) return;
     const at = document.activeElement; const held = at && grid.contains(at) && (at.closest('[data-ln-subject]') || {}).dataset; const inner = held && at.dataset.ln;
     const lead = LP.lead(L.subjects, paths); if (DR && lead) DR.show(true, H.toneOf(lead.id));
-    top.innerHTML = homeTop(); grid.innerHTML = homeGrid(); images(grid);
+    top.innerHTML = homeTop(); grid.innerHTML = homeGrid(); images(grid); greet(top);
     if (held) { const card = $(`[data-ln-subject="${CSS.escape(held.lnSubject)}"]`); const el = card && (inner ? card.querySelector(`[data-ln="${inner}"]`) : card); if (el) el.focus({ preventScroll: true }); }
   }
+  /* The characters of a page wave once, when what they stand beside is known; a later repaint leaves them still. */
+  let greeting = false;
+  function greet(root) { if (greeting) { greeting = false; window.PerflwGuide.greet(root); } }
   const images = root => $$('[data-ln-img]', root).forEach(el => { el.style.backgroundImage = `url("${el.dataset.lnImg}")`; });
   function pageView(s) {
     return `<div class="ln-root ln-page" data-tone="${H.toneOf(s.id)}">
@@ -299,7 +303,7 @@
     return s ? pageView(s) : listView();
   }
   function mount() {
-    const root = $('.ln-root'); if (!root) return;
+    const root = $('.ln-root'); if (!root) return; greeting = !L.viewer;
     images(root);
     $$('[data-ln-w]', root).forEach(el => { el.style.width = `${el.dataset.lnW}%`; });
     for (const el of $$('[data-ln-summary]', root)) loadSummary(el.dataset.lnSummary);
@@ -380,7 +384,7 @@
   function docHtml() {
     const t = currentTopic();
     if (!viewerRows()) return '<div class="ln-doc-state"><span class="spinner" aria-hidden="true"></span><p>Loading…</p></div>';
-    if (!t) return '<div class="ln-doc-state"><p>Choose a topic on the left.</p></div>';
+    if (!t) return '<div class="ln-doc-state"><p>Choose a topic in the bar above.</p></div>';
     if (!t.fileId) return '<div class="ln-doc-state"><p>This topic has no file.</p></div>';
     const info = FP.get(t.fileId);
     if (!info) return '<div class="ln-doc-state"><span class="spinner" aria-hidden="true"></span><p>Opening the file…</p></div>';
@@ -395,36 +399,39 @@
     const notice = office ? `<div class="ln-doc-notice">Showing the text only: Microsoft ${office} could not make an exact copy of this file. <button class="link-btn" type="button" data-ln="viewer-retry" data-id="${esc(t.fileId)}">Try again</button></div>` : '';
     return `${notice}<article class="ln-reader">${readerHtml(info, titles)}</article>`;
   }
+  /* The page is the file: the bar says which topic it is, the side panel explains it, and the tools stand under the page. The other
+     topics of the subject are a menu behind the title (ADR-023). */
   function viewerView(s) {
-    const t = currentTopic();
     return `<div class="ln-root ln-viewer" data-tone="${H.toneOf(s.id)}">
       <div class="focus-bar ln-viewer-bar">
         <button class="back-btn ln-subject-chip" type="button" data-ln="viewer-subject" title="Back to the subject page (Esc)">${H.icon('left')}<span>${esc(s.name)}</span></button>
-        <strong data-ln-studying>${t ? `Studying ${esc(t.title)}` : ''}</strong>
+        <strong data-ln-studying>${titleHtml()}</strong>
         <span class="focus-end"><span class="ln-session" data-qz-session="bar"></span><button class="btn" type="button" data-ln="quiz-me">Quiz me</button>
           <button class="ln-side-open" type="button" data-ln="side-toggle" aria-label="${sideOpen ? 'Hide' : 'Show'} key points and chat" title="${sideOpen ? 'Hide' : 'Show'} key points and chat" aria-expanded="${sideOpen}">${PANEL_ICON}</button></span>
       </div>
       <div class="ln-viewer-body${sideOpen ? '' : ' side-off'}">
-        <nav class="ln-nav" aria-label="Topics">${navHtml()}</nav>
-        <div class="ln-doc-col"><div data-ln-callout>${calloutHtml()}</div><div class="ln-doc-wrap" data-ln-doc-wrap><div class="ln-doc" data-ln-doc>${docHtml()}</div></div></div>
+        <nav class="ln-nav" id="ln-nav" aria-label="Topics" hidden>${navHtml()}</nav>
+        <div class="ln-doc-wrap" data-ln-doc-wrap><div class="ln-doc" data-ln-doc>${docHtml()}</div><div class="ln-foot" data-ln-foot><span class="ln-foot-tools" data-ann-bar></span><span class="ln-foot-page" data-pdfv-page></span><span class="ln-foot-zoom" data-pdfv-zoom></span></div></div>
         <aside class="ln-side" aria-label="Key points and chat"${sideOpen ? '' : ' inert'}>${Study ? Study.html(studyContext()) : ''}</aside>
       </div>
     </div>`;
   }
-  /* Above the file: a question missed in this topic, one at a time, with a way to try it again. Closed for a topic, it stays closed. */
-  const quietTopics = new Set();
-  function calloutHtml() {
-    const t = L.viewer && currentTopic(); if (!t || quietTopics.has(t.id)) return '';
-    const list = missedOf(L.viewer.subjectId, t.id).missed; if (!list.length) return '';
-    const at = (L.viewer.missAt || 0) % list.length; const q = list[at]; const kind = { diagnostic: 'your pre-test', final: 'your final exam', retention: 'your retention check' }[q.kind] || 'practice';
-    return `<div class="ln-callout" role="note"><div><strong>You missed this in ${kind}</strong><p>${esc(q.prompt)}</p>${answerPair(q)}</div>
-      <span class="ln-callout-actions">${list.length > 1 ? `<button class="btn btn-sm btn-ghost" type="button" data-ln="miss-next" title="The next question you missed here">${at + 1} of ${list.length}</button>` : ''}${q.questionId ? '<button class="btn btn-sm btn-ghost" type="button" data-ln="miss-retry">Try it again</button>' : ''}<button class="icon-btn sm" type="button" data-ln="miss-close" aria-label="Close" title="Close">${H.icon('x')}</button></span></div>`;
+  const DOWN = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>';
+  /* With one topic the title is only a title. */
+  function titleHtml() {
+    const t = currentTopic(); if (!t) return ''; const d = viewerRows(); const many = d && d.rows.filter(r => r.kind === 'topic').length > 1; const open = Boolean($('.ln-nav:not([hidden])'));
+    return many ? `<button class="ln-title-btn" type="button" data-ln="topics-menu" aria-expanded="${open}" aria-controls="ln-nav" title="Show the topics of this subject"><span>${esc(t.title)}</span>${DOWN}</button>` : `<span class="ln-title-only" title="${esc(t.title)}">${esc(t.title)}</span>`;
   }
-  function paintCallout() { const box = $('[data-ln-callout]'); if (box) box.innerHTML = calloutHtml(); }
+  function topicsMenu(open) {
+    const nav = $('.ln-nav'); const button = $('.ln-title-btn'); if (!nav || nav.hidden === !open) return; nav.hidden = !open; if (button) button.setAttribute('aria-expanded', String(open));
+    if (open) { if (button) nav.style.left = `${Math.max(12, button.getBoundingClientRect().left - nav.parentElement.getBoundingClientRect().left)}px`; const row = $('.ln-nav-topic.active', nav) || $('.ln-nav-topic', nav); if (row) { row.scrollIntoView({ block: 'nearest' }); row.focus({ preventScroll: true }); } } else if (button && nav.contains(document.activeElement)) button.focus({ preventScroll: true });
+  }
+  /* The guide of the side panel brings up what was missed in this topic. */
+  function paintCallout() { if (Study) Study.guide(); }
   /* The bar follows the open topic; the session clock belongs to learning-quiz.js. */
   function mountSession() {
     const s = L.viewer && subject(L.viewer.subjectId); const t = currentTopic();
-    const title = $('[data-ln-studying]'); if (title) title.textContent = t ? `Studying ${t.title}` : '';
+    const title = $('[data-ln-studying]'); if (title) title.innerHTML = titleHtml();
     const box = $('.ln-session'); if (!s || !box || !window.PerflwQuiz) return;
     box.dataset.topic = t ? t.id : ''; window.PerflwQuiz.mountSession(box, s);
   }
@@ -452,8 +459,10 @@
     // The topic list's numbers for this file's topics (by title), so the notes panel numbers match the navigator.
     const d = t ? viewerRows() : null; const nums = d ? TM.numbers(d.rows) : null;
     const topicNumbers = d ? d.rows.filter(r => r.kind === 'topic' && r.fileId === t.fileId).map(r => [norm(r.title), nums.get(r.id)]) : [];
-    return { subjectId: L.viewer.subjectId, fileId: t ? t.fileId : null, topicTitle: t ? t.title : '', topicPage: t ? (jumpedTo(t) || t.page) : null, jumped: Boolean(t && jumpedTo(t)), topicNumbers, mountNotes: box => { const s = L.viewer && subject(L.viewer.subjectId); if (s && window.PerflwQuiz) window.PerflwQuiz.mountSession(box, s); }, openTopic: openTopicMatch, toast: (text, options) => H.toast(text, options) };
+    return { subjectId: L.viewer.subjectId, topicId: t ? t.id : null, fileId: t ? t.fileId : null, pictures: () => H.pictures.get(), missed: missedNow, retry: (q, at) => playMissed(L.viewer.subjectId, [q], at), topicTitle: t ? t.title : '', topicPage: t ? (jumpedTo(t) || t.page) : null, jumped: Boolean(t && jumpedTo(t)), topicNumbers, mountNotes: box => { const s = L.viewer && subject(L.viewer.subjectId); if (s && window.PerflwQuiz) window.PerflwQuiz.mountSession(box, s); }, openTopic: openTopicMatch, toast: (text, options) => H.toast(text, options) };
   }
+  /* null: not read yet. */
+  function missedNow() { const v = L.viewer; const d = v && missed.get(v.subjectId); return d && !d.error ? missedOf(v.subjectId, v.topicId).missed : null; }
   function syncStudy() {
     if (!L.viewer || !$('.ln-viewer')) return;
     if (Study) Study.sync(studyContext());
@@ -545,7 +554,7 @@
     const jump = keepJump && L.viewer ? L.viewer.jump || null : null;
     L.viewer = { subjectId, topicId, jump }; L.page = subjectId;
     if ($('.ln-viewer')) {
-      paintViewer('nav'); paintCallout(); mountSession();
+      topicsMenu(false); paintViewer('nav'); paintCallout(); mountSession();
       const t = currentTopic();
       const info = t && t.fileId ? FP.get(t.fileId) : null;
       // Same text page: scroll to the heading. A PDF already open in the viewer just scrolls to the topic's page.
@@ -606,7 +615,7 @@
       }
       if (round.waiting) { holdRound(subjectId, arg, at); return; }
       if (round.empty) { hold = null; H.toast('This file has no text to learn from, for example only pictures. Open it to read it.'); if (visible() && L.page === subjectId) loadProgress(subjectId); return; }
-      const on = player(); hold = null;
+      const on = player(); hold = null; L.reading = L.viewer ? { subjectId, topicId: L.viewer.topicId } : on ? L.reading : null; round.back = L.reading ? 'the file' : '';
       closeMenu(); L.page = subjectId; L.viewer = null; L.topic = round.topicId || L.topic; L.allMissed = false; TS.editing = null; TS.sel.clear(); document.body.classList.remove('focus-quiz'); if (PDFV) PDFV.sweep();
       forgetPlayers(); (lesson ? LS : RD).begin(round, s); const how = { kind: on ? 'next' : 'in', at: at && at.isConnected ? at : null };
       if (H.view() === 'learning') window.PerflwMotion.change(paint, how); else H.go('learning', { how });
@@ -665,7 +674,7 @@
   function paintMissed(subjectId) { const box = $('[data-ln-missed]'); const s = subject(subjectId); if (box && s && L.page === subjectId) box.innerHTML = missedHtml(s); }
   /* What the round player asks for when it is over. */
   const roundHooks = {
-    leave: end => { const id = L.page; if (!id || !subject(id)) { L.page = null; paint(); return; } openPage(id, { back: true }); if (end && end.empty) say('The round is closed. Nothing was counted.'); },
+    leave: end => { const id = L.page; const file = L.reading; L.reading = null; if (!id || !subject(id)) { L.page = null; paint(); return; } if (file && file.subjectId === id) openViewer(id, file.topicId); else openPage(id, { back: true }); if (end && end.empty) say('The round is closed. Nothing was counted.'); },
     done: () => { if (visible()) window.PerflwMotion.change(paint, { kind: 'next' }); },
     next: (id, n) => playNext(id, null, n),
     final: id => { openPage(id); chooseTopic('final'); },
@@ -1104,6 +1113,7 @@
   // ───────── events (bound once on the document, like the other modules)
   function onClick(event) {
     const on = player(); if (on && visible() && on.click(event)) return;
+    if (L.viewer && !event.target.closest('.ln-nav, .ln-title-btn')) topicsMenu(false);
     if (menu && !event.target.closest('.ln-menu') && !event.target.closest('[data-ln="menu"]')) closeMenu();
     if (dialog && event.target === dialog.el) { closeDialog(); return; }
     // Topic rows on the subject page: a click chooses the topic (its missed questions show beside the list), Ctrl/Cmd/Shift+click selects.
@@ -1128,9 +1138,7 @@
         case 'missed-all': { L.allMissed = true; const box = $('[data-ln-missed]'); if (box) box.innerHTML = missedHtml(subject(L.page)); return; }
         case 'source': openSource({ subjectId: id, fileId: control.dataset.file, page: Number(control.dataset.page) || null, text: control.dataset.text }); return;
         case 'quiz-me': { const v = L.viewer; if (v) startRound(v.subjectId, { kind: 'topic', topicId: v.topicId }, control); return; }
-        case 'miss-next': L.viewer.missAt = (L.viewer.missAt || 0) + 1; paintCallout(); return;
-        case 'miss-close': { const t = currentTopic(); if (t) quietTopics.add(t.id); paintCallout(); return; }
-        case 'miss-retry': { const v = L.viewer; const list = missedOf(v.subjectId, v.topicId).missed; const q = list[(v.missAt || 0) % list.length]; if (q) playMissed(v.subjectId, [q], control); return; }
+        case 'topics-menu': topicsMenu($('.ln-nav').hidden); return;
         case 'upload': upload(id || L.page); return;
         case 'milestone-menu': openMilestoneMenu(control, id); return;
         case 'add-milestone': closeMenu(); addMilestone(id, control.dataset.value); return;
@@ -1240,10 +1248,13 @@
       openPage(id);
       return;
     }
+    const listed = event.target.closest && event.target.closest('.ln-nav-topic');
+    if (listed && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); const all = $$('.ln-nav-topic'); const to = all[all.indexOf(listed) + (event.key === 'ArrowDown' ? 1 : -1)]; if (to) to.focus(); return; }
     if (event.key === 'Escape' && event.target.matches && event.target.matches('[data-ls-input]')) return; // the Ask field blurs first
     if (event.key === 'Escape' && document.querySelector('[data-qz-host]:not([hidden])')) return; // the open Learning Cycle handles its own Escape (picker first, then the overlay)
     if (event.key === 'Escape' && !document.querySelector('.overlay:not([hidden]):not(.ln-overlay)')) {
-      if (L.viewer) { event.preventDefault(); closeViewer('subject'); }
+      if (L.viewer && $('.ln-nav:not([hidden])')) { event.preventDefault(); topicsMenu(false); }
+      else if (L.viewer) { event.preventDefault(); closeViewer('subject'); }
       else if (L.page && TS.sel.size) { event.preventDefault(); clearSelection(L.page); }
       else if (L.page) { event.preventDefault(); back(); }
     }

@@ -1,7 +1,7 @@
 'use strict';
 /* Learning topic viewer — study marks on the open file (renderer).
 
-   A small toolbar at the lower left of the file: Select (V), Note (N), Pen (P: pen, highlighter, eraser and colours)
+   A small toolbar in the row under the file: Select (V), Note (N), Pen (P: pen, highlighter, eraser and colours)
    and Comment (C). Marks sit on a layer over each PDF page (or over a text page) and are stored per file as
    fractions of the page, so they stay in place at any width. A comment is drawn as a box around an area; its text can
    be kept as a note to self or sent to Chat as a question about the text inside the box.
@@ -463,7 +463,7 @@
       if (S.observer) S.observer.disconnect();
       S.wrap = wrap;
       let bar = $('.ann-bar', wrap);
-      if (!bar) { bar = document.createElement('div'); bar.className = 'ann-bar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Study tools'); wrap.appendChild(bar); }
+      if (!bar) { bar = document.createElement('div'); bar.className = 'ann-bar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Study tools'); ($('[data-ann-bar]', wrap) || wrap).appendChild(bar); }
       paintBar();
       // PDF pages and text pages are created after this call (lazily, or when the file opens): add their layers then.
       S.observer = new MutationObserver(() => { if (S.data) ensureLayers(); else syncBar(); });

@@ -133,5 +133,5 @@
     if (SND) SND.play('snug'); if (DR) DR.wave('touch', el, 0.7);
   }
 
-  window.PerflwScenes = { html, heard, enter, next, walk, place, because, coverHtml, hostHtml, react, poke };
+  window.PerflwScenes = { actor, play, html, heard, enter, next, walk, place, because, coverHtml, hostHtml, react, poke };
 })();

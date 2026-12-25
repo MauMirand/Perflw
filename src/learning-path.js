@@ -58,12 +58,16 @@
     const by = (a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')); const begun = can.filter(s => paths.get(s.id).topics.some(t => t.items));
     return can.filter(s => paths.get(s.id).next.kind === 'review').sort(by)[0] || begun.sort(by)[0] || can.sort(by)[0] || null;
   }
-  function heroHtml(s, path, tone) {
+  /* Which of the two characters stands with a next step, and how: the tall one shows a lesson and waits to be taught, the round one plays
+     along. friend(who, move) draws it, or nothing when the pictures are off (learning-guide.js). */
+  const WITH = { learn: ['tell', 'show'], lesson: ['tell', 'show'], teach: ['tell', 'wait'], final: ['tell', 'count'], reading: ['ask', 'think'] };
+  const beside = (kind, friend) => (friend ? friend(...(WITH[kind] || ['ask', 'wave'])) : '');
+  function heroHtml(s, path, tone, friend) {
     const n = path.next; const at = path.topics.find(t => t.id === n.topicId); const title = n.kind === 'review' ? `Go over ${plural(n.due, 'review')}` : n.kind === 'final' ? 'The final exam' : n.kind === 'mix' ? 'Mixed round' : n.title;
     const what = n.kind === 'teach' ? 'Explain two parts in your own words.' : n.kind === 'learn' ? (n.of > 1 ? `Part ${n.part} of ${n.of}. Short pages, one idea at a time.` : 'Short pages, one idea at a time, then a round.') : n.kind === 'final' ? 'Every topic is Proficient. It is time.' : n.kind === 'review' ? 'Questions you have seen, just before you would forget them.' : `${plural(n.kind === 'mix' ? RS.SIZE.mix : at && !at.file ? Math.min(RS.SIZE.topic, at.questions) : RS.SIZE.topic, 'question')}, about 2 minutes.`;
     return `<section class="lp-hero" data-tone="${tone}" aria-labelledby="lp-hero-t"><div class="lp-hero-text"><p class="lp-of">${esc(s.name)}${n.kind === 'teach' ? ', teach it' : ''}</p><h2 id="lp-hero-t">${esc(title)}</h2><p class="lp-what">${what}</p>
         <button class="lp-play" type="button" data-ln="play-next" data-id="${esc(s.id)}">${n.kind === 'learn' ? ICON.learn : ICON.play}<span>${n.kind === 'final' ? 'Open' : n.kind === 'learn' ? 'Learn' : 'Play'}</span></button></div>
-      <div class="lp-hero-art" aria-hidden="true">${ring(at ? at.level : 'proficient', 132, `<i class="lp-in">${n.kind === 'final' ? ICON.flag : n.kind === 'teach' ? ICON.teach : n.kind === 'learn' ? ICON.learn : ICON.play}</i>`)}</div></section>`;
+      <div class="lp-hero-art" aria-hidden="true">${beside(n.kind, friend)}${ring(at ? at.level : 'proficient', 132, `<i class="lp-in">${n.kind === 'final' ? ICON.flag : n.kind === 'teach' ? ICON.teach : n.kind === 'learn' ? ICON.learn : ICON.play}</i>`)}</div></section>`;
   }
   const daysHtml = P => `<section class="lp-days" aria-label="Days in a row"><p class="lp-streak"><b>${P.streak}</b><span>${P.streak === 1 ? 'day' : 'days'} in a row</span></p>${weekHtml(P.week)}<p class="lp-note">${P.today ? 'Today is done.' : P.streak ? 'One round keeps it going.' : 'One round starts it.'}</p>${P.days ? `<button class="link-btn lp-wall" type="button" data-ln="wall">See your wall, ${plural(P.days, 'brick')}</button>` : ''}</section>`;
   function subjectHtml(s, path, { art, tone, dots, fresh }) {
@@ -76,17 +80,17 @@
   }
   const newHtml = busy => `<button class="lp-new" type="button" data-ln="create" data-lp-new><span class="lp-new-i">${ICON.file}</span><strong>${busy ? 'Reading your file…' : 'New subject'}</strong><span>${busy ? 'A moment, please.' : 'Click, or drop a file here'}</span></button>`;
   /* With nothing in it yet, the page shows the three steps and one way to begin. */
-  const emptyHtml = () => `<section class="lp-first"><h2>Turn a topic into pages you can learn from</h2><ol><li><b>1</b><span><strong>Add a file</strong>A PDF, slides, a Word file or notes.</span></li><li><b>2</b><span><strong>Learn it page by page</strong>One idea at a time, with small games between.</span></li><li><b>3</b><span><strong>Play short rounds</strong>Questions from your file fill the ring of each topic.</span></li></ol></section>`;
+  const emptyHtml = friend => `<section class="lp-first" data-tone="3"><div class="lp-first-top"><h2>Turn a topic into pages you can learn from</h2>${friend ? friend('ask', 'wave') + friend('tell', 'show') : ''}</div><ol><li><b>1</b><span><strong>Add a file</strong>A PDF, slides, a Word file or notes.</span></li><li><b>2</b><span><strong>Learn it page by page</strong>One idea at a time, with small games between.</span></li><li><b>3</b><span><strong>Play short rounds</strong>Questions from your file fill the ring of each topic.</span></li></ol></section>`;
 
   // ───────── the card of the chosen topic
   /* One button leads: Learn for a topic that was not read yet, then Play, then Teach it. The others stay quiet. */
-  function topicCard(t, row, { more, ai, writing, reading, busy }) {
+  function topicCard(t, row, { more, ai, writing, reading, busy, friend }) {
     const known = t || { level: 'not_assessed', items: 0, ready: true, way: 'play', questions: 0 }; const wait = reading || busy; const lead = known.learn ? 'lesson' : known.way === 'teach' && !(known.lesson && known.lesson.ask) ? 'teach' : 'play';
     const button = (kind, icon, word) => `<button class="${lead === kind ? 'lp-play' : 'btn btn-quiet'}" type="button" data-ln="${kind}" data-id="${esc(row.id)}"${wait ? ' disabled' : ''}>${reading && lead === kind ? '' : icon}<span>${reading && lead === kind ? 'Reading your file…' : word}</span></button>`;
     const own = { lesson: known.lesson ? button('lesson', ICON.learn, 'Learn') : '', play: button('play', ICON.play, 'Play'), teach: known.teachable && (known.items || lead === 'teach') ? button('teach', ICON.teach, 'Teach it') : '' };
     const buttons = [lead, ...['play', 'teach', 'lesson'].filter(k => k !== lead)].map(k => own[k]).join('');
     const read = row.fileId ? `<button class="btn btn-quiet" type="button" data-ln="topic-open" data-id="${esc(row.id)}" title="Open the file with your notes">${ICON.read}<span>File</span></button>` : '';
-    return `<div class="lp-top">${ring(known.level, 76)}<div><h2>${esc(row.title)}</h2><p class="lp-level">${LEVEL[known.level]}</p></div></div>
+    return `<div class="lp-top">${ring(known.level, 76)}<div><h2>${esc(row.title)}</h2><p class="lp-level">${LEVEL[known.level]}</p></div>${beside(reading || writing ? 'reading' : lead, friend)}</div>
       <p class="lp-hint">${esc(hint(known))}</p>
       <div class="lp-do">${known.ready ? buttons + read : `<button class="lp-play" type="button" data-ln="upload">${ICON.file}<span>Add files</span></button><button class="btn btn-quiet" type="button" data-ln="write">Write a question</button>${read}`}</div>
       ${ai && row.fileId && known.ready ? (ai.available ? `<button class="lp-ai" type="button" data-ln="ai-more" data-id="${esc(row.id)}"${writing ? ' disabled' : ''}>${ICON.bolt}<span>${writing ? 'The Question Writer is reading your file…' : 'More questions from the Question Writer'}</span></button>` : `<p class="lp-ai off">${ICON.bolt}<span>AI helpers are off. ${esc(ai.reason)}</span></p>`) : ''}

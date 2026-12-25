@@ -40,7 +40,13 @@
 .lp-hero h2 { margin-top: 4px; font-size: 34px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .lp-what { margin-top: 8px; color: var(--text-2); font-size: 15px; line-height: 1.5; }
 .lp-hero .lp-play { margin-top: 22px; }
-.lp-hero-art { flex: none; }
+.lp-hero-art { flex: none; display: flex; align-items: flex-end; align-self: stretch; gap: 22px; } .lp-hero-art .lp-ring { align-self: center; }
+/* A character stands on the bottom edge of the card. */
+.lp-hero .sc-who { --sc-size: 128px; margin-bottom: -31px; }
+.lp-top .sc-who { --sc-size: 88px; margin: -14px 0 -10px auto; }
+.lp-first-top { display: flex; align-items: flex-end; gap: 4px; } .lp-first-top h2 { flex: 1; } .lp-first-top .sc-who { --sc-size: 116px; margin: -14px 0 -8px; }
+@media (max-width: 1240px) { .lp-hero .sc-who { --sc-size: 104px; } .lp-hero-art { gap: 14px; } .lp-top .sc-who { --sc-size: 72px; } }
+@media (max-width: 1080px) { .lp-hero .sc-who, .lp-top .sc-who { display: none; } }
 .lp-hero-art circle:not(.on) { stroke: rgb(from var(--tone) r g b / .22); }
 .lp-hero.none { background: var(--card); min-height: 168px; }
 .lp-hero.none h2 { font-size: 26px; }

@@ -52,6 +52,13 @@
 .lr-pair.set kbd { background: var(--tone); color: var(--ink); }
 .lr-text { width: 100%; margin-top: 26px; padding: 16px 18px; border-radius: 14px; font-size: 16px; line-height: 1.6; resize: none; height: 176px; }
 
+/* The character stands on the strip, in the margin beside the question (760px in the middle), so it never covers an answer. */
+.lr-ground { flex: none; position: relative; container-type: inline-size; }
+.lr-host { --sc-size: clamp(76px, calc((100cqw - 760px) / 2 - 22px), 156px); position: absolute; z-index: 1; bottom: calc(100% - 8px); left: calc(50% + 380px + 10px); }
+.lr-host.both { left: 0; right: 0; height: 0; } .lr-host.both .sc-who { position: absolute; bottom: 0; } .lr-host.both .ask { right: calc(50% + 380px + 10px); } .lr-host.both .tell { left: calc(50% + 380px + 10px); }
+@container (max-width: 939px) { .lr-host { display: none; } }
+.lr:has(.lr-card.wide) .lr-host { visibility: hidden; }
+@media (min-width: 1320px) { .lr:has(.lr-card.wide) .lr-host { visibility: visible; left: calc(50% + 490px + 10px); --sc-size: 120px; } }
 .lr-foot { flex: none; min-height: 108px; padding: 20px 32px 24px; display: flex; border-top: 1px solid var(--hair); transition: background 160ms ease; }
 .lr-foot.right { background: var(--right-bg); border-color: transparent; }
 .lr-foot.wrong { background: var(--wrong-bg); border-color: transparent; }
