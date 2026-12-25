@@ -1,8 +1,10 @@
 'use strict';
 /* How fast the running app feels: opens Perflw with its own test data and times what a person does.
-   Usage: npm run bench:speed [-- --json file] [-- --data folder]
+   Usage: npm run bench:speed [-- --json file] [-- --data folder] [-- --sound off] [-- --why]
      --data  measure with a copy of an existing Perflw data folder (the folder itself is not opened; only timings are printed)
      --json  also write the numbers to a file
+     --sound off  without sounds, to see what they cost
+     --why   for every step with more than 150 ms of script or a frame over 150 ms, the functions that took the time
    Columns, all in ms:  ready  from the click until the new screen is in the page
                         long   the longest time between two frames in the second after the click (16.7 is smooth on a 60 Hz screen)
                         slow   how many frames took longer than 34 ms, so a person can see a stutter
@@ -17,7 +19,7 @@ const net = require('node:net');
 const args = process.argv.slice(2); const opt = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
 const app = path.join(__dirname, '..'); const root = fs.mkdtempSync(path.join(os.tmpdir(), 'perflw-speed-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const own = !opt('--data');
+const own = !opt('--data'); const why = args.includes('--why');
 
 /* A study file with `pages` pages of text. */
 function pdf(pages) {
@@ -82,15 +84,25 @@ async function seed() {
   })()`);
 }
 
+/* The functions with the most time of their own, and who called them. */
+function costly(profile) {
+  const by = new Map(profile.nodes.map(n => [n.id, n])); const up = new Map(); for (const n of profile.nodes) for (const c of n.children || []) up.set(c, n.id);
+  const own = new Map(); profile.samples.forEach((id, i) => own.set(id, (own.get(id) || 0) + (profile.timeDeltas[i + 1] || 0) / 1000));
+  const name = n => `${n.callFrame.functionName || '(unnamed)'}${n.callFrame.url ? ` ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}` : ''}`;
+  return [...own].map(([id, ms]) => ({ ms, n: by.get(id) })).filter(x => !/^\((idle|root)\)$/.test(x.n.callFrame.functionName) && x.ms > 20).sort((a, b) => b.ms - a.ms).slice(0, 4)
+    .map(x => { const path = []; for (let id = x.n.id; id && path.length < 4; id = up.get(id)) { const s = name(by.get(id)); if (s !== '(root)') path.push(s); } return `${x.ms.toFixed(0)} ms in ${path.join(' < ')}`; });
+}
+
 const go = view => `$('#sidebar [data-go=${view}]')`;
 const STEPS = [
   ['Today, day', go('home')], ['Today, week', "$('[data-action=range][data-value=week]')"], ['Next week', "$('[data-action=time-next]')"], ['Today, month', "$('[data-action=range][data-value=month]')"], ['Open a day of the month', "$('.cell[data-day]')"],
   ['New schedule opens', "$('.today-add')"], ['New schedule closes', "$('.sb-cancel')"], ['Today again', go('home')], ['Sidebar closes', "$('#sidebar-toggle')"], ['Sidebar opens', "$('#sidebar-toggle')"], ['Tick a routine step', "$('.check[data-action=toggle-routine]')"],
-  ['Learning', go('learning')], ['Open a subject', "$('.ln-subject')"], ['Play a round', "$('.lp-card [data-ln=\"play\"]')"], ['Answer', "$('.lr-foot [data-lr=\"skip\"]')"], ['End the round', "$('.lr-top [data-lr=\"leave\"]')"], ['A brick falls', "$('.lr-foot [data-lr=\"close\"]')"], ['Skip the fall', "$('.bricks')"], ['Back to the path', "$('.bk-go') || $('.lr-foot [data-lr=\"close\"]')"], ['Study a file', "$('.lp-card [data-ln=\"topic-open\"]')"], ['Back to the subject', "$('[data-ln=\"viewer-subject\"]')"], ['Benchmarks', "$('[data-ln=\"benchmarks\"]')"],
+  ['Learning', go('learning')], ['Open a subject', "$('.ln-subject')"], ['Play a round', "$('.lp-card [data-ln=\"play\"]')"], ['Answer', "$('.lr-foot [data-lr=\"skip\"]')"], ['End the round', "$('.lr-top [data-lr=\"leave\"]')"], ['A brick falls', "$('.lr-foot [data-lr=\"close\"]')"], ['Skip the fall', "$('.bricks:not(.done)') || document.body"], ['Back to the path', "$('.bk-go') || $('.lr-foot [data-lr=\"close\"]')"], ['Study a file', "$('.lp-card [data-ln=\"topic-open\"]')"], ['Back to the subject', "$('[data-ln=\"viewer-subject\"]')"], ['Benchmarks', "$('[data-ln=\"benchmarks\"]')"],
   ['Projects', go('whim')], ['Open a project', "$('.proj-card [data-pj]') || $('.proj-card')"],
   ...(own ? [['All projects', "$('[data-pj=tab-home]')"], ['Open a page of 160 blocks', "[...document.querySelectorAll('.proj-card')].find(c => /Long project/.test(c.textContent)).querySelector('[data-pj]')"], ['Its board, 45 tasks', "$('.pj-views [data-view=board]')"], ['Its timeline', "$('.pj-views [data-view=timeline]')"], ['Its page again', "$('.pj-views [data-view=page]')"]] : []), ['Chat', go('chat')], ['Open a chat', "$('[data-action=open-chat]')"], ['Workflows', go('automation')], ['Settings', "$('.side-settings')"], ['Search opens', "$('#side-search')"], ['Back to Today', go('home')]
 ];
 async function step([label, target, type = 'click']) {
+  if (why) await cdp('Profiler.start');
   const before = Object.fromEntries((await cdp('Performance.getMetrics')).metrics.map(m => [m.name, m.value]));
   const out = await run(`(async () => { const $ = s => document.querySelector(s); const el = ${target}; if (!el) return null;
     let first = 0; const seen = new MutationObserver(() => { first = first || performance.now(); }); seen.observe(document.body, { childList: true, subtree: true });
@@ -98,10 +110,11 @@ async function step([label, target, type = 'click']) {
     el.dispatchEvent(new MouseEvent('${type}', { bubbles: true, cancelable: true, view: window, detail: ${type === 'dblclick' ? 2 : 1} })); const sync = performance.now() - t0;
     while (last - t0 < 1000) { const t = await new Promise(r => requestAnimationFrame(r)); const n = performance.now(); gaps.push(n - last); last = n; }
     seen.disconnect(); return { ready: Math.max(sync, first ? first - t0 : 0), long: Math.max(...gaps), slow: gaps.filter(g => g > 34).length, frames: gaps.length }; })()`);
+  const spentOn = why ? costly((await cdp('Profiler.stop')).profile) : null;
   if (!out) return { label, missing: true };
   const after = Object.fromEntries((await cdp('Performance.getMetrics')).metrics.map(m => [m.name, m.value])); const spent = n => (after[n] - before[n]) * 1000;
   await sleep(250);
-  return { label, ...out, work: spent('ScriptDuration') + spent('RecalcStyleDuration') + spent('LayoutDuration'), script: spent('ScriptDuration'), style: spent('RecalcStyleDuration'), layout: spent('LayoutDuration') };
+  return { label, ...out, spentOn, work: spent('ScriptDuration') + spent('RecalcStyleDuration') + spent('LayoutDuration'), script: spent('ScriptDuration'), style: spent('RecalcStyleDuration'), layout: spent('LayoutDuration') };
 }
 /* A schedule is carried over the week with the real mouse for two seconds: how evenly the screen follows. It is put back with Escape. */
 async function dragging() {
@@ -125,9 +138,10 @@ async function idle(label, seconds = 4) {
   if (own) { photo(path.join(root, 'photo.jpg')); fs.writeFileSync(path.join(root, 'Study file.pdf'), pdf(30)); await launch(); await seed(); await stop(); }
   else fs.cpSync(opt('--data'), root, { recursive: true, filter: f => !/[\\/](Cache|Code Cache|GPUCache|DawnCache|DawnGraphiteCache|DawnWebGPUCache|lockfile|Singleton\w+)$/.test(f) });
   const open = await launch(); if (await run(scene) !== 'main') throw new Error('No signed-in account in that data folder.');
-  await run("(() => { const p = JSON.parse(localStorage.getItem('perflw-ui-v2') || '{}'); p.motion = 'off'; p.range = 'day'; p.view = 'home'; localStorage.setItem('perflw-ui-v2', JSON.stringify(p)); })()");
+  await run(`(() => { const p = JSON.parse(localStorage.getItem('perflw-ui-v2') || '{}'); p.motion = 'off'; p.range = 'day'; p.view = 'home'; p.sound = '${opt('--sound') || 'normal'}'; localStorage.setItem('perflw-ui-v2', JSON.stringify(p)); })()`);
   await stop(); const again = await launch(); await until("!!document.querySelector('.today-page')"); const today = await run('performance.now()'); await sleep(1500);
   const screen = await run('[innerWidth, innerHeight, devicePixelRatio].join()'); const gpu = await cdp('SystemInfo.getInfo').then(i => i.gpu.devices.map(d => d.deviceString || d.vendorString).join('; ')).catch(() => '');
+  if (why) { await cdp('Profiler.enable'); await cdp('Profiler.setSamplingInterval', { interval: 1000 }); }
   const rows = []; for (const s of STEPS) { try { rows.push(await step(s)); } catch (error) { rows.push({ label: s[0], error: error.message.split('\n')[0] }); } }
   if (await run("!!document.getElementById('side-edge')")) try { rows.push(await dragging()); } catch (error) { rows.push({ label: 'Carry a schedule', error: error.message.split('\n')[0] }); }
   const still = [await idle('Today, nothing happens')];
@@ -135,6 +149,7 @@ async function idle(label, seconds = 4) {
   const n = (v, w = 7) => (Number.isFinite(v) ? v.toFixed(0) : '').padStart(w);
   console.log(`window ${screen}${gpu ? `, ${gpu}` : ''}\nstart ${open} and ${again} ms (page ready after ${today.toFixed(0)} ms)\n${'step'.padEnd(26)}${'ready'.padStart(7)}${'long'.padStart(7)}${'slow'.padStart(7)}${'work'.padStart(7)}${'script'.padStart(8)}${'style'.padStart(7)}${'layout'.padStart(8)}`);
   for (const r of rows) console.log(r.missing ? `${r.label.padEnd(26)}   not on screen` : r.error ? `${r.label.padEnd(26)}   ${r.error}` : `${r.label.padEnd(26)}${n(r.ready)}${n(r.long)}${n(r.slow)}${n(r.work)}${n(r.script, 8)}${n(r.style)}${n(r.layout, 8)}`);
+  for (const r of rows) if (r.spentOn && (r.script > 150 || r.long > 150)) console.log(`${r.label}: ${r.spentOn.join('; ') || 'no function, the page waited'}`);
   for (const s of still) console.log(`${s.label}: busy ${s.busy.toFixed(1)}% of the time`); if (errors.length) console.log(`errors in the page:\n${[...new Set(errors)].slice(0, 10).join('\n')}`);
   if (opt('--json')) fs.writeFileSync(opt('--json'), JSON.stringify({ screen, open, again, today, rows, still, errors }, null, 1));
   await stop();

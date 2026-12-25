@@ -100,7 +100,8 @@ async function play(known, options) {
       await waitFor("document.querySelector('.lr-end') || document.querySelector('.lr-foot [data-lr=next]')", `the result of ${before}`);
       const right = await evaluate("(document.querySelector('.lr-opt.right:not(.lr-pair) span') || {}).textContent || ''"); if (right) known.set(prompt, right);
     }
-    if (await phase() === 'told') { const mark = await evaluate("(window.__card = document.querySelector('[data-lr-card]'), true)"); if (options && options.keys) await key('Enter'); else await evaluate("(document.querySelector('.lr-foot [data-lr=next]') || { click() {} }).click()"); await waitFor("document.querySelector('.lr-end') || document.querySelector('[data-lr-card]') !== window.__card", `the next question ${mark}`); }
+    if (await phase() === 'told') { // a right answer goes on by itself, so the card is looked at and left in one go
+      const mark = await evaluate(`(() => { const next = document.querySelector('.lr-foot [data-lr=next]'); if (!next) return false; window.__card = document.querySelector('[data-lr-card]'); ${options && options.keys ? '' : 'next.click();'} return true; })()`); if (!mark) continue; if (options && options.keys) await key('Enter'); await waitFor("document.querySelector('.lr-end') || document.querySelector('[data-lr-card]') !== window.__card", `the next question ${mark}`); }
   }
   throw new Error('The round does not end.');
 }
