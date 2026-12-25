@@ -87,7 +87,8 @@ function createSupply({ store, workspace, analysisOf }) {
       if (file && file.status === 'pending') waiting += 1; if (file && file.status === 'ready') drafts.set(String(row.id), draftsOf(subjectId, row, file, ids));
     }
     const fileOf = id => { const row = rows.find(r => String(r.id) === id); return !row.fileId ? '' : files.get(row.fileId) ? files.get(row.fileId).status : 'failed'; };
-    const chosen = plans.choose(before, drafts, { extra: before.toMake ? 0 : plans.MORE }); if (chosen.length) s.saveQuestions(u, { questions: chosen });
+    const goal = waiting ? { ...before, exam: { ...before.exam, missing: 0 } } : before; // the exam waits for that file, so that not all of it comes from the others
+    const chosen = plans.choose(goal, drafts, { extra: before.toMake ? 0 : plans.MORE }); if (chosen.length) s.saveQuestions(u, { questions: chosen });
     const after = plans.planOf({ topics: rows, questions: s.listQuestions(u, { subjectId, status: 'active' }), examMin: topicId == null ? undefined : 0 });
     return { made: chosen.map(q => q.id), waiting, files: drafts.size, left: plans.leftFor(after).map(t => ({ ...t, file: fileOf(t.topicId) })) };
   }

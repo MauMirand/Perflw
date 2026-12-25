@@ -36,6 +36,7 @@ test('fill: what the skills and the exam lack, saved ready to use, and what the 
 test('fill: a file that is still being read is waited for, one that failed is named', () => {
   const t = setup(); t.files.f1 = { status: 'pending' }; t.files.f2 = null; const out = t.supply.fill('u', { subjectId: 's1' });
   assert.deepEqual([out.made.length, out.waiting], [0, 1]); assert.deepEqual(out.left.map(x => x.file), ['pending', 'failed', '']);
+  const two = setup(); two.files.f1 = { status: 'pending' }; assert.equal(two.supply.fill('u', { subjectId: 's1' }).made.length, 12, 'the questions for the exam wait for it too');
 });
 
 test('a question that was thrown away is not made again, also when the first version made it', () => {
