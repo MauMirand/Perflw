@@ -5,17 +5,24 @@
 const http = require('node:http');
 
 const MODEL = 'test-model:latest';
+/* The questions it writes, by skill, the right option first. */
+const WRITTEN = {
+  recall: ['Which allele still shows with a single copy present?', 'A dominant allele', 'A recessive allele', 'Neither of the two alleles', 'Only an allele on the Y chromosome'],
+  understanding: ['How does a dominant allele differ from a recessive one?', 'It shows with a single copy', 'It shows only with two copies', 'It is never passed on to a child', 'It is found in plants alone'],
+  application: ['Lea got the brown allele from one parent only, yet her eyes look brown. What kind of allele is it?', 'A dominant one', 'A recessive one', 'A missing one', 'A linked one'],
+};
+const RIGHT = new Set(Object.values(WRITTEN).map(row => row[1]));
 /* The questions are about the genetics file of the smoke tests; learning-coach.js checks each one against its excerpt. */
 function reply(prompt) {
   if (/^Grade a student's written answer/.test(prompt)) {
     const rubric = [...prompt.split('RUBRIC (id: criterion):')[1].split('SOURCE EXCERPTS')[0].matchAll(/^(\S+): (.+)$/gm)].map(m => m[1]);
     return JSON.stringify({ criteria: rubric.map((id, i) => ({ id, verdict: i ? 'missing' : 'met', reason: i ? 'You left this out.' : 'You said this in your own words.' })), confidence: 'high' });
   }
-  if (/Reply with ONE JSON object only: \{"answer":"/.test(prompt)) return '{"answer":"a"}';
+  if (/Reply with ONE JSON object only: \{"answer":"/.test(prompt)) { const right = [...prompt.matchAll(/^\((\w)\) (.+)$/gm)].find(m => RIGHT.has(m[2])); return JSON.stringify({ answer: right ? right[1] : 'a' }); }
   if (/Reply with ONE JSON object only: \{"answer":true\}/.test(prompt)) return '{"answer":true}';
   if (/^Say this part of a student's file about/.test(prompt)) { const text = prompt.split('\nTEXT: ')[1].split('\n\nReply with')[0]; const first = text.split(/(?<=\.)\s/)[0].replace(/\d+/g, '').trim(); return JSON.stringify({ plain: `Put simply: ${first} That is the main thing to remember here.`, moves: (prompt.match(/^\d+\. Round: /gm) || []).map((_, i) => (i % 2 ? { ask: 'scratch', tell: 'count' } : { ask: 'lean', tell: 'show' })) }); }
   if (/^Write ONE truefalse question/.test(prompt)) return '{"statement":"A recessive allele needs two copies before it shows.","correct":true,"dimension":"recall","difficulty":1}';
-  if (/^Write ONE /.test(prompt)) return '{"prompt":"Which allele still shows with a single copy present?","dimension":"recall","difficulty":2,"options":["A dominant allele","A recessive allele","Neither of the two alleles","Only an allele on the Y chromosome"],"correct":"a"}';
+  if (/^Write ONE /.test(prompt)) { const [ask, ...options] = WRITTEN[(/^Skill \(dimension\): (\w+)/m.exec(prompt) || [])[1]] || WRITTEN.recall; return JSON.stringify({ prompt: ask, difficulty: 2, options, correct: 'a' }); }
   return 'A dominant allele needs only one copy to show. A recessive one needs both copies [1.1].';
 }
 function start({ delay = 0 } = {}) {
