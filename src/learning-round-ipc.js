@@ -17,7 +17,11 @@ const TITLE = { topic: 'Round', review: 'Reviews', missed: 'Missed ones', mix: '
 function registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, topicLevels, updateReviews, moveTo, present, now, today, lines }) {
   const topicsOf = (u, subjectId) => workspace.listTopics(u, subjectId).rows.filter(r => r.kind === 'topic');
   const readFile = (u, fileId) => { try { return (fileId && analysisOf && analysisOf(u, fileId)) || null; } catch { return null; } };
-  const barren = new Set(); // topics whose file was read and gives no questions (a scan without text): not offered as the next round
+  /* Topics whose file was read and gives no questions (a scan without text): not offered as the next round until the file has something
+     new, for example once the Image Reader has read its pictures. topicId → what the file held then. */
+  const barren = new Map();
+  const held = file => (file ? `${file.status} ${(file.sections || []).length} ${(file.images && file.images.read) || 0}` : '');
+  const isBarren = (u, row) => { const id = String(row.id); if (barren.has(id) && barren.get(id) !== held(readFile(u, row.fileId))) barren.delete(id); return barren.has(id); };
 
   // ───────── the cycle a round belongs to: made on the first round, and every new topic joins it
   function cycleOf(u, subjectId, { make = false } = {}) {
@@ -31,21 +35,22 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, 
   // ───────── questions from the file, made when a topic runs low
   function stock(u, subjectId, rows, { all = false } = {}) {
     const s = store(); const known = s.listQuestions(u, { subjectId }); const ids = new Set(known.map(q => String(q.id))); const seen = s.lastAnswers(u, { subjectId });
-    const made = []; const files = new Map(); let waiting = 0;
+    const made = []; const files = new Map(); let waiting = 0; let failed = 0;
     for (const row of rows) {
       const own = known.filter(q => String(q.topicId) === String(row.id) && q.status === 'active' && q.review !== 'rejected');
       const fresh = own.filter(q => rounds.playable(q) && !seen.has(q.id)).length; const written = own.filter(rounds.written).length;
       if (fresh >= LOW && written >= 2) continue;
       if (row.fileId && !files.has(row.fileId)) files.set(row.fileId, readFile(u, row.fileId));
       const file = files.get(row.fileId); if (!file) continue;
-      if (file.status !== 'ready') { waiting += 1; continue; }
+      if (file.status === 'pending') { waiting += 1; continue; }
+      if (file.status !== 'ready') { failed += 1; continue; }
       const draft = maker.questionsFor({ subjectId, topic: { id: row.id, title: row.title, fileId: row.fileId }, file }).filter(q => !ids.has(q.id));
       if (fresh < LOW) made.push(...draft.filter(rounds.playable).slice(0, all ? NEW_QUESTIONS * 2 : NEW_QUESTIONS));
       if (written < 2) made.push(...draft.filter(rounds.written));
-      barren[draft.length || own.length ? 'delete' : 'add'](String(row.id));
+      if (draft.length || own.length) barren.delete(String(row.id)); else barren.set(String(row.id), held(file));
     }
     if (made.length) s.saveQuestions(u, { questions: made });
-    return { made: made.length, waiting };
+    return { made: made.length, waiting, failed };
   }
   on('round:stock', ['subjectId', 'topicId'], (u, a) => {
     const rows = topicsOf(u, a.subjectId).filter(r => a.topicId == null || String(r.id) === String(a.topicId));
@@ -61,14 +66,16 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, 
     const s = store(); const journey = cycleOf(u, a.subjectId, { make: true });
     // A round the app was closed in: what was answered there counts, then the new one starts.
     for (const x of s.listAssessments(u, { subjectId: a.subjectId, kind: 'practice' })) if (x.status === 'in_progress' && x.config && x.config.round) closeRound(u, x.id);
-    const kept = ['topic', 'teach', 'sprint'].includes(kind) ? stock(u, a.subjectId, topic ? [topic] : rows) : { waiting: 0 };
+    const kept = ['topic', 'teach', 'sprint'].includes(kind) ? stock(u, a.subjectId, topic ? [topic] : rows) : { waiting: 0, failed: 0 };
     const levels = new Map(topicLevels(u, journey).map(t => [String(t.topicId), t.level]));
     const chosen = rounds.compose({
       kind, topicId: topic && topic.id, only: a.only, size: Number.isInteger(a.size) && a.size > 0 ? Math.min(a.size, 40) : null, levels, seed: randomBytes(6).toString('hex'),
       pool: s.listQuestions(u, { subjectId: a.subjectId, status: 'active' }).filter(q => q.review !== 'rejected'),
       due: s.dueReviews(u, { subjectId: a.subjectId, today: today() }).map(r => r.questionId), seen: s.lastAnswers(u, { subjectId: a.subjectId }),
     });
-    if (!chosen.length && kept.waiting) fail('Your file is still being read. Try again in a moment.');
+    // The file is still being read: the page says so and asks again until there is something to play.
+    if (kept.waiting && chosen.length < (kind === 'sprint' ? rounds.SPRINT.min : 1)) return { waiting: true, topicId: topic ? topic.id : null };
+    if (!chosen.length && kept.failed) fail('This file could not be read. Open it to try again, or add another one.');
     if (!chosen.length) fail(kind === 'review' ? 'Nothing is due today.' : kind === 'teach' ? 'There is nothing to explain here yet. It needs a file with a few full sentences.' : 'There are no questions here yet. Add a file or write one.');
     if (kind === 'sprint' && chosen.length < rounds.SPRINT.min) fail(`A sprint needs ${rounds.SPRINT.min} questions. Add another file first.`);
     const title = `${TITLE[kind]}${topic ? `: ${topic.title}` : ''}`.slice(0, 120);
@@ -140,7 +147,7 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, 
     const s = store(); const rows = topicsOf(u, subjectId); const journey = cycleOf(u, subjectId); const levels = new Map((journey ? topicLevels(u, journey) : []).map(t => [String(t.topicId), t]));
     const counts = new Map(); for (const c of s.countQuestions(u, { subjectId })) { const k = String(c.topicId); const row = counts.get(k) || { play: 0, teach: 0 }; if (['choice', 'truefalse', 'matching'].includes(c.type)) row.play += c.n; else if (c.type === 'explain') row.teach += c.n; counts.set(k, row); }
     const topics = rows.map(r => {
-      const l = levels.get(String(r.id)) || { level: 'not_assessed', items: 0, dimensions: {} }; const n = counts.get(String(r.id)) || { play: 0, teach: 0 }; const file = Boolean(r.fileId) && !barren.has(String(r.id));
+      const l = levels.get(String(r.id)) || { level: 'not_assessed', items: 0, dimensions: {} }; const n = counts.get(String(r.id)) || { play: 0, teach: 0 }; const file = Boolean(r.fileId) && !isBarren(u, r);
       const t = { id: r.id, title: r.title, level: l.level, items: l.items, dimensions: l.dimensions, questions: n.play, teachable: n.teach > 0 || file, ready: n.play > 0 || file, file: Boolean(r.fileId) };
       return { ...t, way: rounds.wayUp(t) };
     });

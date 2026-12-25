@@ -24,7 +24,7 @@ function setup({ coach = null } = {}) {
   const store = createLearningStore(db); const handlers = new Map(); const clock = { now: Date.now() }; let user = 'u'; const file = { status: 'ready' };
   const workspace = { learningStore: () => store, getSubject: () => ({ name: 'Biology' }), listTopics: (u, s) => ({ rows: db.prepare('SELECT id, title, kind, file_id AS fileId FROM subject_topics WHERE user_id=? AND subject_id=? ORDER BY position').all(u, s) }) };
   registerLearningIpc({ handle: (c, f) => handlers.set(c, f), requireUser: () => ({ id: user }), workspace, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'perflw-round-')), coach, now: () => clock.now,
-    analysisOf: (u, id) => (file.status !== 'ready' ? { status: file.status } : id === 'f1' ? genetics : { status: 'ready', sections: [], keywords: [], mainPoints: [] }) });
+    analysisOf: (u, id) => (file.status !== 'ready' ? { status: file.status } : id === 'f1' ? genetics : { status: 'ready', sections: [], keywords: [], mainPoints: [], images: file.pictures }) });
   return { call: (c, a) => handlers.get(c)(a), store, db, clock, file, as: u => { user = u; } };
 }
 /* Answers an item right or wrong with the key the store holds. */
@@ -101,7 +101,21 @@ test('plain words when a round cannot start', () => {
   const t = setup(); assert.throws(() => t.call('round:start', { subjectId: 's2' }), /Add a file first/); assert.throws(() => t.call('round:start', { subjectId: 's1', kind: 'topic' }), /Choose a topic/);
   assert.throws(() => t.call('round:start', { subjectId: 's1', kind: 'topic', topicId: 't2' }), /no questions here yet/); assert.throws(() => t.call('round:start', { subjectId: 's1', kind: 'review' }), /Nothing is due/);
   assert.throws(() => t.call('round:start', { subjectId: 's1', kind: 'x' }), /Round must be/); assert.throws(() => t.call('round:start', { subjectId: 's1', kind: 'topic', topicId: 'tv' }), /Topic not found/);
-  t.file.status = 'pending'; assert.throws(() => t.call('round:start', { subjectId: 's1', kind: 'topic', topicId: 't1' }), /still being read/);
+  t.file.status = 'failed'; assert.throws(() => t.call('round:start', { subjectId: 's1', kind: 'topic', topicId: 't1' }), /could not be read/);
+});
+
+test('a file that is still being read: the round waits for it and is no error', () => {
+  const t = setup(); t.file.status = 'pending'; const start = arg => t.call('round:start', { subjectId: 's1', ...arg });
+  assert.deepEqual(start({ kind: 'topic', topicId: 't1' }), { waiting: true, topicId: 't1' }); assert.deepEqual(start({ kind: 'sprint' }), { waiting: true, topicId: null });
+  assert.equal(t.store.listAssessments('u', { subjectId: 's1' }).length, 0); assert.equal(t.call('learning:pulse', { subjectIds: ['s1'] }).subjects[0].topics[0].ready, true);
+  t.file.status = 'ready'; const r = start({ kind: 'topic', topicId: 't1' }); assert.equal(r.waiting, undefined); assert.equal(r.assessment.items.length, 6);
+  t.file.status = 'pending'; assert.ok(start({ kind: 'topic', topicId: 't1' }).assessment, 'questions that are there are played while the file is read again');
+});
+
+test('a scan is offered again once its pictures were read', () => {
+  const t = setup(); const row = () => t.call('learning:pulse', { subjectIds: ['s1'] }).subjects[0].topics[2];
+  assert.throws(() => t.call('round:start', { subjectId: 's1', kind: 'topic', topicId: 't3' }), /no questions here yet/); assert.equal(row().ready, false);
+  t.file.pictures = { read: 2 }; assert.equal(row().ready, true);
 });
 
 test('a file without text is not offered again, and a question thrown away stays away', () => {

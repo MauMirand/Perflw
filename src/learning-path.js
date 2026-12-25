@@ -77,14 +77,14 @@
   const emptyHtml = () => `<section class="lp-first"><h2>Turn your files into a game</h2><ol><li><b>1</b><span><strong>Add a file</strong>A PDF, slides, a Word file or notes.</span></li><li><b>2</b><span><strong>Play short rounds</strong>Perflw makes the questions from your file.</span></li><li><b>3</b><span><strong>Watch the rings fill</strong>Each topic goes from Emerging to Mastered.</span></li></ol></section>`;
 
   // ───────── the card of the chosen topic
-  function topicCard(t, row, { more, ai, writing, busy }) {
-    const known = t || { level: 'not_assessed', items: 0, ready: true, way: 'play', questions: 0 }; const teachFirst = known.way === 'teach';
-    const play = `<button class="${teachFirst ? 'btn btn-quiet' : 'lp-play'}" type="button" data-ln="play" data-id="${esc(row.id)}"${busy ? ' disabled' : ''}>${ICON.play}<span>Play</span></button>`;
-    const teach = known.teachable ? `<button class="${teachFirst ? 'lp-play' : 'btn btn-quiet'}" type="button" data-ln="teach" data-id="${esc(row.id)}"${busy ? ' disabled' : ''}>${ICON.teach}<span>Teach it</span></button>` : '';
+  function topicCard(t, row, { more, ai, writing, reading, busy }) {
+    const known = t || { level: 'not_assessed', items: 0, ready: true, way: 'play', questions: 0 }; const teachFirst = known.way === 'teach' && !reading;
+    const play = `<button class="${teachFirst ? 'btn btn-quiet' : 'lp-play'}" type="button" data-ln="play" data-id="${esc(row.id)}"${busy || reading ? ' disabled' : ''}>${reading ? '' : ICON.play}<span>${reading ? 'Reading your file…' : 'Play'}</span></button>`;
+    const teach = known.teachable && !reading ? `<button class="${teachFirst ? 'lp-play' : 'btn btn-quiet'}" type="button" data-ln="teach" data-id="${esc(row.id)}"${busy ? ' disabled' : ''}>${ICON.teach}<span>Teach it</span></button>` : '';
     const read = row.fileId ? `<button class="btn btn-quiet" type="button" data-ln="topic-open" data-id="${esc(row.id)}">${ICON.read}<span>Read</span></button>` : '';
     return `<div class="lp-top">${ring(known.level, 76)}<div><h2>${esc(row.title)}</h2><p class="lp-level">${LEVEL[known.level]}</p></div></div>
       <p class="lp-hint">${esc(hint(known))}</p>
-      <div class="lp-do">${known.ready ? (teachFirst ? teach + play : play + teach) + read : `<button class="lp-play" type="button" data-ln="upload">${ICON.file}<span>Add files</span></button><button class="btn btn-quiet" type="button" data-ln="write">Write a question</button>${read}`}</div>
+      <div class="lp-do">${known.ready ? (teachFirst && !reading ? teach + play : play + teach) + read : `<button class="lp-play" type="button" data-ln="upload">${ICON.file}<span>Add files</span></button><button class="btn btn-quiet" type="button" data-ln="write">Write a question</button>${read}`}</div>
       ${ai && row.fileId && known.ready ? (ai.available ? `<button class="lp-ai" type="button" data-ln="ai-more" data-id="${esc(row.id)}"${writing ? ' disabled' : ''}>${ICON.bolt}<span>${writing ? 'The Question Writer is reading your file…' : 'More questions from the Question Writer'}</span></button>` : `<p class="lp-ai off">${ICON.bolt}<span>AI helpers are off. ${esc(ai.reason)}</span></p>`) : ''}
       ${more}`;
   }

@@ -50,8 +50,8 @@ const still = () => waitFor("!document.getAnimations().some(a => a.id.startsWith
 
 async function launch() {
   const number = await new Promise(resolve => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
-  child = spawn(require('electron'), ['-r', path.join(__dirname, 'quiet-window.js'), '.', `--remote-debugging-port=${number}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], {
-    cwd: path.join(__dirname, '..'), env: { ...process.env, PERFLW_TEST_USER_DATA: root, PERFLW_TEST_TOPIC_PATH: file, PERFLW_TEST_OLLAMA_URL: model.url }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+  child = spawn(require('electron'), ['-r', path.join(__dirname, 'quiet-window.js'), '-r', path.join(__dirname, 'slow-files.js'), '.', `--remote-debugging-port=${number}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], {
+    cwd: path.join(__dirname, '..'), env: { ...process.env, PERFLW_TEST_USER_DATA: root, PERFLW_TEST_TOPIC_PATH: file, PERFLW_TEST_READ_MS: '4000', PERFLW_TEST_OLLAMA_URL: model.url }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
   child.stderr.on('data', chunk => { diagnostics += chunk.toString().slice(0, 2000); });
   let endpoint;
   for (let i = 0; i < 200 && !endpoint; i += 1) {
@@ -129,8 +129,16 @@ async function run() {
   await still(); await shot('2-path');
   step('a dropped file becomes a subject with a path');
 
-  // The first round, by mouse. The first question is not known: it is told, and comes back.
-  await click('.lp-card .lp-play');
+  // Play while the file is still being read: the card says so. Looking at something else takes it back, pressed again it waits.
+  const reading = "document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Reading your file…' && document.querySelector('.lp-card .lp-play').disabled";
+  await click('.lp-card .lp-play'); await waitFor(reading, 'the card says the file is being read'); await shot('2-reading');
+  await click('[data-ln="stop-final"]'); await waitFor("document.querySelector('.lp-card h2')?.textContent === 'Final exam'", 'the final exam is chosen'); await sleep(700);
+  await click('.ln-topic .lp-at'); await waitFor("document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Play'", 'Play is offered again');
+  await click('.lp-card .lp-play'); await waitFor(reading, 'it waits for the file again');
+  assert.equal(await count('.toast.error'), 0, 'waiting is no error');
+  step('Play waits for a file that is still being read');
+
+  // The first round starts by itself. The first question is not known: it is told, and comes back.
   await waitFor("!!document.querySelector('[data-lr-prompt]') && document.body.classList.contains('focus-study')", 'the round fills the window');
   assert.equal(await text('[data-lr-count]'), '1 of 6'); await still(); await shot('3-question');
   const known = new Map(); await click('.lr-foot [data-lr="skip"]');

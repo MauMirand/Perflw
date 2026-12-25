@@ -203,7 +203,7 @@
     const line = !data ? '' : data.error ? esc(data.error) : !m.answered ? '' : !n ? `${m.answered === 1 ? 'Your one answer is' : `All ${m.answered} answers are`} correct.` : `${m.correct} of ${m.answered} correct. ${n === 1 ? 'Here is the one you missed.' : `Here are the ${n} you missed.`}`;
     const more = `${line ? `<div class="ln-missed-head"><p class="ln-missed-line">${line}</p>${n ? `<button class="link-btn" type="button" data-ln="practice-missed" data-id="${esc(t.id)}">${n === 1 ? 'Play it' : 'Play these'}</button>` : ''}</div>` : ''}
       ${n ? `<ul class="ln-missed-list">${shown.map(q => `<li><h3>${esc(q.prompt.replace('_____', '…'))}</h3>${answerPair(q)}${q.explanation ? `<p class="why">${esc(q.explanation)}</p>` : ''}${sourceLink(s.id, q.source)}</li>`).join('')}</ul>${n > shown.length ? `<button class="link-btn" type="button" data-ln="missed-all">Show ${n - shown.length} more</button>` : ''}` : ''}`;
-    return LP.topicCard(pathTopic(s.id, t.id), t, { more, ai: aiOn, writing: writing.has(t.id), busy: starting });
+    return LP.topicCard(pathTopic(s.id, t.id), t, { more, ai: aiOn, writing: writing.has(t.id), reading: Boolean(hold && hold.subjectId === s.id && [null, t.id].includes(hold.arg.topicId || null)), busy: starting });
   }
   let aiOn = null; // ai:status: { available, reason }. With it the Question Writer and the other helpers are offered
   const writing = new Set(); // topics the Question Writer works on now
@@ -570,7 +570,7 @@
     } finally { if (button && button.isConnected) button.disabled = false; }
   }
   /* The workspace of learning-quiz.js opens over the subject page. */
-  function openQuiz(subjectId, what, id) { const s = subject(subjectId); if (s && window.PerflwQuiz) window.PerflwQuiz.open(s, what, id); }
+  function openQuiz(subjectId, what, id) { hold = null; const s = subject(subjectId); if (s && window.PerflwQuiz) window.PerflwQuiz.open(s, what, id); }
   /* A source link: the study page at that slide or page, with the text marked. */
   async function openSource({ subjectId, fileId, page, text }) {
     await ensureTopics(subjectId);
@@ -593,12 +593,35 @@
   async function startRound(subjectId, arg, at = null) {
     const s = subject(subjectId); if (!s || starting || !RD) return; starting = true; if (at) at.classList.add('busy');
     try {
-      const round = await api.roundStart({ subjectId, ...arg }); const on = RD.active();
+      const round = await api.roundStart({ subjectId, ...arg }); if (round.waiting) { holdRound(subjectId, arg, at); return; }
+      const on = RD.active(); hold = null;
       closeMenu(); L.page = subjectId; L.viewer = null; L.topic = round.topicId || L.topic; L.allMissed = false; TS.editing = null; TS.sel.clear(); document.body.classList.remove('focus-quiz'); if (PDFV) PDFV.sweep();
       RD.begin(round, s); const how = { kind: on ? 'next' : 'in', at: at && at.isConnected ? at : null };
       if (H.view() === 'learning') window.PerflwMotion.change(paint, how); else H.go('learning', { how });
-    } catch (error) { H.toast(error.message || 'The round could not start.', { error: true }); }
+    } catch (error) { hold = null; H.toast(error.message || 'The round could not start.', { error: true }); if (visible() && L.page === subjectId) loadProgress(subjectId); }
     finally { starting = false; if (at && at.isConnected) at.classList.remove('busy'); }
+  }
+  /* Play on a file that is still being read, right after it was added. The card says so and the round starts by itself when there is
+     something to play. Going somewhere else in the meantime takes it back. */
+  let hold = null; // { subjectId, arg, place, since }
+  const placeNow = () => (visible() ? JSON.stringify([L.page, L.topic, L.viewer && L.viewer.topicId]) : '');
+  function holdRound(subjectId, arg, at) {
+    if (hold && hold.subjectId === subjectId && hold.place === placeNow()) { askAgain(hold); return; }
+    const reading = L.viewer && L.viewer.subjectId === subjectId && visible(); // "Quiz me" beside the open file stays there
+    if (!reading) {
+      if (H.view() !== 'learning') H.go('learning', { before: () => { aimAt(subjectId); ensureTopics(subjectId); }, how: { kind: 'in', at } });
+      else if (L.page !== subjectId || RD.active()) openPage(subjectId);
+      if (arg.topicId) chooseTopic(arg.topicId);
+    }
+    hold = { subjectId, arg, place: placeNow(), since: Date.now() }; paintMissed(subjectId);
+    H.toast('Your file is still being read. The round starts by itself.'); askAgain(hold);
+  }
+  function askAgain(own) {
+    setTimeout(() => {
+      if (hold !== own) return;
+      if (own.place !== placeNow() || RD.active()) { hold = null; paintMissed(own.subjectId); return; }
+      if (starting || dialog || TS.editing) askAgain(own); else startRound(own.subjectId, own.arg, $('.lp-card [data-ln=play]'));
+    }, Date.now() - own.since < 20000 ? 500 : 2000);
   }
   /* The next thing of a subject: a round, or its page when something else comes first (a file, a question, the final exam). */
   async function playNext(subjectId, at = null, known = null) {
@@ -613,8 +636,10 @@
   /* The pre-test needs questions of every topic, so the missing ones are made first. */
   async function pretest(subjectId, at) {
     if (at) at.disabled = true;
-    try { await api.roundStock({ subjectId }); } catch { /* the pre-test says what is missing */ }
-    if (at && at.isConnected) at.disabled = false; openQuiz(subjectId, 'diagnostic');
+    let waiting = 0; try { ({ waiting } = await api.roundStock({ subjectId })); } catch { /* the pre-test says what is missing */ }
+    if (at && at.isConnected) at.disabled = false;
+    if (waiting) { H.toast('Your file is still being read. Try the pre-test again in a moment.'); return; }
+    openQuiz(subjectId, 'diagnostic');
   }
   async function aiMore(subjectId, topicId) {
     if (writing.has(topicId)) return; writing.add(topicId); paintMissed(subjectId);
