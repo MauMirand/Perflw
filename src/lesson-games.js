@@ -1,7 +1,8 @@
 /* The small games between the pages of a lesson (ADR-018): pairs, the missing word, true or not, steps in order, two groups, cards to
    turn, and "say it back". They are for learning, so a wrong tap says so and lets the student go on; nothing is counted or kept.
 
-   learning-lesson.js shows html(), then calls mount() with the page's element; `done` tells it that the game was solved. A game keeps
+   learning-lesson.js shows html(), then calls mount() with the page's element; `done` tells it that the game was solved, `react` lets
+   the character beside the question be glad or puzzled. A game keeps
    its state while the lesson is open, so a page that was solved is still solved when the student comes back to it. */
 (function () {
   'use strict';
@@ -17,15 +18,15 @@
   function mix(rows) { const out = rows.map((r, i) => i); for (let t = 0; t < 8; t += 1) { for (let i = out.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } if (rows.length < 2 || out.some((x, i) => x !== i)) break; } return out; }
   const tile = (attrs, text, extra = '') => `<button class="lr-opt${extra}" type="button" data-ll="game" ${attrs}><kbd></kbd><span>${esc(text)}</span></button>`;
   const head = (kicker, title, long = false) => `<p class="lr-kicker">${kicker}</p><h1 class="lr-prompt${long ? ' long' : ''}" tabindex="-1" data-ll-title>${title}</h1>`;
-  const mid = title => esc(String(title).replace(/^(The|An?) /, m => m.toLowerCase())); // a title inside a sentence
+  const mid = title => esc(String(title).replace(/^(The|An?|How|Why|What|When|Where|Who) /, m => m.toLowerCase())); // a title inside a sentence
   const note = '<p class="ll-note" role="status" data-g-note>&nbsp;</p>';
 
   // ───────── feel
   let row = 0;
-  function good(el, { last = false } = {}) { row += 1; if (SND) SND.play('right', { row }); if (DR) DR.wave('right', el, last ? 1.6 : 0.8); if (el && !MO.reduced()) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.035)' }, { transform: 'scale(1)' }], { duration: 240, easing: 'ease-out' }); }
-  function bad(el) { row = 0; if (SND) SND.play('wrong'); if (DR) DR.wave('wrong', el); if (el && !MO.reduced()) el.animate([0, -8, 7, -4, 2, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 300, easing: 'ease-out' }); }
+  function good(el, { last = false } = {}) { row += 1; if (C.react) C.react('right'); if (SND) SND.play('right', { row }); if (DR) DR.wave('right', el, last ? 1.6 : 0.8); if (el && !MO.reduced()) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.035)' }, { transform: 'scale(1)' }], { duration: 240, easing: 'ease-out' }); }
+  function bad(el) { row = 0; if (C.react) C.react('wrong'); if (SND) SND.play('wrong'); if (DR) DR.wave('wrong', el); if (el && !MO.reduced()) el.animate([0, -8, 7, -4, 2, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 300, easing: 'ease-out' }); }
   function told(text, kind = '', more = '') { const n = $('[data-g-note]'); if (n) { n.className = `ll-note ${kind}`; n.textContent = text; if (more) { const rest = document.createElement('span'); rest.textContent = ` ${more}`; n.append(rest); } if (text) n.scrollIntoView({ block: 'nearest' }); } if (text) say(`${text} ${more}`); }
-  function solve(text) { S.solved = true; told(text, 'right'); if (C.done) C.done(); }
+  function solve(text) { S.solved = true; if (C.react) C.react('win'); told(text, 'right'); if (C.done) C.done(); }
   /* Elements glide from where they were to where they are now. */
   function glide(els, change) {
     const from = new Map(els.map(e => [e, e.getBoundingClientRect()])); change(); if (MO.reduced()) return;
@@ -129,7 +130,7 @@
       press(b) {
         const i = Number(b.dataset.v); if (S.up.has(i)) return; S.up.add(i); b.classList.add('up'); b.setAttribute('aria-expanded', 'true'); b.firstElementChild.innerHTML = CHECK; const text = b.lastElementChild; text.textContent = `${P.points[i]}.`;
         if (!MO.reduced()) text.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 380, easing: EASE }); if (SND) SND.play('snug'); if (DR) DR.wave('touch', b, 0.7); say(P.points[i]);
-        if (S.up.size === P.points.length) { if (DR) DR.wave('right', b, 1.2); told('That is the whole idea.', 'right'); }
+        if (S.up.size === P.points.length) { if (DR) DR.wave('right', b, 1.2); if (C.react) C.react('win'); told('That is the whole idea.', 'right'); }
       },
     },
   };

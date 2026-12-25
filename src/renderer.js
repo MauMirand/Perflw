@@ -62,7 +62,7 @@
   const icon = (name, extra = '') => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${PATH[name] || ''}</svg>`;
 
   // ───────────────────────── preferences
-  const DEFAULT_PREFS = { collapsed: false, sideWidth: 236, range: 'day', weekStart: 0, timeFormat: '12', motion: 'auto', sound: 'normal', theme: 'black', view: 'home', chatCat: 'work', chatOutput: true, homeLayout: null, pins: [], tones: {} };
+  const DEFAULT_PREFS = { collapsed: false, sideWidth: 236, range: 'day', weekStart: 0, timeFormat: '12', motion: 'auto', sound: 'normal', pictures: true, theme: 'black', view: 'home', chatCat: 'work', chatOutput: true, homeLayout: null, pins: [], tones: {} };
   let prefs = { ...DEFAULT_PREFS };
   try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { /* storage unavailable */ }
   delete prefs.navGroups; // the folding menu groups of the earlier sidebar
@@ -1219,6 +1219,7 @@
           ${row('Banner image', 'Upload a PNG, JPG or WebP up to 5 MB', `<button class="btn btn-sm btn-ghost" type="button" data-action="cover-image">Upload</button>`)}
           ${row('Reduce motion', 'Auto follows your system setting', pills('motion', prefs.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]))}
           ${row('Sounds', 'Quiet clicks for buttons, and a sound for right, wrong and the end of a round', pills('sound', prefs.sound, [['off', 'Off'], ['quiet', 'Quiet'], ['normal', 'Normal']]))}
+          ${row('Pictures in lessons', 'Two characters act out what a page is about', pills('pictures', prefs.pictures !== false ? 'on' : 'off', [['on', 'On'], ['off', 'Off']]))}
         </section>
         <section class="settings-section" aria-label="Time"><h2>Time</h2>
           ${row('Week starts on', 'First day in the week and the month', pills('week-start', prefs.weekStart, [[0, 'Sunday'], [1, 'Monday']]))}
@@ -1520,6 +1521,7 @@
       }
       case 'theme': chooseTheme(button.dataset.value); break;
       case 'sound': prefs.sound = button.dataset.value; savePrefs(); window.PerflwSound.setLevel(prefs.sound); if (prefs.sound !== 'off') window.PerflwSound.ready().then(() => window.PerflwSound.play('right')); rerender(); break;
+      case 'pictures': prefs.pictures = button.dataset.value === 'on'; savePrefs(); rerender(); break;
       case 'motion': prefs.motion = button.dataset.value; savePrefs(); applyMotionPref(); rerender(); break;
       case 'week-start': prefs.weekStart = Number(button.dataset.value); savePrefs(); rerender(); break;
       case 'time-format': prefs.timeFormat = button.dataset.value; savePrefs(); rerender(); break;
@@ -1751,7 +1753,7 @@
       changed: async () => { if (PJ && S.user) await PJ.load(S.user.id); if (S.view === 'home') rerender(); } });
     if (CE) CE.init(calendarTools()); if (CD) CD.init(calendarTools());
     if (PJ) PJ.init({ icon, toast, confirmDialog, go, stamp, api, rerender, pageHead, fmtTime, openDay, toneOf, view: () => S.view });
-    if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, toneOf, go, view: () => S.view, refreshNav: () => renderSidebar() });
+    if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, toneOf, go, view: () => S.view, refreshNav: () => renderSidebar(), pictures: { get: () => prefs.pictures !== false, set: on => { prefs.pictures = Boolean(on); savePrefs(); } } });
     TC.init({ icon, dot, toneOf, todosFor, todoRow, addDays, longDate, fmtTime, routineDone, routine: () => S.items.routine, kindName: kind => LINK_KIND[kind], subjects: lastSubjects, nextText: id => LN.nextText(id), canPlay: id => LN.canPlay(id), moreSubjects: () => LN.loadNext(lastSubjects().map(x => x.id)),
       dayName: day => (day === addDays(todayISO(), 1) ? 'Tomorrow' : DAYS[parse(day).getDay()]) });
     applyMotionPref(); window.PerflwSound.setLevel(prefs.sound); window.windowControls.setMode(TH.LIST.find(t => t.id === prefs.theme).mode).catch(() => {});

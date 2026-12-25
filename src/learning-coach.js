@@ -9,8 +9,10 @@
    ignored. Anything unusable is rejected, never guessed. Output is stamped with provider, model, prompt version and time (§6.4).
    `runAgent` is injected, so this module is tested with a fake one and needs no network. */
 const model = require('./assessment-model');
+const QM = require('./question-maker');
 
-const PROMPT_VERSION = 'coach-13';
+const MOVES = require('./mascot-moves').FOR; const PLACES = require('./scene-places').NAMES;
+const PROMPT_VERSION = 'coach-14';
 const fail = message => { throw new Error(message); };
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const norm = text => String(text == null ? '' : text).toLowerCase().replace(/[\s ]+/g, ' ').replace(/[^\p{L}\p{N} ]/gu, '').trim();
@@ -339,23 +341,37 @@ EXCERPTS
 ${source}`;
 }
 // ───────── a page of a lesson in plain words (ADR-018)
-const PLAIN = { type: 'object', properties: { plain: STR, like: STR }, required: ['plain', 'like'] };
-function buildPlainPrompt({ topicTitle, title, text }) {
+/* The model also directs the scene of the page: a place and a movement for each of the two characters, line by line. It can only choose
+   from what the app has drawn (mascot-moves.js, scene-places.js), so a bad choice looks odd at worst and teaches nothing wrong. */
+const plainFormat = lines => ({ type: 'object', properties: { plain: STR, like: STR, life: STR, ...(lines ? { place: { type: 'string', enum: PLACES }, moves: { type: 'array', minItems: lines, maxItems: lines, items: { type: 'object', properties: { ask: { type: 'string', enum: MOVES.ask }, tell: { type: 'string', enum: MOVES.tell } }, required: ['ask', 'tell'] } } } : {}) }, required: ['plain', 'like', 'life', ...(lines ? ['place', 'moves'] : [])] });
+const directions = talk => (talk.length ? `
+
+Two characters act the part out. Round asks, Tall answers:
+${talk.map((l, i) => `${i + 1}. Round: ${clip(l.ask, 120)} Tall: ${clip(l.tell, 160)}`).join('\n')}
+Direct them. "place" is where it happens: ${PLACES.join(', ')}. "moves" has one entry per line, in order: {"ask":"<what Round does: ${MOVES.ask.join(', ')}>","tell":"<what Tall does: ${MOVES.tell.join(', ')}>"}. Choose what fits the line, and not the same one twice in a row.` : '');
+function directed(json, lines) {
+  const moves = Array.isArray(json.moves) ? json.moves.slice(0, lines) : []; const good = moves.length === lines && moves.every(m => m && MOVES.ask.includes(m.ask) && MOVES.tell.includes(m.tell)); const place = PLACES.includes(json.place) ? json.place : '';
+  return lines && (good || place) ? { place, moves: good ? moves.map(m => ({ ask: m.ask, tell: m.tell })) : [] } : null;
+}
+function buildPlainPrompt({ topicTitle, title, text, talk = [] }) {
   return `Say this part of a student's file about "${topicTitle}" in plain words, for a student who hears it for the first time.
 
 PART: ${title}
 TEXT: ${clip(text, 1600)}
 
-Reply with ONE JSON object and nothing else: {"plain":"<two or three short sentences with easy words, only facts from the text>","like":"<one short sentence that compares the main idea to something from daily life>"}
-Never add a number, name or fact that the text does not have. Never mention "the text", a page or a section. If a comparison would be wrong, use "" for "like".`;
+Reply with ONE JSON object and nothing else: {"plain":"<two or three short sentences with easy words, only facts from the text>","like":"<one short sentence that compares the main idea to something from daily life>","life":"<one short situation from a student's own day, told with I or my, that ends with a question the text answers>"${talk.length ? ',"place":"…","moves":[…]' : ''}}
+Never add a number, name or fact that the text does not have. Never mention "the text", a page or a section. If a comparison would be wrong, use "" for "like". Never give the answer in "life"; if nothing from daily life fits, use "".${directions(talk)}`;
 }
-/* → { plain, like } or null. The model may put things simply, it may not add to them: every number must stand in the text, a part of its
-   words must be the text's own, and saying the text again word for word is no help. */
-function parsePlain(reply, text) {
+/* → { plain, like, life } or null. The model may put things simply, it may not add to them: every number must stand in the text, a part of
+   its words must be the text's own, and saying the text again word for word is no help. `life` is only ever a question about something the
+   text names; the answer to it is a sentence of the file (lesson-scenes.js), because a small model gets facts wrong (ADR-019). */
+const MINE = /\b(I|I'm|I'll|my|me|we|our|us|you|your|friend|classmate|mother|father|sister|brother)\b/i;
+const situation = (value, text, honest) => { const life = clip(value, 200); return life.length >= 30 && /\?$/.test(life) && MINE.test(life) && honest(life) && QM.shares(life, text) ? life : ''; };
+function parsePlain(reply, text, lines = 0) {
   const json = extractJson(reply); if (!json) return null;
   const numbers = t => (String(t).match(/\d+(?:[.,]\d+)*/g) || []); const known = new Set(numbers(text)); const honest = t => numbers(t).every(n => known.has(n)) && !OUT_OF_CONTEXT.test(t);
   const plain = clip(json.plain, 420); if (plain.length < 25 || !honest(plain) || overlap(plain, text) < 0.2 || norm(text).includes(norm(plain)) || new RegExp(NOT_IN_FILE).test(plain)) return null;
-  const like = clip(json.like, 240); return { plain, like: like.length >= 15 && honest(like) && norm(like) !== norm(plain) ? like : '' };
+  const like = clip(json.like, 240); const direct = directed(json, lines); return { ...(direct ? { direct } : {}), plain, like: like.length >= 15 && honest(like) && norm(like) !== norm(plain) ? like : '', life: situation(json.life, text, honest) };
 }
 /* → the cleaned text, or null when the model refused or said nothing. */
 function cleanProse(text, max) {
@@ -426,11 +442,11 @@ function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
     return clean ? { text: clean, provenance } : null;
   }
   /* One page of a lesson in plain words; null when the model added something of its own. */
-  async function plainWords(userId, { topicTitle, title, text, signal }) {
+  async function plainWords(userId, { topicTitle, title, text, talk = [], signal }) {
     const agent = await ready(userId, 'assistant');
     const provenance = await provenanceFor(userId, 'assistant', agent);
-    const reply = await ecosystem.runAgent(userId, { agent: { id: agent.id, name: agent.name }, prompt: buildPlainPrompt({ topicTitle, title, text }), signal, workflow: null, temperature: 0.3, maxTokens: 260, format: PLAIN, think: false });
-    const own = parsePlain(reply, text); return own ? { ...own, provenance } : null;
+    const reply = await ecosystem.runAgent(userId, { agent: { id: agent.id, name: agent.name }, prompt: buildPlainPrompt({ topicTitle, title, text, talk }), signal, workflow: null, temperature: 0.3, maxTokens: 320 + 30 * talk.length, format: plainFormat(talk.length), think: false });
+    const own = parsePlain(reply, text, talk.length); return own ? { ...own, provenance } : null;
   }
   return { status, generateQuestions, gradeOpenAnswer, checkNote, explainMistakes, plainWords };
 }

@@ -14,11 +14,14 @@
      back    say it back without looking, then uncover the points
      end     what was learned
 
+   An idea also has `beats`: the same blocks as a talk between two characters (lesson-scenes.js).
+
    Every sentence is the file's own. Text is "rich": a list of strings and marks ({ w, t } = a word whose meaning can be opened,
    { k } = the word the sentence explains). */
 const intel = require('./learning-intel');
 const QM = require('./question-maker');
 const TPL = require('./question-templates');
+const { scenesFor, many } = require('./lesson-scenes');
 
 const PART = Object.freeze({ most: 7, aim: 5 }); // ideas
 const FULL = 4.4;                                 // how much one page carries (weights in WEIGHT)
@@ -193,7 +196,7 @@ function goalsOf(ideas, given, corpus) {
   ideas.forEach((idea, at) => {
     if (idea.more) return; const own = wordsOf(idea); const names = own.map(w => low2(w.word, corpus)); const title = low2(idea.title, corpus); const has = kind => idea.blocks.find(b => b.kind === kind); const why = has('why'); const steps = has('steps'); const two = has('compare');
     const [kind, text] = two ? ['apart', `Tell ${two.items.map(i => low2(i.word, corpus)).join(' and ')} apart`] : steps ? ['steps', `Put the steps of ${title} in order`] : why && why.what.length <= 70 ? ['why', `Say why ${low2(low(why.what), corpus)}`]
-      : names.length === 2 ? ['words', `Say what ${names[0]} and ${names[1]} mean`] : names.length ? ['word', `Say what ${own[0].art || ''}${names[0]} ${/[^su]s$/i.test(names[0]) ? 'are' : 'is'}`] : ['explain', `Explain ${title}`];
+      : names.length === 2 ? ['words', `Say what ${names[0]} and ${names[1]} mean`] : names.length ? ['word', `Say what ${own[0].art || ''}${names[0]} ${many(names[0]) ? 'are' : 'is'}`] : ['explain', `Explain ${title}`];
     if (!all.some(x => norm(x.text) === norm(text))) all.push({ kind, text, at });
   });
   const out = []; const used = new Set(); for (const once of [true, false]) for (const g of all) { if (out.length >= 3 || out.includes(g) || (once && used.has(g.kind))) continue; used.add(g.kind); out.push(g); }
@@ -261,7 +264,7 @@ function lessonFor({ topic, sections, file }) {
     own.forEach((idea, i) => {
       const seen = new Set(wordsOf(idea).map(w => index.get(norm(w.word))).filter(x => x != null));
       const blocks = idea.blocks.map(({ whole: _w, word, ...b }) => ({ ...b, ...(b.text ? { text: rich(b.text, { seen, key: b.kind === 'lead' ? word : '' }) } : {}), ...(b.kind === 'points' || b.kind === 'steps' ? { items: b.items.map(t => rich(t, { seen })) } : {}) }));
-      pages.push({ kind: 'idea', key: `i${QM.hash(textsOf(idea).join('|')).toString(36)}`, n: i + 1, title: idea.title, of: idea.of, page: idea.page, more: idea.more > 0, blocks });
+      pages.push({ kind: 'idea', key: `i${QM.hash(textsOf(idea).join('|')).toString(36)}`, n: i + 1, title: idea.title, said: low2(idea.title, corpus), of: idea.of, page: idea.page, more: idea.more > 0, blocks });
       since.push(idea); const left = own.length - 1 - i; const due = since.length >= 2 && left !== 1 ? true : left === 0;
       if (!due || games >= 4) return;
       const said = norm(since.flatMap(textsOf).join(' ')); const here = questions.filter(q => q.said.length > 12 && said.includes(q.said) && !asked.has(q.id));
@@ -273,7 +276,7 @@ function lessonFor({ topic, sections, file }) {
     const firsts = own.filter(i => !i.more).map(pointOf).filter(Boolean); const points = (n === groups.length - 1 && recap.length ? recap.map(t => brief(t)) : firsts.length >= 2 ? firsts : own.flatMap(textsOf).map(t => brief(t))).slice(0, 4);
     if (points.length >= 2) pages.push({ kind: 'back', title: name, points });
     pages.push({ kind: 'end', title: name, goals: wins, ideas: own.length, words: cards.length, games });
-    return { key, title: name, ideas: own.length, texts: own.flatMap(textsOf), pages };
+    return { key, title: name, ideas: own.length, texts: own.flatMap(textsOf), pages: scenesFor(pages) };
   });
   return { title, words, parts };
 }

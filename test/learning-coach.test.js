@@ -175,8 +175,19 @@ test('agent UI: Thinking block with checklist and count, Worked for Ns, task bar
 
 test('plain words may say it more simply, never add to it', () => {
   const text = 'Steam engines freed factories from rivers because mills no longer needed water power. James Watt improved the engine in 1769.'; const say = (plain, like = '') => coach.parsePlain(JSON.stringify({ plain, like }), text);
-  assert.deepEqual(say('With steam engines, factories no longer needed rivers for power.', 'It is like a phone that no longer needs its cable.'), { plain: 'With steam engines, factories no longer needed rivers for power.', like: 'It is like a phone that no longer needs its cable.' });
+  assert.deepEqual(say('With steam engines, factories no longer needed rivers for power.', 'It is like a phone that no longer needs its cable.'), { plain: 'With steam engines, factories no longer needed rivers for power.', like: 'It is like a phone that no longer needs its cable.', life: '' });
   assert.equal(say('Steam engines freed 500 factories from the rivers of England.'), null, 'a number that is not in the text'); assert.equal(say('Bananas are yellow and monkeys enjoy eating them all day.'), null, 'about something else'); assert.equal(say(text), null, 'the same words again'); assert.equal(say('Short.'), null); assert.equal(coach.parsePlain('no json', text), null);
   assert.equal(say('With steam engines, factories no longer needed rivers for power.', 'Like 7 phones without a cable.').like, '', 'a comparison with a new number is left out');
+  const about = life => coach.parsePlain(JSON.stringify({ plain: 'With steam engines, factories no longer needed rivers for power.', like: '', life }), text).life;
+  assert.equal(about('My grandfather worked in a factory. Why did it need a steam engine?'), 'My grandfather worked in a factory. Why did it need a steam engine?'); assert.equal(about('My friend likes to swim in the sea. Is that a sport?'), '', 'about nothing in the text');
+  assert.equal(about('Factories used steam engines. Why did they need them?'), '', 'nobody it happens to'); assert.equal(about('I saw a steam engine in a museum. It was from 1801, was it a factory engine?'), '', 'a year that is not in the text'); assert.equal(about('I saw a steam engine in a factory museum.'), '', 'no question');
   const prompt = coach.buildPlainPrompt({ topicTitle: 'The Industrial Revolution', title: 'Steam', text }); assert.match(prompt, /^Say this part of a student's file about "The Industrial Revolution"/); assert.ok(prompt.includes(text));
+});
+
+test('the model directs a scene only with what the app has drawn', () => {
+  const text = 'Steam engines freed factories from rivers because mills no longer needed water power.'; const talk = [{ ask: 'What did steam engines do?', tell: 'They freed factories from rivers.' }, { ask: 'But why?', tell: 'Mills no longer needed water power.' }];
+  const read = (more, lines = 2) => coach.parsePlain(JSON.stringify({ plain: 'With steam engines, factories no longer needed rivers for power.', like: '', life: '', ...more }), text, lines).direct; const good = [{ ask: 'wonder', tell: 'explain' }, { ask: 'think', tell: 'point' }];
+  assert.deepEqual(read({ place: 'city', moves: good }), { place: 'city', moves: good }); assert.deepEqual(read({ place: 'moon', moves: good }), { place: '', moves: good }); assert.deepEqual(read({ place: 'lab', moves: [good[0]] }), { place: 'lab', moves: [] }, 'one line has no movement: the usual ones stay');
+  assert.deepEqual(read({ place: 'lab', moves: [good[0], { ask: 'explode', tell: 'point' }] }), { place: 'lab', moves: [] }); assert.equal(read({ place: 'moon', moves: 'dance' }), undefined); assert.equal(read({ place: 'lab', moves: [] }, 0), undefined, 'nothing to direct');
+  const prompt = coach.buildPlainPrompt({ topicTitle: 'Steam', title: 'Steam', text, talk }); assert.ok(prompt.includes('1. Round: What did steam engines do? Tall: They freed factories from rivers.')); assert.match(prompt, /"moves" has one entry per line/); assert.doesNotMatch(coach.buildPlainPrompt({ topicTitle: 'Steam', title: 'Steam', text }), /Round/);
 });

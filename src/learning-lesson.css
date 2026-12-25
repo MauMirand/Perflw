@@ -2,7 +2,7 @@
    strip at the bottom (.lr-…, learning-round.css). Here: the pages, their blocks and the small games. */
 .ll .lr-top { position: relative; }
 .ll .lr-count { margin-left: auto; }
-.ll-dots { position: absolute; left: 50%; width: min(860px, 100% - 460px); translate: -50% 0; display: flex; gap: 5px; }
+.ll-dots { position: absolute; left: 50%; width: min(800px, 100% - 520px); translate: -50% 0; display: flex; gap: 5px; }
 .ll-dots button { all: unset; flex: 1 1 0; min-width: 0; padding: 12px 0; cursor: pointer; -webkit-app-region: no-drag; }
 .ll-dots i { display: block; height: 6px; border-radius: 3px; background: var(--chip); transition: background 240ms ease, transform 240ms var(--ease-out); }
 .ll-dots .on i { background: var(--tone); }

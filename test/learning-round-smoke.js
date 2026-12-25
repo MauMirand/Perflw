@@ -24,6 +24,7 @@ A Punnett square shows every pair of alleles a child can get from two parents. B
 # Sex-linked traits
 Genes on the X chromosome are called sex-linked. Males have one X chromosome, so a single recessive allele is enough for the trait to show.
 `);
+const gate = path.join(root, 'read-now'); // the file is read once this exists (slow-files.js)
 const shots = process.env.PERFLW_SCREENSHOT_DIR;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let child; let socket; let model; let nextId = 0; let diagnostics = ''; const pending = new Map(); const pageErrors = []; const outside = [];
@@ -51,7 +52,7 @@ const still = () => waitFor("!document.getAnimations().some(a => a.id.startsWith
 async function launch() {
   const number = await new Promise(resolve => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
   child = spawn(require('electron'), ['-r', path.join(__dirname, 'quiet-window.js'), '-r', path.join(__dirname, 'slow-files.js'), '.', `--remote-debugging-port=${number}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], {
-    cwd: path.join(__dirname, '..'), env: { ...process.env, PERFLW_TEST_USER_DATA: root, PERFLW_TEST_TOPIC_PATH: file, PERFLW_TEST_READ_MS: '5000', PERFLW_TEST_START_MS: '600', PERFLW_TEST_OLLAMA_URL: model.url }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+    cwd: path.join(__dirname, '..'), env: { ...process.env, PERFLW_TEST_USER_DATA: root, PERFLW_TEST_TOPIC_PATH: file, PERFLW_TEST_READ_GATE: gate, PERFLW_TEST_START_MS: '600', PERFLW_TEST_OLLAMA_URL: model.url }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
   child.stderr.on('data', chunk => { diagnostics += chunk.toString().slice(0, 2000); });
   let endpoint;
   for (let i = 0; i < 200 && !endpoint; i += 1) {
@@ -139,31 +140,45 @@ async function run() {
   await click('.ln-topic .lp-at'); await waitFor("document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Learn'", 'Learn is offered again');
   await click('.lp-card .lp-play'); await waitFor(reading, 'it waits for the file again');
   assert.equal(await count('.toast.error'), 0, 'waiting is no error');
-  step('Learn waits for a file that is still being read');
+  fs.writeFileSync(gate, ''); step('Learn waits for a file that is still being read');
 
   // The lesson opens by itself: a start, then one idea at a time. A word opens its meaning, the Subject Assistant says it in plain words.
   await waitFor("!!document.querySelector('.ll-page.k-start') && document.body.classList.contains('focus-study')", 'the lesson fills the window'); await still(); await sleep(700); await shot('3-lesson');
   assert.equal(await text('[data-ll-title]'), 'Genetics notes'); assert.equal(await count('.ll .btn:not(.btn-quiet)'), 1, 'one primary button'); assert.ok(await count('.ll-goals li') >= 2, 'what the student can do after it');
-  await key('Enter'); await waitFor("!!document.querySelector('.ll-page.k-idea')", 'the first idea'); assert.equal(await text('.lr-kicker'), 'Idea 1 of 4'); assert.match(await text('.ll-page'), /stretch of DNA that carries/);
-  await waitFor("/Put simply/.test((document.querySelector('.ll-plain') || {}).textContent || '') && /Subject Assistant/.test(document.querySelector('.ll-plain').textContent)", 'plain words from the Subject Assistant'); await shot('3-lesson-idea');
-  const seen = new Set(); const total = await count('[data-ll-dots] button'); const kindOf = () => evaluate("document.querySelector('[data-ll-page]').className.match(/k-(\\w+)/)[1]"); let back = false;
-  for (let i = 0; i < total; i += 1) {
-    const kind = await kindOf(); seen.add(kind); if (kind === 'end') break;
+  await key('Enter'); await waitFor("!!document.querySelector('.ll-page.k-idea')", 'the first idea'); assert.equal(await text('.lr-kicker'), 'Idea 1 of 4'); assert.match(await text('.ll-page'), /shows even when only one copy/);
+  // Two characters talk it through: first each holds one of two things, then one asks and one answers with the file's sentence, and the
+  // last thing asked for is the plain words.
+  assert.equal(await count('.sc-who svg'), 2, 'two characters'); assert.equal(await count('.sc-bubble.side .pg'), 2, 'a picture for each of the two'); await shot('3-lesson-sides');
+  assert.equal(await count('.sc-floor .sc-place'), 1, 'a place behind them'); await evaluate("document.querySelector('.sc-who.tell').dataset.same = 'yes'");
+  await key('ArrowRight'); assert.equal(await count('.sc-who.tell[data-same]'), 1, 'the two stay where they are, only what they say and do changes'); assert.equal(await count('.sc-bubble'), 2); assert.match(await text('.sc-bubble.ask'), /\?$/); assert.match(await text('.sc-bubble.tell'), /\w+ \w+/); await shot('3-lesson-scene');
+  await waitFor("document.querySelectorAll('.sc-dots i').length > window.PerflwLesson.at().beat + 1", 'more to say on this page'); const first = await text('[data-ll-count]');
+  for (let k = 0; k < 6 && !(await count('.k-plain')); k += 1) { await waitFor("window.PerflwLesson.at().beat + 1 < document.querySelectorAll('.sc-dots i').length", 'the next beat'); await key('ArrowRight'); }
+  assert.match(await text('.k-plain .tell'), /Put simply.*Subject Assistant/); assert.equal(await text('[data-ll-count]'), first, 'beats are on one page'); await key('ArrowLeft'); assert.equal(await count('.k-plain'), 0, 'Back goes one beat back'); await click('.sc-who.tell');
+  await key('p'); assert.equal(await count('.sc'), 0, 'P: the same page as text'); assert.equal(await evaluate("document.querySelector('[data-ll=pics]').getAttribute('aria-pressed')"), 'false');
+  await waitFor("/Put simply/.test((document.querySelector('.ll-plain') || {}).textContent || '') && /Subject Assistant/.test(document.querySelector('.ll-plain').textContent)", 'plain words from the Subject Assistant'); await shot('3-lesson-idea'); await key('p'); assert.equal(await count('.sc-who svg'), 2, 'and with pictures again');
+  const seen = new Set(); const total = await count('[data-ll-dots] button'); const kindOf = () => evaluate("document.querySelector('[data-ll-page]').className.match(/k-(\\w+)/)[1]"); let back = false; let turned = -1;
+  for (let turns = 0; turns < 90; turns += 1) {
+    const i = await evaluate('window.PerflwLesson.at().page'); const kind = await kindOf(); seen.add(kind); if (kind === 'end') break; assert.ok(i < total);
+    for (const k of await evaluate("[...document.querySelectorAll('[data-sc]')].map(e => e.className.replace(/^sc k-/, ''))")) seen.add(k);
+    if (i === turned) { if (await count('.sc-bubble.wait')) { await click('.sc-bubble.wait'); assert.match(await text('.sc-bubble.tell'), /^Because /); seen.add('because'); } await key('ArrowRight'); continue; } // the same page, its next beat
+    turned = i; if (kind !== 'idea' && kind !== 'start') assert.equal(await count('.sc-host svg'), 1, 'one of the two asks');
     if (kind === 'idea' && await count('.ll-word') && !seen.has('word')) { seen.add('word'); await click('.ll-word'); assert.match(await text('.ll-pop:not([hidden])'), /\w+/); await key('Escape'); assert.equal(await count('.ll-pop:not([hidden])'), 0, 'Esc closes the meaning first'); assert.equal(await count('.ll'), 1); }
     if (kind === 'gap') { // every wrong word is ruled out, the right one ends it
       assert.equal(await count('.ll-foot .btn-quiet'), 2, 'Skip is quiet'); for (let k = 1; k <= 4 && !(await count('.lr-gap.full')); k += 1) await key(String(k)); assert.equal(await count('.lr-gap.full.right'), 1); assert.equal(await count('.ll-foot .btn:not(.btn-quiet)'), 1, 'solved: Next leads'); await shot('3-lesson-gap');
     }
     if (kind === 'truth') { await key('T'); assert.match(await text('[data-g-note]'), /Your file says/); }
-    if (kind === 'pairs') { const n = await count('[data-g="left"]'); await click('[data-g="left"][data-v="0"]'); await click('[data-g="right"][data-v="1"]'); assert.equal(await count('.lr-pair.right'), 0); for (let k = 0; k < n; k += 1) { await click(`[data-g="left"][data-v="${k}"]`); await click(`[data-g="right"][data-v="${k}"]`); } assert.equal(await count('.lr-pair.right'), 2 * n); assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-g=right]')].map(b => b.dataset.v).join()"), [...Array(n).keys()].join(), 'every meaning stands beside its word'); await shot('3-lesson-pairs'); }
+    if (kind === 'pairs') { const n = await count('[data-g="left"]'); await click('[data-g="left"][data-v="0"]'); await click('[data-g="right"][data-v="1"]'); assert.equal(await count('.lr-pair.right'), 0); for (let k = 0; k < n; k += 1) { await click(`[data-g="left"][data-v="${k}"]`); await click(`[data-g="right"][data-v="${k}"]`); } assert.equal(await count('.lr-pair.right'), 2 * n); assert.equal(await count('.sc-host svg'), 1); assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-g=right]')].map(b => b.dataset.v).join()"), [...Array(n).keys()].join(), 'every meaning stands beside its word'); await shot('3-lesson-pairs'); }
     if (kind === 'cards') { const n = await count('.ll-card'); for (let k = 0; k < n; k += 1) await click(`.ll-card[data-v="${k}"]`); assert.equal(await count('.ll-card.up'), n); await sleep(500); await shot('3-lesson-cards'); }
     if (kind === 'back') { await click('.ll-back button'); assert.match(await text('.ll-back .up span'), /\w+ \w+/); }
     if (!back && i === 3) { // closed in the middle: the place is kept, and nothing was counted
-      back = true; const was = await text('[data-ll-count]'); await key('Escape'); await waitFor("!document.querySelector('.ll') && document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Learn'", 'the path, still offering Learn'); await still(); assert.ok(await evaluate("!document.body.classList.contains('focus-study')"), 'the sidebar is back');
-      await click('.lp-card .lp-play'); await waitFor("!!document.querySelector('[data-ll-count]')", 'the lesson again'); await still(); assert.equal(await text('[data-ll-count]'), was, 'at the page it was closed on');
+      back = true; const place = await text('[data-ll-count]'); await key('Escape'); await waitFor("!document.querySelector('.ll') && document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Learn'", 'the path, still offering Learn'); await still(); assert.ok(await evaluate("!document.body.classList.contains('focus-study')"), 'the sidebar is back');
+      await click('.lp-card .lp-play'); await waitFor("!!document.querySelector('[data-ll-count]')", 'the lesson again'); await still(); assert.equal(await text('[data-ll-count]'), place, 'at the page it was closed on');
     }
     await key('ArrowRight');
   }
   assert.ok(seen.has('end') && seen.has('back') && seen.has('word') && [...seen].filter(k => ['gap', 'truth', 'pairs', 'cards', 'order', 'sort'].includes(k)).length >= 2, `pages: ${[...seen].join(' ')}`);
+  assert.ok(['talk', 'sides', 'amount', 'plain', 'life'].every(k => seen.has(k)), `scenes: ${[...seen].join(' ')}`); // life: a question the model wrote, answered by a sentence of the file
+  assert.equal(await count('.sc-cover .sc-who'), 2, 'both are glad');
   assert.match(await text('[data-ll-title]'), /^You learned Genetics notes/); await sleep(900); await shot('3-lesson-end');
   step('a file as pages to learn from: ideas, words, small games, say it back, and the place is kept');
 

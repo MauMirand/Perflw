@@ -276,5 +276,5 @@
     return out.map(q => (q.type === 'explain' ? { ...q, points: q.payload.rubric.length } : q));
   }
 
-  return Object.freeze({ GAP, sentences, shares, questionsFor, factsOf, definitionOf, termsOf, numberIn, hash, mixed });
+  return Object.freeze({ GAP, sentences, shares, stems: text => new Set([...stems(text)].filter(s => !COMMON.has(s))), questionsFor, factsOf, definitionOf, termsOf, numberIn, hash, mixed });
 });

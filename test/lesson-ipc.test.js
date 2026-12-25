@@ -68,10 +68,13 @@ test('a subject that is deleted while a page is saved leaves no file behind', as
 });
 
 test('plain words are asked for once and kept; a model that is of no use is not kept', async () => {
-  let asked = 0; let reply = { plain: 'Machines took over the work of hands.', like: '', provenance: { model: 'm1' } };
-  const t = await setup({ coach: { status: async () => ({}), plainWords: async (u, { text }) => { asked += 1; assert.match(text, /\w/); return reply; } } });
+  let asked = 0; let lines = []; let reply = { plain: 'Machines took over the work of hands.', like: '', provenance: { model: 'm1' } };
+  const t = await setup({ coach: { status: async () => ({}), plainWords: async (u, { text, talk }) => { asked += 1; lines = talk; assert.match(text, /\w/); return reply; } } });
   const l = t.call('lesson:open', at); const ideas = l.part.pages.filter(p => p.kind === 'idea').map(p => p.key);
   const both = await Promise.all([t.call('lesson:plain', { ...at, idea: ideas[0] }), t.call('lesson:plain', { ...at, idea: ideas[0] })]); assert.equal(asked, 1); assert.deepEqual(both[0], { plain: reply.plain, like: '', by: 'm1' }); assert.deepEqual(both[0], both[1]);
   assert.equal((await t.call('lesson:plain', { ...at, idea: ideas[0] })).by, 'm1'); assert.equal(asked, 1); assert.equal(t.call('lesson:open', at).plain[ideas[0]].plain, reply.plain);
-  reply = null; assert.deepEqual(await t.call('lesson:plain', { ...at, idea: ideas[1] }), { none: true }); await assert.rejects(async () => t.call('lesson:plain', { ...at, idea: 'nothing' }), /no longer in the file/);
+  reply = null; assert.deepEqual(await t.call('lesson:plain', { ...at, idea: ideas[1] }), { none: true });
+  /* A model that directs is told what is said, line by line, and its choices are kept with the page. */
+  reply = { plain: 'Machines took over the work of hands.', like: '', life: 'My uncle works in a factory. Did machines take over his work?', direct: { place: 'city', moves: [{ ask: 'lean', tell: 'wave' }] } }; const own = await t.call('lesson:plain', { ...at, idea: ideas[1] }); assert.deepEqual(own.direct, reply.direct); assert.equal(own.life.ask, reply.life); assert.ok(lines.length && lines.every(l => l.ask && l.tell)); assert.deepEqual(t.call('lesson:open', at).plain[ideas[1]].direct, reply.direct);
+  await assert.rejects(async () => t.call('lesson:plain', { ...at, idea: 'nothing' }), /no longer in the file/);
 });
