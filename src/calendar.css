@@ -52,7 +52,7 @@ button.cell-ev:hover { filter: brightness(1.15); }
 .cell-num:focus-visible, .cell-ev:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 
 /* ── The menu of a schedule ── */
-.cal-menu { min-width: 232px; max-width: 300px; }
+.cal-menu { min-width: 268px; max-width: 300px; }
 .cal-menu-title { margin: 0; padding: 7px 10px 8px; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-menu kbd { padding: 0; background: none; font-size: 12px; color: var(--dim); }
 .cal-tones { display: flex; justify-content: space-between; margin-top: 5px; padding: 10px 8px 7px; border-top: 1px solid var(--line); }

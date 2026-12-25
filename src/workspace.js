@@ -7,6 +7,7 @@ const { createConnectionStore, createConnectionSchema } = require('./automation/
 const { createLearningStore } = require('./learning-store');
 const { createSessionStore, createSessionSchema } = require('./automation/sessions');
 const { migrate } = require('./db-migrate');
+const { picked } = require('./tones');
 
 const fail = message => { throw new Error(message); };
 const now = () => new Date().toISOString();
@@ -595,8 +596,8 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
     return value;
   }
   function eventTheme(value = 'light-blue') {
-    // 'tone-1' to 'tone-8' is a color a person picked for this schedule (the tones of src/tones.js).
-    if (!['light-blue','gold','maroon-red'].includes(value) && !/^tone-[1-8]$/.test(value)) fail('Choose a valid schedule theme.');
+    // 'tone-1' to 'tone-10' is a color a person picked for this schedule (the tones of src/tones.js).
+    if (!['light-blue','gold','maroon-red'].includes(value) && !picked(value)) fail('Choose a valid schedule theme.');
     return value;
   }
   function scheduleType(value = 'Event') {

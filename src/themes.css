@@ -51,12 +51,14 @@
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23FFFFFF' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 6.3 2.3 2.2 4.7-5'/%3E%3C/svg%3E");
 }
 [data-mode="light"] { --series-1: #257DE0; --series-2: #F47230; --series-3: #00B894; --series-4: #F2A600; --series-5: #EE7FAC; --series-6: #008A17; --series-7: #6A4CE2; --series-8: #EC4647; }
-[data-mode="light"] [data-tone] { --tone: var(--dim); --tone-bg: var(--chip); --tone-fg: var(--text); --tone-live: #5F5F6C; }
-[data-mode="light"] [data-tone="1"] { --tone: #C9682C; --tone-bg: #FBE4D5; --tone-fg: #7A3910; --tone-live: #AD5320; }
-[data-mode="light"] [data-tone="2"] { --tone: #4D6BDD; --tone-bg: #DFE6FD; --tone-fg: #2A3F9A; --tone-live: #3F5BC9; }
-[data-mode="light"] [data-tone="3"] { --tone: #1F8F7F; --tone-bg: #D2EFE9; --tone-fg: #0D564B; --tone-live: #157465; }
-[data-mode="light"] [data-tone="4"] { --tone: #CC4A6E; --tone-bg: #FBDFE7; --tone-fg: #86233E; --tone-live: #B13A5B; }
-[data-mode="light"] [data-tone="5"] { --tone: #A27D0A; --tone-bg: #F6EABD; --tone-fg: #604900; --tone-live: #826400; }
-[data-mode="light"] [data-tone="6"] { --tone: #5F9326; --tone-bg: #E1EFCF; --tone-fg: #345811; --tone-live: #4B7A1C; }
-[data-mode="light"] [data-tone="7"] { --tone: #1F86B8; --tone-bg: #D5ECF8; --tone-fg: #0E4D6D; --tone-live: #156D98; }
-[data-mode="light"] [data-tone="8"] { --tone: #A34DAE; --tone-bg: #F4DEF7; --tone-fg: #6A2B72; --tone-live: #8B3E96; }
+[data-mode="light"] [data-tone] { --tone-ink: #FFFFFF; --tone: var(--dim); --tone-bg: var(--chip); --tone-fg: var(--text); --tone-live: #5F5F6C; }
+[data-mode="light"] [data-tone="1"] { --tone: #D9601C; --tone-bg: #FFDDC2; --tone-fg: #792B02; --tone-live: #B74503; }
+[data-mode="light"] [data-tone="2"] { --tone: #2563E8; --tone-bg: #D5E4FD; --tone-fg: #1C438C; --tone-live: #366ACA; }
+[data-mode="light"] [data-tone="3"] { --tone: #1C977D; --tone-bg: #C3EEE0; --tone-fg: #075445; --tone-live: #017E67; }
+[data-mode="light"] [data-tone="4"] { --tone: #C00D59; --tone-bg: #FDD8DF; --tone-fg: #7D1E3E; --tone-live: #B63C61; }
+[data-mode="light"] [data-tone="5"] { --tone: #997F03; --tone-bg: #F4E6AC; --tone-fg: #564600; --tone-live: #836D07; }
+[data-mode="light"] [data-tone="6"] { --tone: #576F03; --tone-bg: #DCEAC2; --tone-fg: #3E5001; --tone-live: #607A01; }
+[data-mode="light"] [data-tone="7"] { --tone: #018FC5; --tone-bg: #C7E9FD; --tone-fg: #014E6E; --tone-live: #0A78A5; }
+[data-mode="light"] [data-tone="8"] { --tone: #A512A8; --tone-bg: #FAD5F9; --tone-fg: #6A286B; --tone-live: #9D469E; }
+[data-mode="light"] [data-tone="9"] { --tone: #85502F; --tone-bg: #EADACD; --tone-fg: #653C21; --tone-live: #96603D; }
+[data-mode="light"] [data-tone="10"] { --tone: #5B6576; --tone-bg: #DEE3EC; --tone-fg: #3F4857; --tone-live: #646F83; }

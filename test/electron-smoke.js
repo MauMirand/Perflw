@@ -609,6 +609,11 @@ async function run() {
   await click('.ln-menu [data-ln="edit"]');
   await waitFor("document.querySelector('#ln-dialog-title')?.textContent === 'Edit Subject' && !!document.querySelector('[data-ln-form] [name=\"description\"]')", 'edit panel');
   assert.equal(await count('[data-ln-form] [name="mastery"], [data-ln-form] [name="hours"], [data-ln-form] [name="minutes"]'), 0, 'the edit panel no longer edits mastery or time');
+  await click('[data-ln-form] .ln-tone[data-value="8"]');
+  assert.equal(await count('[data-ln-form] .ln-tone[aria-checked="true"]'), 1, 'one color is chosen'); await submit('[data-ln-form]');
+  await waitFor("document.querySelector('[data-ln-subject]').dataset.tone === '8' && document.querySelector('.side-pin .tile')?.dataset.tone === '8'", 'the chosen color shows on the card and in the sidebar');
+  await evaluate("document.querySelector('[data-ln-subject] [data-ln=\"menu\"]').click()"); await evaluate("[...document.querySelectorAll('.ln-menu .menu-item')].find(b => /Edit/.test(b.textContent)).click()");
+  await waitFor("document.querySelector('[data-ln-form] .ln-tone[data-value=\"8\"]')?.getAttribute('aria-checked') === 'true'", 'the color is kept');
   await submit('[data-ln-form]');
   await waitFor("!document.querySelector('[data-ln-form]')", 'subject saved');
   await click('[data-ln-subject]');
@@ -726,7 +731,7 @@ async function run() {
   await evaluate("[...document.querySelectorAll('.ls-sec-head')].find(b => b.textContent.includes('Unit B')).click(); true");
   // Unit B starts on page 2: the in-app viewer scrolls there (the page sits at the top of the view)
   await waitFor("(() => { const box = document.querySelector('[data-ln-doc]'); const p2 = document.querySelector('.ln-pdfv-page[data-page=\"2\"]'); return p2 && Math.abs(p2.getBoundingClientRect().top - box.getBoundingClientRect().top) < box.clientHeight * 0.5; })()", 'key point opens Unit B at page 2');
-  assert.equal(await text('.ln-subject-chip'), 'Calculus');
+  assert.equal(await text('.ln-subject-chip > span:not(.tile)'), 'Calculus');
   assert.equal(await evaluate("[...document.querySelectorAll('.ln-nav-ms')].map(e => e.textContent).join()"), 'Prelim', 'navigator shows the segments');
   assert.equal(await text('.ln-nav-topic.active'), '1.1Unit notes PDF');
   assert.equal(await count('.ln-side-panel'), 1, 'one AI side panel');

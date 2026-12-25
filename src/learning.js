@@ -77,7 +77,7 @@
   // ───────── data
   async function load() {
     L.status = 'loading';
-    try { L.subjects = await api.subjects(L.profile); L.status = 'ready'; L.error = ''; }
+    try { L.subjects = await api.subjects(L.profile); L.status = 'ready'; L.error = ''; H.tones.settle(); }
     catch (error) { L.status = 'error'; L.error = error.message || 'Subjects could not be loaded.'; }
     if (L.page && !subject(L.page)) L.page = null;
   }
@@ -280,7 +280,7 @@
     return `<div class="ln-root ln-page" data-tone="${H.toneOf(s.id)}">
       <header class="ln-page-head">
         <button class="back-btn" type="button" data-ln="back">${H.icon('left')}<span>Learning</span></button>
-        <div class="ln-title-row">${s.image ? art(s, 'ln-page-art') : '<span class="dot" aria-hidden="true"></span>'}<h1 tabindex="-1">${esc(s.name)}</h1></div>
+        <div class="ln-title-row">${art(s, 'ln-page-art')}<h1 tabindex="-1">${esc(s.name)}</h1></div>
         <p class="ln-page-line">${typeLabel(s.type)} subject. <span data-ln-line>${esc(standingLine(s.id))}</span></p>
         <p class="ln-desc" data-ln-summary="${esc(s.id)}"${s.mastery || s.minutes ? '' : ' hidden'}>${esc(summaryText(s))}</p>
         ${s.description ? `<p class="ln-desc">${esc(s.description)}</p>` : ''}
@@ -404,7 +404,7 @@
   function viewerView(s) {
     return `<div class="ln-root ln-viewer" data-tone="${H.toneOf(s.id)}">
       <div class="focus-bar ln-viewer-bar">
-        <button class="back-btn ln-subject-chip" type="button" data-ln="viewer-subject" title="Back to the subject page (Esc)">${H.icon('left')}<span>${esc(s.name)}</span></button>
+        <button class="back-btn ln-subject-chip" type="button" data-ln="viewer-subject" title="Back to the subject page (Esc)">${H.icon('left')}${H.tile(s)}<span>${esc(s.name)}</span></button>
         <strong data-ln-studying>${titleHtml()}</strong>
         <span class="focus-end"><span class="ln-session" data-qz-session="bar"></span><button class="btn" type="button" data-ln="quiz-me">Quiz me</button>
           <button class="ln-side-open" type="button" data-ln="side-toggle" aria-label="${sideOpen ? 'Hide' : 'Show'} key points and chat" title="${sideOpen ? 'Hide' : 'Show'} key points and chat" aria-expanded="${sideOpen}">${PANEL_ICON}</button></span>
@@ -988,7 +988,7 @@
   function openDialog(id = null) {
     closeMenu(); closeDialog({ instant: true });
     const s = id ? subject(id) : null;
-    const draft = { imageName: s ? s.imageName : null, image: s ? s.image : null, type: s ? s.type : 'major' };
+    const draft = { imageName: s ? s.imageName : null, image: s ? s.image : null, type: s ? s.type : 'major', tone: s ? H.toneOf(s.id) : H.tones.next() };
     const el = document.createElement('div');
     el.className = 'overlay ln-overlay';
     // New subject: image, name, type and description. Mastery and time spent start at 0 and are edited later.
@@ -1015,6 +1015,9 @@
           </span>
         </div>
       </div>` : ''}
+      <div class="ln-field"><span id="ln-tone-label">Color</span>
+        <div class="ln-tones" role="radiogroup" aria-labelledby="ln-tone-label">${window.PerflwTones.NAMES.map((name, i) => { const of = subject(H.tones.holder(i + 1, id)); return `<button class="ln-tone" type="button" role="radio" data-ln="tone" data-value="${i + 1}" data-tone="${i + 1}" aria-label="${name}${of ? `, now the color of ${esc(of.name)}` : ''}" title="${name}">${of ? initial(of.name) : ''}</button>`; }).join('')}</div>
+        <p class="ln-tone-note" data-ln-tone-note aria-live="polite"></p></div>
       <label class="ln-field"><span>Description</span><textarea class="field field-area" name="description" rows="4" maxlength="2000">${esc(s ? s.description : '')}</textarea></label>
       <p class="ln-error" role="alert" data-ln-error></p>
       <div class="confirm-actions"><button class="btn btn-ghost" type="button" data-ln="cancel">Cancel</button><button class="btn" type="submit">${s ? 'Save' : 'Create'}</button></div>
@@ -1051,6 +1054,10 @@
     $('[data-ln="clear-image"]', el).hidden = !draft.image;
     let active = null;
     $$('[data-ln="type"]', el).forEach(b => { const on = b.dataset.value === draft.type; if (on) active = b; b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
+    // The picked color is marked. A color of another subject is exchanged for this one's.
+    const taken = subject(H.tones.holder(draft.tone, dialog.id));
+    $$('.ln-tone', el).forEach(b => { const on = Number(b.dataset.value) === draft.tone; b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
+    $('[data-ln-tone-note]', el).textContent = taken ? `${taken.name} has this color. ${dialog.id ? 'The two swap.' : 'It gets a new one.'}` : '';
     // One thumb slides between Major and Minor instead of two backgrounds swapping.
     const thumb = $('.ln-type-thumb', el);
     if (thumb && active) { thumb.style.width = `${active.offsetWidth}px`; thumb.style.transform = `translateX(${active.offsetLeft - 3}px)`; }
@@ -1077,9 +1084,10 @@
     try {
       const saved = id ? await api.updateSubject(id, payload) : await api.createSubject(L.profile, payload);
       if (id) L.subjects = L.subjects.map(s => (s.id === id ? saved : s)); else L.subjects.push(saved);
+      H.tones.choose(saved.id, draft.tone);
       closeDialog();
       if (!id) { L.fresh = saved.id; L.focus = `[data-ln-subject="${CSS.escape(saved.id)}"]`; }
-      paint();
+      paint(); H.refreshNav();
       L.fresh = null; // the new pocket pops in once, not on every repaint
       H.toast(id ? 'Subject saved.' : 'Subject created.');
     } catch (problem) {
@@ -1175,6 +1183,7 @@
         case 'pick-image': pickImage(); return;
         case 'clear-image': if (dialog) { dialog.draft.imageName = null; dialog.draft.image = null; paintDraft(); } return;
         case 'type': if (dialog) { dialog.draft.type = control.dataset.value; paintDraft(); } return;
+        case 'tone': if (dialog) { dialog.draft.tone = Number(control.dataset.value); paintDraft(); } return;
         default: return;
       }
     }
@@ -1193,6 +1202,9 @@
         const first = items[0], last = items[items.length - 1];
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
+      if (dialog && ['ArrowLeft', 'ArrowRight'].includes(event.key) && event.target.dataset && event.target.dataset.ln === 'tone') {
+        event.preventDefault(); const n = window.PerflwTones.COUNT; dialog.draft.tone = ((dialog.draft.tone - 1 + (event.key === 'ArrowRight' ? 1 : n - 1)) % n) + 1; paintDraft(); $('.ln-tone.active', dialog.el).focus(); return;
       }
       if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && event.target.dataset && event.target.dataset.ln === 'type') {
         event.preventDefault();

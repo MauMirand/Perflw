@@ -5,7 +5,7 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // First steps for a routine that is still empty: one click adds one.
   const STEPS = ['Review yesterday’s notes', 'Plan tomorrow', '30 minute walk', 'Read 10 pages', 'Tidy my desk', 'Drink water'];
-  let T = null; // renderer.js: icon, dot, toneOf, todosFor, todoRow, routine, routineDone, subjects, nextText, canPlay, learning, dayName, longDate
+  let T = null; // renderer.js: icon, dot, tile, toneOf, todosFor, todoRow, routine, routineDone, subjects, nextText, canPlay, learning, dayName, longDate
   const count = (done, total) => (total ? `<span class="t-count">${done} of ${total}</span>` : '');
   const meter = (id, done, total) => `<span class="t-meter" aria-hidden="true"><i data-bar="today:${id}" data-pct="${total ? Math.round(done / total * 100) : 0}"></i></span>`;
   const card = (id, title, extra, body, { open = '', today = true } = {}) => `<section class="t-card" data-card="${id}" aria-label="${title}">
@@ -31,7 +31,7 @@
     const list = T.subjects(); if (!list.length) return '';
     if (T.canPlay(list[0].id) === false) { const at = list.findIndex(s => T.canPlay(s.id)); if (at > 0) list.unshift(...list.splice(at, 1)); }
     const words = s => `<strong>${esc(s.name)}</strong><small data-ln-next="${esc(s.id)}">${esc(T.nextText(s.id))}</small>`;
-    const row = s => `<li><button class="t-next-row" type="button" data-action="home-subject" data-id="${esc(s.id)}">${T.dot(s.id)}<span class="t-next-main">${words(s)}</span>${T.icon('right')}</button></li>`;
+    const row = s => `<li><button class="t-next-row" type="button" data-action="home-subject" data-id="${esc(s.id)}">${T.tile(s)}<span class="t-next-main">${words(s)}</span>${T.icon('right')}</button></li>`;
     const first = s => `<li class="t-next-first" data-tone="${T.toneOf(s.id)}"><button class="t-next-row" type="button" data-action="home-subject" data-id="${esc(s.id)}"><span class="t-next-main">${words(s)}</span></button><button class="t-play" type="button" data-action="home-play" data-id="${esc(s.id)}" aria-label="${T.canPlay(s.id) === false ? 'Open' : 'Play a round of'} ${esc(s.name)}">${T.canPlay(s.id) === false ? 'Open' : `${T.icon('play')}Play`}</button></li>`;
     return first(list[0]) + list.slice(1).map(row).join('');
   }

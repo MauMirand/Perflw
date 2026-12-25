@@ -480,10 +480,14 @@
 
   // ───────────────────────── sidebar
   /* One color per subject and project (tones.js). Asking for a color gives one to anything new and saves it. */
+  const keepTones = tones => { if (tones !== prefs.tones) { prefs.tones = tones; savePrefs(); } };
+  const subjectIds = () => (LN ? LN.list() : []).map(s => s.id);
+  const settleTones = () => { const projects = (PJ ? PJ.list() : []).map(p => p.id); keepTones(TN.assign(TN.settle(prefs.tones, subjectIds()), projects, [...subjectIds(), ...projects])); };
   function toneOf(id) {
-    if (!(id in prefs.tones)) { prefs.tones = TN.assign(prefs.tones, [id]); savePrefs(); }
+    if (!(id in prefs.tones)) { settleTones(); keepTones(TN.assign(prefs.tones, [id])); }
     return prefs.tones[id];
   }
+  const tile = s => `<span class="tile" data-tone="${toneOf(s.id)}" aria-hidden="true">${esc((String(s.name).trim()[0] || '?').toUpperCase())}</span>`;
   const dot = id => `<span class="dot" data-tone="${toneOf(id)}" aria-hidden="true"></span>`;
   /* The menu has one entry per area. Pages that belong to an area light its entry, and the open area lists its own pages below it. */
   const AREAS = { home: ['home', 'routine', 'activities', 'analytics'], learning: ['learning'], whim: ['whim'], chat: ['chat'], automation: ['automation', 'agents', 'skills'] };
@@ -507,14 +511,13 @@
       ...(LN ? LN.list() : []).map(s => ({ kind: 'subject', id: s.id, name: s.name, at: s.updatedAt || s.createdAt || '' })),
       ...(PJ ? PJ.list() : []).map(p => ({ kind: 'project', id: p.id, name: p.name, at: p.updated_at || p.created_at || '' }))
     ];
-    const tones = TN.assign(prefs.tones, all.map(x => x.id));
-    if (tones !== prefs.tones) { prefs.tones = tones; savePrefs(); }
+    settleTones();
     const pinned = prefs.pins.map(p => all.find(x => x.id === p.id && x.kind === p.kind)).filter(Boolean);
     const recent = all.filter(x => !pinned.includes(x)).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, Math.max(0, 4 - pinned.length));
     return { pinned, recent };
   }
   function shortcutRow(x, pinned) {
-    return `<li class="side-pin" data-flip="pin-${esc(x.id)}"><button class="nav-item" type="button" data-action="${x.kind === 'subject' ? 'home-subject' : 'open-project'}" data-id="${esc(x.id)}" title="${esc(x.name)}">${dot(x.id)}<span class="nav-clip">${esc(x.name)}</span></button>
+    return `<li class="side-pin" data-flip="pin-${esc(x.id)}"><button class="nav-item" type="button" data-action="${x.kind === 'subject' ? 'home-subject' : 'open-project'}" data-id="${esc(x.id)}" title="${esc(x.name)}">${x.kind === 'subject' ? tile(x) : dot(x.id)}<span class="nav-clip">${esc(x.name)}</span></button>
       <button class="icon-btn sm side-pin-btn${pinned ? ' on' : ''}" type="button" data-action="pin" data-kind="${x.kind}" data-id="${esc(x.id)}" aria-pressed="${pinned}" aria-label="${pinned ? 'Unpin' : 'Pin'} ${esc(x.name)}" title="${pinned ? 'Unpin' : 'Pin'}">${icon('pin')}</button></li>`;
   }
   function togglePin(kind, id) {
@@ -687,7 +690,7 @@
      where in time this is, the headline and the switch. A day shows its hours as one line with the to-dos below; the week and
      the month only show time, and every day in them opens as a day. */
   const LINK_KIND = { schedule: 'Schedule', task: 'Task', milestone: 'Milestone', deadline: 'Deadline' };
-  const THEME_TONE = { 'light-blue': 2, gold: 1, 'maroon-red': 4 };
+  const THEME_TONE = { 'light-blue': 10, gold: 5, 'maroon-red': 4 }; // without a subject or project a schedule is gray, the last color a subject gets
   // Project records for a day. They are read from the project tables, never copied into plans.
   const linkedFor = day => (PJ ? PJ.entriesFor(day) : []);
   const hhmmOf = minutes => `${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}`;
@@ -772,11 +775,11 @@
 
   /* A schedule takes the color of its project, else of the subject it is named after, else of its own theme. */
   function eventTone(e) {
-    const picked = /^tone-([1-8])$/.exec(e.theme || ''); if (picked) return Number(picked[1]); // chosen for this schedule
+    const picked = TN.picked(e.theme); if (picked) return picked; // chosen for this schedule
     if (e.project_id) return toneOf(e.project_id);
     const title = String(e.title || '').toLowerCase();
     const subject = LN && LN.list().find(x => x.name && title.includes(x.name.toLowerCase()));
-    return subject ? toneOf(subject.id) : THEME_TONE[e.theme] || 2;
+    return subject ? toneOf(subject.id) : THEME_TONE[e.theme] || 10;
   }
   /* Everything on a day that has a time: schedules (with a length) and timed plans, tasks and milestones (moments). */
   function timedItems(day) {
@@ -1753,8 +1756,8 @@
       changed: async () => { if (PJ && S.user) await PJ.load(S.user.id); if (S.view === 'home') rerender(); } });
     if (CE) CE.init(calendarTools()); if (CD) CD.init(calendarTools());
     if (PJ) PJ.init({ icon, toast, confirmDialog, go, stamp, api, rerender, pageHead, fmtTime, openDay, toneOf, view: () => S.view });
-    if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, toneOf, go, view: () => S.view, refreshNav: () => renderSidebar(), pictures: { get: () => prefs.pictures !== false, set: on => { prefs.pictures = Boolean(on); savePrefs(); } } });
-    TC.init({ icon, dot, toneOf, todosFor, todoRow, addDays, longDate, fmtTime, routineDone, routine: () => S.items.routine, kindName: kind => LINK_KIND[kind], subjects: lastSubjects, nextText: id => LN.nextText(id), canPlay: id => LN.canPlay(id), moreSubjects: () => LN.loadNext(lastSubjects().map(x => x.id)),
+    if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, toneOf, tile, tones: { settle: settleTones, holder: (tone, id) => TN.holder(prefs.tones, tone, subjectIds(), id), choose: (id, tone) => keepTones(TN.choose(prefs.tones, id, tone, subjectIds())), next: () => TN.settle(prefs.tones, [...subjectIds(), 'next']).next }, go, view: () => S.view, refreshNav: () => renderSidebar(), pictures: { get: () => prefs.pictures !== false, set: on => { prefs.pictures = Boolean(on); savePrefs(); } } });
+    TC.init({ icon, dot, tile, toneOf, todosFor, todoRow, addDays, longDate, fmtTime, routineDone, routine: () => S.items.routine, kindName: kind => LINK_KIND[kind], subjects: lastSubjects, nextText: id => LN.nextText(id), canPlay: id => LN.canPlay(id), moreSubjects: () => LN.loadNext(lastSubjects().map(x => x.id)),
       dayName: day => (day === addDays(todayISO(), 1) ? 'Tomorrow' : DAYS[parse(day).getDay()]) });
     applyMotionPref(); window.PerflwSound.setLevel(prefs.sound); window.windowControls.setMode(TH.LIST.find(t => t.id === prefs.theme).mode).catch(() => {});
     $('#stage').addEventListener('keydown', themeKey);

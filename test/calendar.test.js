@@ -112,7 +112,7 @@ test('one step on the calendar is saved whole or not at all', t => {
   assert.equal(store.listEvents('user-a')[0].title, 'Physics', 'a step that fails half-way changes nothing');
   assert.throws(() => store.saveEvents('user-a', { put: [{ id: left.id, starts_at: later.ends_at }] }), /after its start/);
   assert.throws(() => store.saveEvents('user-a', { put: [{ ...left, id: 'x' }] }), /not valid/);
-  assert.throws(() => store.saveEvents('user-a', { put: [{ id: left.id, theme: 'tone-9' }] }), /theme/);
+  assert.throws(() => store.saveEvents('user-a', { put: [{ id: left.id, theme: 'tone-11' }] }), /theme/);
   assert.throws(() => store.saveEvents('user-a', { put: [{ id: left.id, series_id: 'x' }] }), /not valid/);
 });
 

@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const TONES = require('../src/tones').COUNT;
 const TH = require('../src/theme.js');
 
 const read = file => fs.readFileSync(path.join(__dirname, '..', 'src', file), 'utf8');
@@ -51,7 +52,7 @@ test('text, buttons and answers are readable in every theme', () => {
 
 test('subject colors are readable on dark and on light pages', () => {
   const low = [];
-  for (const t of TH.LIST) for (let n = 1; n <= 8; n++) {
+  for (const t of TH.LIST) for (let n = 1; n <= TONES; n++) {
     const tone = toneOf(t.mode, n); const c = colorsOf(t.id);
     for (const [what, r, need] of [['text on its fill', contrast(tone['tone-fg'], tone['tone-bg']), 4.5], ['running', contrast(c['live-ink'], tone['tone-live']), 4.5], ['dot on the page', contrast(tone.tone, c.main), 3], ['dot in the menu', contrast(tone.tone, c.rail), 3]]) if (r < need) low.push(`${t.id}, tone ${n}, ${what}: ${r.toFixed(2)}`);
   }
@@ -62,7 +63,7 @@ test('text stays readable where a floating shape lies behind it', () => {
   // The strongest shape is a line of .05 + .07 × 1 (drift.css); two that overlap are the worst case for a moment, one is the usual one.
   const over = (top, under, a) => `#${rgb(top).map((v, i) => Math.round(v * a + rgb(under)[i] * (1 - a)).toString(16).padStart(2, '0')).join('')}`;
   const low = [];
-  for (const t of TH.LIST) for (let n = 1; n <= 8; n++) {
+  for (const t of TH.LIST) for (let n = 1; n <= TONES; n++) {
     const c = colorsOf(t.id); const tone = toneOf(t.mode, n); const one = over(tone.tone, c.main, 0.12); const two = over(tone.tone, one, 0.085);
     for (const [text, under, need] of [['text', two, 4.5], ['text-2', two, 4.5], ['muted', one, 4.5]]) { const r = contrast(c[text], under); if (r < need) low.push(`${t.id}, tone ${n}: --${text} is ${r.toFixed(2)}`); }
   }
