@@ -2352,8 +2352,8 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **What:** ADR-022. New `src/question-cases.js`; `learning-coach.js` (`coach-18`) uses it for application, alone or among other skills; `learning-ipc.js` hands over the
   whole analysis for the wrong answers. The bench can do one skill (`--skill`, `--count`) and prints what was refused.
 - **Measured** with the same model, 4 wanted for each of 7 files, 125 s: 19 questions, none off topic, about 14 of use by our own reading. The weak ones: two on
-  chemistry with a wrong detail, two about a factory that is only planned, one case told twice. Three rules were added after that run for two of these
-  (words like "double-bonded", the same case again, a cause that is only named). They are tested, not measured again.
+  chemistry with a wrong detail, two about a factory that is only planned, one case told twice. Three rules were added after that run
+  (words like "double-bonded", the same case again, a cause that is only named). They have unit tests and were not measured again.
 - **Without AI:** "What does a net loss do?" had "decreases equity" as a wrong answer, which is true. See ADR-022. Unused ones are replaced when the bank is read.
 - **Checks (Linux container, Node 22):** `npm test` 522 of 522 before the last three rules, and all again after them. `test:rounds` 14 of 14.
 - **Known limit:** questions the AI wrote before (`coach-17`) stay in the bank until the student refuses them.
