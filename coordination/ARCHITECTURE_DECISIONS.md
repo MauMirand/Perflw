@@ -372,6 +372,26 @@ Do not implement major proposed changes until they are approved.
 - **Compatibility**: no data change. One new IPC channel, `window:mode`, sets the window's background color. An unknown saved theme opens Black.
 - **Consequences**: a new color needs a token with a value in all five themes, and a test enforces it.
 
+### ADR-012 — The page changes first and moves after; pictures have an address
+
+**Date:** 2026-12-25 · **Status:** Direction ACCEPTED (owner, 2026-12-25: "its currently laggy"); implementation SUBMITTED, not reviewed · **Author:** Claude · **Related:** HO-057, amends ADR-010 (motion)
+
+- **Context**: the owner found the app laggy. Measured on the owner's computer, a click waited 74 to 171 ms for the new page with
+  motion on and 12 to 45 ms with motion off. A view transition takes a picture of the old screen before the page may change, and
+  restyles the document. Beside that, every photo went into the page as a data URL of up to 7 MB and was decoded in full each time
+  the page was written.
+- **Decision, motion**: `PerflwMotion.change()` changes the page inside the click and then animates the new, live elements with
+  `transform` and `opacity` only. The meaning of the movements (ADR-010) stays: menu up and down, sideways, one level in or out, a
+  name or a surface that travels. The old screen is no longer shown while the new one comes in. A color theme keeps the view
+  transition, because its circle needs both screens and it is a rare action.
+- **Decision, pictures**: `perflw-image://p/<file>?w=<size>` replaces the data URL. The main process answers for the signed-in
+  account only and keeps a smaller copy in `profiles/<user>/small`, made on first use. The CSP allows the scheme for images only.
+- **Alternatives**: shorter view transitions (the wait is before the motion, so it stays); no motion (the owner asked for
+  transitions); thumbnails in the database (a migration for something that can be made again at any time).
+- **Compatibility**: no change to the databases. The stored pictures stay as they are; the folder `small` can be deleted at any time.
+- **Consequences**: clicks and drags hit the real page while it moves, so nothing has to pass them on. Code that measures the page
+  while it moves gets the moving place (see `docs/ARCHITECTURE.md`, item 8).
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

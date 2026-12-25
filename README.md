@@ -45,7 +45,7 @@ Perflw was called Impct Intelligence. Its data folder is now `%APPDATA%\Perflw`;
   - **Week**: one row per day with the hours from left to right, the same blocks, and one open to-do per day by name with the number of others. A day name opens the day.
   - **Month**: every day with its first schedules and the number of open to-dos. A click opens the day.
   - Tasks, milestones and schedules created from a project page appear on their day and open their project. A focus timer starts and stops at the top right; a timer with its own name, project or start is under *Start a timer* in Search or add.
-- **Moving between screens**: the motion says how two screens relate. Up and down are places in the menu, sideways is the same thing beside it (the next week, the next question), and a zoom is one level deeper or back. A click during the motion still counts, and *Reduce motion* turns it off. Code: `change()` in `src/motion.js`.
+- **Moving between screens**: the motion says how two screens relate. Up and down are places in the menu, sideways is the same thing beside it (the next week, the next question), and a zoom is one level deeper or back. The page changes in the moment of the click and settles into place after it, so nothing waits for the motion. *Reduce motion* turns it off. Code: `change()` in `src/motion.js`.
 - **Projects** (the `whim` view): a page of cards with covers, then pages with an open-tab strip and a block editor — paragraph, to-do, bullet, numbered, toggle, quote, callout, code, divider, image, bookmark, table, tasks, milestones, schedule and related blocks — with `/` to pick a block type and undo. Rules live in `src/project-model.js`, the editor in `src/projects.js`.
 - **Routine**: a daily checklist; ticks reset automatically each day.
 - **Learning**: subjects, kept per learning profile — click the profile name beside the title (or see it in the sidebar) to switch between *study* and *personal*. **New subject** creates one (image, name, Major/Minor type, description); each subject pocket shows its image and name, with **⋯** to edit or delete. Click a pocket once to open the right-hand preview panel (image as the cover, details, topics and levels; the panel button closes it), double-click (or Enter on a previewed pocket) to open the subject as a full page. The page shows where the learning cycle stands in four phases (Prepare, Learn, Practice, Prove), each with its next step. Code: `src/learning.js`, `src/learning.css`.
@@ -98,6 +98,7 @@ The renderer is sandboxed with Node integration disabled and a strict Content-Se
 - `src/workspace.js`: account-scoped SQLite schema and validation.
 - `src/index.html`, `src/styles.css`, `src/renderer.js`: the interface.
 - `src/theme.js`, `src/themes.css`: the color themes. To add one, add it to the list in `theme.js` and give every color token a value in `themes.css`; `test/theme.test.js` checks that none is missing and that text stays readable.
+- `src/pictures.js`: the account's own pictures. The interface gets an address (`perflw-image://`), and the main process answers with a copy of about the size it is shown in.
 - `assets/brand/perflw-loop.svg`: the logo. `npm run icons` makes the app icon from it; the app draws the same outlines in the colors of the theme.
 - `src/automation.js`: the workflow editor (registers the `automation`, `agents` and `skills` views). `src/ecosystem-ui.js`: the Agents, LLM APIs and Skills screens.
 - `src/automation/engine.js`: node-type registry, connection rules and the execution engine. Loaded by both the main process and the renderer. Execution order comes only from connections; only blocks reachable from Input run; loops are rejected. To add a block type (condition, transform, file, delay…), add an entry to `NODE_TYPES` with its ports, `cleanConfig` and `execute`.
@@ -112,6 +113,7 @@ The renderer is sandboxed with Node integration disabled and a strict Content-Se
 ## Checks
 
 **Benchmarks** for the Learning notes:
+- `npm run bench:speed` fills an empty app with a lot of data (12 projects, 164 schedules, large photos, a 30-page PDF), opens every page and prints how long each click takes. Your own data is not touched. Close other heavy programs first.
 - `npm run bench:learning` scores rule-based key points against a reference set; add `-- --ai` to include the AI overview.
 - `npm run bench:pictures` runs the Image Reader on generated infographics with exact answer keys: steps, a table, Title Case columns, small text, low contrast, a chart, plus three held-out scenes never used for tuning. It scores text, numbers, headings, table rows, key facts in the notes (as an upload and as a picture on a slide), lookup by questions, and time per picture.
   - `-- --model <name>` tries another OCR model.

@@ -2072,6 +2072,25 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 363/363. `test:electron`, `test:ml1`, `test:learning`, `test:pdf` and `test:startup` PASS. In the running app the contrast of all visible text was measured on 33 screens in each of the five themes: none under WCAG AA. Looked at 1440×900 and 960×620, sign-in pages too.
 - **Not done:** `test:automation` was not run (needs Ollama). An interactive visual that the AI wrote with colors of its own keeps those colors.
 
+### HO-057 — Claude: a faster app, and a search for errors (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-056 on the same branch
+
+- **Owner request:** "we just need to enhance the app's quality and performance, its currently laggy and scan for error fixes" (PF-026, ADR-012).
+- **Causes found and fixed:**
+  - Every change of page waited for the browser to take a picture of the old one. The page now changes in the click and moves after it.
+  - Photos were sent and decoded in full size on every repaint. They now have an address and come in the size they are shown in.
+  - A study file kept its drawn pages (6 to 12 MB each) after the page was left, and went on drawing. Its pages are freed, and are drawn one after another, the nearest first.
+  - Every 15 seconds all day columns of the week were written again, which also took the keyboard focus from a schedule. Only the column of the running timer is repainted.
+  - Schedules were searched in full for each day of a week or month. They are kept by day.
+  - The sidebar and the page were measured in between their own writes. They are measured once, at the end.
+- **Errors fixed:** a page process that stops (memory, driver) left an empty window; the page is loaded again, still signed in. The To Do panel of a project could be placed too low when its page arrived during the motion.
+- **Speed (`npm run bench:speed`, Linux container, the same data; time from the click to the new page, and work of the page in ms):** Settings 144 to 12 (work 131 to 16), Today week 145 to 17 (130 to 25), next week 97 to 12 (88 to 17), Projects 79 to 9 (64 to 13), Learning 65 to 11 (50 to 17), Chat 66 to 11 (52 to 15), back from a study file 56 to 13 (166 to 21). The page is ready 184 ms after the start (before: 515 ms). The longest frame of a change is 17 to 34 ms (before: 60 to 173 ms).
+- **Search for errors:** a script pressed 423 different buttons on 22 screens with demo data and listened for exceptions, rejected promises, console errors and error messages: none. `npm audit --omit=dev` found nothing.
+- **Tests:** new `test/pictures.test.js`; the move tests in `test/motion.test.js` and the app test follow the new motion; the app test ends the page process and expects the page back.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 369/369. `test:electron`, `test:ml1`, `test:learning`, `test:pdf` and `test:startup` PASS.
+- **Not done:** `test:automation` was not run (needs Ollama). Opening a PDF for the first time still takes one longer frame, in the PDF library itself.
+
 ---
 
 ## 5. Review Decision Definitions

@@ -98,10 +98,14 @@ instruction.
    error, so markup carries data attributes (`data-pct`, `data-depth`) and `PerflwMotion.fill()` applies them; a unit
    test guards this. Styles that need motion sit under `body.moves`. An entrance that moves the page uses
    `animation-fill-mode: backwards`, because a kept transform shifts fixed layers inside it.
-   A change of screen goes through `PerflwMotion.change(update, { kind, parts, lead, box, at })`, which uses the browser's view
-   transitions. `kind` says how the screens relate (`down`/`up` in the menu, `next`/`prev` beside it, `in`/`out` one level). Do not
-   write a second kind of page animation. The new screen, focus and state are there when the returned promise resolves, before the
-   motion ends. The parts that move are pictures, so `motion.js` passes a press on them to the real element (ADR-010).
+   A change of screen goes through `PerflwMotion.change(update, { kind, parts, lead, box, at })`. `kind` says how the screens relate
+   (`down`/`up` in the menu, `next`/`prev` beside it, `in`/`out` one level). Do not write a second kind of page animation. `update`
+   runs at once, inside the click, and only then the new screen moves into place with `transform` and `opacity` (ADR-012). While it
+   moves, `getBoundingClientRect()` gives the moving place: measure inside `update`, or use `offsetTop`. Only a new color theme
+   uses the browser's view transition, because it shows both screens.
+   **Speed.** Write a page first and measure it once. Never put a file into the page as a data URL: a picture of the account gets
+   an address from `src/pictures.js` in the size it is shown in. Free what a page holds when it is left (`PerflwPdfViewer.sweep()`).
+   `npm run bench:speed` shows the time of every click; compare before and after a change to a page.
 9. **Look (ADR-009).** Colours, page margins and sizes are tokens in `:root` of `src/styles.css`. A subject or project gets its
    colour from `src/tones.js` (`data-tone="0"` to `"8"`), never from a hex value in a page. Lilac (`--now`) is only for now and
    next, green and red (`--right`, `--wrong`) only for right and wrong. A page has one light button at most.
