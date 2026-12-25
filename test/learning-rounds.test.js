@@ -58,6 +58,14 @@ test('what comes next: files, the first unfinished topic, reviews, higher levels
   assert.equal(R.nextUp({ topics: [t('a', 'proficient')] }).kind, 'final'); assert.equal(R.nextUp({ topics: [t('a', 'mastered')], finalDone: true }).kind, 'mix');
 });
 
+test('a new topic is learned first, then a round asks about the part that was read, then the next part', () => {
+  const t = (lesson, more = {}) => ({ id: 'a', title: 'a', level: 'not_assessed', items: 0, questions: 9, ready: true, teachable: true, dimensions: {}, lesson, ...more }); const next = x => R.nextUp({ topics: [{ ...x, learn: R.toLearn(x) }] });
+  const fresh = { parts: 0, done: 0, ask: '', begun: false }; assert.deepEqual(next(t(fresh)), { kind: 'learn', topicId: 'a', title: 'a', part: 1, of: 1, first: true });
+  assert.equal(next(t({ parts: 3, done: 0, ask: '', begun: true })).kind, 'learn'); assert.equal(next(t({ parts: 3, done: 1, ask: 'p1' })).part, 'p1'); assert.equal(next(t({ parts: 3, done: 1, ask: 'p1' })).kind, 'topic');
+  const more = next(t({ parts: 3, done: 1, ask: '' }, { level: 'emerging', items: 6 })); assert.equal(more.kind, 'learn'); assert.equal(more.part, 2); assert.equal(more.of, 3); assert.equal(more.first, false);
+  assert.notEqual(next(t({ parts: 3, done: 3, ask: '' }, { level: 'emerging', items: 6 })).kind, 'learn'); assert.equal(R.toLearn(t(fresh, { items: 4 })), false, 'a topic that was played before it had a lesson goes on as it was'); assert.equal(R.toLearn(t(null)), false, 'a scan has nothing to learn from');
+});
+
 test('days in a row: today may still be open, a gap ends the row, and the week starts on Monday', () => {
   assert.equal(R.streak(new Set(['2026-12-23', '2026-12-24']), '2026-12-25'), 2); assert.equal(R.streak(new Set(['2026-12-23', '2026-12-24', '2026-12-25']), '2026-12-25'), 3);
   assert.equal(R.streak(new Set(['2026-12-22', '2026-12-25']), '2026-12-25'), 1); assert.equal(R.streak(new Set(['2026-12-22']), '2026-12-25'), 0); assert.equal(R.streak(new Set(['2025-12-31', '2026-01-01']), '2026-01-01'), 2);

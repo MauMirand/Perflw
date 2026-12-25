@@ -15,6 +15,7 @@ const exam = require('./exam-model');
 const insight = require('./learning-insight');
 const templates = require('./question-templates');
 const { registerRounds } = require('./learning-round-ipc');
+const { registerLessons } = require('./lesson-ipc');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -62,7 +63,7 @@ const totals = assessment => assessment.items.reduce((t, i) => ({
   pending: t.pending + (i.answer && i.answer.gradeStatus === 'pending' ? 1 : 0),
 }), { score: 0, max: 0, pending: 0 });
 
-function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, analysisOf = null, coach = null, now = () => Date.now() }) {
+function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, analysisOf = null, textOf = null, coach = null, now = () => Date.now() }) {
   const store = () => workspace.learningStore();
   const on = (channel, keys, work) => handle(channel, arg => {
     const user = requireUser();
@@ -613,7 +614,8 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
       return { topicId, title: titles.get(String(topicId)) || '', level: result.level, items: result.items, dimensions: result.dimensions, finalScore: result.finalScore };
     });
   }
-  registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, topicLevels, updateReviews, moveTo, present, now, today, lines: { prompt: promptLine, answer: answerLine, correct: correctLine } });
+  const lessons = dataDir && textOf ? registerLessons({ on, workspace, textOf, coach, dataDir, now }) : null;
+  registerRounds({ on, store, workspace, sectionsFor, analysisOf, lessons, coach, topicLevels, updateReviews, moveTo, present, now, today, lines: { prompt: promptLine, answer: answerLine, correct: correctLine } });
   on('mastery:journey', ['journeyId'], (u, a) => {
     const journey = store().getJourney(u, a);
     return { journeyId: journey.id, cycle: journey.cycle, topics: topicLevels(u, journey) };

@@ -367,9 +367,9 @@ app.whenReady().then(() => {
     let fileIds = []; try { fileIds = workspace.listTopics(user.id, id).files.map(f => f.id); } catch { /* subject already gone */ }
     let journeyIds = []; try { journeyIds = workspace.learningStore().listJourneys(user.id, { subjectId: id }).map(j => j.id); } catch { /* subject already gone */ }
     removeLearningFiles(user, workspace.deleteSubject(user.id,id)); removeAnnotations(user, fileIds); learningFlow.subjectRemoved(user.id, id);
-    for (const folder of [...journeyIds.map(j => path.join('journeys', j)), path.join('side-notes', String(id))]) { try { fs.rmSync(path.join(root, 'learning-files', user.id, folder), { recursive: true, force: true }); } catch { /* best effort */ } }
+    for (const folder of [...journeyIds.map(j => path.join('journeys', j)), path.join('side-notes', String(id)), path.join('lessons', `${id}.json`)]) { try { fs.rmSync(path.join(root, 'learning-files', user.id, folder), { recursive: true, force: true }); } catch { /* best effort */ } }
   });
-  registerLearningIpc({ handle, requireUser, workspace, dataDir: root, analysisOf: (userId, fileId) => learningFlow.fileAnalysis(userId, fileId), coach: createLearningCoach({ ecosystem, agents: learningFlow.agents }) });
+  registerLearningIpc({ handle, requireUser, workspace, dataDir: root, analysisOf: (userId, fileId) => learningFlow.fileAnalysis(userId, fileId), textOf: (userId, fileId) => learningFlow.fileText(userId, fileId), coach: createLearningCoach({ ecosystem, agents: learningFlow.agents }) });
   { // the same AI coach and file lookup serve the quiz handlers and the study session
     const coach = createLearningCoach({ ecosystem, agents: learningFlow.agents });
     const sectionsFor = (userId, subjectId, topicId) => {

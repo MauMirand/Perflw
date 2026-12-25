@@ -13,6 +13,7 @@ function reply(prompt) {
   }
   if (/Reply with ONE JSON object only: \{"answer":"/.test(prompt)) return '{"answer":"a"}';
   if (/Reply with ONE JSON object only: \{"answer":true\}/.test(prompt)) return '{"answer":true}';
+  if (/^Say this part of a student's file about/.test(prompt)) { const text = prompt.split('\nTEXT: ')[1].split('\n\nReply with')[0]; const first = text.split(/(?<=\.)\s/)[0].replace(/\d+/g, '').trim(); return JSON.stringify({ plain: `Put simply: ${first} That is the main thing to remember here.`, like: 'Think of it as a recipe card that a cook follows at home.' }); }
   if (/^Write ONE truefalse question/.test(prompt)) return '{"statement":"A recessive allele needs two copies before it shows.","correct":true,"dimension":"recall","difficulty":1}';
   if (/^Write ONE /.test(prompt)) return '{"prompt":"Which allele still shows with a single copy present?","dimension":"recall","difficulty":2,"options":["A dominant allele","A recessive allele","Neither of the two alleles","Only an allele on the Y chromosome"],"correct":"a"}';
   return 'A dominant allele needs only one copy to show. A recessive one needs both copies [1.1].';

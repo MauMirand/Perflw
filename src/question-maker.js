@@ -81,12 +81,15 @@
 
   /* "X is Y": the word and its meaning. A pronoun or a whole clause as X is not a word to learn. */
   const NOT_A_WORD = /^(it|this|that|these|those|they|there|here|he|she|we|you|i|one|what|which|who|when|where|if|as|in|on|at|for|with|by|from|because|although|while|since|each|every|all|some|many|most|both|only|another|such|its|their|his|her|our|your|my|no|not)\b/i;
-  function definitionOf(text) {
+  /* After a bare "is" or "are" a meaning names a thing: "a …", "the …", "two of …", or "folds of …", "proteins that …". */
+  const NAMING = /^(an?|the|any|one|two|three|all|every|each|part|what|when|how|where|anything|something)\b|^(?![\p{L}-]*(able|ible|ous|ful|less|ed|ing|ic|ical|ive|er|est|ant|ent)\s)[\p{L}-]+(\s[\p{L}-]+){0,3}\s(of|that|which|who|whose|where|made|used|with|for|in|between|from)\b/iu;
+  function definitionOf(text, { told = false } = {}) { // told: for reading, where a meaning may use the word itself
     const m = /^(?:(?:an?|the)\s+)?([\p{L}\p{N}][\p{L}\p{N}'’\- ]{1,48}?)\s+(is defined as|are defined as|is known as|are known as|is called|are called|refers to|means|is|are)\s+(.{12,170})$/iu.exec(text.replace(/[.!]+$/, ''));
     if (!m) return null;
     const word = squash(m[1]); const meaning = squash(m[3]);
     if (NOT_A_WORD.test(word) || words(word).length > 4 || words(word).every(w => COMMON.has(w)) || words(meaning).length < 3 || /^(not|also|very|often|usually|always|never|only|called|used|found|made|known|enough|important)\b/i.test(meaning)) return null;
-    if (shares(word, meaning)) return null; // the meaning would give the word away
+    if (!told && shares(word, meaning)) return null; // the meaning would give the word away
+    if (/^(is|are)$/i.test(m[2]) && !NAMING.test(meaning)) return null; // "Metals are malleable because …" says something about metals, not what they are
     return { word, meaning: cap(meaning), plural: /^are/i.test(m[2]) };
   }
 
@@ -131,12 +134,14 @@
   function likeness(word, other) {
     const a = word.toLowerCase(); const b = other.toLowerCase();
     return (words(a).length === words(b).length ? 2 : 0) + (plural(a) === plural(b) ? 2 : 0) + (a.slice(-3) === b.slice(-3) ? 3 : a.slice(-2) === b.slice(-2) ? 1 : 0)
+      - (/(ic|al|ent|ous|ive|ble)$/.test(b) && !/(ic|al|ent|ous|ive|ble)$/.test(a) ? 4 : 0) // "covalent" does not stand where "molecule" stood
       + (/^[aeiou]/.test(a) === /^[aeiou]/.test(b) ? 1 : 0) - (proper(other) !== proper(word) ? 3 : 0) - Math.min(3, Math.abs(a.length - b.length) / 4);
   }
   const proper = text => /^\p{Lu}/u.test(text);
   const shaped = (word, like) => { // the form that fits the place: plural like the right answer, a capital where it had one
     let w = word;
     if (plural(like) && !proper(w) && !plural(w) && /\p{L}$/u.test(w) && !/(ic|al|ive|ant|ent|ous|ing|ed|ness|ism|[aeiou])$/i.test(w)) w = /[^aeiou]y$/i.test(w) ? `${w.slice(0, -1)}ies` : `${w}s`;
+    else if (!plural(like) && plural(w) && !proper(w) && /[^aiou]s$/i.test(w) && !/ics$/i.test(w)) w = /ies$/i.test(w) ? `${w.slice(0, -3)}y` : w.replace(/(?<=ss|sh|ch|x|z)es$|s$/i, '');
     return proper(like) ? cap(w) : w;
   };
   /* `word` stands first in its sentence, so its capital may only come from there; `plain` is how the file writes it elsewhere. */
@@ -271,5 +276,5 @@
     return out.map(q => (q.type === 'explain' ? { ...q, points: q.payload.rubric.length } : q));
   }
 
-  return Object.freeze({ GAP, questionsFor, factsOf, definitionOf, termsOf, numberIn, hash, mixed });
+  return Object.freeze({ GAP, sentences, shares, questionsFor, factsOf, definitionOf, termsOf, numberIn, hash, mixed });
 });

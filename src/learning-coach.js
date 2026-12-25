@@ -338,6 +338,25 @@ Explain, in at most 150 words and using ONLY the excerpts below, what the studen
 EXCERPTS
 ${source}`;
 }
+// ───────── a page of a lesson in plain words (ADR-018)
+const PLAIN = { type: 'object', properties: { plain: STR, like: STR }, required: ['plain', 'like'] };
+function buildPlainPrompt({ topicTitle, title, text }) {
+  return `Say this part of a student's file about "${topicTitle}" in plain words, for a student who hears it for the first time.
+
+PART: ${title}
+TEXT: ${clip(text, 1600)}
+
+Reply with ONE JSON object and nothing else: {"plain":"<two or three short sentences with easy words, only facts from the text>","like":"<one short sentence that compares the main idea to something from daily life>"}
+Never add a number, name or fact that the text does not have. Never mention "the text", a page or a section. If a comparison would be wrong, use "" for "like".`;
+}
+/* → { plain, like } or null. The model may put things simply, it may not add to them: every number must stand in the text, a part of its
+   words must be the text's own, and saying the text again word for word is no help. */
+function parsePlain(reply, text) {
+  const json = extractJson(reply); if (!json) return null;
+  const numbers = t => (String(t).match(/\d+(?:[.,]\d+)*/g) || []); const known = new Set(numbers(text)); const honest = t => numbers(t).every(n => known.has(n)) && !OUT_OF_CONTEXT.test(t);
+  const plain = clip(json.plain, 420); if (plain.length < 25 || !honest(plain) || overlap(plain, text) < 0.2 || norm(text).includes(norm(plain)) || new RegExp(NOT_IN_FILE).test(plain)) return null;
+  const like = clip(json.like, 240); return { plain, like: like.length >= 15 && honest(like) && norm(like) !== norm(plain) ? like : '' };
+}
 /* → the cleaned text, or null when the model refused or said nothing. */
 function cleanProse(text, max) {
   const t = String(text == null ? '' : text).replace(/\r/g, '').trim();
@@ -406,7 +425,14 @@ function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
     const clean = cleanProse(text, 1500);
     return clean ? { text: clean, provenance } : null;
   }
-  return { status, generateQuestions, gradeOpenAnswer, checkNote, explainMistakes };
+  /* One page of a lesson in plain words; null when the model added something of its own. */
+  async function plainWords(userId, { topicTitle, title, text, signal }) {
+    const agent = await ready(userId, 'assistant');
+    const provenance = await provenanceFor(userId, 'assistant', agent);
+    const reply = await ecosystem.runAgent(userId, { agent: { id: agent.id, name: agent.name }, prompt: buildPlainPrompt({ topicTitle, title, text }), signal, workflow: null, temperature: 0.3, maxTokens: 260, format: PLAIN, think: false });
+    const own = parsePlain(reply, text); return own ? { ...own, provenance } : null;
+  }
+  return { status, generateQuestions, gradeOpenAnswer, checkNote, explainMistakes, plainWords };
 }
 
-module.exports = { writeQuestions, createLearningCoach, cleanProse, buildNoteHelpPrompt, buildExplainPrompt, extractJson, excerptsOf, parseQuestions, buildGradingPrompt, parseVerdicts, PROMPT_VERSION, sanityProblem, whyProblem };
+module.exports = { parsePlain, buildPlainPrompt, writeQuestions, createLearningCoach, cleanProse, buildNoteHelpPrompt, buildExplainPrompt, extractJson, excerptsOf, parseQuestions, buildGradingPrompt, parseVerdicts, PROMPT_VERSION, sanityProblem, whyProblem };

@@ -14,7 +14,7 @@ const NEW_QUESTIONS = 12; // made at a time
 const LOW = 8;            // fewer new ones than this left in a topic: make more
 const TITLE = { topic: 'Round', review: 'Reviews', missed: 'Missed ones', mix: 'Mixed round', sprint: 'Sprint', teach: 'Teach it' };
 
-function registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, topicLevels, updateReviews, moveTo, present, now, today, lines }) {
+function registerRounds({ on, store, workspace, sectionsFor, analysisOf, lessons = null, coach, topicLevels, updateReviews, moveTo, present, now, today, lines }) {
   const topicsOf = (u, subjectId) => workspace.listTopics(u, subjectId).rows.filter(r => r.kind === 'topic');
   const readFile = (u, fileId) => { try { return (fileId && analysisOf && analysisOf(u, fileId)) || null; } catch { return null; } };
   /* Topics whose file was read and gives no questions (a scan without text): not offered as the next round until the file has something
@@ -33,20 +33,22 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, 
   }
 
   // ───────── questions from the file, made when a topic runs low
-  function stock(u, subjectId, rows, { all = false } = {}) {
+  /* `about`: a test for the questions of one part of a lesson; then it is that part that must not run low. */
+  function stock(u, subjectId, rows, { all = false, about = null } = {}) {
     const s = store(); const known = s.listQuestions(u, { subjectId }); const ids = new Set(known.map(q => String(q.id))); const seen = s.lastAnswers(u, { subjectId });
     const made = []; const files = new Map(); let waiting = 0; let failed = 0;
     for (const row of rows) {
-      const own = known.filter(q => String(q.topicId) === String(row.id) && q.status === 'active' && q.review !== 'rejected');
+      const own = known.filter(q => String(q.topicId) === String(row.id) && q.status === 'active' && q.review !== 'rejected' && (!about || about(q)));
       const fresh = own.filter(q => rounds.playable(q) && !seen.has(q.id)).length; const written = own.filter(rounds.written).length;
       if (fresh >= LOW && written >= 2) continue;
       if (row.fileId && !files.has(row.fileId)) files.set(row.fileId, readFile(u, row.fileId));
       const file = files.get(row.fileId); if (!file) continue;
       if (file.status === 'pending') { waiting += 1; continue; }
       if (file.status !== 'ready') { failed += 1; continue; }
-      const draft = maker.questionsFor({ subjectId, topic: { id: row.id, title: row.title, fileId: row.fileId }, file }).filter(q => !ids.has(q.id));
+      const draft = maker.questionsFor({ subjectId, topic: { id: row.id, title: row.title, fileId: row.fileId }, file }).filter(q => !ids.has(q.id) && (!about || about(q)));
       if (fresh < LOW) made.push(...draft.filter(rounds.playable).slice(0, all ? NEW_QUESTIONS * 2 : NEW_QUESTIONS));
       if (written < 2) made.push(...draft.filter(rounds.written));
+      if (about) continue;
       if (draft.length || own.length) barren.delete(String(row.id)); else barren.set(String(row.id), held(file));
     }
     if (made.length) s.saveQuestions(u, { questions: made });
@@ -58,7 +60,7 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, 
   });
 
   // ───────── a round
-  on('round:start', ['subjectId', 'kind', 'topicId', 'only', 'size'], (u, a) => {
+  on('round:start', ['subjectId', 'kind', 'topicId', 'only', 'size', 'part'], (u, a) => {
     const kind = a.kind || 'topic'; if (!rounds.KINDS.includes(kind)) fail(`Round must be one of: ${rounds.KINDS.join(', ')}.`);
     const rows = topicsOf(u, a.subjectId); if (!rows.length) fail('Add a file first. It becomes a topic you can play.');
     const topic = a.topicId == null ? null : rows.find(r => String(r.id) === String(a.topicId)) || fail('Topic not found.');
@@ -66,13 +68,16 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, 
     const s = store(); const journey = cycleOf(u, a.subjectId, { make: true });
     // A round the app was closed in: what was answered there counts, then the new one starts.
     for (const x of s.listAssessments(u, { subjectId: a.subjectId, kind: 'practice' })) if (x.status === 'in_progress' && x.config && x.config.round) closeRound(u, x.id);
+    const about = kind === 'topic' && a.part && lessons ? lessons.asksAbout(u, a.subjectId, topic.id, a.part) : null; // the round after a part of a lesson asks about that part
+    if (about) stock(u, a.subjectId, [topic], { about });
     const kept = ['topic', 'teach', 'sprint'].includes(kind) ? stock(u, a.subjectId, topic ? [topic] : rows) : { waiting: 0, failed: 0 };
     const levels = new Map(topicLevels(u, journey).map(t => [String(t.topicId), t.level]));
-    const chosen = rounds.compose({
+    const pool = s.listQuestions(u, { subjectId: a.subjectId, status: 'active' }).filter(q => q.review !== 'rejected');
+    const from = questions => rounds.compose({
       kind, topicId: topic && topic.id, only: a.only, size: Number.isInteger(a.size) && a.size > 0 ? Math.min(a.size, 40) : null, levels, seed: randomBytes(6).toString('hex'),
-      pool: s.listQuestions(u, { subjectId: a.subjectId, status: 'active' }).filter(q => q.review !== 'rejected'),
-      due: s.dueReviews(u, { subjectId: a.subjectId, today: today() }).map(r => r.questionId), seen: s.lastAnswers(u, { subjectId: a.subjectId }),
+      pool: questions, due: s.dueReviews(u, { subjectId: a.subjectId, today: today() }).map(r => r.questionId), seen: s.lastAnswers(u, { subjectId: a.subjectId }),
     });
+    const own = about ? from(pool.filter(about)) : []; const chosen = own.length >= 3 ? own : from(pool); // a part with too few sentences to ask about: the whole topic
     // The file is still being read: the page says so and asks again until there is something to play.
     if (kept.waiting && chosen.length < (kind === 'sprint' ? rounds.SPRINT.min : 1)) return { waiting: true, topicId: topic ? topic.id : null };
     if (!chosen.length && kept.failed) fail('This file could not be read. Open it to try again, or add another one.');
@@ -125,6 +130,7 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, 
     const best = kind === 'sprint' ? bestSprint(u, open.subjectId) : null; const daysBefore = daysOf(u);
     const done = closeRound(u, open.id, a.verdicts); if (!done) return { empty: true };
     if (journey) moveTo(u, journey.id, 'practice');
+    if (lessons && kind === 'topic') for (const id of (open.config && open.config.topicIds) || []) lessons.asked(u, done.subjectId, id);
     const after = journey ? topicLevels(u, journey) : []; const touched = new Set(done.items.map(i => String(i.topicId)));
     const score = i => (i.answer && i.answer.score) || 0; const second = i => i.answer && i.answer.attempt === 2;
     const right = i => (i.snapshot.type === 'explain' ? score(i) >= i.maxScore / 2 : score(i) >= i.maxScore * (second(i) ? 0.5 : 1));
@@ -148,8 +154,8 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, 
     const counts = new Map(); for (const c of s.countQuestions(u, { subjectId })) { const k = String(c.topicId); const row = counts.get(k) || { play: 0, teach: 0 }; if (['choice', 'truefalse', 'matching'].includes(c.type)) row.play += c.n; else if (c.type === 'explain') row.teach += c.n; counts.set(k, row); }
     const topics = rows.map(r => {
       const l = levels.get(String(r.id)) || { level: 'not_assessed', items: 0, dimensions: {} }; const n = counts.get(String(r.id)) || { play: 0, teach: 0 }; const file = Boolean(r.fileId) && !isBarren(u, r);
-      const t = { id: r.id, title: r.title, level: l.level, items: l.items, dimensions: l.dimensions, questions: n.play, teachable: n.teach > 0 || file, ready: n.play > 0 || file, file: Boolean(r.fileId) };
-      return { ...t, way: rounds.wayUp(t) };
+      const t = { id: r.id, title: r.title, level: l.level, items: l.items, dimensions: l.dimensions, questions: n.play, teachable: n.teach > 0 || file, ready: n.play > 0 || file, file: Boolean(r.fileId), lesson: file && lessons ? lessons.stateOf(u, subjectId, r) : null };
+      return { ...t, way: rounds.wayUp(t), learn: rounds.toLearn(t) };
     });
     const due = s.dueReviews(u, { subjectId, today: today() }).length;
     const finalDone = Boolean(journey && s.listAssessments(u, { subjectId, journeyId: journey.id, kind: 'final' }).some(x => ['submitted', 'graded'].includes(x.status)));

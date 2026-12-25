@@ -403,6 +403,12 @@ function createLearningWorkflow({ root, workspace, ecosystem, emit = () => {}, o
       mdPath: docFile(userId, file.subjectId, doc.id, 'md'), subjectMdPath: subjectMdPath(userId, file.subjectId)
     };
   }
+  /* The whole text of a file by section, for a lesson (lesson-maker.js): { status, sections, enrichment } or only the status. */
+  function fileText(userId, fileId) {
+    const a = fileAnalysis(userId, fileId); if (a.status !== 'ready') return a;
+    const analysis = loadDoc(userId, workspace.topicFile(userId, fileId).subjectId, a.docId);
+    return { ...a, text: analysis ? intel.sectionText(analysis) : [] };
+  }
   function reanalyze(userId, fileId) { queueFile(userId, fileId); return true; }
   function notes(userId, subjectId) { workspace.listTopics(userId, subjectId); return loadState(userId, subjectId).notes; }
   function deleteNote(userId, subjectId, noteId) {
@@ -782,7 +788,7 @@ function createLearningWorkflow({ root, workspace, ecosystem, emit = () => {}, o
   }
   function cancelAsk(requestId) { const c = asks.get(requestId); if (c) c.abort(); return Boolean(c); }
 
-  return { agents, close: () => files.close(), saveLearned, preferences, deletePreference, queueFile, fileAnalysis, reanalyze, notes, deleteNote, infoCenterPath, filesRemoved, subjectRemoved, ask, cancelAsk, ensureAgents: userId => agents.ensure(userId), idle: () => !busy && !queue.length && !enriching && !enrichQueue.length, parseAnswer, NOT_FOUND_MESSAGE };
+  return { agents, close: () => files.close(), saveLearned, preferences, deletePreference, queueFile, fileAnalysis, fileText, reanalyze, notes, deleteNote, infoCenterPath, filesRemoved, subjectRemoved, ask, cancelAsk, ensureAgents: userId => agents.ensure(userId), idle: () => !busy && !queue.length && !enriching && !enrichQueue.length, parseAnswer, NOT_FOUND_MESSAGE };
 }
 
 module.exports = { createLearningWorkflow, ollamaOcr };

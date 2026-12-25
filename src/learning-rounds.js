@@ -92,7 +92,14 @@
   }
   /* Every question a topic has was answered well, and there is no file for new ones: another round there changes nothing. */
   const spent = t => t.file === false && !t.teachable && t.items > 0 && t.items >= t.questions && Object.values(t.dimensions || {}).every(d => !d || typeof d.score !== 'number' || d.score >= NEED.recall);
-  /* The next thing on a path. `topics` in path order: { id, title, level, items, dimensions, questions, teachable, ready }.
+  /* Learn first, then play (ADR-018): a new topic with a file begins with its lesson, and a long file goes on with its next part once a
+     round asked about the last one. `lesson` = { parts, done, ask, begun }; parts is 0 until the lesson was opened once. A topic that was
+     played before it had a lesson is left alone; its lesson can still be opened. */
+  function toLearn(t) {
+    const l = t.lesson; if (!l || l.ask) return false;
+    return l.parts > 0 && (l.done > 0 || l.begun) ? l.done < l.parts : !t.items;
+  }
+  /* The next thing on a path. `topics` in path order: { id, title, level, items, dimensions, questions, teachable, ready, learn, lesson }.
      ready = the topic has questions or a file they can be made from. */
   function nextUp({ topics = [], due = 0, finalDone = false }) {
     const rows = list(topics); const can = rows.filter(t => t.ready || t.questions > 0);
@@ -100,8 +107,9 @@
     if (!can.length) return { kind: 'write', topicId: rows[0].id, title: rows[0].title };
     if (due >= 5) return { kind: 'review', due };
     const first = test => can.find(t => test(t) && !spent(t)) || can.find(test); const open = can.some(t => at(t.level) < 3 && !spent(t));
-    const begin = first(t => at(t.level) < 2 && !(open && spent(t)));
-    if (begin) return { kind: 'topic', topicId: begin.id, title: begin.title, first: !begin.items };
+    const begin = can.find(t => t.learn || (at(t.level) < 2 && !spent(t))) || first(t => at(t.level) < 2 && !(open && spent(t)));
+    if (begin && begin.learn) return { kind: 'learn', topicId: begin.id, title: begin.title, part: begin.lesson.done + 1, of: Math.max(1, begin.lesson.parts), first: !begin.lesson.done };
+    if (begin) return { kind: 'topic', topicId: begin.id, title: begin.title, first: !begin.items, ...(begin.lesson && begin.lesson.ask ? { part: begin.lesson.ask } : {}) };
     if (due > 0) return { kind: 'review', due };
     const climb = first(t => at(t.level) < 3);
     if (climb) return { kind: wayUp(climb) === 'teach' ? 'teach' : 'topic', topicId: climb.id, title: climb.title, first: false };
@@ -121,5 +129,5 @@
     return ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, i) => { const day = dayAt(today, i - back); return { letter, day, on: on.has(day), today: day === today, later: day > today }; });
   }
 
-  return Object.freeze({ KINDS, SIZE, SPRINT, LEVELS, playable, quick, written, compose, wayUp, nextUp, spent, streak, week, step: at });
+  return Object.freeze({ KINDS, SIZE, SPRINT, LEVELS, playable, quick, written, compose, wayUp, toLearn, nextUp, spent, streak, week, step: at });
 });

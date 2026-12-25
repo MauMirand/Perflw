@@ -172,3 +172,11 @@ test('agent UI: Thinking block with checklist and count, Worked for Ns, task bar
   const log = A.pushStage(A.pushStage([], 'Searching'), 'Reading'); assert.deepEqual(log.map(s => s.status), ['done', 'running']);
   assert.deepEqual(A.finishStages(log, false).map(s => s.status), ['done', 'failed']);
 });
+
+test('plain words may say it more simply, never add to it', () => {
+  const text = 'Steam engines freed factories from rivers because mills no longer needed water power. James Watt improved the engine in 1769.'; const say = (plain, like = '') => coach.parsePlain(JSON.stringify({ plain, like }), text);
+  assert.deepEqual(say('With steam engines, factories no longer needed rivers for power.', 'It is like a phone that no longer needs its cable.'), { plain: 'With steam engines, factories no longer needed rivers for power.', like: 'It is like a phone that no longer needs its cable.' });
+  assert.equal(say('Steam engines freed 500 factories from the rivers of England.'), null, 'a number that is not in the text'); assert.equal(say('Bananas are yellow and monkeys enjoy eating them all day.'), null, 'about something else'); assert.equal(say(text), null, 'the same words again'); assert.equal(say('Short.'), null); assert.equal(coach.parsePlain('no json', text), null);
+  assert.equal(say('With steam engines, factories no longer needed rivers for power.', 'Like 7 phones without a cable.').like, '', 'a comparison with a new number is left out');
+  const prompt = coach.buildPlainPrompt({ topicTitle: 'The Industrial Revolution', title: 'Steam', text }); assert.match(prompt, /^Say this part of a student's file about "The Industrial Revolution"/); assert.ok(prompt.includes(text));
+});
