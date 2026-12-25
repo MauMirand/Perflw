@@ -5,7 +5,7 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // First steps for a routine that is still empty: one click adds one.
   const STEPS = ['Review yesterday’s notes', 'Plan tomorrow', '30 minute walk', 'Read 10 pages', 'Tidy my desk', 'Drink water'];
-  let T = null; // renderer.js: icon, dot, toneOf, todosFor, todoRow, routine, routineDone, subjects, nextText, learning, dayName, longDate
+  let T = null; // renderer.js: icon, dot, toneOf, todosFor, todoRow, routine, routineDone, subjects, nextText, canPlay, learning, dayName, longDate
   const count = (done, total) => (total ? `<span class="t-count">${done} of ${total}</span>` : '');
   const meter = (id, done, total) => `<span class="t-meter" aria-hidden="true"><i data-bar="today:${id}" data-pct="${total ? Math.round(done / total * 100) : 0}"></i></span>`;
   const card = (id, title, extra, body, { open = '', today = true } = {}) => `<section class="t-card" data-card="${id}" aria-label="${title}">
@@ -26,11 +26,24 @@
           ${next.length ? `<div class="t-ahead"><h3>Coming up</h3>${next.map(x => `<button type="button" data-action="open-day" data-day="${x.day}"><span>${esc(x.r.title)}</span><small>${esc(T.dayName(x.day))}</small></button>`).join('')}</div>` : ''}
           ${add('home-plan', 'home-plan-input', today ? 'Add to today' : 'Add a to-do', `Add a to-do for ${today ? 'today' : esc(T.longDate(day))}`)}`, { today });
   }
-  function learn() {
-    const list = T.subjects(); const words = s => `<strong>${esc(s.name)}</strong><small data-ln-next="${esc(s.id)}">${esc(T.nextText(s.id))}</small>`;
+  /* The last three subjects. One that can be played leads: a subject without questions has nothing to continue. */
+  function subjectsHtml() {
+    const list = T.subjects(); if (!list.length) return '';
+    if (T.canPlay(list[0].id) === false) { const at = list.findIndex(s => T.canPlay(s.id)); if (at > 0) list.unshift(...list.splice(at, 1)); }
+    const words = s => `<strong>${esc(s.name)}</strong><small data-ln-next="${esc(s.id)}">${esc(T.nextText(s.id))}</small>`;
     const row = s => `<li><button class="t-next-row" type="button" data-action="home-subject" data-id="${esc(s.id)}">${T.dot(s.id)}<span class="t-next-main">${words(s)}</span>${T.icon('right')}</button></li>`;
-    const first = s => `<li class="t-next-first" data-tone="${T.toneOf(s.id)}"><button class="t-next-row" type="button" data-action="home-subject" data-id="${esc(s.id)}"><span class="t-next-main">${words(s)}</span></button><button class="t-play" type="button" data-action="home-play" data-id="${esc(s.id)}" aria-label="Play a round of ${esc(s.name)}">${T.icon('play')}Play</button></li>`;
-    return card('learn', 'Continue learning', '', list.length ? `<ul class="t-next">${first(list[0])}${list.slice(1).map(row).join('')}</ul>${T.moreSubjects()}`
+    const first = s => `<li class="t-next-first" data-tone="${T.toneOf(s.id)}"><button class="t-next-row" type="button" data-action="home-subject" data-id="${esc(s.id)}"><span class="t-next-main">${words(s)}</span></button><button class="t-play" type="button" data-action="home-play" data-id="${esc(s.id)}" aria-label="${T.canPlay(s.id) === false ? 'Open' : 'Play a round of'} ${esc(s.name)}">${T.canPlay(s.id) === false ? 'Open' : `${T.icon('play')}Play`}</button></li>`;
+    return first(list[0]) + list.slice(1).map(row).join('');
+  }
+  /* What comes next is known a moment after Today is shown. The card changes only if another subject leads then. */
+  function relearn() {
+    const box = document.querySelector('.t-next'); if (!box) return;
+    const html = subjectsHtml(); const made = document.createElement('ul'); made.innerHTML = html; const lead = ul => { const b = ul.querySelector('.t-play'); return b ? b.dataset.id + b.textContent : ''; };
+    if (lead(made) !== lead(box)) box.replaceChildren(...made.children);
+  }
+  function learn() {
+    const list = subjectsHtml();
+    return card('learn', 'Continue learning', '', list ? `<ul class="t-next">${list}</ul>${T.moreSubjects()}`
       : `<p class="t-empty">Add a file of a subject, and Perflw turns it into short rounds of questions.</p><button class="t-start" type="button" data-action="new" data-value="learning">${T.icon('plus')}Add a subject</button>`, { open: 'learning' });
   }
   function routine() {
@@ -62,5 +75,5 @@
     const ticks = days.flatMap(d => T.todosFor(d)).filter(r => r.tick); const done = ticks.filter(r => r.done).length;
     return `<span class="wk-todo-head"><strong>To do</strong>${count(done, ticks.length)}</span>`;
   }
-  window.PerflwTodayCards = { init: tools => { T = tools; }, columns, todo, weekCell, weekHead };
+  window.PerflwTodayCards = { init: tools => { T = tools; }, columns, todo, relearn, weekCell, weekHead };
 })();

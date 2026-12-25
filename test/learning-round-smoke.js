@@ -206,6 +206,13 @@ async function run() {
   await waitFor("!!document.querySelector('.lp-card') && !document.querySelector('.lr')", 'and back to its subject');
   step('rounds start from the Learning page and from Today');
 
+  // A newer subject without questions does not push the one that can be played from its place on Today.
+  await evaluate("window.learningData.createSubject('study', { name: 'Still empty', type: 'minor', description: '' })"); await cdp('Page.reload'); await sleep(400);
+  await waitFor("document.readyState === 'complete' && !document.getElementById('main-page').hidden && !!document.querySelector('.nav-item[data-go=\"home\"]')", 'the app is back');
+  await click('.nav-item[data-go="home"]'); await waitFor("/Still empty/.test(document.querySelector('.t-next')?.textContent || '') && /^Next: |^Teach it: |due|Keep it fresh/.test(document.querySelector('.t-next-first [data-ln-next]').textContent)", 'the subject to play leads');
+  assert.equal(await text('.t-play'), 'Play'); assert.doesNotMatch(await text('.t-next-first'), /Still empty/);
+  step('Today leads with a subject that can be played');
+
   // With reduced motion a right answer waits for the student.
   await still(); await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   assert.deepEqual(pageErrors, [], 'no page errors'); assert.deepEqual(outside, [], 'nothing left the computer');

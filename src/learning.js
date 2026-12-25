@@ -47,11 +47,14 @@
   const paths = new Map(); // subjectId → { topics, due, next, finalDone, soon }
   const pulse = { ready: false, streak: 0, week: [], today: false };
   const nextText = id => LP.nextWords(paths.get(id)) || '\u00a0';
+  const PLAYED = ['topic', 'teach', 'review', 'mix', 'sprint'];
+  const canPlay = id => (paths.has(id) ? PLAYED.includes((nextOf(id) || {}).kind) : null); // null: not known yet
   async function loadPulse(ids) {
     const p = await api.learningPulse({ subjectIds: ids });
     Object.assign(pulse, { ready: true, streak: p.streak, week: p.week, today: p.today });
     for (const path of p.subjects) { paths.set(path.subjectId, path); standings.set(path.subjectId, path.topics.map(t => ({ topicId: t.id, level: t.level, items: t.items }))); }
     for (const id of ids) for (const el of document.querySelectorAll(`[data-ln-next="${CSS.escape(id)}"]`)) el.textContent = nextText(id);
+    if (window.PerflwTodayCards) window.PerflwTodayCards.relearn();
   }
   function loadNext(ids) { if (ids.length) loadPulse(ids).catch(() => {}); return ''; }
   async function loadSummary(id) {
@@ -601,7 +604,7 @@
   async function playNext(subjectId, at = null, known = null) {
     if (!subject(subjectId)) return;
     let n = known; if (!n) { if (!paths.has(subjectId)) await loadPulse([subjectId]).catch(() => {}); n = nextOf(subjectId); }
-    if (n && ['topic', 'teach', 'review', 'mix', 'sprint'].includes(n.kind)) { startRound(subjectId, { kind: n.kind, ...(n.topicId ? { topicId: n.topicId } : {}) }, at); return; }
+    if (n && PLAYED.includes(n.kind)) { startRound(subjectId, { kind: n.kind, ...(n.topicId ? { topicId: n.topicId } : {}) }, at); return; }
     if (RD) RD.forget();
     if (H.view() !== 'learning') { H.go('learning', { before: () => { aimAt(subjectId); L.topic = n && n.kind === 'final' ? 'final' : null; ensureTopics(subjectId); }, how: { kind: 'in', at } }); return; }
     openPage(subjectId); if (n && n.kind === 'final') chooseTopic('final');
@@ -1246,7 +1249,7 @@
   }
 
   window.PerflwLearning = {
-    init, load, reset, render, mount, home, nextText, loadNext, summaryText: sub => summaryText(sub),
+    init, load, reset, render, mount, home, nextText, canPlay, loadNext, summaryText: sub => summaryText(sub),
     profile: () => L.profile,
     list: () => L.subjects.slice(),
     open: id => { if (subject(id)) { aimAt(id); ensureTopics(id); } }, // from Today, a shortcut or a link in a project
