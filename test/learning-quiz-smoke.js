@@ -513,7 +513,7 @@ async function main() {
   // Today (LS-027): where each subject continues, computed from its cycle, and no typed mastery percentage any more (LS-025).
   await click('.nav-item[data-go="home"]');
   await waitFor("!!document.querySelector('.today-page [data-card=\"learn\"] .t-next-row')", 'Today lists the subject');
-  await waitFor("/^(Next: |Teach it: |\\d+ reviews? due|Ready for the final exam|Keep it fresh)/.test(document.querySelector('[data-ln-next]').textContent)", 'Continue learning says what comes next');
+  await waitFor("/^(Learn: |Next: |Teach it: |\\d+ reviews? due|Ready for the final exam|Keep it fresh)/.test(document.querySelector('[data-ln-next]').textContent)", 'Continue learning says what comes next');
   assert.ok(await evaluate("/Chemistry/.test(document.querySelector('.t-next-row').textContent) && !/%/.test(document.querySelector('[data-card=\"learn\"]').textContent)"), 'the subject by name, no manual mastery percentage');
   step('Today: Continue learning shows what comes next, no manual percentage');
   await click('.t-next-row');

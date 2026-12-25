@@ -16,7 +16,7 @@
   const L = { status: 'idle', error: '', profile: 'study', subjects: [], page: null, topic: null, viewer: null };
   const TM = window.PerflwTopicModel;
   if (!TM) return;
-  const LP = window.PerflwLearningPath; const RD = window.PerflwLearningRound; const DR = window.PerflwDrift;
+  const LP = window.PerflwLearningPath; const RD = window.PerflwLearningRound; const LS = window.PerflwLesson; const DR = window.PerflwDrift;
   const T = new Map();   // subjectId → { rows, files } | { error } — topic lists loaded so far
   const TS = { editing: null, uploading: false, fileOver: false, fresh: new Set(), drag: null, sel: new Set(), anchor: null };
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -47,7 +47,7 @@
   const paths = new Map(); // subjectId → { topics, due, next, finalDone, soon }
   const pulse = { ready: false, days: 0, streak: 0, week: [], today: false };
   const nextText = id => LP.nextWords(paths.get(id)) || '\u00a0';
-  const PLAYED = ['topic', 'teach', 'review', 'mix', 'sprint'];
+  const PLAYED = ['learn', 'topic', 'teach', 'review', 'mix', 'sprint'];
   const canPlay = id => (paths.has(id) ? PLAYED.includes((nextOf(id) || {}).kind) : null); // null: not known yet
   async function loadPulse(ids) {
     const p = await api.learningPulse({ subjectIds: ids });
@@ -84,7 +84,7 @@
   function reset() {
     closeMenu(); closeDialog({ instant: true }); T.clear(); if (window.PerflwAnnotate) window.PerflwAnnotate.reset();
     Object.assign(TS, { editing: null, uploading: false, fileOver: false, drag: null, anchor: null }); TS.fresh.clear(); TS.sel.clear();
-    Object.assign(L, { status: 'idle', error: '', subjects: [], page: null, topic: null, viewer: null }); FP.clear(); standings.clear(); missed.clear(); paths.clear(); pulse.ready = false; if (RD) RD.forget(); if (PDFV) PDFV.reset();
+    Object.assign(L, { status: 'idle', error: '', subjects: [], page: null, topic: null, viewer: null }); FP.clear(); standings.clear(); missed.clear(); paths.clear(); pulse.ready = false; forgetPlayers(); if (PDFV) PDFV.reset();
     if (window.PerflwLearningStudy) window.PerflwLearningStudy.reset();
     if (window.PerflwQuiz) window.PerflwQuiz.forget();
   }
@@ -292,7 +292,7 @@
     </div>`;
   }
   function render() {
-    if (RD && RD.active()) return RD.html();
+    const on = player(); if (on) return on.html();
     const v = L.viewer ? subject(L.viewer.subjectId) : null;
     if (v) return viewerView(v);
     const s = L.page ? subject(L.page) : null;
@@ -307,13 +307,13 @@
     const quiz = $('[data-qz-host]', root); const quizSubject = quiz && L.page ? subject(L.page) : null;
     if (quiz && quizSubject && window.PerflwQuiz) window.PerflwQuiz.mount(quiz, quizSubject);
     if (quizSubject) { markChosen(); loadProgress(L.page); }
-    const playing = Boolean(RD && RD.active());
+    const playing = player();
     if (!L.page && !L.viewer && !playing && L.status === 'ready') loadPulse(L.subjects.map(x => x.id)).then(paintHome).catch(() => {});
     const lead = !L.page && pulse.ready ? LP.lead(L.subjects, paths) : null; const own = L.page || (lead && lead.id);
     if (DR) DR.show(!L.viewer, own ? H.toneOf(own) : 0); // the floating shapes; an open file is read without them
-    document.body.classList.toggle('focus-study', Boolean(L.viewer) || Boolean(RD && RD.playing())); // the study page and a round fill the window (styles.css); when it is over, the sidebar is back
+    document.body.classList.toggle('focus-study', Boolean(L.viewer) || Boolean(playing && playing.playing())); // the study page, a lesson and a round fill the window (styles.css); when it is over, the sidebar is back
     if (!quiz) document.body.classList.remove('focus-quiz');
-    if (playing) { RD.mount(); return; }
+    if (playing) { playing.mount(); return; }
     if (L.focus) { const el = $(L.focus, root); if (el) el.focus(); L.focus = null; }
     if (L.viewer) { const box = $('[data-ln-doc]', root); if (box && PDFV) paintDoc(box); else annotate(); syncStudy(); mountSession(); if (!missed.has(L.viewer.subjectId)) loadProgress(L.viewer.subjectId); }
   }
@@ -590,23 +590,27 @@
     else { L.page = null; L.focus = id ? `[data-ln-subject="${CSS.escape(id)}"]` : null; move('out', id || ''); }
   }
 
-  // ───────── rounds (learning-round.js plays them)
+  // ───────── lessons and rounds (learning-lesson.js and learning-round.js play them; one of them at a time)
+  const player = () => [LS, RD].find(p => p && p.active()) || null;
+  const forgetPlayers = () => { for (const p of [LS, RD]) if (p) p.forget(); };
   let starting = false;
-  /* The questions are chosen first, then the round comes up over whatever page asked for it, Today included. `own`: it was waited for
+  /* The questions are chosen first (or, for `kind: 'learn'`, the pages of the lesson are made), then the round comes up over whatever page
+     asked for it, Today included. `own`: it was waited for
      (holdRound), so it only comes when the person is still where they pressed Play. Choosing takes a moment on a busy computer. */
   async function startRound(subjectId, arg, at = null, own = null) {
     const s = subject(subjectId); if (!s || starting || !RD) return; starting = true; if (at) at.classList.add('busy');
     try {
-      const from = spot(); const round = await api.roundStart({ subjectId, ...arg });
+      const lesson = arg.kind === 'learn'; const from = spot(); const round = lesson ? await api.lessonOpen({ subjectId, topicId: arg.topicId, part: arg.part }) : await api.roundStart({ subjectId, ...arg });
       if (own ? hold !== own || own.place !== placeNow() : round.waiting && from !== spot()) { // gone somewhere else in the meantime
-        if (own && hold === own) hold = null; paintMissed(subjectId); if (!round.waiting) api.roundFinish({ assessmentId: round.assessment.id, verdicts: {} }).catch(() => {}); return;
+        if (own && hold === own) hold = null; paintMissed(subjectId); if (!round.waiting && !lesson) api.roundFinish({ assessmentId: round.assessment.id, verdicts: {} }).catch(() => {}); return;
       }
       if (round.waiting) { holdRound(subjectId, arg, at); return; }
-      const on = RD.active(); hold = null;
+      if (round.empty) { hold = null; H.toast('This file has no text to learn from, for example only pictures. Open it to read it.'); if (visible() && L.page === subjectId) loadProgress(subjectId); return; }
+      const on = player(); hold = null;
       closeMenu(); L.page = subjectId; L.viewer = null; L.topic = round.topicId || L.topic; L.allMissed = false; TS.editing = null; TS.sel.clear(); document.body.classList.remove('focus-quiz'); if (PDFV) PDFV.sweep();
-      RD.begin(round, s); const how = { kind: on ? 'next' : 'in', at: at && at.isConnected ? at : null };
+      forgetPlayers(); (lesson ? LS : RD).begin(round, s); const how = { kind: on ? 'next' : 'in', at: at && at.isConnected ? at : null };
       if (H.view() === 'learning') window.PerflwMotion.change(paint, how); else H.go('learning', { how });
-    } catch (error) { hold = null; H.toast(error.message || 'The round could not start.', { error: true }); if (visible() && L.page === subjectId) loadProgress(subjectId); }
+    } catch (error) { hold = null; H.toast(error.message || 'That could not start.', { error: true }); if (visible() && L.page === subjectId) loadProgress(subjectId); }
     finally { starting = false; if (at && at.isConnected) at.classList.remove('busy'); }
   }
   /* Play on a file that is still being read, right after it was added. The card says so and the round starts by itself when there is
@@ -619,25 +623,25 @@
     const reading = L.viewer && L.viewer.subjectId === subjectId && visible(); // "Quiz me" beside the open file stays there
     if (!reading) {
       if (H.view() !== 'learning') H.go('learning', { before: () => { aimAt(subjectId); ensureTopics(subjectId); }, how: { kind: 'in', at } });
-      else if (L.page !== subjectId || RD.active()) openPage(subjectId);
+      else if (L.page !== subjectId || player()) openPage(subjectId);
       if (arg.topicId) chooseTopic(arg.topicId);
     }
     hold = { subjectId, arg, place: placeNow(), since: Date.now() }; paintMissed(subjectId);
-    H.toast('Your file is still being read. The round starts by itself.'); askAgain(hold);
+    H.toast(`Your file is still being read. ${arg.kind === 'learn' ? 'Your pages open by themselves' : 'The round starts by itself'}.`); askAgain(hold);
   }
   function askAgain(own) {
     setTimeout(() => {
       if (hold !== own) return;
-      if (own.place !== placeNow() || RD.active()) { hold = null; paintMissed(own.subjectId); return; }
-      if (starting || dialog || TS.editing) askAgain(own); else startRound(own.subjectId, own.arg, $('.lp-card [data-ln=play]'), own);
+      if (own.place !== placeNow() || player()) { hold = null; paintMissed(own.subjectId); return; }
+      if (starting || dialog || TS.editing) askAgain(own); else startRound(own.subjectId, own.arg, $('.lp-card .lp-play'), own);
     }, Date.now() - own.since < 20000 ? 500 : 2000);
   }
   /* The next thing of a subject: a round, or its page when something else comes first (a file, a question, the final exam). */
   async function playNext(subjectId, at = null, known = null) {
     if (!subject(subjectId)) return;
     let n = known; if (!n) { if (!paths.has(subjectId)) await loadPulse([subjectId]).catch(() => {}); n = nextOf(subjectId); }
-    if (n && PLAYED.includes(n.kind)) { startRound(subjectId, { kind: n.kind, ...(n.topicId ? { topicId: n.topicId } : {}) }, at); return; }
-    if (RD) RD.forget();
+    if (n && PLAYED.includes(n.kind)) { startRound(subjectId, { kind: n.kind, ...(n.topicId ? { topicId: n.topicId } : {}), ...(n.kind === 'topic' && n.part ? { part: n.part } : {}) }, at); return; }
+    forgetPlayers();
     if (H.view() !== 'learning') { H.go('learning', { before: () => { aimAt(subjectId); L.topic = n && n.kind === 'final' ? 'final' : null; ensureTopics(subjectId); }, how: { kind: 'in', at } }); return; }
     openPage(subjectId); if (n && n.kind === 'final') chooseTopic('final');
   }
@@ -665,6 +669,13 @@
     done: () => { if (visible()) window.PerflwMotion.change(paint, { kind: 'next' }); },
     next: (id, n) => playNext(id, null, n),
     final: id => { openPage(id); chooseTopic('final'); },
+  };
+  /* What the lesson player asks for. The round after a part of a lesson asks about that part. */
+  const lessonHooks = {
+    leave: () => { const id = L.page; if (!id || !subject(id)) { L.page = null; paint(); return; } openPage(id, { back: true }); },
+    play: (id, { topicId, part }, at) => startRound(id, { kind: 'topic', topicId, part }, at),
+    open: (id, arg, at) => startRound(id, { kind: 'learn', ...arg }, at),
+    source: place => { LS.forget(); openSource(place); },
   };
   const say = text => { if (H.announce) H.announce(text); };
 
@@ -800,7 +811,7 @@
           const file = result.files.find(f => f.id === result.fileId);
           const name = file ? file.name : 'the file';
           T.set(subjectId, { rows: result.rows, files: result.files });
-          H.toast(`Added ${name} as one topic. Its headings are in the key points.${result.note ? ` ${result.note}` : ''}`, { timeout: 6000 });
+          H.toast(`Added ${name}. Press Learn to go through it page by page.${result.note ? ` ${result.note}` : ''}`, { timeout: 6000 });
         } catch (error) { H.toast(`${job && job.name ? `${job.name}: ` : ''}${error.message || 'The file could not be added.'}`, { error: true }); }
       }
     } finally {
@@ -900,7 +911,7 @@
   /* The next paint shows this subject's page, never a topic left open earlier. */
   function aimAt(id) {
     if (L.page !== id) { L.topic = null; L.allMissed = false; }
-    L.page = id; L.viewer = null; L.focus = '.ln-page-head h1'; if (RD) RD.forget();
+    L.page = id; L.viewer = null; L.focus = '.ln-page-head h1'; forgetPlayers();
     TS.editing = null; TS.sel.clear(); TS.anchor = null;
   }
   function openPage(id, { still = false, back: returns = false } = {}) {
@@ -1092,7 +1103,7 @@
 
   // ───────── events (bound once on the document, like the other modules)
   function onClick(event) {
-    if (RD && RD.active() && visible() && RD.click(event)) return;
+    const on = player(); if (on && visible() && on.click(event)) return;
     if (menu && !event.target.closest('.ln-menu') && !event.target.closest('[data-ln="menu"]')) closeMenu();
     if (dialog && event.target === dialog.el) { closeDialog(); return; }
     // Topic rows on the subject page: a click chooses the topic (its missed questions show beside the list), Ctrl/Cmd/Shift+click selects.
@@ -1139,7 +1150,8 @@
         case 'edit': openDialog(id); return;
         case 'delete': remove(id); return;
         case 'play-next': playNext(id, control); return;
-        case 'play': startRound(L.page, { kind: 'topic', topicId: id }, control); return;
+        case 'lesson': startRound(L.page, { kind: 'learn', topicId: id }, control); return;
+        case 'play': { const t = pathTopic(L.page, id); startRound(L.page, { kind: 'topic', topicId: id, ...(t && t.lesson && t.lesson.ask ? { part: t.lesson.ask } : {}) }, control); return; }
         case 'teach': startRound(L.page, { kind: 'teach', topicId: id }, control); return;
         case 'wall': if (window.PerflwBricks) window.PerflwBricks.play({ days: pulse.days, streak: pulse.streak, tone: Number(document.getElementById('drift').dataset.tone) || 0, fall: false }); return;
         case 'sprint': startRound(id, { kind: 'sprint' }, control); return;
@@ -1189,7 +1201,7 @@
       return;
     }
     if (!visible()) return;
-    if (RD && RD.active() && !document.querySelector('.overlay:not([hidden])')) { RD.key(event); return; }
+    const on = player(); if (on && !document.querySelector('.overlay:not([hidden])')) { on.key(event); return; }
     // Rename field: Enter saves, Escape cancels
     if (event.target.dataset && event.target.dataset.lnTopicEdit) {
       if (event.key === 'Enter') { event.preventDefault(); finishRename(event.target, true); }
@@ -1248,7 +1260,7 @@
   }
 
   function init(helpers) {
-    H = helpers; if (RD) RD.init(helpers, roundHooks);
+    H = helpers; if (RD) RD.init(helpers, roundHooks); if (LS) LS.init(helpers, lessonHooks);
     if (window.PerflwQuiz) window.PerflwQuiz.init({ ...helpers, openSource, openStudy: id => learn(id), upload: id => upload(id), refreshPage: id => loadProgress(id) });
     document.addEventListener('click', onClick);
     document.addEventListener('dblclick', onDblClick);
@@ -1276,7 +1288,7 @@
      left open. Already on Learning: repaint in place. From another view: the state is reset and go() renders it. */
   function home() {
     closeMenu(); closeDialog({ instant: true });
-    if (RD) { if (RD.playing()) RD.settle(); else RD.forget(); }
+    const on = player(); if (on && on.playing()) on.settle(); else forgetPlayers();
     if (!L.page && !L.viewer) return;
     const id = L.page || ''; const lead = L.viewer ? null : { from: PAGE_NAME, to: pocketName(id) };
     L.page = null; L.viewer = null; TS.editing = null;

@@ -125,23 +125,50 @@ async function run() {
   await waitFor("document.querySelector('.lp-new.file-over')", 'New subject lights up under a file');
   await cdp('Input.dispatchDragEvent', { type: 'drop', ...at, data });
   await waitFor("document.querySelector('.ln-page-head h1')?.textContent === 'Genetics notes' && document.querySelectorAll('.ln-topic').length === 1", 'the subject opens with its topic');
-  await waitFor("document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Play' && /Next/.test(document.querySelector('.ln-topic').textContent)", 'the card offers Play');
+  await waitFor("document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Learn' && /Next/.test(document.querySelector('.ln-topic').textContent)", 'a new topic is learned first');
   assert.equal(await count('.ln-page .btn:not(.btn-quiet), .ln-page .lp-play'), 1, 'one primary button on the page');
   await still(); await shot('2-path');
   step('a dropped file becomes a subject with a path');
 
-  // Play while the file is still being read: the card says so. Looking at something else takes it back, pressed again it waits.
+  // Learn while the file is still being read: the card says so. Looking at something else takes it back, pressed again it waits.
   const reading = "document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Reading your file…' && document.querySelector('.lp-card .lp-play').disabled";
   await click('.lp-card .lp-play'); await waitFor(reading, 'the card says the file is being read'); await shot('2-reading');
   await sleep(750); // now it is asking again, and the answer to that comes after the click below
   await click('[data-ln="stop-final"]'); await waitFor("document.querySelector('.lp-card h2')?.textContent === 'Final exam'", 'the final exam is chosen'); await sleep(1500);
   assert.equal(await text('.lp-card h2'), 'Final exam', 'waiting for a file does not pull back'); assert.equal(await count('.lr'), 0);
-  await click('.ln-topic .lp-at'); await waitFor("document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Play'", 'Play is offered again');
+  await click('.ln-topic .lp-at'); await waitFor("document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Learn'", 'Learn is offered again');
   await click('.lp-card .lp-play'); await waitFor(reading, 'it waits for the file again');
   assert.equal(await count('.toast.error'), 0, 'waiting is no error');
-  step('Play waits for a file that is still being read');
+  step('Learn waits for a file that is still being read');
 
-  // The first round starts by itself. The first question is not known: it is told, and comes back.
+  // The lesson opens by itself: a start, then one idea at a time. A word opens its meaning, the Subject Assistant says it in plain words.
+  await waitFor("!!document.querySelector('.ll-page.k-start') && document.body.classList.contains('focus-study')", 'the lesson fills the window'); await still(); await sleep(700); await shot('3-lesson');
+  assert.equal(await text('[data-ll-title]'), 'Genetics notes'); assert.equal(await count('.ll .btn:not(.btn-quiet)'), 1, 'one primary button'); assert.ok(await count('.ll-goals li') >= 2, 'what the student can do after it');
+  await key('Enter'); await waitFor("!!document.querySelector('.ll-page.k-idea')", 'the first idea'); assert.equal(await text('.lr-kicker'), 'Idea 1 of 4'); assert.match(await text('.ll-page'), /stretch of DNA that carries/);
+  await waitFor("/Put simply/.test((document.querySelector('.ll-plain') || {}).textContent || '') && /Subject Assistant/.test(document.querySelector('.ll-plain').textContent)", 'plain words from the Subject Assistant'); await shot('3-lesson-idea');
+  const seen = new Set(); const total = await count('[data-ll-dots] button'); const kindOf = () => evaluate("document.querySelector('[data-ll-page]').className.match(/k-(\\w+)/)[1]"); let back = false;
+  for (let i = 0; i < total; i += 1) {
+    const kind = await kindOf(); seen.add(kind); if (kind === 'end') break;
+    if (kind === 'idea' && await count('.ll-word') && !seen.has('word')) { seen.add('word'); await click('.ll-word'); assert.match(await text('.ll-pop:not([hidden])'), /\w+/); await key('Escape'); assert.equal(await count('.ll-pop:not([hidden])'), 0, 'Esc closes the meaning first'); assert.equal(await count('.ll'), 1); }
+    if (kind === 'gap') { // every wrong word is ruled out, the right one ends it
+      assert.equal(await count('.ll-foot .btn-quiet'), 2, 'Skip is quiet'); for (let k = 1; k <= 4 && !(await count('.lr-gap.full')); k += 1) await key(String(k)); assert.equal(await count('.lr-gap.full.right'), 1); assert.equal(await count('.ll-foot .btn:not(.btn-quiet)'), 1, 'solved: Next leads'); await shot('3-lesson-gap');
+    }
+    if (kind === 'truth') { await key('T'); assert.match(await text('[data-g-note]'), /Your file says/); }
+    if (kind === 'pairs') { const n = await count('[data-g="left"]'); await click('[data-g="left"][data-v="0"]'); await click('[data-g="right"][data-v="1"]'); assert.equal(await count('.lr-pair.right'), 0); for (let k = 0; k < n; k += 1) { await click(`[data-g="left"][data-v="${k}"]`); await click(`[data-g="right"][data-v="${k}"]`); } assert.equal(await count('.lr-pair.right'), 2 * n); assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-g=right]')].map(b => b.dataset.v).join()"), [...Array(n).keys()].join(), 'every meaning stands beside its word'); await shot('3-lesson-pairs'); }
+    if (kind === 'cards') { const n = await count('.ll-card'); for (let k = 0; k < n; k += 1) await click(`.ll-card[data-v="${k}"]`); assert.equal(await count('.ll-card.up'), n); await sleep(500); await shot('3-lesson-cards'); }
+    if (kind === 'back') { await click('.ll-back button'); assert.match(await text('.ll-back .up span'), /\w+ \w+/); }
+    if (!back && i === 3) { // closed in the middle: the place is kept, and nothing was counted
+      back = true; const was = await text('[data-ll-count]'); await key('Escape'); await waitFor("!document.querySelector('.ll') && document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Learn'", 'the path, still offering Learn'); await still(); assert.ok(await evaluate("!document.body.classList.contains('focus-study')"), 'the sidebar is back');
+      await click('.lp-card .lp-play'); await waitFor("!!document.querySelector('[data-ll-count]')", 'the lesson again'); await still(); assert.equal(await text('[data-ll-count]'), was, 'at the page it was closed on');
+    }
+    await key('ArrowRight');
+  }
+  assert.ok(seen.has('end') && seen.has('back') && seen.has('word') && [...seen].filter(k => ['gap', 'truth', 'pairs', 'cards', 'order', 'sort'].includes(k)).length >= 2, `pages: ${[...seen].join(' ')}`);
+  assert.match(await text('[data-ll-title]'), /^You learned Genetics notes/); await sleep(900); await shot('3-lesson-end');
+  step('a file as pages to learn from: ideas, words, small games, say it back, and the place is kept');
+
+  // The round about what was read. The first question is not known: it is told, and comes back.
+  await click('.ll-foot [data-ll="play"]');
   await waitFor("!!document.querySelector('[data-lr-prompt]') && document.body.classList.contains('focus-study')", 'the round fills the window');
   assert.equal(await text('[data-lr-count]'), '1 of 6'); await still(); await shot('3-question');
   // The shapes behind it float, and what the round tells them is written down here.
@@ -177,7 +204,7 @@ async function run() {
   step('Brick by brick: it falls, lands and closes');
 
   // Again, by keys only. Esc on the last page goes back to the path.
-  await click('.lr-foot [data-lr="close"]'); await waitFor("!document.querySelector('.lr') && !!document.querySelector('.lp-card')", 'back on the path'); await still();
+  await click('.lr-foot [data-lr="close"]'); await waitFor("!document.querySelector('.lr') && document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Play'", 'back on the path, where Play leads now'); await still();
   assert.ok(await evaluate("!document.body.classList.contains('focus-study')"), 'the sidebar is back');
   await click('.lp-card [data-ln="play"]'); await waitFor("!!document.querySelector('[data-lr-prompt]')", 'the next round'); await still();
   await play(known, { keys: true }); await waitFor("!!document.querySelector('.lr-end')", 'played by keys'); await still(); await sleep(2300); assert.equal(await count('.bricks'), 0, 'one brick a day'); await key('Escape');

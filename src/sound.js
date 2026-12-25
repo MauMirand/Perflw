@@ -74,7 +74,7 @@
 
   // ───────── every button: a quiet click, once
   const PRESS = 'button, [role="button"], [role="tab"], [role="radio"], [role="menuitem"], [role="option"], summary, a[href], label.btn';
-  const OWN = '[data-lr="pick"], [data-lr="next"]'; // the answer and the next question have their own (learning-round.js)
+  const OWN = '[data-lr="pick"], [data-lr="next"], [data-ll="next"], [data-ll="back"], [data-ll="to"], [data-ll="game"], [data-ll="why"]'; // an answer and a turned page have their own (learning-round.js, learning-lesson.js)
   const PAGE = '.nav-item, [data-go], [data-ln="back"], [data-ln-subject], .toggle-pill';
   /* What a click sounds like: '' when the place has a sound of its own or nothing happens there. */
   function soundOf(target) {

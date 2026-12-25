@@ -152,9 +152,9 @@
     else if (card) card.animate([0, -9, 8, -5, 3, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 320, easing: 'ease-out' });
   }
   /* Small pieces in the subject's colors; they fly from the middle of an element and are gone. */
-  function sparks(el, n, far = 1) {
+  function sparks(el, n, far = 1, root = document.querySelector('[data-lr]')) {
     const r = el.getBoundingClientRect(); const box = document.createElement('span'); box.className = 'lr-sparks'; box.setAttribute('aria-hidden', 'true');
-    Object.assign(box.style, { left: `${r.left + r.width / 2}px`, top: `${r.top + r.height / 2}px` }); const root = document.querySelector('[data-lr]'); if (!root) return; root.append(box);
+    Object.assign(box.style, { left: `${r.left + r.width / 2}px`, top: `${r.top + r.height / 2}px` }); if (!root) return; root.append(box);
     for (let i = 0; i < n; i += 1) {
       const p = document.createElement('i'); p.className = `c${i % 4}`; box.append(p); const a = (Math.PI * 2 * i) / n + (i % 3) * 0.2; const d = (70 + (i * 37) % 60) * far; const x = Math.cos(a) * d * 1.5; const y = Math.sin(a) * d;
       p.animate([{ transform: 'translate(0, 0) scale(1)', opacity: 1 }, { transform: `translate(${x}px, ${y}px) rotate(${180 + i * 40}deg) scale(1)`, opacity: 1, offset: 0.55 }, { transform: `translate(${x * 1.1}px, ${y + 60 * far}px) rotate(${360 + i * 40}deg) scale(.6)`, opacity: 0 }], { duration: 620 + (i % 5) * 90 + far * 120, easing: 'cubic-bezier(0.15, 0.7, 0.4, 1)', fill: 'forwards' });
@@ -320,7 +320,7 @@
   }
 
   window.PerflwLearningRound = {
-    init: (helpers, hooks) => { H = helpers; after = hooks; }, begin, html, mount, click, key, finish,
+    init: (helpers, hooks) => { H = helpers; after = hooks; }, begin, html, mount, click, key, finish, sparks,
     active: () => Boolean(R), playing: () => Boolean(R && R.phase !== 'end'), subjectId: () => (R ? R.subject.id : null), forget: () => { stop(); R = null; },
     /* The student went somewhere else in the middle of a round: what was answered counts, and nothing is shown. */
     settle: () => { const r = R; stop(); R = null; if (r && !r.finishing) D().roundFinish({ assessmentId: r.assessment.id, verdicts: r.verdicts }).catch(() => {}); },

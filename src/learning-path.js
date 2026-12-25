@@ -7,7 +7,7 @@
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const svg = d => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICON = {
-    play: '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.6 4.2v11.6c0 .6.7 1 1.2.7l9-5.8a.8.8 0 0 0 0-1.4l-9-5.8c-.5-.3-1.2 0-1.2.7z"/></svg>',
+    learn: svg('<path d="M5 3.5h10v13H5zM8 7h4M8 10h4"/>'), play: '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.6 4.2v11.6c0 .6.7 1 1.2.7l9-5.8a.8.8 0 0 0 0-1.4l-9-5.8c-.5-.3-1.2 0-1.2.7z"/></svg>',
     bolt: svg('<path d="M11 2.8 4.8 11h4.4L8.6 17.2 15.2 9h-4.6z"/>'), read: svg('<path d="M10 5.2C8.4 4.1 6 3.8 3.5 4v11c2.5-.2 4.9.1 6.5 1.2 1.6-1.1 4-1.4 6.5-1.2V4c-2.5-.2-4.9.1-6.5 1.2zM10 5.2v11"/>'),
     teach: svg('<path d="M4 5.5a1.5 1.5 0 0 1 1.5-1.5h9A1.5 1.5 0 0 1 16 5.5v6a1.5 1.5 0 0 1-1.5 1.5H9.5L6 16v-3h-.5A1.5 1.5 0 0 1 4 11.5z"/>'),
     flag: svg('<path d="M5.5 17V3.5M5.5 4.2c3-1.6 5.5 1.4 9 0v7c-3.5 1.4-6-1.6-9 0"/>'), file: svg('<path d="M10 13V4M6.5 7.5 10 4l3.5 3.5M4 13.5V16h12v-2.5"/>'), check: svg('<path d="m4.5 10.5 3.6 3.6 7.4-8"/>'),
@@ -34,16 +34,18 @@
   function nextWords(path) {
     const n = path && path.next; if (!n) return '';
     const soon = path.soon ? `${{ session: 'Study session', practice: 'Practice', retention: 'Retention check', final: 'Final exam' }[path.soon.kind] || 'Planned'} on ${new Date(path.soon.startsAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : '';
-    const own = { add: 'Add a file to start', write: 'No questions yet', topic: `Next: ${n.title}`, review: `${plural(n.due || 0, 'review')} due`, teach: `Teach it: ${n.title}`, final: 'Ready for the final exam', mix: 'Keep it fresh' }[n.kind] || '';
+    const own = { add: 'Add a file to start', write: 'No questions yet', learn: `Learn: ${n.title}`, topic: `Next: ${n.title}`, review: `${plural(n.due || 0, 'review')} due`, teach: `Teach it: ${n.title}`, final: 'Ready for the final exam', mix: 'Keep it fresh' }[n.kind] || '';
     return [own, soon].filter(Boolean).join(', ');
   }
   /* What brings a topic one level up, said to the student. */
   function hint(t) {
     if (!t) return '';
-    if (!t.ready) return t.file ? 'This file has no text to ask about. Write a question yourself, or add another file.' : 'No questions yet. Add a file, or write one yourself.';
+    if (!t.ready) return t.file ? 'This file has no text to ask about. Write a question yourself, or add another file.' : 'Add a file and it becomes pages to learn from, with questions. Or write a question yourself.';
     if (t.way === 'keep') return 'Mastered. The reviews keep it that way.';
     if (t.way === 'exam') return 'You know this. The final exam can make it Mastered.';
     if (t.way === 'teach') return 'You know the words. Explain it in your own words to reach Proficient.';
+    if (t.learn) return t.lesson.parts > 1 ? `Part ${t.lesson.done + 1} of ${t.lesson.parts}. Read it page by page, then a round asks about it.` : 'Read it as short pages first, then a round asks about it.';
+    if (t.lesson && t.lesson.ask) return 'You read it. Six quick questions make it stay.';
     if (!t.items) return 'Six quick questions show where you are.';
     if (RS.spent(t)) return 'You know every question here. Add a file, or write more, to go further.';
     return t.level === 'developing' ? 'A few more from memory bring you close to Proficient.' : 'Right answers bring you to Developing.';
@@ -58,10 +60,10 @@
   }
   function heroHtml(s, path, tone) {
     const n = path.next; const at = path.topics.find(t => t.id === n.topicId); const title = n.kind === 'review' ? `Go over ${plural(n.due, 'review')}` : n.kind === 'final' ? 'The final exam' : n.kind === 'mix' ? 'Mixed round' : n.title;
-    const what = n.kind === 'teach' ? 'Explain two parts in your own words.' : n.kind === 'final' ? 'Every topic is Proficient. It is time.' : n.kind === 'review' ? 'Questions you have seen, just before you would forget them.' : `${plural(n.kind === 'mix' ? RS.SIZE.mix : at && !at.file ? Math.min(RS.SIZE.topic, at.questions) : RS.SIZE.topic, 'question')}, about 2 minutes.`;
+    const what = n.kind === 'teach' ? 'Explain two parts in your own words.' : n.kind === 'learn' ? (n.of > 1 ? `Part ${n.part} of ${n.of}. Short pages, one idea at a time.` : 'Short pages, one idea at a time, then a round.') : n.kind === 'final' ? 'Every topic is Proficient. It is time.' : n.kind === 'review' ? 'Questions you have seen, just before you would forget them.' : `${plural(n.kind === 'mix' ? RS.SIZE.mix : at && !at.file ? Math.min(RS.SIZE.topic, at.questions) : RS.SIZE.topic, 'question')}, about 2 minutes.`;
     return `<section class="lp-hero" data-tone="${tone}" aria-labelledby="lp-hero-t"><div class="lp-hero-text"><p class="lp-of">${esc(s.name)}${n.kind === 'teach' ? ', teach it' : ''}</p><h2 id="lp-hero-t">${esc(title)}</h2><p class="lp-what">${what}</p>
-        <button class="lp-play" type="button" data-ln="play-next" data-id="${esc(s.id)}">${ICON.play}<span>${n.kind === 'final' ? 'Open' : 'Play'}</span></button></div>
-      <div class="lp-hero-art" aria-hidden="true">${ring(at ? at.level : 'proficient', 132, `<i class="lp-in">${n.kind === 'final' ? ICON.flag : n.kind === 'teach' ? ICON.teach : ICON.play}</i>`)}</div></section>`;
+        <button class="lp-play" type="button" data-ln="play-next" data-id="${esc(s.id)}">${n.kind === 'learn' ? ICON.learn : ICON.play}<span>${n.kind === 'final' ? 'Open' : n.kind === 'learn' ? 'Learn' : 'Play'}</span></button></div>
+      <div class="lp-hero-art" aria-hidden="true">${ring(at ? at.level : 'proficient', 132, `<i class="lp-in">${n.kind === 'final' ? ICON.flag : n.kind === 'teach' ? ICON.teach : n.kind === 'learn' ? ICON.learn : ICON.play}</i>`)}</div></section>`;
   }
   const daysHtml = P => `<section class="lp-days" aria-label="Days in a row"><p class="lp-streak"><b>${P.streak}</b><span>${P.streak === 1 ? 'day' : 'days'} in a row</span></p>${weekHtml(P.week)}<p class="lp-note">${P.today ? 'Today is done.' : P.streak ? 'One round keeps it going.' : 'One round starts it.'}</p>${P.days ? `<button class="link-btn lp-wall" type="button" data-ln="wall">See your wall, ${plural(P.days, 'brick')}</button>` : ''}</section>`;
   function subjectHtml(s, path, { art, tone, dots, fresh }) {
@@ -69,22 +71,24 @@
     return `<div class="ln-pocket ln-subject${fresh ? ' ln-pocket-new' : ''}" role="button" tabindex="0" data-ln-subject="${esc(s.id)}" data-tone="${tone}" aria-label="${esc(s.name)}. Open its path">
       ${art}<span class="ln-pocket-title">${esc(s.name)}</span><span class="ln-pocket-next" data-ln-next="${esc(s.id)}">${esc(nextWords(path)) || '\u00a0'}</span>
       <span class="lp-mini" aria-hidden="true">${shown.map(t => `<i class="n-${RS.step(t.level)}"></i>`).join('')}${topics.length > shown.length ? `<small>+${topics.length - shown.length}</small>` : ''}</span>
-      ${path && !['add', 'write', 'final'].includes(path.next.kind) ? `<button class="lp-go" type="button" data-ln="play-next" data-id="${esc(s.id)}" aria-label="Play the next round of ${esc(s.name)}" title="Play the next round">${ICON.play}</button>` : ''}
+      ${path && !['add', 'write', 'final'].includes(path.next.kind) ? `<button class="lp-go" type="button" data-ln="play-next" data-id="${esc(s.id)}" aria-label="${path.next.kind === 'learn' ? `Learn ${esc(path.next.title)} in` : 'Play the next round of'} ${esc(s.name)}" title="${path.next.kind === 'learn' ? 'Learn' : 'Play the next round'}">${path.next.kind === 'learn' ? ICON.learn : ICON.play}</button>` : ''}
       <button class="ln-more" type="button" data-ln="menu" data-id="${esc(s.id)}" aria-label="Options for ${esc(s.name)}" aria-haspopup="menu" title="Options">${dots}</button></div>`;
   }
   const newHtml = busy => `<button class="lp-new" type="button" data-ln="create" data-lp-new><span class="lp-new-i">${ICON.file}</span><strong>${busy ? 'Reading your file…' : 'New subject'}</strong><span>${busy ? 'A moment, please.' : 'Click, or drop a file here'}</span></button>`;
   /* With nothing in it yet, the page shows the three steps and one way to begin. */
-  const emptyHtml = () => `<section class="lp-first"><h2>Turn your files into a game</h2><ol><li><b>1</b><span><strong>Add a file</strong>A PDF, slides, a Word file or notes.</span></li><li><b>2</b><span><strong>Play short rounds</strong>Perflw makes the questions from your file.</span></li><li><b>3</b><span><strong>Watch the rings fill</strong>Each topic goes from Emerging to Mastered.</span></li></ol></section>`;
+  const emptyHtml = () => `<section class="lp-first"><h2>Turn a topic into pages you can learn from</h2><ol><li><b>1</b><span><strong>Add a file</strong>A PDF, slides, a Word file or notes.</span></li><li><b>2</b><span><strong>Learn it page by page</strong>One idea at a time, with small games between.</span></li><li><b>3</b><span><strong>Play short rounds</strong>Questions from your file fill the ring of each topic.</span></li></ol></section>`;
 
   // ───────── the card of the chosen topic
+  /* One button leads: Learn for a topic that was not read yet, then Play, then Teach it. The others stay quiet. */
   function topicCard(t, row, { more, ai, writing, reading, busy }) {
-    const known = t || { level: 'not_assessed', items: 0, ready: true, way: 'play', questions: 0 }; const teachFirst = known.way === 'teach' && !reading;
-    const play = `<button class="${teachFirst ? 'btn btn-quiet' : 'lp-play'}" type="button" data-ln="play" data-id="${esc(row.id)}"${busy || reading ? ' disabled' : ''}>${reading ? '' : ICON.play}<span>${reading ? 'Reading your file…' : 'Play'}</span></button>`;
-    const teach = known.teachable && !reading ? `<button class="${teachFirst ? 'lp-play' : 'btn btn-quiet'}" type="button" data-ln="teach" data-id="${esc(row.id)}"${busy ? ' disabled' : ''}>${ICON.teach}<span>Teach it</span></button>` : '';
-    const read = row.fileId ? `<button class="btn btn-quiet" type="button" data-ln="topic-open" data-id="${esc(row.id)}">${ICON.read}<span>Read</span></button>` : '';
+    const known = t || { level: 'not_assessed', items: 0, ready: true, way: 'play', questions: 0 }; const wait = reading || busy; const lead = known.learn ? 'lesson' : known.way === 'teach' && !(known.lesson && known.lesson.ask) ? 'teach' : 'play';
+    const button = (kind, icon, word) => `<button class="${lead === kind ? 'lp-play' : 'btn btn-quiet'}" type="button" data-ln="${kind}" data-id="${esc(row.id)}"${wait ? ' disabled' : ''}>${reading && lead === kind ? '' : icon}<span>${reading && lead === kind ? 'Reading your file…' : word}</span></button>`;
+    const own = { lesson: known.lesson ? button('lesson', ICON.learn, 'Learn') : '', play: button('play', ICON.play, 'Play'), teach: known.teachable && (known.items || lead === 'teach') ? button('teach', ICON.teach, 'Teach it') : '' };
+    const buttons = [lead, ...['play', 'teach', 'lesson'].filter(k => k !== lead)].map(k => own[k]).join('');
+    const read = row.fileId ? `<button class="btn btn-quiet" type="button" data-ln="topic-open" data-id="${esc(row.id)}" title="Open the file with your notes">${ICON.read}<span>File</span></button>` : '';
     return `<div class="lp-top">${ring(known.level, 76)}<div><h2>${esc(row.title)}</h2><p class="lp-level">${LEVEL[known.level]}</p></div></div>
       <p class="lp-hint">${esc(hint(known))}</p>
-      <div class="lp-do">${known.ready ? (teachFirst && !reading ? teach + play : play + teach) + read : `<button class="lp-play" type="button" data-ln="upload">${ICON.file}<span>Add files</span></button><button class="btn btn-quiet" type="button" data-ln="write">Write a question</button>${read}`}</div>
+      <div class="lp-do">${known.ready ? buttons + read : `<button class="lp-play" type="button" data-ln="upload">${ICON.file}<span>Add files</span></button><button class="btn btn-quiet" type="button" data-ln="write">Write a question</button>${read}`}</div>
       ${ai && row.fileId && known.ready ? (ai.available ? `<button class="lp-ai" type="button" data-ln="ai-more" data-id="${esc(row.id)}"${writing ? ' disabled' : ''}>${ICON.bolt}<span>${writing ? 'The Question Writer is reading your file…' : 'More questions from the Question Writer'}</span></button>` : `<p class="lp-ai off">${ICON.bolt}<span>AI helpers are off. ${esc(ai.reason)}</span></p>`) : ''}
       ${more}`;
   }
