@@ -171,6 +171,14 @@ instruction.
 20. **Question cards and Benchmarks (ADR-020).** `question-cards.js` turns a stored question into a card and says which cards show; the buttons on
    it are the actions of `learning-quiz.js`. `benchmark-charts.js` draws the stairs, rings, columns and the wall. `isWhole` and `tidy` in
    `question-templates.js` decide which line of a file is a sentence one can ask about.
+21. **From a file to a question (ADR-021).** All pure, main process: `question-lexicon.js` (word lists, verbs, opposites), `question-language.js`
+   (what one sentence says: a reason, an effect, a case; null when not sure), `question-facts.js` (the usable sentences and words of a file),
+   `question-reading.js` (a whole file, read once), `question-kinds.js` (one function per kind of question), `question-maker.js` (which of them,
+   in which order). A new kind is one function in `question-kinds.js` and one line in `SHARE`/`WORTH`. `question-plan.js` says what a bank
+   lacks per topic and skill (`WANT`), in the page and in the main process. `question-supply.js` is the only place that saves what the
+   maker made. When a rule changes the questions so much that old ones should go, raise `VERSION` in `question-maker.js`: unused questions of
+   an older version are replaced, used, edited and thrown-away ones are left alone. Which sections belong to a topic is asked with
+   `topicOf(row, rows)` and `sectionsOf`: the only topic of a file has all of it.
 
 ## 5. Multi-agent workflow
 

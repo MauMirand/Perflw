@@ -88,6 +88,9 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-037 | Scenes: two characters act a lesson out, with a kit of movements, pictures and places; a model only directs (ADR-019) | P1 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-063), not reviewed | PF-036 | Branch `feature/black-redesign`. No migration, no new dependency |
 | PF-038 | Window buttons in a lesson, the account menu and lists without pictures work again; half sentences are no questions | P1 | **INTEGRATED** (`bc7e1d9`, 2026-12-25, owner request; HO-065), not reviewed | PF-037 | Branch `fix/window-buttons` |
 | PF-039 | Question bank as cards with a pocket, new Benchmarks page (ADR-020) | P1 | **INTEGRATED** (`bc7e1d9`, 2026-12-25, owner request; HO-065), not reviewed | PF-037 | Branch `fix/window-buttons`. No migration, no new dependency |
+| PF-040 | Better questions from a file without AI: why, what happens, what it does, how two things differ, cases of an idea (ADR-021) | P1 | **READY FOR REVIEW** (owner request 2026-12-25; HO-066) | PF-039 | Branch `feature/question-maker`. No migration, no new dependency |
+| PF-041 | Benchmarks and question bank show what each skill lacks; one button makes it (ADR-021) | P1 | **READY FOR REVIEW** (owner request 2026-12-25; HO-066) | PF-040 | Branch `feature/question-maker` |
+| PF-042 | AI writer: one skill at a time, new cases for application, answered blind twice (ADR-021) | P1 | **READY FOR REVIEW** (owner request 2026-12-25; HO-066). Not yet measured with a real model | PF-041 | Branch `feature/question-maker` |
 | PF-035 | Play right after adding a file waits for the file and does not show an error | P1 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `07cdc15` |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.
