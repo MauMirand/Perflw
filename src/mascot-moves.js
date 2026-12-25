@@ -45,10 +45,11 @@
     ask: Object.freeze(['wonder', 'think', 'look', 'lean', 'scratch', 'nod', 'shrug', 'aha', 'surprise', 'shake', 'cheer', 'clap', 'wave']),
     tell: Object.freeze(['explain', 'point', 'show', 'count', 'stop', 'nod', 'shake', 'shrug', 'wait', 'cheer', 'clap', 'wave']),
   });
-  /* What a movement says, for the model that directs. The ones without a line here (a cheer, a wave) belong to the start, the end and the games. */
+  /* What a movement says, for the model that directs. The ones without a line here belong to the start, the end and the games
+     (a cheer, a wave), or say that something is wrong, which a small model did where nothing was. */
   const MEANS = Object.freeze({
-    ask: Object.freeze({ wonder: 'asks something new', think: 'a hard question', look: 'looks from one thing to the other', lean: 'curious, wants to hear more', scratch: 'confused', nod: 'understands', shrug: 'does not know', aha: 'suddenly gets it', surprise: 'did not expect that', shake: 'that cannot be right' }),
-    tell: Object.freeze({ explain: 'explains an idea', point: 'points at the picture', show: 'gives an example', count: 'counts steps or numbers', stop: 'warns of a mistake', nod: 'says yes', shake: 'says no', wait: 'lets Round think' }),
+    ask: Object.freeze({ wonder: 'asks something new', think: 'a hard question', look: 'looks from one thing to the other', lean: 'curious, wants to hear more', scratch: 'confused', nod: 'understands', shrug: 'does not know', aha: 'suddenly gets it', surprise: 'did not expect that' }),
+    tell: Object.freeze({ explain: 'explains an idea', point: 'points at the picture', show: 'gives an example', count: 'counts steps or numbers', stop: 'warns of a mistake', nod: 'says yes', wait: 'lets Round think' }),
   });
   const START = Object.freeze({ pose: 'stand', mood: 'calm', look: 'over', x: 0, y: 0, turn: 0, wide: 1, tall: 1, step: 0 });
 

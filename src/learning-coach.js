@@ -366,7 +366,7 @@ function buildPlainPrompt({ topicTitle, title, text, talk = [] }) {
 PART: ${title}
 TEXT: ${clip(text, 1600)}
 
-Reply with ONE JSON object and nothing else: {"plain":"<two or three short sentences with easy words, only facts from the text>","life":"<one sentence: something small that happened to me, with I or my>","question":"<what I ask about it; the text answers it; it ends with ?>"${talk.length ? ',"place":"…","moves":[…]' : ''}}
+Reply with ONE JSON object and nothing else: {"plain":"<two or three short sentences with easy words, only facts from the text>","life":"<one sentence with I or my: something small I saw or did at home, in a shop, in the kitchen, on the way or outside, never at school>","question":"<what I ask about it; the text answers it; it ends with ?>"${talk.length ? ',"place":"…","moves":[…]' : ''}}
 Never add a number, name or fact that the text does not have. Never mention "the text", a page or a section. "life" and "question" belong together and never give the answer, for example, in a text about rust: "life":"I left my bike in the rain and now it has orange spots.","question":"Why does iron turn orange?"${directions(talk)}`;
 }
 /* → { plain, life, direct } or null when nothing of it can be used; each of the three stands on its own, `plain` may be ''. The model may put things simply, it may not add to them: every number must stand in the text, a part of
