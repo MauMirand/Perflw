@@ -18,7 +18,7 @@
   };
   const DIMENSIONS = ['recognition', 'recall', 'understanding', 'application'];
   const PH = window.PerflwCyclePhases; // the cycle's 13 stages as four phases (cycle-phases.js)
-  const BM = window.PerflwBenchmarks; const BC = window.PerflwBenchCharts; // sentences and charts (benchmarks.js, benchmark-charts.js)
+  const BM = window.PerflwBenchmarks; const BC = window.PerflwBenchCharts; const QP = window.PerflwQuestionPlan; // sentences and charts (benchmarks.js, benchmark-charts.js)
   let H = { toast: () => {}, announce: () => {} };
   const states = new Map(); // subjectId → state, so a re-render of the page keeps the quiz where it was
 
@@ -206,7 +206,7 @@
     host.querySelector('[data-qz-name]').textContent = S.name || 'Back';
     paintBar(S);
     const main = host.querySelector('[data-qz-content]'); const at = document.activeElement;
-    const held = main.contains(at) ? (at.id === 'qz-cycle-title' ? '#qz-cycle-title' : at.dataset.qz ? `[data-qz="${at.dataset.qz}"]${at.dataset.id ? `[data-id="${CSS.escape(at.dataset.id)}"]` : ''}` : '') : null;
+    const held = main.contains(at) ? (at.id === 'qz-cycle-title' ? '#qz-cycle-title' : at.dataset.qz ? `[data-qz="${at.dataset.qz}"]${at.dataset.id ? `[data-id="${CSS.escape(at.dataset.id)}"]` : ''}${at.dataset.skill ? `[data-skill="${CSS.escape(at.dataset.skill)}"]` : ''}` : '') : null;
     main.innerHTML = `<section class="qz" aria-label="Quizzes and exams">${S.errors ? `<p class="qz-error" role="alert">${esc(S.errors)}</p>` : ''}${body}</section>`;
     dress(main);
     if (S.shown !== S.mode) { S.shown = S.mode; main.scrollTop = 0; }
@@ -295,22 +295,23 @@
     const tested = topics.some(t => t.post.items > 0); const nx = BM.next(topics);
     const open = S.assessments.filter(a => !isRound(a) && ['in_progress', 'draft'].includes(a.status)).pop();
     const has = id => S.questions.some(q => String(q.topicId) === String(id));
-    const main = !S.questions.length ? big('bank', 'Add questions')
+    const main = !S.questions.length ? QF.button(S)
       : !tested ? big('start', 'Take the pre-test')
-        : nx.topic ? (has(nx.topic.topicId) ? big('practice-topic', nx.skill ? `Practice ${nx.skill}` : 'Practice', `title="${esc(nx.action)}" data-id="${esc(nx.topic.topicId)}" data-skill="${nx.skill || ''}"`) : big('bank', 'Add questions', `title="For ${esc(nx.topic.title)}"`))
+        : nx.topic ? (has(nx.topic.topicId) ? big('practice-topic', nx.skill ? `Practice ${nx.skill}` : 'Practice', `title="${esc(nx.action)}" data-id="${esc(nx.topic.topicId)}" data-skill="${nx.skill || ''}"`) : QF.button(S, { topicId: nx.topic.topicId }))
           : big('exam', 'Set up the exam');
-    const sub = tested ? esc(nx.text) : S.questions.length ? 'The pre-test shows where you stand before you study.' : 'Write or generate questions from your files first, then take the pre-test.';
+    const sub = tested ? esc(nx.text) : S.questions.length ? 'The pre-test shows where you stand before you study.' : 'Perflw makes the questions from your files. Then take the pre-test.';
     const chosen = topics.find(t => String(t.topicId) === String(S.benchTopic)) || nx.topic || topics[0];
     const past = O && O.history ? (O.history.find(j => S.journey && j.id === S.journey.id) || { assessments: [] }).assessments.filter(a => !a.excluded && !isRound(a) && a.percent != null) : [];
     const mark = O && O.exam && O.exam.passMark ? Math.round(O.exam.passMark * 1000) / 10 : null;
-    const E = O && O.evaluation;
+    const E = O && O.evaluation; const need = S.questions.length ? QF.planOf(S).topics.find(t => t.topicId === String(chosen.topicId)) : null;
+    const lacking = need && need.missing ? `<div class="bm-lack"><p>${esc(QP.say(QF.planOf(S), chosen.topicId))}</p>${QF.button(S, { main: false, topicId: chosen.topicId })}</div>` : '';
     return `${head({ kicker, title: esc(BM.headline(topics)), sub, actions: `${open ? quiet('resume', `Resume ${esc((KIND_LABEL[open.kind] || 'test').toLowerCase())}`, `data-id="${esc(open.id)}"`) : ''}${main}` })}
       <section class="ln-phases" data-qz-eval data-subject="${esc(S.subjectId)}" aria-label="Your learning cycle"></section>
-      ${S.questions.length ? '' : genBanner(S)}${hintView(S)}${O && O.error ? `<p class="qz-error" role="alert">${esc(O.error)}</p>` : ''}
+      ${QF.banner(S)}${hintView(S)}${O && O.error ? `<p class="qz-error" role="alert">${esc(O.error)}</p>` : ''}
       <div class="bm-grid${topics.length > 1 ? '' : ' single'}">
         <section class="bm-box bm-stand" aria-labelledby="bm-h1">${topics.length > 1 ? BC.topicList(topics, chosen.topicId) : ''}
           <div class="bm-climb"><div class="bm-h"><h2 id="bm-h1">${esc(chosen.title)}</h2><span>${chosen.post.items ? `${BM.LEVELS[chosen.post.level]}, ${BM.plural(chosen.post.items, 'answer')}` : 'Not assessed yet'}</span></div>${BC.stairs(chosen, (who, move) => `<div class="sc-who ${who}" data-qz="poke" data-who="${who}" data-move="${move}" data-hat="" data-prop="">${window.PerflwMascots.svg(who, window.PerflwMoves.endOf(move))}</div>`)}</div>
-          <div class="bm-one">${BC.skillRings(chosen)}</div></section>
+          <div class="bm-one">${BC.skillRings(chosen, name => QF.slots(S, chosen.topicId, name))}${lacking}</div></section>
         <section class="bm-box bm-all" aria-labelledby="bm-h3"><div class="bm-h"><h2 id="bm-h3">Your tests</h2>${mark != null && past.length ? `<span class="bm-key">Final exam pass mark, ${mark}%</span>` : ''}</div>
           ${past.length ? BC.testBars(past.slice(-8).map(a => ({ id: a.id, label: testLabel(a), date: day(a.submittedAt), percent: Math.round(a.percent) })), mark) : `<div class="bm-none"><i></i><i></i><i></i><i></i></div><p>Every test you take becomes a column here. Rounds are not tests.</p>${S.questions.length ? `<div class="qz-row">${quiet('start', 'Take the pre-test')}</div>` : ''}`}</section>
         <section class="bm-box bm-exam" aria-labelledby="bm-h4"><h2 id="bm-h4">Final exam</h2>${examBox(S, O)}</section>
@@ -329,7 +330,7 @@
     const min = (P && P.min) || 50; const count = P ? P.count || 0 : 0;
     if (!P || !P.timeLimitSeconds && !P.passMark) {
       const approved = S.questions.filter(q => q.review === 'approved').length;
-      return `${BC.wall(approved, min)}<p>${approved < min ? `${approved} of ${min} approved questions. ${min - approved} more to go.` : `You have ${approved} approved questions, enough for the exam.`} A test final is a shorter run with what you have.</p><div class="qz-row">${approved >= min ? '' : quiet('bank', 'Add questions')}${approved ? quiet('exam', 'Set up a test final') : ''}</div>`;
+      return `${BC.wall(approved, min)}<p>${approved < min ? `${approved} of ${min} approved questions. ${min - approved} more to go.` : `You have ${approved} approved questions, enough for the exam.`} A test final is a shorter run with what you have.</p><div class="qz-row">${approved >= min || !S.questions.length ? '' : QF.button(S, { text: QF.planOf(S).exam.missing ? 'Make the rest' : 'Make more questions', main: false })}${approved ? quiet('exam', 'Set up a test final') : ''}</div>`;
     }
     return `<p>${BM.plural(count, 'question')}${P.timeLimitSeconds ? ` in ${Math.round(P.timeLimitSeconds / 60)} minutes` : ''}. ${ready ? 'It is open now.' : 'It opens after a Review session.'} Mastered needs 80% on a topic here, and 70% recall a week later.</p><div class="qz-row">${ready ? quiet('exam', 'Set up the exam') : quiet('review', 'Start a Review session')}</div>`;
   }
@@ -469,45 +470,12 @@
           <div class="rd-foot">${next ? quiet('note-open', `Next: ${esc(next.topic)}${ICON.next}`, `data-id="${at + 1}"`) : has ? quiet('practice-topic', `Practice ${esc(n.topic)}${ICON.next}`, `data-id="${esc(n.topicId)}"`) : ''}</div></article></div></div>`;
   }
 
-  /* One-click question writing (owner, 2026-11-27): every topic in the current scope, 5 questions each, from the file's sections and
-     key points and the student's own notes. While it runs the button reads "Skewing." → "Skewing.." → "Skewing..." */
-  const GEN_TYPES = ['choice', 'truefalse', 'explain']; const GEN_DIMS = ['recognition', 'recall', 'understanding'];
-  function genButton(S) {
-    const g = S.gen || {}; const running = !!g.running;
-    const label = running ? `Skewing${'.'.repeat(g.dots || 1)}` : 'Generate questions';
-    const why = S.ai.available ? `Writes every question your files and notes support for each topic in ${scopeLabel(S)}, up to 25 per topic, one per fact, skipping facts that already have a question. Drafts wait for your review.` : S.ai.reason;
-    return `<button class="btn qz-go qz-gen${running ? ' running' : ''}" type="button" data-qz="ai-quick" aria-busy="${running}" ${S.ai.available && !running ? '' : 'disabled'} title="${esc(why)}"><span class="qz-gen-spark" aria-hidden="true"></span><span data-qz-gen-label>${label}</span></button>`;
+  // ───────── the button that fills the bank from the files, then with AI (question-fill.js)
+  async function refreshQuestions(S) {
+    S.allQuestions = await D().questionsList({ subjectId: S.subjectId }); S.questions = S.allQuestions.filter(q => q.status === 'active');
+    if (S.overview && S.journey) S.overview.exam = await D().examPreview({ subjectId: S.subjectId, journeyId: S.journey.id, config: { count: 50 } }).catch(() => null);
   }
-  function genBanner(S) {
-    const g = S.gen; if (!g) return '';
-    if (g.running) return `<p class="qz-gen-status" role="status" data-qz-gen-status>Writing questions, topic ${g.i} of ${g.total}${g.topic ? `: ${esc(g.topic)}` : ''}. You can keep working.</p>`;
-    if (!g.saved.length) return `<p class="qz-gen-status" role="status">${g.exhausted === g.total && !g.error ? 'Every fact in these topics already has a question. Add a file or notes for more.' : `No usable questions this time${g.error ? `: ${esc(g.error)}` : ''}. Try again, or add a file or notes to the topic.`}</p>`;
-    const left = S.allQuestions.filter(q => g.saved.includes(q.id) && q.review === 'unreviewed').length;
-    return `<div class="qz-gen-done" role="status"><span><strong>${g.saved.length} new question${g.saved.length === 1 ? '' : 's'}</strong>${left ? `, ${left} waiting for your review (practice can use them now; tests need approval)` : ', all reviewed'}</span>${left ? `<span class="qz-row">${btn('ai-approve-all', `Approve all ${left}`)}${S.mode === 'bank' ? '' : ghost('bank', 'Review')}</span>` : ''}</div>`;
-  }
-  function startDots(S) {
-    clearInterval(S.genTick);
-    S.genTick = setInterval(() => {
-      if (!S.gen || !S.gen.running) { clearInterval(S.genTick); return; }
-      S.gen.dots = (S.gen.dots % 3) + 1;
-      const el = hostOf(S) && hostOf(S).querySelectorAll('[data-qz-gen-label]'); if (el) el.forEach(x => { x.textContent = `Skewing${'.'.repeat(S.gen.dots)}`; });
-    }, 420);
-  }
-  async function quickGenerate(S) {
-    if (S.gen && S.gen.running) return;
-    const ids = scopeIds(S) || S.topics.map(t => String(t.id));
-    S.gen = { running: true, i: 0, total: ids.length, saved: [], rejected: 0, dots: 1, error: '' };
-    startDots(S); paint(S); say('Writing questions.');
-    for (const id of ids) {
-      S.gen.i++; S.gen.topic = (S.topics.find(t => String(t.id) === id) || {}).title || '';
-      const st = hostOf(S) && hostOf(S).querySelector('[data-qz-gen-status]'); if (st) st.textContent = `Writing questions, topic ${S.gen.i} of ${S.gen.total}: ${S.gen.topic}. You can keep working.`;
-      try { const out = await D().questionsGenerate({ subjectId: S.subjectId, topicId: id, types: GEN_TYPES, dimensions: GEN_DIMS, count: 25 }); S.gen.saved.push(...out.saved.map(q => q.id)); S.gen.rejected += out.rejected.length; if (out.exhausted) S.gen.exhausted = (S.gen.exhausted || 0) + 1; }
-      catch (error) { S.gen.error = error.message; }
-    }
-    S.gen.running = false; clearInterval(S.genTick);
-    await load(S); if (S.mode !== 'quiz') paint(S);
-    H.toast(S.gen.saved.length ? `${S.gen.saved.length} new question${S.gen.saved.length === 1 ? '' : 's'} ready for your review.` : 'No usable questions this time.');
-  }
+  const QF = window.PerflwQuestionFill.create({ paint, say, host: S => hostOf(S), toast: text => H.toast(text), refresh: refreshQuestions, action: (name, label, soft) => (soft ? ghost(name, label) : btn(name, label)) });
   // ───────── the question bank: every question its own card (question-cards.js)
   const answersKey = () => `perflw-bank-answers:${accountKey}`; // 'hidden': the answers stay in their pockets until one is asked for
   const answersHidden = () => { try { return localStorage.getItem(answersKey()) === 'hidden'; } catch { return false; } };
@@ -521,19 +489,19 @@
     const f = S.bankFilter || {}; const list = QC.pick(S.allQuestions, f); const n = waiting(S); const hidden = answersHidden(); const groups = QC.groups(list, S.topics);
     const select = (name, label, rows) => `<select class="field" name="${name}" aria-label="${label}">${rows.map(([v, l]) => `<option value="${esc(v)}"${String(f[name] || '') === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     const more = `<details class="qp-more"><summary>More ways to add</summary><div class="qp-ways">
-      <section><h2>From your files, without AI</h2><p>Drafts from the sections and key points of your files. You choose which ones to keep.</p><div class="qz-row">${quiet('templates', 'See the drafts')}</div></section>
+      <section><h2>Choose from your files</h2><p>Every question your files can still give. You pick the ones to keep.</p><div class="qz-row">${quiet('templates', 'See the drafts')}</div></section>
       <section role="group" aria-label="Write questions with AI"><h2>With AI, for one topic</h2><p>${S.ai.available ? 'Each draft quotes your file and waits for your review.' : esc(S.ai.reason)}</p><div class="qz-row"><select class="field" data-qz-ai-topic aria-label="Topic">${S.topics.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('')}</select><input class="field" data-qz-ai-count type="number" min="1" max="25" value="25" aria-label="How many"><button class="btn btn-quiet" type="button" data-qz="ai-generate"${S.ai.available ? ' title="Drafts from your file, each quoting it; they wait for your review"' : ` disabled title="${esc(S.ai.reason)}"`}>Write them</button></div></section></div></details>`;
-    return `${head({ kicker: esc(S.name || ''), title: 'Question bank', sub: `${BM.plural(list.length, 'question')}${n && f.show !== 'review' ? `, ${n} waiting for your review` : ''}`, actions: `${quiet('add', 'Add question')}${genButton(S)}` })}${genBanner(S)}
+    return `${head({ kicker: esc(S.name || ''), title: 'Question bank', sub: `${BM.plural(list.length, 'question')}${n && f.show !== 'review' ? `, ${n} waiting for your review` : ''}`, actions: `${quiet('add', 'Add question')}${QF.button(S)}` })}${QF.banner(S)}${QF.panel(S, { topicId: f.topicId || '', skill: f.skill || '', open: S.shelfOpen })}
       <form class="qp-bar" data-qz-form="bank-filter" novalidate>${select('topicId', 'Topic', [['', 'All topics'], ...S.topics.map(t => [t.id, t.title])])}${select('type', 'Type', [['', 'All types'], ...Object.entries(QC.TYPES)])}${select('show', 'Which ones', [['', 'In use'], ['review', `Waiting for review${n ? ` (${n})` : ''}`], ['retired', 'Retired and rejected']])}
         <button class="btn btn-quiet qp-eye" type="button" data-qz="bank-answers" aria-pressed="${hidden}" title="Hide them to test yourself, then press a card">${hidden ? 'Show answers' : 'Hide answers'}</button></form>${more}
-      <div class="qp-deck${hidden ? ' hidden-answers' : ''}" data-qz-deck>${!list.length ? `<p class="qp-empty">${S.allQuestions.length ? 'No questions here. Choose another topic or type.' : 'No questions yet. Write one with Add question, or let your files give the drafts.'}</p>`
+      <div class="qp-deck${hidden ? ' hidden-answers' : ''}" data-qz-deck>${!list.length ? `<p class="qp-empty">${S.allQuestions.length ? 'No questions here. Choose another topic or type.' : 'No questions yet. Write one with Add question, or let Perflw make them from your files with Make questions.'}</p>`
         : groups.map(g => `<section>${groups.length > 1 ? `<h2 class="qp-topic">${esc(g.title)}<span>${g.questions.length}</span></h2>` : ''}${deck(S, g.questions)}</section>`).join('')}</div>`;
   }
 
   function templatesView(S) {
     const T = S.templates || { drafts: [], analysed: 0, files: 0 };
     const empty = !T.files ? 'These topics have no file yet. Upload a file as a topic and its analysis will give drafts here.' : !T.analysed ? 'Your files are still being analysed. Try again in a moment.' : 'No more drafts: everything useful is already in your bank.';
-    return `${head({ kicker: 'Question bank', title: 'Drafts from your files', sub: 'Made from the sections and key points, without AI. Only what you add is kept.', actions: `${quiet('bank', 'Back', T.drafts.length ? '' : 'data-qz-focus')}${T.drafts.length ? big('tpl-all', `Add all ${T.drafts.length}`) : ''}` })}
+    return `${head({ kicker: 'Question bank', title: 'Drafts from your files', sub: 'Made without AI. Only what you add is kept.', actions: `${quiet('bank', 'Back', T.drafts.length ? '' : 'data-qz-focus')}${T.drafts.length ? big('tpl-all', `Add all ${T.drafts.length}`) : ''}` })}
       ${T.drafts.length ? `<div class="qp-deck">${deck(S, T.drafts, { draft: true })}</div>` : `<p class="qp-empty">${empty}</p>`}`;
   }
 
@@ -1023,6 +991,7 @@
   const move = (S, delta) => { S.quiz.index = Math.min(S.quiz.assessment.items.length - 1, Math.max(0, S.quiz.index + delta)); S.quiz.confirm = false; paint(S); };
 
   async function onClick(S, event) {
+    const shelf = event.target.closest('[data-qs-panel] > summary'); if (shelf) { S.shelfOpen = !shelf.parentElement.open; return; } // the browser opens it; the next paint keeps it so
     const pair = event.target.closest('[data-qz-left], [data-qz-right]');
     if (pair) { const form = pair.closest('form'); if (pickPair(form, pair)) onAnswerChange(S, form); return; }
     const cytab = event.target.closest('[data-qz-cytab]');
@@ -1095,7 +1064,12 @@
       }
       else if (action === 'bank') { const from = S.mode; await load(S); if (S.mode !== from) return; S.editId = null; S.bankFilter = S.bankFilter || {}; S.confirmDelete = null; S.mode = 'bank'; paint(S); } // a click made during the reload wins
       else if (action === 'hint-dismiss') { try { localStorage.setItem(hintKey(), '1'); } catch { /* the hint may return next time */ } paint(S); }
-      else if (action === 'ai-quick') { quickGenerate(S).catch(error => fail(S, error)); }
+      else if (action === 'fill') { QF.run(S, target.dataset.id || '').catch(error => fail(S, error)); }
+      else if (action === 'bank-review') { S.bankFilter = { show: 'review' }; S.mode = 'bank'; paint(S); }
+      else if (action === 'bank-cell') { // the questions of one topic and skill; pressed again: all of them
+        const f = S.bankFilter || {}; const same = String(f.topicId || '') === target.dataset.id && f.skill === target.dataset.skill;
+        S.bankFilter = same ? {} : { topicId: target.dataset.id, skill: target.dataset.skill }; paint(S);
+      }
       else if (action === 'ai-approve-all') {
         const ids = S.allQuestions.filter(q => S.gen && S.gen.saved.includes(q.id) && q.review === 'unreviewed').map(q => q.id);
         for (const id of ids) await D().questionsReview({ questionId: id, review: 'approved' });
@@ -1103,7 +1077,7 @@
       }
       else if (action === 'ai-generate') {
         const host = hostOf(S); target.disabled = true; H.toast('Writing questions… this can take a minute.');
-        const out = await D().questionsGenerate({ subjectId: S.subjectId, topicId: host.querySelector('[data-qz-ai-topic]').value, count: Number(host.querySelector('[data-qz-ai-count]').value) || 5 });
+        const out = await D().questionsGenerate({ subjectId: S.subjectId, topicId: host.querySelector('[data-qz-ai-topic]').value, types: ['choice', 'explain'], dimensions: ['understanding', 'application', 'recall'], count: Number(host.querySelector('[data-qz-ai-count]').value) || 5 });
         await load(S); S.mode = 'bank'; S.bankFilter = S.bankFilter || {}; paint(S);
         H.toast(`${out.saved.length} draft${out.saved.length === 1 ? '' : 's'} saved for your review${out.rejected.length ? `; ${out.rejected.length} rejected (${out.rejected[0].reason})` : ''}.`);
       }

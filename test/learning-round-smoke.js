@@ -266,6 +266,19 @@ async function run() {
   const has = await questions(); assert.ok(has.ai > 0 && has.own === had.own + has.ai, `new questions by the model: ${JSON.stringify([had, has])}`);
   step('the Question Writer adds questions to a topic');
 
+  // Benchmarks says what a topic lacks; one button makes it from the file, then the writer covers the rest.
+  await click('.ln-page-head [data-ln="benchmarks"]'); await waitFor("document.querySelectorAll('.bm-one .qs-slots').length === 4", 'the slots of the four skills'); await still();
+  await click('.qz-sections [data-qz="bank"]'); await waitFor("!!document.querySelector('.qs-panel')", 'the bank by topic and skill'); await still();
+  // Half of the topic is thrown away first, so that there is something to fill.
+  await evaluate("window.learningData.subjects('study').then(s => window.learningData.questionsList({ subjectId: s[0].id })).then(all => Promise.all(all.filter(x => x.dimension !== 'recognition').map(x => window.learningData.questionsRetire({ questionId: x.id }))))");
+  await click('.qz-sections [data-qz="home"]'); await waitFor("/still needs .* questions?\\.$/.test(document.querySelector('.bm-lack p')?.textContent || '')", 'Benchmarks says what is missing'); await still(); await shot('6-lacks'); await click('.qz-sections [data-qz="bank"]'); await waitFor("!!document.querySelector('.qs-panel[open]')", 'open while something is missing'); await still();
+  const ready = () => count('.qs-slots .on'); const before = await ready(); const lot = (await questions()).own; await click('.qz-top-actions [data-qz="fill"]');
+  await waitFor("!!document.querySelector('.qz-gen-done') && !document.querySelector('.qz-gen.running')", 'the bank is filled', 60000); await still(); await shot('6-bank');
+  assert.match(await text('.qz-gen-done'), /^\d+ new questions from your files\./); assert.ok(await ready() > before && (await questions()).own > lot, 'more slots are filled'); assert.equal(await count('.qs-panel[open]'), 1, 'the panel stays open');
+  assert.equal(await evaluate("window.learningData.subjects('study').then(s => window.learningData.questionsList({ subjectId: s[0].id })).then(all => all.some(x => x.origin === 'generated' && x.review === 'approved'))"), false, 'what the model wrote waits for the student');
+  await click('.back-btn[data-qz="collapse"]'); await waitFor("!!document.querySelector('.lp-card')", 'back to the path'); await still();
+  step('one button fills the question bank by topic and skill');
+
   // Sprint: a clock, no footer to press, and the own best to beat.
   await click('.ln-page-head [data-ln="sprint"]'); await waitFor("/^060 s$/.test(document.querySelector('[data-lr-count]')?.textContent || '')", 'the clock starts at 60 s');
   for (let i = 0; i < 3; i += 1) { await evaluate("window.__card = document.querySelector('[data-lr-card]')"); await answer(known); await waitFor("document.querySelector('[data-lr-card]') !== window.__card", 'the next question comes by itself'); }

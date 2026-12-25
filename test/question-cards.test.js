@@ -34,6 +34,6 @@ test('the pocket carries the buttons that fit the question', () => {
 
 test('which cards show, and under which topic', () => {
   const list = [q(), q({ id: 'q2', topicId: 't2', type: 'truefalse', review: 'unreviewed' }), q({ id: 'q3', status: 'retired' }), q({ id: 'q4', review: 'rejected' }), q({ id: 'q5', topicId: 'gone' })]; const ids = f => QC.pick(list, f).map(x => x.id);
-  assert.deepEqual(ids(), ['q1', 'q2', 'q5']); assert.deepEqual(ids({ show: 'review' }), ['q2']); assert.deepEqual(ids({ show: 'retired' }), ['q3', 'q4']); assert.deepEqual(ids({ topicId: 't1' }), ['q1']); assert.deepEqual(ids({ type: 'truefalse' }), ['q2']);
+  assert.deepEqual(ids(), ['q1', 'q2', 'q5']); assert.deepEqual(ids({ show: 'review' }), ['q2']); assert.deepEqual(ids({ show: 'retired' }), ['q3', 'q4']); assert.deepEqual(ids({ topicId: 't1' }), ['q1']); assert.deepEqual(ids({ type: 'truefalse' }), ['q2']); assert.deepEqual(ids({ topicId: 't1', skill: 'recall' }), ['q1']); assert.deepEqual(ids({ skill: 'application' }), []);
   assert.deepEqual(QC.groups(QC.pick(list), [{ id: 't2', title: 'Two' }, { id: 't1', title: 'One' }]).map(g => [g.title, g.questions.length]), [['Two', 1], ['One', 1], ['No topic', 1]]);
 });
