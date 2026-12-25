@@ -470,8 +470,9 @@ lose, neutral flow like clicking or interacting with buttons".
 - The shapes lie behind Learning and its rounds only, not behind Today or Projects, where text and time come first. This is our reading
   of the request; the picture that came with it shows Learning.
 - `drift-model.js` decides how they move and is pure. `drift.js` draws them as about ten elements that are moved with `transform` only:
-  20 frames a second while they float, 60 for a moment after a touch. Nothing runs while they are covered, while the window is hidden or
-  not in front, or with Reduce motion. When frames come much too late six times in a row, they rest for 12 seconds.
+  20 frames a second while they float, 60 for a moment after a touch. Nothing runs while a test or the notes cover them, while the window
+  is hidden or not in front, or with Reduce motion. Benchmarks, the question bank and the schedule lie over the subject page but have no
+  background: the shapes go on behind them and are never cut at an edge that cannot be seen (2026-12-26, owner report). When frames come much too late six times in a row, they rest for 12 seconds.
 - A wrong answer sends a light-red wave from the chosen tile, a right one a green wave, everything else the color of the subject. "I
   don't know" is not wrong and gets no red. Red and green keep their one meaning (ADR-009).
 - Sounds are notes in `sound-model.js` (pure). `sound.js` makes every sound once, a moment after the app has opened, with an

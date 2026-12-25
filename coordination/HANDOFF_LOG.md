@@ -2330,6 +2330,19 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Not checked:** the AI writer with a real model. The tests use a stand-in; `npm run bench:questions -- --ai qwen2.5:3b` runs it where Ollama is.
   `test:automation` needs Ollama too.
 
+### HO-067 — Claude: the shapes float on behind Benchmarks (branch `fix/shapes-behind-benchmarks`)
+
+**Date:** 2026-12-26 · **Task:** PF-043 · **Status:** SUBMITTED (not reviewed) · not merged
+
+- **Owner report, with a picture of Benchmarks:** "shape needs to float around, this one feels cutted".
+- **Cause:** Benchmarks, the question bank and the schedule lie over the subject page with a background in the color of the window. A shape
+  showed only in the 44 px of the window bar above them, cut in a straight line, and `drift.js` made the shapes stand still meanwhile.
+- **Fix:** they have no background now, and the subject page under them is hidden (`learning-cycle.css`). The shapes rest only behind a test and
+  the notes, which stay solid (`drift.js`).
+- **Checks:** `test:ml1` 30 of 30, with a new check: no background, the page under it hidden, shapes
+  moving behind Benchmarks and still behind a test. `theme` and `drift-model` tests 12 of 12. Looked at in Black, Forest and Daylight, on Benchmarks,
+  the bank, the schedule and a result. Not measured: the speed on the owner's computer.
+
 ---
 
 ## 5. Review Decision Definitions
