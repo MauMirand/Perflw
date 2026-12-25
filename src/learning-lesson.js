@@ -25,7 +25,7 @@
   const pics = () => Boolean(SC && H.pictures && H.pictures.get());
 
   function begin(lesson, subject) {
-    S = { ...lesson, subject, pages: lesson.part.pages, at: Math.min(lesson.at || 0, lesson.part.pages.length - 1), plain: { ...lesson.plain }, none: new Set(), solved: new Set(), result: null, enter: true, beat: 0, step: 0, opened: new Set(), places: new Map(), ai: false, asking: '', far: lesson.at || 0 };
+    S = { ...lesson, subject, pages: lesson.part.pages, at: Math.min(lesson.at || 0, lesson.part.pages.length - 1), plain: { ...lesson.plain }, none: new Set(), solved: new Set(), result: null, enter: true, beat: 0, step: 0, opened: new Set(), ai: false, asking: '', far: lesson.at || 0 };
     if (G) G.reset();
     const mine = S; if (D().aiStatus) D().aiStatus().then(s => { if (S === mine && s && s.available) { S.ai = true; plainWords(); } }).catch(() => {});
   }
@@ -58,16 +58,13 @@
   }
 
   // ───────── an idea as a scene
-  /* The beats of a page. What the Subject Assistant said in plain words is one more, and a situation from the student's day the last.
+  /* The beats of a page. What the Subject Assistant said in plain words is the last one.
      It also directs: the movements it chose take the place of the usual ones, where a beat leaves that open. */
-  const beatsOf = p => { const own = S.plain[p.key]; if (!own) return p.beats; const moves = own.direct && own.direct.moves.length === p.beats.length ? own.direct.moves : null; const life = own.life ? [{ kind: 'life', mood: 'life', ask: own.life.ask, at: [0], pic: own.life.pic, own }] : [];
-    return [...(moves ? p.beats.map((b, i) => (!b.mood && ['talk', 'amount', 'board'].includes(b.kind) ? { ...b, act: { ask: moves[i].ask || b.act.ask, tell: moves[i].tell || b.act.tell } } : b)) : p.beats), ...(own.plain ? [{ kind: 'plain', mood: 'plain', ask: 'Can you say that more simply?', at: [0], pic: 'idea', own }] : []), ...life]; };
+  const beatsOf = p => { const own = S.plain[p.key]; if (!own) return p.beats; const moves = own.direct && own.direct.moves.length === p.beats.length ? own.direct.moves : null;
+    return [...(moves ? p.beats.map((b, i) => (!b.mood && ['talk', 'amount', 'board'].includes(b.kind) ? { ...b, act: { ask: moves[i].ask || b.act.ask, tell: moves[i].tell || b.act.tell } } : b)) : p.beats), ...(own.plain ? [{ kind: 'plain', mood: 'plain', ask: 'Can you say that more simply?', at: [0], pic: 'idea', own }] : [])]; };
   const stepsOf = (p, beat) => (beat.kind === 'path' ? p.blocks[beat.at[0]].items.length : 1);
-  const now = () => beatsOf(page())[S.beat]; 
-  /* The model chooses a place only where the words of the page name none: a small one took a living room for a market. The place of a page
-     stays what it was when the page came, also when the choice arrives later. */
-  const placeOf = p => { if (!S.places.has(p.key)) S.places.set(p.key, (p.place === 'class' && S.plain[p.key] && S.plain[p.key].direct && S.plain[p.key].direct.place) || p.place); return S.places.get(p.key); };
-  const how = () => ({ rich, step: S.step, place: placeOf(page()), open: S.opened.has(`${page().key}:${S.beat}`) });
+  const now = () => beatsOf(page())[S.beat];
+  const how = () => ({ rich, step: S.step, open: S.opened.has(`${page().key}:${S.beat}`) });
   const beatDots = p => beatsOf(p).map((_, i) => `<i class="${i <= S.beat ? 'on' : ''}"></i>`).join('');
   function sceneHtml(p) {
     const n = S.pages.filter(x => x.kind === 'idea').length;

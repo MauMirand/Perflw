@@ -9,7 +9,7 @@
    Registered by learning-ipc.js, which passes its own helpers. No Electron import, so it runs in the tests. */
 const path = require('node:path');
 const maker = require('./lesson-maker');
-const { lifeOf, linesOf } = require('./lesson-scenes');
+const { linesOf } = require('./lesson-scenes');
 const templates = require('./question-templates');
 const { writeFileAtomic, readJsonFile } = require('./safe-file');
 
@@ -88,7 +88,7 @@ function registerLessons({ on, workspace, textOf, coach, dataDir, now }) {
     const key = `${u}:${row.id}:${a.idea}`; if (writing.has(key)) return writing.get(key);
     const work = (async () => {
       const out = await coach.plainWords(u, { topicTitle: lesson.title, title: idea.title, text: maker.plainText(idea), talk: linesOf(idea) }); if (!out) return { none: true };
-      const life = lifeOf(idea, out.life); if (!out.plain && !life && !out.direct) return { none: true }; const own = { plain: out.plain, ...(life ? { life } : {}), ...(out.direct ? { direct: out.direct } : {}), by: (out.provenance && out.provenance.model) || '' }; rec.plain[a.idea] = own; save(u, a.subjectId, true); return own;
+      const own = { plain: out.plain, ...(out.direct ? { direct: out.direct } : {}), by: (out.provenance && out.provenance.model) || '' }; rec.plain[a.idea] = own; save(u, a.subjectId, true); return own;
     })();
     writing.set(key, work); try { return await work; } finally { writing.delete(key); }
   });

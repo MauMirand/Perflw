@@ -18,7 +18,7 @@
 
    learning-scenes.js draws them. The page's blocks stay as they are, so the same page can be read without pictures. */
 const { pictureOf } = require('./picture-words');
-const { sentences, stems } = require('./question-maker');
+const { sentences } = require('./question-maker');
 
 const flat = t => (Array.isArray(t) ? t.map(x => (typeof x === 'string' ? x : x.k || x.t)).join('') : String(t || ''));
 const low = text => (/^(\p{Lu}{2}|\p{Lu}[\p{Lu}\d.-]|I\b)/u.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1));
@@ -91,17 +91,6 @@ const linesOf = page => page.beats.map(b => ({ ask: b.ask, tell: b.at.map(i => {
 /* One picture for each thing of a list, never the same one twice: a picture that stands for two things explains neither. */
 function distinct(rows) { const used = []; return rows.map(([text, title]) => { const name = pictureOf(text, { title, not: used }); if (!name || used.includes(name)) return ''; used.push(name); return name; }); }
 
-/* A situation from the student's day (written by a model, checked in learning-coach.js) and the sentence of the file that answers it: the
-   one that has most words in common with the question at its end, and at least two thirds of them, because half an answer is none.
-   A "why" needs a sentence that gives a reason.
-   → { ask, tell, pic }, or null when no sentence fits. */
-const FILL = /^(go|goes|down|up|happen\w*|like|often|really|today)$/; const REASON = /\b(because|since|so|therefore|due to|lets?|makes?|causes?|to (?!the|an?|them|it|this|that|be)[a-z]+)\b/i;
-function lifeOf(page, ask) {
-  if (!ask) return null; const said = page.blocks.flatMap(b => (b.items ? b.items.map(i => (i.word ? `${i.word}: ${i.meaning}` : flat(i))) : b.kind === 'why' ? [`${b.what} because ${b.because}.`] : [flat(b.text)])).flatMap(t => sentences(t)); const question = ask.split(/(?<=[.!])\s+/).pop(); const own = new Set([...stems(question)].filter(s => !FILL.test(s))); const why = /^(but |and |so )?why\b/i.test(question); let best = null;
-  said.forEach((text, i) => { const same = [...stems(text)].filter(s => own.has(s)).length; if (!(why && !REASON.test(text)) && same * 3 >= own.size * 2 && same && (!best || same > best.same)) best = { text, same, i }; });
-  return best ? { ask, tell: /[.!?]$/.test(best.text) ? best.text : `${best.text}.`, pic: pictureOf(ask) || pictureOf(best.text) } : null;
-}
-
 /* The pictures for the first and the last page: what the ideas of the part are about, three at most. */
 const KINDRED = { upper: 'pair', lower: 'pair', same: 'pair', warn: '' }; // pictures that look alike count as one
 function coverOf(pages) {
@@ -116,4 +105,4 @@ function scenesFor(pages) {
   return pages;
 }
 
-module.exports = { scenesFor, lifeOf, linesOf, placeOf, beatsOf, amountOf, about, many, GO_ON };
+module.exports = { scenesFor, linesOf, placeOf, beatsOf, amountOf, about, many, GO_ON };

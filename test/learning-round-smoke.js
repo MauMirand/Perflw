@@ -178,7 +178,7 @@ async function run() {
     await key('ArrowRight');
   }
   assert.ok(seen.has('end') && seen.has('back') && seen.has('word') && [...seen].filter(k => ['gap', 'truth', 'pairs', 'cards', 'order', 'sort'].includes(k)).length >= 2, `pages: ${[...seen].join(' ')}`);
-  assert.ok(['talk', 'sides', 'amount', 'plain', 'life'].every(k => seen.has(k)), `scenes: ${[...seen].join(' ')}`); // life: a question the model wrote, answered by a sentence of the file
+  assert.ok(['talk', 'sides', 'amount', 'plain'].every(k => seen.has(k)), `scenes: ${[...seen].join(' ')}`);
   assert.equal(await count('.sc-cover .sc-who'), 2, 'both are glad');
   assert.match(await text('[data-ll-title]'), /^You learned Genetics notes/); await sleep(900); await shot('3-lesson-end');
   step('a file as pages to learn from: ideas, words, small games, say it back, and the place is kept');

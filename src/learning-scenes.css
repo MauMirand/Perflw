@@ -50,7 +50,7 @@
 .sc-bubble.warn::after { top: calc(100% - 2px); background: var(--tone); }
 .sc-bubble.side { display: flex; align-items: center; gap: 18px; } .sc-bubble.side .pg { flex: none; width: 64px; } .sc-bubble.side p { margin-top: 4px; color: var(--text-2); font-size: 17px; font-weight: 400; }
 .sc-bubble.side strong { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; } .sc-bubble.side.tell { background: var(--tone-bg); }
-.k-sides .sc-say, .k-life .sc-say { grid-template-columns: 1fr 1fr; }
+.k-sides .sc-say { grid-template-columns: 1fr 1fr; }
 .sc-bubble.wait { all: unset; box-sizing: border-box; position: relative; justify-self: end; display: flex; align-items: center; gap: 7px; padding: 18px 26px; border-radius: 24px; background: var(--tone-bg); color: var(--tone-fg); font-size: 17px; font-weight: 600; cursor: pointer; transform-origin: calc(100% - 40px) 100%; transition: transform 140ms var(--ease-out); }
 .sc-bubble.wait:hover { transform: scale(1.03); } .sc-bubble.wait:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .sc-bubble.wait i { width: 9px; height: 9px; border-radius: 50%; background: var(--tone); } .sc-bubble.wait span { margin-left: 8px; }
