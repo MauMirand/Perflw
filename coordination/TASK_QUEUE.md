@@ -83,7 +83,7 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-031 | Learning made again: a path of short rounds, questions from the file without AI, the AI helpers inside the rounds (ADR-015) | P1 | SUBMITTED (HO-060), not reviewed | PF-025 | Branch `feature/black-redesign`, `32097f8` and `11c93cd`. No migration |
 | PF-032 | Shapes that float behind Learning and react to the pointer and to answers (ADR-016) | P2 | SUBMITTED (HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `da89261` |
 | PF-033 | Sounds for buttons, right, wrong, win and lose, with a setting (ADR-016) | P2 | SUBMITTED (HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `da89261` |
-| PF-034 | Brick by brick: the full-screen reward for the first round of a day (ADR-017) | P2 | SUBMITTED (HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `da89261`. No migration |
+| PF-034 | Brick by brick: the reward for the first round of a day, big and beside the sidebar (ADR-017) | P2 | SUBMITTED (HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `da89261`. No migration |
 | PF-035 | Play right after adding a file waits for the file and does not show an error | P1 | SUBMITTED (HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `07cdc15` |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.

@@ -1,21 +1,24 @@
-/* Brick by brick (bricks.js, ADR-017): the full-screen reward for the first round of a day. */
-.bricks { position: fixed; inset: 0; z-index: 300; overflow: hidden; background: var(--main); color: var(--text); outline: none; cursor: pointer; user-select: none; -webkit-app-region: no-drag; }
+/* Brick by brick (bricks.js, ADR-017): the reward for the first round of a day. It fills the page beside the sidebar; the window buttons
+   stay above it. */
+.column:has(> .bricks) { position: relative; } .column:has(> .bricks) .wm-bar { position: relative; z-index: 31; }
+.bricks { position: absolute; inset: 0; z-index: 30; overflow: hidden; container-type: size; background: var(--main); color: var(--text); outline: none; cursor: pointer; user-select: none; }
+.bk-view { position: absolute; inset: 0; }
 .bk-sky, .bk-wall { position: absolute; inset: 0; will-change: transform; }
 .bk, .bk-far, .bk-line, .bk-floor, .bk-bit { position: absolute; display: block; box-sizing: border-box; }
-.bk { border-radius: 10px; }
+.bk { border-radius: var(--bk-round, 10px); }
 .bk.laid { background: var(--tone-bg); } .bk.laid.c1 { background: color-mix(in srgb, var(--tone-bg) 82%, var(--tone)); } .bk.laid.c2 { background: color-mix(in srgb, var(--tone-bg) 70%, var(--chip)); }
 .bk.new { z-index: 1; background: var(--tone); }
 .bk.free { border: 1.5px solid var(--hair); }
-.bk.falling { left: 0; will-change: transform; box-shadow: 0 24px 60px rgb(var(--shade) / calc(.4 * var(--shade-k))); }
+.bk.falling { will-change: transform; box-shadow: 0 24px 60px rgb(var(--shade) / calc(.4 * var(--shade-k))); }
 .bk.full::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--tone); animation: bkFull 900ms ease-out both; }
 @keyframes bkFull { 0% { opacity: 0; } 25% { opacity: .55; } 100% { opacity: 0; } }
 .bk-far { border-radius: 7px; background: rgb(from var(--tone) r g b / .1); }
 .bk-line { width: 3px; border-radius: 2px; background: rgb(from var(--tone) r g b / .22); }
 .bk-floor { left: 0; right: 0; bottom: 0; background: var(--card); }
-.bk-bit { width: 9px; height: 9px; border-radius: 3px; background: var(--tone); }
+.bk-bit { border-radius: 32%; background: var(--tone); }
 .bk-text { position: absolute; left: 24px; right: 24px; top: 0; height: 62%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; visibility: hidden; }
 .bricks.done .bk-text { visibility: visible; }
-.bk-text h2 { font-size: clamp(40px, 6.6vw, 104px); font-weight: 650; letter-spacing: -0.04em; line-height: 1.02; }
+.bk-text h2 { font-size: clamp(40px, min(8.2cqw, 12cqh), 104px); font-weight: 650; letter-spacing: -0.04em; line-height: 1.02; }
 .bk-text h2 span { display: block; } .bk-text h2 b { display: inline-block; font-weight: inherit; }
 .bk-text h2 span:last-child { color: var(--tone-fg); }
 .bk-text p { margin-top: 22px; color: var(--muted); font-size: 17px; }

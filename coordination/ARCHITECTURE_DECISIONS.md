@@ -501,8 +501,14 @@ placement and a word appear 'You built this brick by brick' just a clean minimal
   A wall that falls down would punish the student for one bad day.
 - Nothing new is stored: the days come from the answers that are saved anyway. Only "shown today" is kept in `localStorage`.
 - A click or a key shows the finished wall at once, the next one closes it, so the reward never holds anybody up. With Reduce motion
-  only the finished wall is shown. "See your wall" on the Learning page plays it again.
-- Places of the bricks are in `bricks-model.js` (pure); the newest brick is always whole in the window.
+  only the finished wall is shown.
+- **Changed by the owner on 2026-12-25** ("Only after the daily quizz streak [...] zoomed in like this, this should be its default size we
+  still keep the left sidebar panel just the center panel gets the animation"): the brick is 45% as wide as the page, in the middle, with
+  its neighbours cut by the edges (`zoom()`, measured from the owner's picture). It fills the page beside the sidebar and no longer the
+  window. The last page of a round shows the sidebar again, so nothing jumps when the brick comes. A click in the sidebar ends it.
+- A brick falls only after the first round of a day. "See your wall" on the Learning page lets nothing fall: the view steps back from the
+  newest brick until the whole wall is seen (`wall()`).
+- Places of the bricks are in `bricks-model.js` (pure); the newest brick is always whole on the page.
 
 **Consequences:** days are counted over ten years of answers in place of 400 days.
 

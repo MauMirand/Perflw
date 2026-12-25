@@ -573,7 +573,7 @@
     const stage = $('#stage'); const view = VIEWS[S.view];
     // A Today card is held or settling: repaint after the drop instead of pulling the page out from under it.
     if (homeDrag && homeDrag.lifted && S.view === 'home') { homeDrag.dirty = true; return; }
-    if (S.view !== 'learning') { document.body.classList.remove('focus-study', 'focus-quiz'); if (window.PerflwDrift) window.PerflwDrift.show(false); } // the sidebar is back, the shapes stay in Learning
+    if (S.view !== 'learning') { document.body.classList.remove('focus-study', 'focus-quiz'); if (window.PerflwDrift) window.PerflwDrift.show(false); if (window.PerflwBricks) window.PerflwBricks.close(); } // the sidebar is back, the shapes stay in Learning
     stage.innerHTML = view.render();
     if (window.PerflwPdfViewer) window.PerflwPdfViewer.sweep();
     if (view.mount) view.mount(stage);

@@ -311,7 +311,7 @@
     if (!L.page && !L.viewer && !playing && L.status === 'ready') loadPulse(L.subjects.map(x => x.id)).then(paintHome).catch(() => {});
     const lead = !L.page && pulse.ready ? LP.lead(L.subjects, paths) : null; const own = L.page || (lead && lead.id);
     if (DR) DR.show(!L.viewer, own ? H.toneOf(own) : 0); // the floating shapes; an open file is read without them
-    document.body.classList.toggle('focus-study', Boolean(L.viewer) || playing); // the study page and a round fill the window (styles.css)
+    document.body.classList.toggle('focus-study', Boolean(L.viewer) || Boolean(RD && RD.playing())); // the study page and a round fill the window (styles.css); when it is over, the sidebar is back
     if (!quiz) document.body.classList.remove('focus-quiz');
     if (playing) { RD.mount(); return; }
     if (L.focus) { const el = $(L.focus, root); if (el) el.focus(); L.focus = null; }
@@ -1141,7 +1141,7 @@
         case 'play-next': playNext(id, control); return;
         case 'play': startRound(L.page, { kind: 'topic', topicId: id }, control); return;
         case 'teach': startRound(L.page, { kind: 'teach', topicId: id }, control); return;
-        case 'wall': if (window.PerflwBricks) window.PerflwBricks.play({ days: pulse.days, streak: pulse.streak, tone: Number(document.getElementById('drift').dataset.tone) || 0 }); return;
+        case 'wall': if (window.PerflwBricks) window.PerflwBricks.play({ days: pulse.days, streak: pulse.streak, tone: Number(document.getElementById('drift').dataset.tone) || 0, fall: false }); return;
         case 'sprint': startRound(id, { kind: 'sprint' }, control); return;
         case 'stop-final': chooseTopic('final'); return;
         case 'final-open': { const p = paths.get(L.page); openQuiz(L.page, p && p.finalDone ? 'home' : 'final'); return; }

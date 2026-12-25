@@ -276,7 +276,8 @@
     setTimeout(raise, 380); if (title && (up || good)) setTimeout(() => { if (title.isConnected) sparks(title, 34, 2.2); }, 160);
   }
 
-  /* The first round of a day lays a brick (bricks.js): a moment after its result, or at once when the student goes on before. */
+  /* The first round of a day lays a brick (bricks.js): a moment after its result, or at once when the student goes on before. Only here
+     a brick falls. */
   function layBrick() { if (!R || !R.brick) return null; clearTimeout(R.brick); R.brick = 0; BK.laid(R.end.days); return BK.play({ days: R.end.days, streak: R.end.streak, tone: H.toneOf(R.subject.id) }); }
 
   // ───────── clicks and keys
@@ -303,7 +304,7 @@
   function key(event) {
     if (!R || !document.querySelector('[data-lr]') || event.ctrlKey || event.metaKey || event.altKey) return false;
     const take = () => { event.preventDefault(); event.stopPropagation(); return true; };
-    if (event.key === 'Escape') { if (R.phase === 'end') { const laid = layBrick(); if (laid) laid.then(close); else close(); } else finish(); return take(); }
+    if (event.key === 'Escape') { if (R.phase === 'end') { const mine = R; const laid = layBrick(); if (laid) laid.then(() => { if (R === mine) close(); }); else close(); } else finish(); return take(); }
     if (R.phase === 'end') return false;
     const typing = event.target.matches && event.target.matches('textarea');
     if (R.phase === 'ask' && !typing) {

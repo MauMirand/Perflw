@@ -2221,6 +2221,10 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Round that started by itself, fixed:** while a file was read, the app asked for the round again. Going somewhere else during that
   question pulled the person back or started the round. `startRound` now compares the place again after the answer. `test/slow-files.js`
   makes the answer late, and `test:rounds` fails without the fix.
+- **Brick by brick changed on the owner's words:** much bigger, beside the sidebar and not over it, and only after the first round of a
+  day; "See your wall" shows the whole wall without a fall (ADR-017). New `zoom()` in `bricks-model.js` with a test; `test:rounds` checks
+  the place, the size, the sidebar button and leaving through the sidebar. Checks after it: `npm test` 452/452 and the same eight
+  Electron checks PASS.
 - **`npm run bench:speed`** has `--why` (which functions held up a slow step) and `--sound off`, and names the step of an error.
 - **Seen there, not explained:** "Today, week", "New schedule opens" and "Open a project" have one frame of 125 to 307 ms, with and without
   sounds, with little script. The first two had it before this work too. Single stalls over a second came only in runs at 84% load with 1.4 GB of free memory.

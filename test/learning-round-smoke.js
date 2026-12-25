@@ -167,11 +167,12 @@ async function run() {
   const sound = await evaluate('(async () => { await window.PerflwSound.ready(); window.PerflwSound.play("tap"); await new Promise(r => setTimeout(r, 200)); return { ...window.PerflwSound.state(), all: window.PerflwSoundModel.TAKES.length }; })()'); assert.equal(sound.takes.length, sound.all, 'every sound is recorded'); assert.ok(sound.started > 0, 'and a player plays it');
   step(`a round by mouse: 6 questions, ${shown - 6} came back, and the page at the end`);
 
-  // The first round of the day lays a brick over the whole window. A key shows the finished wall, the next one closes it.
+  // The first round of the day lays a brick, big, on the page beside the sidebar. A key shows the finished wall, the next one closes it.
+  assert.equal(await count('body.focus-study'), 0, 'the round is over, the sidebar is back');
   await waitFor("!!document.querySelector('.bricks .bk.falling')", 'the brick falls'); await sleep(700); await shot('5-brick-falls');
   await waitFor("document.querySelector('.bricks').classList.contains('done')", 'it lands and the words appear'); await sleep(1500); await shot('5-brick-by-brick');
   assert.equal(await text('.bk-text h2'), 'You built thisbrick by brick'); assert.equal(await text('.bk-text p'), 'The first brick is in place.'); assert.equal(await count('.bk.new'), 1); assert.equal(await count('.bk.laid'), 0);
-  const cover = await evaluate("(() => { const r = document.querySelector('.bricks').getBoundingClientRect(); return [r.left, r.top, r.width - innerWidth, r.height - innerHeight].map(Math.round); })()"); assert.deepEqual(cover, [0, 0, 0, 0], 'it fills the window');
+  const cover = await evaluate("(() => { const r = document.querySelector('.bricks').getBoundingClientRect(); const s = document.querySelector('#sidebar').getBoundingClientRect(); const b = document.querySelector('.bk.new').getBoundingClientRect(); return { side: s.width > 60, gaps: [r.left - s.right, r.top, r.right - innerWidth, r.bottom - innerHeight].map(Math.round), part: Math.round(b.width / r.width * 100), middle: Math.abs(b.left + b.width / 2 - r.left - r.width / 2) <= 1 }; })()"); assert.deepEqual(cover, { side: true, gaps: [0, 0, 0, 0], part: 45, middle: true }, 'it fills the page beside the sidebar, the brick in the middle');
   await key('Enter'); await waitFor("!document.querySelector('.bricks') && !!document.querySelector('.lr-end')", 'it is closed, the result is still there');
   step('Brick by brick: it falls, lands and closes');
 
@@ -242,7 +243,9 @@ async function run() {
   // The wall can be seen again. The shapes stay in Learning, and with Reduce motion nothing moves. The sounds can be turned off.
   assert.equal(await count('#drift:not([hidden])'), 0, 'no shapes on Today'); assert.equal((await evaluate('window.PerflwDrift.state()')).running, false);
   await click('.nav-item[data-go="learning"]'); await waitFor("/See your wall, 1 brick/.test(document.querySelector('.lp-wall')?.textContent || '')", 'the wall is offered'); await still(); await click('[data-ln="wall"]');
-  await waitFor("!!document.querySelector('.bricks')", 'the wall opens'); await sleep(300); await key('Escape'); await waitFor("document.querySelector('.bricks').classList.contains('done')", 'the first key skips the fall'); await key('Escape'); await waitFor("!document.querySelector('.bricks')", 'the second one closes it');
+  await waitFor("!!document.querySelector('.bricks')", 'the wall opens'); assert.equal(await count('.bk.falling, .bk-far'), 0, 'nothing falls here, only after a round'); await key('Escape'); await waitFor("document.querySelector('.bricks').classList.contains('done')", 'the first key shows it at once'); await key('Escape'); await waitFor("!document.querySelector('.bricks')", 'the second one closes it');
+  await click('[data-ln="wall"]'); await waitFor("!!document.querySelector('.bricks')", 'the wall opens again'); await click('#sidebar-toggle'); await sleep(400); assert.equal(await evaluate("Math.round(document.querySelector('.bricks').getBoundingClientRect().left - document.querySelector('#sidebar').getBoundingClientRect().right)"), 0, 'it follows the sidebar'); await click('#sidebar-toggle'); await sleep(300);
+  await click('.nav-item[data-go="home"]'); await waitFor("!document.querySelector('.bricks') && !!document.querySelector('.today-page') && !document.querySelector('#main-panel').inert", 'going somewhere else closes it');
   await click('[data-action="settings"], [data-go="settings"]'); await waitFor("!!document.querySelector('[data-action=sound][data-value=off]')", 'Sounds in Settings'); await click('[data-action="sound"][data-value="off"]');
   await waitFor("document.querySelector('[data-action=sound][data-value=off]').getAttribute('aria-pressed') === 'true' && window.PerflwSound.state().level === 0", 'off is off'); await click('.nav-item[data-go="learning"]'); await waitFor("!!document.querySelector('.lp-hero .lp-play')", 'Learning'); await still();
 
