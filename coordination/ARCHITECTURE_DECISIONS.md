@@ -627,7 +627,7 @@ grammar (a large dependency for a handful of patterns); more true or false quest
 
 ### ADR-022 — For an application question the model writes only the case
 
-**Status:** Proposed, part of the owner's request of 2026-12-25 for a better question maker · **Branch:** `fix/ai-application-questions` · **Task:** PF-044
+**Status:** Accepted, merged on the owner's word of 2026-12-26 · **Branch:** `fix/ai-application-questions` · **Task:** PF-044
 
 **What was wrong.** ADR-021 let the model write the whole application question. Measured for the first time with the real model (qwen2.5 3B on the
 owner's computer, 2026-12-26, sample files): 14 of 14 passed the checks, about 2 were of use. Four were about the bees of the example in the prompt, one

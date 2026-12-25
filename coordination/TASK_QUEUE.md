@@ -91,8 +91,8 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-040 | Better questions from a file without AI: why, what happens, what it does, how two things differ, cases of an idea (ADR-021) | P1 | **INTEGRATED** (`da5c307`, 2026-12-26, owner request; HO-066), not reviewed | PF-039 | Branch `feature/question-maker`. No migration, no new dependency |
 | PF-041 | Benchmarks and question bank show what each skill lacks; one button makes it (ADR-021) | P1 | **INTEGRATED** (`da5c307`, 2026-12-26, owner request; HO-066), not reviewed | PF-040 | Branch `feature/question-maker` |
 | PF-042 | AI writer: one skill at a time, new cases for application, answered blind twice (ADR-021) | P1 | **INTEGRATED** (`da5c307`, 2026-12-26, owner request; HO-066), not reviewed. Measured 2026-12-26: application of no use, replaced by PF-044 | PF-041 | Branch `feature/question-maker` |
-| PF-043 | The floating shapes go on behind Benchmarks, the question bank and the schedule, not cut (ADR-016) | P1 | **SUBMITTED** (owner report; HO-067), not reviewed, not merged | PF-041 | Branch `fix/shapes-behind-benchmarks` |
-| PF-044 | Application questions with AI stay with the file: the model writes only a case (ADR-022) | P1 | **SUBMITTED** (HO-068), not reviewed, not merged | PF-042, PF-043 | Branch `fix/ai-application-questions` |
+| PF-043 | The floating shapes go on behind Benchmarks, the question bank and the schedule, not cut (ADR-016) | P1 | **INTEGRATED** (`e9ded19`, 2026-12-26, owner report; HO-067), not reviewed | PF-041 | Branch `fix/shapes-behind-benchmarks` |
+| PF-044 | Application questions with AI stay with the file: the model writes only a case (ADR-022) | P1 | **INTEGRATED** (`e9ded19`, 2026-12-26; HO-068), not reviewed | PF-042, PF-043 | Branch `fix/ai-application-questions` |
 | PF-035 | Play right after adding a file waits for the file and does not show an error | P1 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `07cdc15` |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.

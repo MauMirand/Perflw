@@ -2332,7 +2332,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-067 — Claude: the shapes float on behind Benchmarks (branch `fix/shapes-behind-benchmarks`)
 
-**Date:** 2026-12-26 · **Task:** PF-043 · **Status:** SUBMITTED (not reviewed) · not merged
+**Date:** 2026-12-26 · **Task:** PF-043 · **Status:** INTEGRATED as `e9ded19` on the owner's word ("Merge and update both apps") · not reviewed by a second agent
 
 - **Owner report, with a picture of Benchmarks:** "shape needs to float around, this one feels cutted".
 - **Cause:** Benchmarks, the question bank and the schedule lie over the subject page with a background in the color of the window. A shape
@@ -2345,7 +2345,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-068 — Claude: application questions that stay with the file (branch `fix/ai-application-questions`, on top of HO-067)
 
-**Date:** 2026-12-26 · **Task:** PF-044 · **Status:** SUBMITTED (not reviewed) · not merged
+**Date:** 2026-12-26 · **Task:** PF-044 · **Status:** INTEGRATED as `e9ded19` on the owner's word ("Merge and update both apps") · not reviewed by a second agent
 
 - **Why:** the check that HO-066 left open. `npm run bench:questions -- --ai qwen2.5:3b` on the owner's computer, sample files only. Understanding: about 11 of 14
   of use. Application: about 2 of 14.
