@@ -53,7 +53,7 @@ strict CSP in `index.html`, external links only via `shell.openExternal` after U
   subset of old columns) reaches the same shape. Workspace v1 includes the tables of the automation modules
   (`createAutomationSchema`, `createSessionSchema`, `createConnectionSchema`); their store constructors no
   longer run DDL. A new schema change is a new numbered migration, never an edit of an applied one. Version 2
-  is reserved for the Learning System tables (LS-005).
+  holds the Learning System tables (LS-005), version 3 adds `tasks.started_at` (ADR-013).
 - **Backup**: before the first pending migration on a file that already has tables, a `VACUUM INTO` copy is
   written next to it as `<file>.bak-v<from>-<timestamp>` (written as `.tmp`, checked with `quick_check`, then
   renamed); the newest 3 are kept. A failed backup stops the upgrade before any change. The live file is never
@@ -65,8 +65,9 @@ strict CSP in `index.html`, external links only via `shell.openExternal` after U
 
 | Command | What it proves | Runtime |
 |---|---|---|
-| `npm test` | 126 unit tests over pure modules and the stores (`node --test`) | ~100 s |
+| `npm test` | Unit tests over pure modules and the stores (`node --test`) | ~100 s |
 | `npm run test:electron` | Drives the real app through the UI over the DevTools protocol, with screenshots | minutes |
+| `npm run test:projects` | The project page with real keys, mouse, clipboard and a restart | ~15 s |
 | `npm run test:learning`, `test:pdf`, `test:automation` | Feature smoke runs | varies |
 | `bench:*`, `diag:*` | Quality benchmarks, not pass/fail gates | varies |
 
@@ -118,6 +119,13 @@ instruction.
    their next step; `src/benchmarks.js` turns levels and skill scores into sentences with the limits of `mastery-model.js`.
    `src/benchmark-charts.js` draws them and has no numbers of its own. Reading `journey:evaluation` for display uses `peek`.
 11. **Study and tests fill the window** through `body.focus-study` and `body.focus-quiz`; both hide the menu.
+12. **Text of a project page (ADR-013).** The text of a block is plain; its formatting is a list of ranges in `data.marks`. Change
+   both only through `rich-text.js` and `richOf`/`withRich`/`itemsOf`/`withItems` of `project-model.js`, so ranges move with the
+   words. `<pj-line>` is the editable line and answers to `value`, `selectionStart` and `setSelectionRange` like a text field. A
+   change made by the app goes through `line.apply()`; the browser keeps only the `inputType` names it knows. Every edit of a page
+   goes through `change()` or `structural()` in `projects.js`, which feed the one undo history and the saving. Foreign HTML is only
+   read in an inert document (`MD.ready()` and `MD.fromHtml()`) and never put into the page.
+   A page of more than 60 blocks is written in parts when it opens; `blockEl()` and any key or press complete it first.
 
 ## 5. Multi-agent workflow
 

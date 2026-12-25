@@ -2093,6 +2093,35 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ---
 
+### HO-058 — Claude: a new project page (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-057 on the same branch
+
+- **Owner request:** "enhance the project page as if it we're better than notion" (PF-027, ADR-013).
+- **Writing:** formatted words, links to the web, projects and subjects, Markdown while typing, nested lists, `/` on any line,
+  paste with structure (Google Docs, Word, web, Markdown), pictures by paste and drop, several blocks at once, copy as Markdown.
+- **Tasks:** Board and Timeline beside the page, over the same tasks. New: `workspace:setTaskStage`, `tasks.started_at` (migration 3).
+- **Time:** status, deadline, progress and the next task under the title; free times for one task or for all of them, with one Undo.
+- **Templates:** essay, group project, lab report, exam, presentation, with dates counted back from the deadline.
+- **Errors fixed on the way:** a WebP picture was always refused, although the file window offers it (Electron decodes only PNG and
+  JPEG; also on `main`). A subject opened from Today or a shortcut stayed on "Loading topics" (also on `main`). Text of a finished
+  task was under the contrast limit.
+- **Speed (`npm run bench:speed`, Linux container):** the bench has a new long project (160 blocks, 45 tasks). Its page is there 5 ms
+  after the click, its board after 19 ms, its timeline after 18 ms. The longest frame of opening it went from 91 to 56 ms, by writing
+  a long page in parts and by laying out hidden buttons only when they are shown. The bench now links its tasks to their projects.
+- **Tests:** new `test/rich-text.test.js`, `test/project-markdown.test.js`, `test/project-plan.test.js`, more in
+  `test/projects.test.js`, and `npm run test:projects` (`test/project-page-smoke.js`): the page with real keys, mouse, clipboard and a
+  restart. The tests of migration 2 now build a database at version 2.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 393/393. `test:electron`, `test:projects`, `test:startup`,
+  `test:pdf`, `test:learning` and `test:ml1` PASS. `test:learning` failed once ("PDF v2 uploaded") and passed when run again without a
+  change: the test dropped a file while the page was still moving into place. It now waits for the end of the motion. All five themes checked for contrast on every view of the page.
+- **Not done:** `test:automation` was not run (needs Ollama). Not in the page: sharing and comments (the app is offline), links to a
+  single block, columns. Text fields in tables, code and the body of a toggle stay plain.
+- **To know before merging:** the workspace database moves to version 3. An older build then refuses it; the backup made before the
+  change is `workspace.sqlite.bak-v2-<date>`.
+
+---
+
 ## 5. Review Decision Definitions
 
 ### APPROVED

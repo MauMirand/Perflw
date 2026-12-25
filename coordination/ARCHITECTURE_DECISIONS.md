@@ -392,6 +392,26 @@ Do not implement major proposed changes until they are approved.
 - **Consequences**: clicks and drags hit the real page while it moves, so nothing has to pass them on. Code that measures the page
   while it moves gets the moving place (see `docs/ARCHITECTURE.md`, item 8).
 
+### ADR-013 — A project page writes like a document and plans like a student
+
+**Date:** 2026-12-25 · **Status:** Direction ACCEPTED (owner, 2026-12-25: "enhance the project page as if it we're better than notion"); implementation SUBMITTED, not reviewed · **Author:** Claude · **Related:** HO-058, PF-027
+
+- **Context**: the editor had plain text only, lists without levels, no paste with structure, and one task list. Copying every
+  feature of a general tool would work against "less complex". What such a tool cannot know without setup is the student's own
+  time: the deadline, the schedules and the subjects are already in Perflow.
+- **Decision, writing**: formatting is a list of ranges beside the plain text (`data.marks`), list levels are `data.levels`. Each
+  line is one `<pj-line contenteditable="plaintext-only">`; the page keeps its own history and stays the source of truth.
+- **Decision, views**: Page, Board and Timeline show the same task rows. There is nothing to set up, and no new kind of record.
+  `tasks.started_at` (migration 3) makes the stage Doing.
+- **Decision, time**: the page proposes; nothing is planned until the person presses the button, and one Undo takes it back.
+- **Alternatives**: an editor library (a large dependency, and its own document model beside ours); one editable area for the whole
+  page (the browser would own the structure); Markdown as the stored text (search, older versions and the cards would show signs);
+  custom database views (setup work, the opposite of what was asked).
+- **Compatibility**: an older version of the app reads the text of the new pages and ignores the ranges. But a database at version 3
+  is refused by a version of the app that knows only version 2; the backup `workspace.sqlite.bak-v2-…` is made before the change.
+- **Consequences**: text fields inside a block (code, table cells, body of a toggle) stay plain. Links lead to the web, a project or a
+  subject only. A list has five levels at most.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.
