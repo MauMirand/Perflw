@@ -1,12 +1,15 @@
 'use strict';
 /* Projects — the upper tab strip over open project pages, and the block editor inside each page.
    Rules (blocks, edit operations, undo, tab state, dated entries) live in project-model.js; this file is the DOM side.
+   Its helpers: project-format.js (formatting, links, copy and paste, several blocks at once), project-views.js (the facts under the
+   title, the board and the timeline) and project-planner.js (free time on Today, pages to start from).
    Storage goes through window.workspaceData (preload → main → workspace.js), scoped to the signed-in account.
    Linked records also show on Today; helpers.openDay(day, recordId) opens that day there. */
 (function () {
-  const M = window.PerflwProjectModel;
+  const M = window.PerflwProjectModel; const RT = window.PerflwRichText; const L = window.PerflwProjectPlan;
+  const F = window.PerflwProjectFormat; const V = window.PerflwProjectViews; const PL = window.PerflwProjectPlanner;
   const api = window.workspaceData;
-  if (!M || !api) return;
+  if (!M || !RT || !L || !F || !V || !PL || !api) return;
   let H = null;
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -32,8 +35,8 @@
   const ic = name => (ICONS[name] ? `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>` : H.icon(name));
   const today = () => M.localDay(new Date());
   function dayLabel(day) {
-    const [y, m, d] = String(day).split('-').map(Number);
-    return `${MON[m - 1]} ${d}${y !== new Date().getFullYear() ? `, ${y}` : ''}`;
+    const [y, m, d] = String(day).split('-').map(Number); // the year only where it is needed: next January is clear in December
+    return `${MON[m - 1]} ${d}${y !== new Date().getFullYear() && Math.abs(L.daysBetween(today(), day)) > 180 ? `, ${y}` : ''}`;
   }
 
   // ───────────────────────── state
@@ -84,7 +87,7 @@
   function ensurePage(id) {
     let page = P.pages.get(id);
     if (page) return page;
-    page = { id, status: 'loading', error: '', name: '', description: '', pstatus: 'active', targetDate: '', cover: null, coverPos: 50, coverImage: null, icon: '', blocks: [], tasks: [], milestones: [], events: [], images: {},
+    page = { id, status: 'loading', error: '', view: V.viewOf(id), name: '', description: '', pstatus: 'active', targetDate: '', cover: null, coverPos: 50, coverImage: null, icon: '', blocks: [], tasks: [], milestones: [], events: [], images: {},
       dirty: false, rev: 0, pending: null, saveError: '', timer: null, history: M.createHistory(), snap: '', burst: null };
     P.pages.set(id, page);
     loadPage(page);
@@ -104,7 +107,7 @@
       page.tasks = data.tasks; page.milestones = data.milestones; page.events = data.events;
       page.snap = snapshot(page); page.status = 'ready';
     } catch (error) { page.status = 'error'; page.error = error.message || 'This project could not be opened.'; }
-    if (P.pages.get(page.id) === page && P.tabs.active === page.id && inView()) paint();
+    if (P.pages.get(page.id) === page && P.tabs.active === page.id && inView()) opening(paint);
   }
   /* Every edit goes through here. `key` groups a run of typing into one undo step; null marks a structural change. */
   function change(page, key, apply) {
@@ -185,7 +188,7 @@
     const how = old && id ? { kind: tabOrder(id) >= tabOrder(old) ? 'next' : 'prev' }
       : id ? { kind: 'in', at: `.proj-card[data-id="${CSS.escape(id)}"]`, lead: { from: cardName(id), to: TITLE }, box: { from: cardArt(id), to: '.pj-cover' } }
         : { kind: 'out', at: `.proj-card[data-id="${CSS.escape(old)}"]`, lead: { from: TITLE, to: cardName(old) }, box: { from: '.pj-cover', to: cardArt(old) } };
-    window.PerflwMotion.change(() => { paint(); const panel = $('#main-panel'); if (panel) panel.scrollTop = 0; }, { ...how, parts: { page: '.pj-body' } });
+    window.PerflwMotion.change(() => { opening(paint); const panel = $('#main-panel'); if (panel) panel.scrollTop = 0; }, { ...how, parts: { page: '.pj-body' } });
   }
   function open(id, { focusTitle = false, from = null } = {}) {
     if (!projectOf(id)) { H.toast('That project is no longer available.', { error: true }); return; }
@@ -291,7 +294,8 @@
   }
   // The HTML parser drops one newline right after <textarea>, so every value is written with a leading one.
   const area = (attrs, value) => `<textarea rows="1" ${attrs}>\n${esc(value)}</textarea>`;
-  const textArea = (block, placeholder, extra = '', attrs = '', value = block.text) => area(`class="pj-text${extra ? ` ${extra}` : ''}" data-pj-text ${attrs} maxlength="${M.LIMITS.text}" placeholder="${esc(placeholder)}" aria-label="${esc((M.TYPE[block.type] || {}).label || 'Block')}"`, value);
+  /* A line of text with its formatting (rich-text.js). It grows by itself, so opening a page never measures it. */
+  const textLine = (block, placeholder, extra = '', attrs = '', rich = M.richOf(block)) => `<pj-line class="pj-text${extra ? ` ${extra}` : ''}" contenteditable="plaintext-only" role="textbox" aria-multiline="true" data-pj-text ${attrs} data-ph="${esc(placeholder)}" aria-label="${esc((M.TYPE[block.type] || {}).label || 'Block')}">${RT.inner(rich.text, rich.marks)}</pj-line>`;
   function linkedHtml(page, block) {
     const row = (kind, record, day, time, done) => `<div class="pj-lrow${done ? ' done' : ''}" data-ref="${esc(record.id)}">
       ${kind === 'schedule' ? `<span class="pj-lrow-ic">${H.icon('calendar')}</span>` : `<input type="checkbox" class="check" data-pj-done="${kind}" data-id="${esc(record.id)}" aria-label="Mark “${esc(record.title)}” done" ${done ? 'checked' : ''}>`}
@@ -340,32 +344,32 @@
   function contentHtml(page, block, numbers) {
     const data = block.data || {};
     switch (block.type) {
-      case 'paragraph': return textArea(block, "Type '/' for blocks");
-      case 'h1': return textArea(block, 'Heading 1');
-      case 'h2': return textArea(block, 'Heading 2');
-      case 'h3': return textArea(block, 'Heading 3');
+      case 'paragraph': return textLine(block, "Write, or type '/' for blocks and '@' for a link");
+      case 'h1': return textLine(block, 'Heading 1');
+      case 'h2': return textLine(block, 'Heading 2');
+      case 'h3': return textLine(block, 'Heading 3');
       case 'bullet': case 'numbered': case 'todo': {
-        const checks = M.checksOf(block); const start = numbers[block.id] || 1;
-        return `<div class="pj-items">${M.linesOf(block).map((line, i) => {
-          const lead = block.type === 'bullet' ? '<span class="pj-mark" aria-hidden="true">•</span>'
-            : block.type === 'numbered' ? `<span class="pj-mark num" aria-hidden="true">${start + i}.</span>`
-            : `<input type="checkbox" class="check pj-check" data-pj-check data-line="${i}" aria-label="Done" ${checks[i] ? 'checked' : ''}>`;
-          return `<div class="pj-item${block.type === 'todo' && checks[i] ? ' checked' : ''}" data-item="${i}">${lead}${textArea(block, block.type === 'todo' ? 'To-do' : 'List item', '', `data-line="${i}"`, line)}</div>`;
+        const items = M.itemsOf(block); const labels = block.type === 'numbered' ? M.itemLabels(items.map(item => item.level), numbers[block.id] || 1) : null;
+        return `<div class="pj-items">${items.map((item, i) => {
+          const lead = block.type === 'bullet' ? `<span class="pj-mark" aria-hidden="true">${'•◦▪'[item.level % 3]}</span>`
+            : labels ? `<span class="pj-mark num" aria-hidden="true">${labels[i]}</span>`
+            : `<input type="checkbox" class="check pj-check" data-pj-check data-line="${i}" aria-label="Done" ${item.checked ? 'checked' : ''}>`;
+          return `<div class="pj-item${block.type === 'todo' && item.checked ? ' checked' : ''}" data-item="${i}"${item.level ? ` data-level="${item.level}"` : ''}>${lead}${textLine(block, block.type === 'todo' ? 'To-do' : 'List item', '', `data-line="${i}"`, item)}</div>`;
         }).join('')}</div>`;
       }
       case 'toggle': return `<button class="pj-twist${data.open ? ' open' : ''}" type="button" data-pj="toggle-open" aria-expanded="${!!data.open}" aria-label="${data.open ? 'Collapse' : 'Expand'} details">${ic('twist')}</button>
-        <div class="pj-stack">${textArea(block, 'Toggle')}${data.open ? area(`class="pj-sub" data-pj-data="body" maxlength="${M.LIMITS.text}" placeholder="Details shown when open…" aria-label="Toggle details"`, data.body || '') : ''}</div>`;
-      case 'quote': return textArea(block, 'Quote');
-      case 'callout': return `<button class="pj-callout-icon" type="button" data-pj="callout-icon" aria-label="Change icon" title="Change icon">${esc(data.icon || M.CALLOUT_ICONS[0])}</button>${textArea(block, 'Callout')}`;
+        <div class="pj-stack">${textLine(block, 'Toggle')}${data.open ? area(`class="pj-sub" data-pj-data="body" maxlength="${M.LIMITS.text}" placeholder="Details shown when open…" aria-label="Toggle details"`, data.body || '') : ''}</div>`;
+      case 'quote': return textLine(block, 'Quote');
+      case 'callout': return `<button class="pj-callout-icon" type="button" data-pj="callout-icon" aria-label="Change icon" title="Change icon">${esc(data.icon || M.CALLOUT_ICONS[0])}</button>${textLine(block, 'Callout')}`;
       case 'divider': return '<hr class="pj-rule">';
       case 'code': return area(`class="pj-text pj-code" data-pj-text maxlength="${M.LIMITS.text}" placeholder="Code" aria-label="Code" spellcheck="false" autocapitalize="off"`, block.text);
       case 'bookmark': return `<div class="pj-card pj-bm"><span class="pj-bm-ic">${ic('link')}</span>
-        <div class="pj-stack">${textArea(block, 'Link title')}<input class="pj-url" type="url" data-pj-data="url" value="${esc(data.url || '')}" maxlength="2000" placeholder="https://…" aria-label="Link address" spellcheck="false"></div>
+        <div class="pj-stack">${textLine(block, 'Link title')}<input class="pj-url" type="url" data-pj-data="url" value="${esc(data.url || '')}" maxlength="2000" placeholder="https://…" aria-label="Link address" spellcheck="false"></div>
         <button class="btn btn-sm btn-ghost" type="button" data-pj="open-link" ${/^https?:\/\/\S+$/i.test(data.url || '') ? '' : 'disabled'}>Open</button></div>`;
       case 'image': {
         const src = data.imageName ? page.images[data.imageName] : null;
         if (!src) return `<button class="pj-card pj-pick" type="button" data-pj="pick-image">${ic('image')}<span>${data.imageName ? 'Image unavailable, choose another' : 'Choose an image'}</span></button>`;
-        return `<figure class="pj-figure"><img src="${esc(src)}" alt="${esc(block.text || 'Project image')}">${textArea(block, 'Add a caption…', 'pj-caption')}</figure>`;
+        return `<figure class="pj-figure"><img src="${esc(src)}" alt="${esc(block.text || 'Project image')}">${textLine(block, 'Add a caption…', 'pj-caption')}</figure>`;
       }
       case 'table': {
         const rows = Array.isArray(data.rows) && data.rows.length ? data.rows : [['']];
@@ -388,9 +392,21 @@
     </div>`;
   }
   function blocksHtml(page) {
-    if (!page.blocks.length) return '<button class="pj-ghost" type="button" data-pj="add-end">Type \'/\' for blocks</button>';
-    const numbers = M.numbering(page.blocks);
-    return page.blocks.map(block => blockHtml(page, block, numbers)).join('');
+    if (!page.blocks.length) return '<button class="pj-ghost" type="button" data-pj="add-end">Write something, or type \'/\' for lists, tables and more</button>';
+    const numbers = M.numbering(page.blocks); const html = page.blocks.map(block => blockHtml(page, block, numbers));
+    rest = P.opening && html.length > 1.5 * FIRST ? { id: page.id, html: html.splice(FIRST) } : null;
+    if (rest) requestAnimationFrame(() => requestAnimationFrame(() => writeRest()));
+    return html.join('');
+  }
+  /* A long page opens without a wait: more than a screen of it is written in the click, the rest in the frames after it. A key or
+     a press writes all of it first, so nobody ever works on half a page. */
+  const FIRST = 40; let rest = null;
+  function opening(work) { P.opening = true; try { work(); } finally { P.opening = false; } }
+  function writeRest(all = false) {
+    const box = $('.pj-blocks'); if (!rest || !box || P.tabs.active !== rest.id) { rest = null; return; }
+    const made = document.createElement('template'); made.innerHTML = rest.html.splice(0, all ? rest.html.length : FIRST).join(''); const list = [...made.content.children];
+    if (rest.html.length) requestAnimationFrame(() => writeRest()); else rest = null;
+    box.append(made.content); list.forEach(dress);
   }
   function pageHtml(page) {
     if (page.status === 'loading') return '<div class="pj-state" role="status"><span class="spinner" aria-hidden="true"></span><p>Opening project…</p></div>';
@@ -399,25 +415,30 @@
     const chips = [];
     if (!page.icon) chips.push(`<button class="pj-add-chip" type="button" data-pj="icon-open">${ic('smile')}Add icon</button>`);
     if (!cover) chips.push(`<button class="pj-add-chip" type="button" data-pj="cover-add">${ic('image')}Add cover</button>`);
-    return `<article class="pj-page${cover ? '' : ' no-cover'}" data-page="${esc(page.id)}">
+    return `<article class="pj-page${cover ? '' : ' no-cover'}" data-page="${esc(page.id)}" data-view="${page.view}">
       ${coverHtml(page, cover)}
       <div class="pj-column">
         <header class="pj-head">
           ${page.icon ? `<button class="pj-icon" type="button" data-pj="icon-open" aria-haspopup="dialog" aria-label="Change page icon" title="Change icon">${esc(page.icon)}</button>` : ''}
           ${chips.length ? `<div class="pj-add-row">${chips.join('')}</div>` : ''}
           ${area(`class="pj-title" data-pj-title maxlength="${M.LIMITS.name}" placeholder="Untitled" aria-label="Project title"`, page.name)}
-          <div class="pj-props">
-            <div class="pj-prop-row"><span class="pj-prop-label">Status</span><label class="pj-prop"><select data-pj-prop="pstatus" aria-label="Status">${STATUSES.map(([key, label]) => `<option value="${key}"${page.pstatus === key ? ' selected' : ''}>${label}</option>`).join('')}</select></label></div>
-            <div class="pj-prop-row"><span class="pj-prop-label">Deadline</span><label class="pj-prop"><input type="date" data-pj-prop="targetDate" value="${esc(page.targetDate)}" aria-label="Deadline"></label><span class="pj-deadline">${deadlineHtml(page)}</span></div>
-            <span class="pj-save" role="status" aria-live="polite"></span>
-          </div>
           ${area(`class="pj-desc" data-pj-desc maxlength="${M.LIMITS.description}" placeholder="Add a description…" aria-label="Project description"`, page.description)}
+          ${V.factsHtml(page)}
+          <span class="pj-save" role="status" aria-live="polite"></span>
         </header>
-        <div class="pj-blocks" role="list" aria-label="Page content">${blocksHtml(page)}</div>
-        <div class="pj-tail" data-pj="tail" aria-hidden="true"></div>
+        ${V.barHtml(page)}
+        <div class="pj-main">${mainHtml(page)}</div>
       </div>
-      ${todoHtml(page)}
+      ${page.view === 'page' ? todoHtml(page) : ''}
     </article>`;
+  }
+  /* What stands under the title: the written page, or the same project as a board or a timeline. */
+  const mainHtml = page => (page.view === 'page' ? `<div class="pj-blocks" role="list" tabindex="-1" aria-label="Page content">${blocksHtml(page)}</div>
+          ${PL.startHtml(page)}<div class="pj-tail" data-pj="tail" aria-hidden="true"></div>` : V.viewHtml(page));
+  function paintMain(page) {
+    const main = $('.pj-main'); if (!main || P.tabs.active !== page.id) return; closeMenu(); F.close();
+    const article = main.closest('.pj-page'); article.dataset.view = page.view; opening(() => { main.innerHTML = mainHtml(page); }); dress(main); V.mounted(page);
+    const old = $('.pj-todo', article); if (page.view !== 'page') { if (old) old.remove(); } else if (!old) { article.insertAdjacentHTML('beforeend', todoHtml(page)); dress($('.pj-todo')); alignTodo(); }
   }
   // ───────────────────────── To Do panel: the project's tasks as cards (same task rows as the Tasks block and Today)
   const todoKey = () => `perflw-project-todo:${P.user}`;
@@ -428,7 +449,7 @@
     const label = card.due === 'today' ? 'Today' : card.due === 'overdue' ? `Overdue, ${dayLabel(card.day)}` : dayLabel(card.day);
     return `<span class="pj-todo-due${card.due ? ` due-${card.due}` : ''}" title="Due ${esc(dayLabel(card.day))}">${H.icon('calendar')}${esc(label)}</span>`;
   }
-  function todoCardHtml(page, card) {
+  function todoCardHtml(page, card, extra = '') {
     const tf = name => `data-tf="${name}:${esc(card.id)}"`;
     if (page.todoEdit === card.id) {
       return `<li class="pj-todo-card editing" data-todo="${esc(card.id)}">
@@ -448,17 +469,17 @@
         </form>
       </li>`;
     }
-    const meta = [todoDue(card),
+    const meta = [`<span class="pj-prio p-${card.priority}">${esc(card.priorityLabel)}</span>`, todoDue(card),
+      !card.done && !card.schedules ? `<button class="pj-todo-plan" type="button" data-pj="plan-task" data-id="${esc(card.id)}" title="Find free time on Today" ${tf('plan')}>${H.icon('clock')}Plan</button>` : '',
       card.schedules ? `<span title="${card.schedules} linked schedule${card.schedules === 1 ? '' : 's'} on Today">${H.icon('clock')}${card.schedules}</span>` : '',
     ].filter(Boolean).join('');
-    return `<li class="pj-todo-card p-${card.priority}${card.done ? ' done' : ''}" data-todo="${esc(card.id)}">
-      <div class="pj-todo-top"><span class="pj-prio p-${card.priority}">${esc(card.priorityLabel)}</span></div>
+    return `<li class="pj-todo-card p-${card.priority}${card.done ? ' done' : ''}" data-todo="${esc(card.id)}"${extra}>
       <div class="pj-todo-row">
         <input type="checkbox" class="check" data-pj-done="task" data-id="${esc(card.id)}" aria-label="Mark “${esc(card.title)}” done" ${card.done ? 'checked' : ''} ${tf('done')}>
         <button class="pj-todo-name" type="button" data-pj="todo-edit" data-id="${esc(card.id)}" title="Edit task" ${tf('edit')}>${esc(card.title)}</button>
       </div>
       ${card.note ? `<button class="pj-todo-comment" type="button" data-pj="todo-edit" data-id="${esc(card.id)}" title="Edit comment" ${tf('comment')}>${ic('note')}<span>${esc(card.note)}</span></button>` : ''}
-      ${meta ? `<div class="pj-todo-meta">${meta}</div>` : ''}
+      <div class="pj-todo-meta">${meta}</div>
     </li>`;
   }
   function todoHtml(page) {
@@ -490,6 +511,7 @@
     todo.style.marginTop = beside ? `${Math.max(0, top(title) - top(column))}px` : '';
   }
   function paintTodo(page, focusKey = null) {
+    if (page.view === 'board') { V.paintBoard(page, focusKey); return; }
     const el = $('.pj-todo'); if (!el || P.tabs.active !== page.id || !inView()) return;
     const a = document.activeElement;
     const key = focusKey || (a && a.closest && a.closest('.pj-todo') && a.dataset.tf) || null;
@@ -515,7 +537,8 @@
     if (!title) { page.todoAdd = false; paintTodo(page, 'add'); return; }
     input.disabled = true;
     try {
-      await H.api(() => api.createTask(title, null, page.id));
+      const id = await H.api(() => api.createTask(title, null, page.id));
+      if (page.todoAdd === 'doing') await H.api(() => api.setTaskStage(id, 'doing'));
       await refreshLinked(page);
       paintTodo(page, 'new');
     } catch { input.disabled = false; input.focus(); }
@@ -553,7 +576,6 @@
     const art = cover.kind === 'image' ? `<img class="pj-cover-img" src="${esc(cover.src)}" alt="" draggable="false" data-pj-pos="${clampN(Number(page.coverPos) || 0, 0, 100)}">` : '';
     return `<div class="pj-cover ${cover.kind === 'image' ? 'photo' : `g-${esc(cover.name)}`}${repo ? ' repositioning' : ''}" role="img" aria-label="Page cover">${art}<div class="pj-cover-tools">${tools}</div></div>`;
   }
-  const deadlineHtml = page => (page.targetDate ? `<button class="pj-date" type="button" data-pj="open-cal" data-day="${page.targetDate}" data-ref="deadline:${esc(page.id)}">${H.icon('calendar')}Open this day</button>` : '');
   function innerHtml() {
     const id = P.tabs.active;
     return `<div class="pj-tabbar">${tabsHtml()}</div><div class="pj-body">${id ? pageHtml(ensurePage(id)) : overviewHtml()}</div>`;
@@ -574,12 +596,12 @@
     dress(root);
     const page = activePage();
     if (page) paintSave(page);
-    alignTodo();
+    alignTodo(); if (page && page.status === 'ready') V.mounted(page);
     const active = $('.pj-tabs .active', root); if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (P.pendingFocus === 'title') { const title = $('[data-pj-title]', root); if (title) { title.focus(); title.select(); P.pendingFocus = null; } }
   }
-  function paint() { const root = $('.pj-root'); if (!root) return; closeMenu(); closePop(); root.innerHTML = innerHtml(); P.shown = P.tabs.active; mount(); }
-  function paintBlocks(page) { const box = $('.pj-blocks'); if (!box || P.tabs.active !== page.id) return; box.innerHTML = blocksHtml(page); dress(box); }
+  function paint() { const root = $('.pj-root'); if (!root) return; closeMenu(); closePop(); F.close(); PL.close(); root.innerHTML = innerHtml(); P.shown = P.tabs.active; mount(); }
+  function paintBlocks(page) { const box = $('.pj-blocks'); if (!box || P.tabs.active !== page.id) return; box.innerHTML = blocksHtml(page); dress(box); PL.paintStart(page); F.repaint(); }
   function paintBlock(page, id) {
     const el = blockEl(id); const block = page.blocks.find(b => b.id === id);
     if (!el || !block) return;
@@ -590,9 +612,8 @@
     if (P.tabs.active !== page.id || !inView()) return;
     const focus = captureFocus();
     for (const block of page.blocks) if (types.includes(block.type)) paintBlock(page, block.id);
-    const deadline = $('.pj-deadline'); if (deadline) deadline.innerHTML = deadlineHtml(page);
     restoreFocus(focus);
-    paintTodo(page);
+    paintTodo(page); V.refresh(page);
   }
   function paintSave(page, saving = false) {
     const tab = $(`.pj-tab[data-tab="${CSS.escape(page.id)}"]`);
@@ -606,7 +627,7 @@
     el.innerHTML = state === 'saving' ? 'Saving…' : state === 'unsaved' ? 'Unsaved changes' : state === 'saved' ? 'Saved'
       : 'Not saved <button class="link-btn" type="button" data-pj="save-now">Retry</button>';
   }
-  const blockEl = id => $(`.pj-blocks [data-block="${CSS.escape(id)}"]`);
+  const blockEl = id => { const find = () => $(`.pj-blocks [data-block="${CSS.escape(id)}"]`); const el = find(); if (el || !rest) return el; writeRest(true); return find(); };
   function focusBlock(id, offset = null, atEnd = false, line = null) {
     const el = id ? blockEl(id) : null; if (!el) return;
     const fields = $$('[data-pj-text]', el);
@@ -734,14 +755,29 @@
     paintBlocks(page);
     if (focus) restoreFocus(focus); else focusBlock(id);
   }
-  function setType(page, index, type, text) {
-    let blocks = M.changeType(page.blocks, index, type);
-    if (text !== undefined) { blocks = blocks.slice(); blocks[index] = { ...blocks[index], text }; }
-    let focusId = blocks[index].id;
-    // A block with nothing to type in gets a paragraph after it, so writing can continue.
-    if (!M.isText(type) && index === blocks.length - 1) { const after = M.createBlock('paragraph'); blocks = M.insertAt(blocks, index + 1, after); focusId = after.id; }
-    else if (!M.isText(type)) focusId = blocks[index + 1].id;
-    structural(page, blocks, focusId, null, true);
+  function reorder(page, blocks) { if (blocks === page.blocks) return; change(page, null, () => { page.blocks = blocks; }); paintBlocks(page); }
+  function setType(page, index, type) { settleType(page, M.changeType(page.blocks, index, type), page.blocks[index].id); }
+  /* Shows blocks after one of them got a new type. A block with nothing to type in gets a paragraph after it, so writing can continue. */
+  function settleType(page, blocks, id, offset = null) {
+    const index = blocks.findIndex(b => b.id === id); let focusId = id;
+    if (!M.isText(blocks[index].type)) {
+      if (index === blocks.length - 1) blocks = [...blocks, M.createBlock('paragraph')];
+      focusId = blocks[index + 1].id;
+    }
+    structural(page, blocks, focusId, focusId === id ? offset : 0, focusId === id && offset === null);
+  }
+  /* A block chosen from the "/" menu. The typed word goes away; a line that is empty then becomes the block, otherwise the block
+     comes after it. `at` is where the word stands: { line (in a list), from, to }. */
+  function insertType(page, id, at, type) {
+    const index = indexOf(page, id); if (index < 0) return; const block = page.blocks[index]; const created = M.createBlock(type); const around = parts => [...page.blocks.slice(0, index), ...parts, ...page.blocks.slice(index + 1)];
+    if (at.line != null) {
+      const items = M.itemsOf(block); const rest = RT.splice(items[at.line], at.from, at.to); const alone = !rest.text.trim();
+      const kept = alone ? items.filter((_, i) => i !== at.line) : items.map((item, i) => (i === at.line ? { ...item, ...rest } : item)); const cut = alone ? at.line : kept.length; const above = kept.slice(0, cut); const below = kept.slice(cut);
+      settleType(page, around([...(above.length ? [M.withItems(block, above)] : []), created, ...(below.length ? [M.withItems(above.length ? M.createBlock(block.type) : block, below)] : [])]), created.id); return;
+    }
+    const rest = RT.splice(M.richOf(block), at.from, at.to); const start = rest.text.lastIndexOf('\n', at.from - 1) + 1; const end = rest.text.indexOf('\n', start); const line = rest.text.slice(start, end < 0 ? undefined : end);
+    if (line.trim()) { settleType(page, around([M.withRich(block, rest), created]), created.id); return; }
+    const turned = M.turnLine(around([M.withRich(block, rest)]), index, start, type); settleType(page, turned.blocks, turned.focus);
   }
 
   // ───────────────────────── menus (slash insert and block actions)
@@ -764,12 +800,13 @@
     el.innerHTML = menu.items.length ? menu.items.map((item, i) => {
       const head = item.section && item.section !== last ? `<div class="pj-menu-label">${esc(item.section)}</div>` : '';
       last = item.section || last;
-      return `${head}<button class="menu-item${i === menu.index ? ' active' : ''}${item.danger ? ' danger' : ''}" type="button" role="menuitem" tabindex="-1" data-menu="${i}"><span>${esc(item.label)}</span>${item.hint ? `<small>${esc(item.hint)}</small>` : ''}</button>`;
+      return `${head}<button class="menu-item${i === menu.index ? ' active' : ''}${item.danger ? ' danger' : ''}" type="button" role="menuitem" tabindex="-1" data-menu="${i}"${item.sign ? ` data-sign="${esc(item.sign)}"` : ''}><span>${esc(item.label)}</span>${item.hint ? `<small>${esc(item.hint)}</small>` : ''}</button>`;
     }).join('') : '<p class="pj-menu-empty">No matching blocks</p>';
     const active = $('.menu-item.active', el); if (active) active.scrollIntoView({ block: 'nearest' });
   }
+  /* Under its anchor, or above it when there is no room. A menu that follows typing stands at the caret. */
   function placeMenu(el, anchor) {
-    const rect = anchor.getBoundingClientRect();
+    const rect = (P.menu && P.menu.mode === 'slash' && anchor === document.activeElement && anchor.read && caretBox()) || anchor.getBoundingClientRect();
     const height = Math.min(el.offsetHeight, 320);
     const below = rect.bottom + 6 + height <= window.innerHeight - 8;
     el.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - el.offsetWidth - 8))}px`;
@@ -795,12 +832,30 @@
     placeMenu(el, anchor);
   }
   function typeItems(page, id, query, section) {
-    return M.searchTypes(query).map(t => ({ label: t.label, hint: t.hint, section, run: () => { const index = indexOf(page, id); if (index >= 0) setType(page, index, t.type, section ? undefined : ''); } }));
+    return M.searchTypes(query).map(t => ({ label: t.label, sign: t.sign, section, run: () => { const index = indexOf(page, id); if (index >= 0) setType(page, index, t.type); } }));
   }
-  function openSlash(page, id, field) {
-    const items = typeItems(page, id, field.value.slice(1), null);
-    if (P.menu && P.menu.mode === 'slash' && P.menu.blockId === id) { P.menu.items = items; P.menu.index = 0; P.menu.anchor = field; paintMenu(); return; }
-    openMenu({ mode: 'slash', blockId: id, items }, field);
+  /* The menus that follow what is typed: "/word" for blocks and "@name" for a link to a project or subject. */
+  function openTyped(blockId, items, field) {
+    if (P.menu && P.menu.mode === 'slash' && P.menu.blockId === blockId) { P.menu.items = items; P.menu.index = 0; P.menu.anchor = field; paintMenu(); placeMenu(menuEl(), field); return; }
+    openMenu({ mode: 'slash', blockId, items }, field);
+  }
+  const lineNo = field => (field.dataset.line == null ? null : Number(field.dataset.line));
+  function followTyping(page, id, field, text, caret) {
+    const before = text.slice(text.lastIndexOf('\n', caret - 1) + 1, caret); const slash = /(?:^|\s)\/([^\s/]*)$/.exec(before); const mention = !slash && /(?:^|\s)@([^\s@]*)$/.exec(before);
+    const at = m => ({ line: lineNo(field), from: caret - m[1].length - 1, to: caret });
+    if (slash) {
+      const query = slash[1].toLowerCase(); const items = M.searchTypes(query).map(t => ({ label: t.label, sign: t.sign, hint: t.typed || '', run: () => insertType(page, id, at(slash), t.type) }));
+      if (query && 'today date'.includes(query)) items.push({ label: 'Date of today', hint: dayLabel(today()), run: () => typeIn(page, id, at(slash), { text: `${dayLabel(today())} `, marks: [] }) });
+      openTyped(id, items, field); return;
+    }
+    const found = mention ? F.find(mention[1]) : [];
+    if (found.length) openTyped(id, found.map(x => ({ label: x.name, section: x.kind === 'Project' ? 'Projects' : 'Subjects', run: () => typeIn(page, id, at(mention), RT.join({ text: x.name, marks: [[0, x.name.length, 'a', x.href]] }, { text: ' ', marks: [] })) })), field);
+    else if (P.menu && P.menu.mode === 'slash') closeMenu();
+  }
+  /* Puts formatted text in the place of a typed word. */
+  function typeIn(page, id, at, rich) {
+    const holder = blockEl(id); const field = holder && $(`[data-pj-text]${at.line == null ? '' : `[data-line="${at.line}"]`}`, holder); if (!field || !field.read) return;
+    field.focus(); field.apply(RT.splice(field.read(), at.from, at.to, rich), at.from + rich.text.length);
   }
   function openBlockMenu(page, id, anchor) {
     const at = () => indexOf(page, id);
@@ -808,9 +863,15 @@
       { label: 'Duplicate', hint: 'Ctrl+D', run: () => { const i = at(); const blocks = M.duplicate(page.blocks, i); structural(page, blocks, blocks[i + 1].id, null, true); } },
       { label: 'Move up', hint: 'Alt+Shift+↑', run: () => { moveBlock(page, at(), at() - 1); focusBlock(id, null, true); } },
       { label: 'Move down', hint: 'Alt+Shift+↓', run: () => { moveBlock(page, at(), at() + 1); focusBlock(id, null, true); } },
+      { label: 'Copy as Markdown', run: () => copyMarkdown(page, [page.blocks[at()]]) },
       { label: 'Delete', danger: true, run: () => removeBlock(page, at()) },
       ...typeItems(page, id, '', 'Turn into')
     ] }, anchor);
+  }
+  const openTypes = (page, id, anchor) => openMenu({ mode: 'block', blockId: id, label: 'Turn into', items: typeItems(page, id, '', 'Turn into').filter((_, i) => M.isText(M.BLOCK_TYPES[i].type)) }, anchor);
+  async function copyMarkdown(page, blocks, title = false) {
+    const text = (title ? `# ${nameOf(page.id)}\n\n${page.description.trim() ? `${page.description.trim()}\n\n` : ''}` : '') + window.PerflwProjectMarkdown.toMarkdown(blocks, page);
+    try { await H.api(() => window.chatData.copyText(text)); H.toast('Copied as Markdown.'); } catch { /* toast shown */ }
   }
   function chooseMenu(index) {
     const menu = P.menu; if (!menu) return;
@@ -885,16 +946,19 @@
       const pg = activePage(); const at = pg ? indexOf(pg, lowerEdge.dataset.block) : -1;
       if (pg && at >= 0) { insertAfter(pg, at); return; }
     }
+    const link = event.target.closest('.pj-blocks pj-line a[href]');
+    if (link) { event.preventDefault(); if (getSelection().isCollapsed) F.openPlace(link.getAttribute('href')); return; }
     const el = event.target.closest('[data-pj]');
-    if (!el || !(el.closest('.pj-root') || el.closest('#pj-pop'))) return;
+    if (!el || !(el.closest('.pj-root') || el.closest('#pj-pop') || el.closest('#pj-plan'))) return;
     const page = activePage();
     const holder = el.closest('[data-block]');
     const id = holder ? holder.dataset.block : null;
     const index = page && id ? indexOf(page, id) : -1;
     const block = index >= 0 ? page.blocks[index] : null;
+    if (page && page.status === 'ready' && (V.click(el, page) || PL.click(el, page))) return;
     switch (el.dataset.pj) {
       case 'todo-menu': if (page && page.status === 'ready') openTodoMenu(page, el); break;
-      case 'todo-add': if (page) { page.todoAdd = true; page.todoEdit = null; paintTodo(page, 'new'); } break;
+      case 'todo-add': if (page) { page.todoAdd = el.dataset.stage || true; page.todoEdit = null; paintTodo(page, 'new'); } break;
       case 'todo-edit': if (page) { page.todoEdit = el.dataset.id; page.todoAdd = false; paintTodo(page, `${el.matches('.pj-todo-comment') ? 'notes' : 'title'}:${el.dataset.id}`); } break;
       case 'todo-cancel': if (page) { page.todoEdit = null; paintTodo(page, `edit:${el.dataset.id}`); } break;
       case 'todo-del': if (page) { const tid = el.dataset.id; await deleteLinked(page, 'task', tid); if (!page.tasks.some(t => t.id === tid)) { page.todoEdit = null; paintTodo(page, 'add'); } } break;
@@ -924,7 +988,7 @@
         else insertAfter(page, page.blocks.length - 1);
         break;
       }
-      case 'block-add': if (block) { const created = insertAfter(page, index, 'paragraph', '/'); const field = $('[data-pj-text]', blockEl(created.id)); if (field) openSlash(page, created.id, field); } break;
+      case 'block-add': if (block) { const created = insertAfter(page, index, 'paragraph', '/'); const field = $('[data-pj-text]', blockEl(created.id)); if (field) followTyping(page, created.id, field, '/', 1); } break;
       case 'block-menu': if (block) openBlockMenu(page, id, el); break;
       case 'toggle-open': if (block) { change(page, null, () => { block.data = { ...block.data, open: !block.data.open }; }); paintBlock(page, id); focusBlock(id, null, true); } break;
       case 'callout-icon': if (block) {
@@ -960,6 +1024,24 @@
       default: break;
     }
   }
+  /* Typing in the text of a block, or in one item of a list. */
+  function onText(event, page, index, block, t) {
+    const { id } = block; const line = lineNo(t); let rich = t.read ? t.read() : { text: t.value, marks: [] };
+    if (rich.text.length > M.LIMITS.text) { rich = RT.part(rich, 0, M.LIMITS.text); if (t.load) { t.load(rich); t.setSelectionRange(rich.text.length); } }
+    const write = value => Object.assign(block, line === null ? M.withRich(block, value) : M.withItems(block, M.itemsOf(block).map((item, i) => (i === line ? { ...item, text: value.text.replace(/\n/g, ' '), marks: value.marks } : item))));
+    const kind = event.inputType || ''; const format = kind.startsWith('format');
+    change(page, format || kind === 'insertFromPaste' || kind === 'deleteByCut' ? null : `${id}:text`, () => write(rich)); // a format, a paste and a cut are undone on their own
+    if (!t.read) { fit(t); return; } if (format) return;
+    PL.sync(page);
+    const typed = !event.inputType || event.inputType.startsWith('insert'); const caret = t.selectionStart;
+    if (typed && event.inputType !== 'insertFromPaste') {
+      const start = rich.text.lastIndexOf('\n', caret - 1) + 1; const end = rich.text.indexOf('\n', start); const text = rich.text.slice(start, end < 0 ? undefined : end); const hit = block.type === 'paragraph' ? M.shortcut(text) : null; const drop = hit ? text.length - hit.text.length : 0;
+      if (hit && (!event.inputType || caret - start === drop)) { closeMenu(); const turned = M.turnLine(page.blocks, index, caret, hit.type, drop); settleType(page, turned.blocks, turned.focus, 0); return; }
+      const auto = RT.autoformat(rich, caret); // **bold** becomes bold; Ctrl+Z brings the typed signs back
+      if (auto) { t.load(auto); t.setSelectionRange(auto.caret); if (auto.closed) t.pending = []; change(page, null, () => write(auto)); return; }
+    }
+    followTyping(page, id, t, rich.text, caret);
+  }
   function onInput(event) {
     const t = event.target;
     if (!t.closest || !t.closest('.pj-root')) return;
@@ -975,21 +1057,7 @@
     const holder = t.closest('[data-block]'); if (!holder) return;
     const id = holder.dataset.block; const index = indexOf(page, id); if (index < 0) return;
     const block = page.blocks[index];
-    if (t.matches('[data-pj-text]') && t.dataset.line != null) {
-      change(page, `${id}:text`, () => { block.text = $$('[data-pj-text]', holder).map(f => f.value.replace(/\n/g, ' ')).join('\n'); });
-      fit(t);
-      return;
-    }
-    if (t.matches('[data-pj-text]')) {
-      change(page, `${id}:text`, () => { block.text = t.value; });
-      fit(t);
-      const typed = !event.inputType || event.inputType.startsWith('insert');
-      const hit = typed && block.type === 'paragraph' ? M.shortcut(t.value) : null;
-      if (hit) { closeMenu(); setType(page, index, hit.type, hit.text); if (M.isText(hit.type)) focusBlock(id, 0); return; }
-      if (block.type !== 'code' && /^\/[^\s/]*$/.test(t.value)) openSlash(page, id, t);
-      else if (P.menu && P.menu.mode === 'slash') closeMenu();
-      return;
-    }
+    if (t.matches('[data-pj-text]')) { onText(event, page, index, block, t); return; }
     if (t.matches('[data-pj-cell]')) {
       const r = Number(t.dataset.r), c = Number(t.dataset.c);
       change(page, `${id}:cell:${r}:${c}`, () => { const rows = block.data.rows.map(row => row.slice()); rows[r][c] = t.value; block.data = { ...block.data, rows }; });
@@ -1011,7 +1079,7 @@
       const key = t.dataset.pjProp;
       change(page, null, () => { page[key] = t.value; });
       page.metaChanged = true;
-      paintLinked(page, ['related']);
+      paintLinked(page, ['related']); PL.paintStart(page);
       return;
     }
     if (t.matches('[data-pj-check]')) {
@@ -1044,19 +1112,32 @@
     else if (form.dataset.pjform === 'todo-edit') submitTodoEdit(page, form);
     else submitLinked(page, form);
   }
+  /* The caret in the first (-1) or last (1) visible line of a text. */
+  function caretBox() { const s = getSelection(); if (!s.rangeCount) return null; const r = s.getRangeAt(0).cloneRange(); r.collapse(false); return r.getClientRects()[0] || null; }
+  function onEdge(field, direction) {
+    const text = field.value; const at = direction < 0 ? field.selectionStart : field.selectionEnd; if (direction < 0 ? text.slice(0, at).includes('\n') : text.slice(at).includes('\n')) return false;
+    const box = caretBox(); if (!box) return true; const area = field.getBoundingClientRect(); const near = parseFloat(getComputedStyle(field).lineHeight) * 0.75 || 16;
+    return direction < 0 ? box.top - area.top < near : area.bottom - box.bottom < near;
+  }
+  /* Up and down go from block to block like in one long text: the caret keeps its place from the left. */
   function edgeMove(event, page, index, field, direction) {
     const before = field.selectionStart;
     if (field.selectionEnd !== before) return;
     const fields = field.dataset.line != null ? $$('[data-pj-text]', field.closest('[data-block]')) : [];
-    const sibling = fields[fields.indexOf(field) + direction] || null;
+    const sibling = fields[fields.indexOf(field) + direction] || null; const from = field.read ? caretBox() : null;
+    const keep = target => {
+      if (!from || !target || !target.read || !target.value) return; const area = target.getBoundingClientRect(); const half = parseFloat(getComputedStyle(target).lineHeight) / 2 || 12;
+      const spot = document.caretPositionFromPoint(clampN(from.left, area.left + 1, area.right - 1), direction < 0 ? area.bottom - half : area.top + half); if (spot && target.contains(spot.offsetNode)) getSelection().collapse(spot.offsetNode, spot.offset);
+    };
     const leave = () => {
-      if (sibling) { sibling.focus(); const at = direction < 0 ? sibling.value.length : 0; sibling.setSelectionRange(at, at); return; }
+      if (sibling) { sibling.focus(); const at = direction < 0 ? sibling.value.length : 0; sibling.setSelectionRange(at, at); sibling.scrollIntoView({ block: 'nearest' }); keep(sibling); return; }
       const target = page.blocks[index + direction];
-      if (target) focusBlock(target.id, null, direction < 0);
+      if (target) { focusBlock(target.id, null, direction < 0); keep(document.activeElement); }
       else if (direction < 0) { const title = $('[data-pj-title]'); if (title) { title.focus(); title.setSelectionRange(title.value.length, title.value.length); } }
     };
+    if (field.read) { if (onEdge(field, direction)) { event.preventDefault(); leave(); } return; }
     if (direction < 0 ? before === 0 : before === field.value.length) { event.preventDefault(); leave(); return; }
-    // Still on the first or last visual line when the caret did not move.
+    // A text field (code): still on the first or last visual line when the caret did not move.
     requestAnimationFrame(() => { if (document.activeElement === field && field.selectionStart === before && field.selectionEnd === before) leave(); });
   }
   function onKey(event) {
@@ -1064,7 +1145,8 @@
     if (event.key === 'Escape' && P.pop) { event.preventDefault(); event.stopPropagation(); closePop(true); return; }
     if (event.key === 'Escape' && P.repo) { event.preventDefault(); event.stopPropagation(); endRepo(false); return; }
     const t = event.target;
-    if (!t.closest || !t.closest('.pj-root')) return;
+    const lost = t === document.body && inView(); // nothing has the focus, for example after an undo that began on a button
+    if (!t.closest || !(lost || t.closest('.pj-root'))) return;
     const key = event.key; const mod = event.ctrlKey || event.metaKey;
     if (t.closest('.pj-tabs') && (key === 'ArrowLeft' || key === 'ArrowRight')) {
       const tabs = $$('.pj-tabs [role="tab"]'); const at = tabs.indexOf(t.closest('[role="tab"]'));
@@ -1075,7 +1157,9 @@
     const page = activePage(); if (!page || page.status !== 'ready') return;
     const lower = key.length === 1 ? key.toLowerCase() : key;
     if (mod && !event.altKey && lower === 's') { event.preventDefault(); save(page); return; }
-    if (t.closest('.pj-todo')) {
+    if (lost && !(mod && (lower === 'z' || lower === 'y'))) return;
+    if (V.key(event, page)) return;
+    if (t.closest('.pj-todo, .pj-board')) {
       if (key === 'Escape' && t.closest('[data-pjform="todo-new"]')) { event.preventDefault(); event.stopPropagation(); page.todoAdd = false; paintTodo(page, 'add'); }
       else if (key === 'Escape' && t.closest('[data-pjform="todo-edit"]')) { event.preventDefault(); event.stopPropagation(); const tid = page.todoEdit; page.todoEdit = null; paintTodo(page, `edit:${tid}`); }
       return;
@@ -1092,6 +1176,7 @@
       } else if (last && key === 'ArrowUp' && t.selectionStart === 0 && t.selectionEnd === 0) { event.preventDefault(); const title = $('[data-pj-title]'); if (title) title.focus(); }
       return;
     }
+    if (F.key(event, page)) return;
     const holder = t.closest('[data-block]'); if (!holder) return;
     const id = holder.dataset.block; const index = indexOf(page, id); if (index < 0) return;
     const block = page.blocks[index];
@@ -1110,6 +1195,10 @@
     const start = t.selectionStart, end = t.selectionEnd;
     if (key === 'Enter' && !event.shiftKey && !mod) {
       // Text, quotes and callouts keep typing in the same group: Enter is a new line. Lists add an item to their group.
+      // An empty last line ends a quote or a callout.
+      if (['quote', 'callout'].includes(block.type) && start === t.value.length && t.value.endsWith('\n')) {
+        event.preventDefault(); const after = M.createBlock(); const blocks = page.blocks.slice(); blocks.splice(index, 1, M.withRich(block, RT.part(t.read(), 0, start - 1)), after); structural(page, blocks, after.id, 0); return;
+      }
       if (['code', 'paragraph', 'quote', 'callout'].includes(block.type)) return;
       event.preventDefault();
       if (t.dataset.line != null) {
@@ -1130,7 +1219,10 @@
       if (result.blocks === page.blocks && result.focus === id) return;
       event.preventDefault();
       if (result.blocks === page.blocks) focusBlock(result.focus, result.offset);
-      else structural(page, result.blocks, result.focus, result.offset);
+      else structural(page, result.blocks, result.focus, result.offset, false, result.line);
+    } else if (key === 'Tab' && !mod && !event.altKey && M.isList(block.type)) {
+      event.preventDefault(); const line = Number(t.dataset.line); const blocks = M.listLevel(page.blocks, index, line, event.shiftKey ? -1 : 1);
+      if (blocks !== page.blocks) structural(page, blocks, id, start, false, line);
     } else if (key === 'ArrowUp' && !event.shiftKey && !mod && !event.altKey) edgeMove(event, page, index, t, -1);
     else if (key === 'ArrowDown' && !event.shiftKey && !mod && !event.altKey) edgeMove(event, page, index, t, 1);
     else if (key === 'Tab' && !event.shiftKey && block.type === 'code') { event.preventDefault(); t.setRangeText('  ', start, end, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); }
@@ -1140,12 +1232,12 @@
     document.addEventListener('dragstart', event => {
       const handle = event.target.closest && event.target.closest('.pj-handle'); if (!handle) return;
       const holder = handle.closest('[data-block]');
-      closeMenu();
-      P.drag = holder.dataset.block;
+      closeMenu(); const chosen = F.picked();
+      P.drag = holder.dataset.block; P.dragged = chosen.includes(P.drag) ? chosen : [P.drag];
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('text/plain', '');
       event.dataTransfer.setDragImage(holder, 12, 12);
-      holder.classList.add('dragging');
+      for (const id of P.dragged) blockEl(id).classList.add('dragging');
     });
     document.addEventListener('dragover', event => {
       if (!P.drag) return;
@@ -1161,11 +1253,9 @@
       const page = activePage(); const dragged = P.drag; P.drag = null;
       if (holder && page) {
         event.preventDefault();
-        const from = indexOf(page, dragged); let to = indexOf(page, holder.dataset.block);
-        if (holder.classList.contains('drop-after')) to++;
-        if (from < to) to--;
-        clearDrop();
-        if (from >= 0 && to >= 0 && from !== to) { change(page, null, () => { page.blocks = M.move(page.blocks, from, to); }); paintBlocks(page); focusBlock(dragged, null, true); }
+        const to = indexOf(page, holder.dataset.block) + (holder.classList.contains('drop-after') ? 1 : 0); clearDrop();
+        const next = to < 0 ? page.blocks : M.moveAll(page.blocks, P.dragged, to);
+        if (next !== page.blocks) { reorder(page, next); if (P.dragged.length === 1) focusBlock(dragged, null, true); }
       } else clearDrop();
     });
     document.addEventListener('dragend', () => { P.drag = null; clearDrop(); });
@@ -1177,6 +1267,10 @@
       if (bar && scroller && scroller.nodeType === 1 && scroller.contains(bar)) bar.classList.toggle('scrolled', scroller.scrollTop > 24);
     }, true);
     H = helpers;
+    const tools = { H, api, ic, page: activePage, projects: () => P.list, events: () => P.linked.events, menu: () => P.menu, indexOf, blockEl, focusBlock, structural, reorder, change, onEdge, open, flush, fit: dress, openMenu, closeMenu, refreshLinked, paintMain, paintTodo, dayLabel, today, todoCardHtml, copyMarkdown, deleteProject, projectOf, repaint: () => { const focus = captureFocus(); paint(); restoreFocus(focus); },
+      openTypes: (id, anchor) => { const page = activePage(); if (page) openTypes(page, id, anchor); } };
+    for (const kind of ['keydown', 'pointerdown', 'click', 'paste']) document.addEventListener(kind, () => { if (rest) writeRest(true); }, true); // before every other listener
+    F.init(tools); V.init(tools); PL.init(tools);
     document.addEventListener('click', onClick);
     document.addEventListener('input', onInput);
     document.addEventListener('change', onChange);

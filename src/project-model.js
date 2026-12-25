@@ -4,31 +4,31 @@
    and by the tests (require), so the editor and the tests share one set of rules.
    A new block type is one entry in BLOCK_TYPES plus one renderer in projects.js. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.PerflwProjectModel = factory();
-})(globalThis, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./rich-text'));
+  else root.PerflwProjectModel = factory(root.PerflwRichText);
+})(globalThis, function (RT) {
 
-// text: the block has an editable text line. next: the type Enter continues with (default: paragraph).
+// text: the block has an editable text line. sign: its mark in menus. typed: what makes it at the start of a line. next: the type Enter continues with (default: paragraph).
 const BLOCK_TYPES = Object.freeze([
-  { type: 'paragraph', label: 'Text', hint: 'Plain paragraph', keys: 'text paragraph plain', text: true },
-  { type: 'h1', label: 'Heading 1', hint: 'Large section heading', keys: 'heading h1 title #', text: true },
-  { type: 'h2', label: 'Heading 2', hint: 'Medium section heading', keys: 'heading h2 subtitle ##', text: true },
-  { type: 'h3', label: 'Heading 3', hint: 'Small section heading', keys: 'heading h3 ###', text: true },
-  { type: 'bullet', label: 'Bulleted list', hint: 'Simple bullet point', keys: 'bullet list unordered -', text: true, next: 'bullet' },
-  { type: 'numbered', label: 'Numbered list', hint: 'List with numbers', keys: 'numbered list ordered 1.', text: true, next: 'numbered' },
-  { type: 'todo', label: 'To-do list', hint: 'Checkbox item', keys: 'todo to-do checkbox check []', text: true, next: 'todo' },
-  { type: 'toggle', label: 'Toggle', hint: 'Collapsible details', keys: 'toggle collapse details', text: true },
-  { type: 'quote', label: 'Quote', hint: 'Quoted text', keys: 'quote citation >', text: true },
-  { type: 'callout', label: 'Callout', hint: 'Highlighted note', keys: 'callout note info tip', text: true },
-  { type: 'divider', label: 'Divider', hint: 'Horizontal line', keys: 'divider line separator ---' },
-  { type: 'code', label: 'Code', hint: 'Monospaced code block', keys: 'code snippet ```', text: true },
-  { type: 'bookmark', label: 'Link', hint: 'Web link with a title', keys: 'link bookmark url web', text: true },
-  { type: 'image', label: 'Image', hint: 'Picture from this computer', keys: 'image picture photo', text: true },
-  { type: 'table', label: 'Table', hint: 'Simple rows and columns', keys: 'table grid rows columns' },
-  { type: 'schedule', label: 'Schedule', hint: 'Dated schedules for this project', keys: 'schedule calendar event date' },
-  { type: 'tasks', label: 'Task list', hint: 'Tasks linked to this project', keys: 'tasks task list work' },
-  { type: 'milestones', label: 'Milestones', hint: 'Milestones linked to this project', keys: 'milestone milestones goal' },
-  { type: 'related', label: 'Project data', hint: 'Status, deadline and progress', keys: 'related project data summary progress deadline' }
+  { type: 'paragraph', sign: 'Aa', label: 'Text', hint: 'Plain paragraph', keys: 'text paragraph plain', text: true },
+  { type: 'h1', sign: 'H1', typed: '#', label: 'Heading 1', hint: 'Large section heading', keys: 'heading h1 title #', text: true },
+  { type: 'h2', sign: 'H2', typed: '##', label: 'Heading 2', hint: 'Medium section heading', keys: 'heading h2 subtitle ##', text: true },
+  { type: 'h3', sign: 'H3', typed: '###', label: 'Heading 3', hint: 'Small section heading', keys: 'heading h3 ###', text: true },
+  { type: 'bullet', sign: '•', typed: '-', label: 'Bulleted list', hint: 'Simple bullet point', keys: 'bullet list unordered -', text: true, next: 'bullet' },
+  { type: 'numbered', sign: '1.', typed: '1.', label: 'Numbered list', hint: 'List with numbers', keys: 'numbered list ordered 1.', text: true, next: 'numbered' },
+  { type: 'todo', sign: '☑', typed: '[]', label: 'To-do list', hint: 'Checkbox item', keys: 'todo to-do checkbox check []', text: true, next: 'todo' },
+  { type: 'toggle', sign: '▸', label: 'Toggle', hint: 'Collapsible details', keys: 'toggle collapse details', text: true },
+  { type: 'quote', sign: '❝', typed: '>', label: 'Quote', hint: 'Quoted text', keys: 'quote citation >', text: true },
+  { type: 'callout', sign: '!', label: 'Callout', hint: 'Highlighted note', keys: 'callout note info tip', text: true },
+  { type: 'divider', sign: '―', typed: '---', label: 'Divider', hint: 'Horizontal line', keys: 'divider line separator ---' },
+  { type: 'code', sign: '{ }', typed: '```', label: 'Code', hint: 'Monospaced code block', keys: 'code snippet ```', text: true },
+  { type: 'bookmark', sign: '↗', label: 'Link', hint: 'Web link with a title', keys: 'link bookmark url web', text: true },
+  { type: 'image', sign: '▣', label: 'Image', hint: 'Picture from this computer', keys: 'image picture photo', text: true },
+  { type: 'table', sign: '▦', label: 'Table', hint: 'Simple rows and columns', keys: 'table grid rows columns' },
+  { type: 'schedule', sign: '◷', label: 'Schedule', hint: 'Dated schedules for this project', keys: 'schedule calendar event date' },
+  { type: 'tasks', sign: '✓', label: 'Task list', hint: 'Tasks linked to this project', keys: 'tasks task list work' },
+  { type: 'milestones', sign: '◆', label: 'Milestones', hint: 'Milestones linked to this project', keys: 'milestone milestones goal' },
+  { type: 'related', sign: '◔', label: 'Project data', hint: 'Status, deadline and progress', keys: 'related project data summary progress deadline' }
 ]);
 const TYPE = Object.freeze(Object.fromEntries(BLOCK_TYPES.map(t => [t.type, t])));
 const LIMITS = Object.freeze({ blocks: 2000, text: 20000, data: 100000, name: 180, description: 2000, tabs: 12, recent: 8, history: 100 });
@@ -62,9 +62,18 @@ function cleanBlocks(list) {
     const id = typeof raw.id === 'string' && raw.id && !seen.has(raw.id) ? raw.id : newId();
     seen.add(id);
     const data = raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data) ? raw.data : {};
-    out.push({ id, type: raw.type, text: typeof raw.text === 'string' ? raw.text : '', data: { ...defaultData(raw.type), ...data } });
+    const block = { id, type: raw.type, text: typeof raw.text === 'string' ? raw.text : '', data: { ...defaultData(raw.type), ...data } };
+    if ('marks' in block.data) { block.data.marks = RT.clean(block.data.marks, block.text.length); if (!block.data.marks.length) delete block.data.marks; }
+    out.push(block);
   }
   return out;
+}
+/* The formatting of a block's text (rich-text.js) sits beside it in data.marks, and only when there is some. */
+const richOf = block => ({ text: String((block && block.text) || ''), marks: (block && block.data && block.data.marks) || [] });
+function withRich(block, rich) {
+  const { marks, ...data } = block.data || {};
+  if (rich.marks && rich.marks.length && block.type !== 'code') data.marks = rich.marks;
+  return { ...block, text: rich.text, data };
 }
 
 // ── edit operations: each returns a new array and never mutates its input
@@ -87,6 +96,8 @@ function changeType(blocks, index, type) {
   if (!block || block.type === type) return blocks;
   const data = defaultData(type);
   if (type === 'bookmark' && /^https?:\/\/\S+$/i.test(block.text.trim())) data.url = block.text.trim();
+  if (isText(type) && type !== 'code' && block.data && block.data.marks) data.marks = block.data.marks;
+  if (isList(type) && isList(block.type) && block.data.levels) data.levels = block.data.levels;
   const next = blocks.slice();
   next[index] = { ...block, type, data };
   return next;
@@ -102,11 +113,10 @@ function split(blocks, index, start, end = start) {
   if (!block) return { blocks, focus: null, offset: 0 };
   const meta = TYPE[block.type] || {};
   if (meta.next && !block.text) return { blocks: changeType(blocks, index, 'paragraph'), focus: block.id, offset: 0 };
-  const head = block.text.slice(0, start);
-  const tail = block.text.slice(end);
-  const created = createBlock(meta.next || 'paragraph', tail);
+  const rich = richOf(block);
+  const created = withRich(createBlock(meta.next || 'paragraph'), RT.part(rich, end));
   const next = blocks.slice();
-  next[index] = { ...block, text: head };
+  next[index] = withRich(block, RT.part(rich, 0, start));
   return { blocks: insertAt(next, index + 1, created), focus: created.id, offset: 0 };
 }
 /* Backspace at the start of a block: formatting is removed first, then the text joins the block above. */
@@ -123,8 +133,9 @@ function mergeBack(blocks, index) {
   const joinable = isText(previous.type) && !['image', 'bookmark'].includes(previous.type);
   if (joinable) {
     const next = blocks.slice();
-    next[index - 1] = { ...previous, text: previous.text + block.text };
-    return { blocks: removeAt(next, index), focus: previous.id, offset: previous.text.length };
+    next[index - 1] = withRich(previous, RT.join(richOf(previous), richOf(block)));
+    const line = isList(previous.type) ? linesOf(previous).length - 1 : null;
+    return { blocks: removeAt(next, index), focus: previous.id, offset: line === null ? previous.text.length : linesOf(previous)[line].length, line };
   }
   if (!block.text) return { blocks: removeAt(blocks, index), focus: previous.id, offset: previous.text.length };
   return { blocks, focus: previous.id, offset: previous.text.length };
@@ -133,11 +144,11 @@ function mergeBack(blocks, index) {
 function shortcut(text) {
   if (text === '---') return { type: 'divider', text: '' };
   if (text === '```') return { type: 'code', text: '' };
-  const match = /^(#{1,3}|-|\*|1\.|\[\s?\]|>|")\s/.exec(text);
+  const match = /^(#{1,3}|[-*+]|\d{1,3}[.)]|\[\s?\]|>|")\s/.exec(text);
   if (!match) return null;
   const mark = match[1];
-  const type = mark === '#' ? 'h1' : mark === '##' ? 'h2' : mark === '###' ? 'h3' : mark === '-' || mark === '*' ? 'bullet'
-    : mark === '1.' ? 'numbered' : mark === '>' || mark === '"' ? 'quote' : 'todo';
+  const type = mark === '#' ? 'h1' : mark === '##' ? 'h2' : mark === '###' ? 'h3' : '-*+'.includes(mark) ? 'bullet'
+    : /^\d/.test(mark) ? 'numbered' : mark === '>' || mark === '"' ? 'quote' : 'todo';
   return { type, text: text.slice(match[0].length) };
 }
 function searchTypes(query) {
@@ -152,49 +163,104 @@ function checksOf(block) {
   const n = linesOf(block).length; const c = block.data && block.data.checks;
   return Array.from({ length: n }, (_, i) => Array.isArray(c) ? !!c[i] : (i === 0 && !!(block.data && block.data.checked)));
 }
-const withChecks = (block, checks) => (block.type === 'todo' ? { ...block.data, checks, checked: !!checks[0] } : block.data);
-/* Enter inside a list group: a new item in the same group. Enter on an empty last item leaves the group
-   (a plain paragraph below, which is a new group). */
+/* The items of a list with everything they carry: { text, marks, checked, level }. Level 0 is the outer list. */
+const MAX_LEVEL = 4;
+function itemsOf(block) {
+  const { marks } = richOf(block); const checks = checksOf(block); const levels = (block.data && block.data.levels) || []; let at = 0;
+  return linesOf(block).map((text, i) => {
+    const item = { text, marks: marks.length ? RT.slice(marks, at, at + text.length) : [], checked: checks[i], level: Math.max(0, Math.min(MAX_LEVEL, Number(levels[i]) || 0)) };
+    at += text.length + 1; return item;
+  });
+}
+function withItems(block, items) {
+  const parts = items.flatMap((item, i) => (i ? [{ text: '\n', marks: [] }, item] : [item]));
+  const next = withRich(block, RT.join(...parts));
+  // An item is at most one level deeper than the item above it.
+  const levels = []; for (const item of items) levels.push(Math.min(item.level || 0, levels.length ? levels[levels.length - 1] + 1 : 0));
+  delete next.data.levels; if (levels.some(Boolean)) next.data.levels = levels;
+  if (block.type === 'todo') { next.data.checks = items.map(item => !!item.checked); next.data.checked = next.data.checks[0]; }
+  return next;
+}
+const replaceAt = (blocks, index, ...items) => [...blocks.slice(0, index), ...items, ...blocks.slice(index + 1)];
+/* Enter inside a list group: a new item in the same group. Enter on an empty item goes one level out, and from the outer
+   level it leaves the group (a plain paragraph, which is a new group). */
 function listEnter(blocks, index, line, start, end = start) {
   const block = blocks[index];
   if (!block || !isList(block.type)) return { blocks, focus: null, line: 0, offset: 0 };
-  const lines = linesOf(block); const checks = checksOf(block);
-  const at = Math.max(0, Math.min(lines.length - 1, line));
-  if (!lines[at] && at === lines.length - 1) {
-    if (lines.length === 1) return { blocks: changeType(blocks, index, 'paragraph'), focus: block.id, line: 0, offset: 0 };
-    const next = blocks.slice();
-    next[index] = { ...block, text: lines.slice(0, -1).join('\n'), data: withChecks(block, checks.slice(0, -1)) };
-    const after = createBlock('paragraph');
-    return { blocks: insertAt(next, index + 1, after), focus: after.id, line: 0, offset: 0 };
+  const items = itemsOf(block); const at = Math.max(0, Math.min(items.length - 1, line)); const item = items[at];
+  if (!item.text) {
+    if (item.level) return { blocks: listLevel(blocks, index, at, -1), focus: block.id, line: at, offset: 0 };
+    if (items.length === 1) return { blocks: changeType(blocks, index, 'paragraph'), focus: block.id, line: 0, offset: 0 };
+    const after = createBlock('paragraph'); const above = items.slice(0, at); const below = items.slice(at + 1);
+    const parts = [...(above.length ? [withItems(block, above)] : []), after, ...(below.length ? [withItems(above.length ? createBlock(block.type) : block, below)] : [])];
+    return { blocks: replaceAt(blocks, index, ...parts), focus: after.id, line: 0, offset: 0 };
   }
-  lines.splice(at, 1, lines[at].slice(0, start), lines[at].slice(end));
-  checks.splice(at + 1, 0, false);
-  const next = blocks.slice();
-  next[index] = { ...block, text: lines.join('\n'), data: withChecks(block, checks) };
-  return { blocks: next, focus: block.id, line: at + 1, offset: 0 };
+  items.splice(at, 1, { ...item, ...RT.part(item, 0, start) }, { ...RT.part(item, end), checked: false, level: item.level });
+  return { blocks: replaceAt(blocks, index, withItems(block, items)), focus: block.id, line: at + 1, offset: 0 };
 }
-/* Backspace at the start of a list item: joins the item above; the first item leaves the list. */
+/* Backspace at the start of a list item: one level out, then it joins the item above; the first item leaves the list. */
 function listBack(blocks, index, line) {
   const block = blocks[index];
   if (!block || !isList(block.type)) return { blocks, focus: null, line: 0, offset: 0 };
-  const lines = linesOf(block); const checks = checksOf(block);
+  const items = itemsOf(block);
+  if (items[line] && items[line].level) return { blocks: listLevel(blocks, index, line, -1), focus: block.id, line, offset: 0 };
   if (line > 0) {
-    const offset = lines[line - 1].length;
-    lines.splice(line - 1, 2, lines[line - 1] + lines[line]); checks.splice(line, 1);
-    const next = blocks.slice(); next[index] = { ...block, text: lines.join('\n'), data: withChecks(block, checks) };
-    return { blocks: next, focus: block.id, line: line - 1, offset };
+    const above = items[line - 1]; const offset = above.text.length;
+    items.splice(line - 1, 2, { ...above, ...RT.join(above, items[line]) });
+    return { blocks: replaceAt(blocks, index, withItems(block, items)), focus: block.id, line: line - 1, offset };
   }
-  if (lines.length === 1) return mergeBack(blocks, index);
-  const first = createBlock('paragraph', lines[0]);
-  const next = blocks.slice(); next[index] = { ...block, text: lines.slice(1).join('\n'), data: withChecks(block, checks.slice(1)) };
-  return { blocks: insertAt(next, index, first), focus: first.id, line: 0, offset: 0 };
+  if (items.length === 1) return mergeBack(blocks, index);
+  const first = withRich(createBlock('paragraph'), items[0]);
+  return { blocks: replaceAt(blocks, index, first, withItems(block, items.slice(1))), focus: first.id, line: 0, offset: 0 };
 }
+/* Tab and Shift+Tab in a list: the item and everything under it move one level in or out. */
+function listLevel(blocks, index, line, by) {
+  const block = blocks[index]; if (!block || !isList(block.type)) return blocks;
+  const items = itemsOf(block); const item = items[line]; if (!item) return blocks;
+  const level = item.level + by; if (level < 0 || level > MAX_LEVEL || line === 0 || level > items[line - 1].level + 1) return blocks;
+  for (let i = line, from = item.level; i < items.length && (i === line || items[i].level > from); i++) items[i] = { ...items[i], level: Math.min(MAX_LEVEL, items[i].level + by) };
+  return replaceAt(blocks, index, withItems(block, items));
+}
+/* A line of a text group becomes its own block: what stands above it stays, what stands below it follows. `drop` characters at
+   the start of the line (a typed "- " or "/table") go away. One line on its own only changes its type. */
+function turnLine(blocks, index, caret, type, drop = 0) {
+  const block = blocks[index]; if (!block) return { blocks, focus: null };
+  const rich = richOf(block); const from = isList(block.type) ? 0 : rich.text.lastIndexOf('\n', caret - 1) + 1;
+  const found = isList(block.type) ? -1 : rich.text.indexOf('\n', from); const to = found < 0 ? rich.text.length : found;
+  const text = isText(type) ? RT.part(rich, Math.min(to, from + drop), to) : { text: '', marks: [] };
+  if (from === 0 && to === rich.text.length) { const next = changeType(replaceAt(blocks, index, withRich(block, text)), index, type); return { blocks: next, focus: block.id }; }
+  const created = withRich(createBlock(type), text);
+  const above = from > 0 ? [withRich(block, RT.part(rich, 0, from - 1))] : []; const below = to < rich.text.length ? [withRich(createBlock(above.length ? 'paragraph' : block.type), RT.part(rich, to + 1))] : [];
+  return { blocks: replaceAt(blocks, index, ...above, created, ...below), focus: created.id };
+}
+/* Several blocks at once: `ids` in any order. */
+const removeAll = (blocks, ids) => { const gone = new Set(ids); return blocks.filter(b => !gone.has(b.id)); };
+/* Moves a run of blocks so that it starts before the block that is now at `to`. */
+function moveAll(blocks, ids, to) {
+  const set = new Set(ids); const run = blocks.filter(b => set.has(b.id)); const before = blocks.slice(0, to).filter(b => !set.has(b.id));
+  const after = blocks.slice(to).filter(b => !set.has(b.id)); const next = [...before, ...run, ...after];
+  return next.every((b, i) => b === blocks[i]) ? blocks : next;
+}
+/* New copies of blocks, with ids of their own. */
+const copies = list => cleanBlocks(JSON.parse(JSON.stringify(list))).map(b => ({ ...b, id: newId() }));
 /* Number shown by the first item of each numbered group, continuing through consecutive numbered groups. */
 function numbering(blocks) {
   const numbers = {};
   let n = 0;
-  for (const block of blocks) { if (block.type === 'numbered') { numbers[block.id] = n + 1; n += linesOf(block).length; } else n = 0; }
+  for (const block of blocks) {
+    if (block.type !== 'numbered') { n = 0; continue; }
+    const levels = (block.data && block.data.levels) || [];
+    numbers[block.id] = n + 1; n += levels.length ? itemsOf(block).filter(item => !item.level).length : linesOf(block).length;
+  }
   return numbers;
+}
+/* What stands before each item of a numbered list: 1. 2. outside, a. b. one level in, i. ii. below that, then again. */
+const ROMAN = [[10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
+function roman(n) { let out = ''; for (const [value, sign] of ROMAN) while (n >= value) { out += sign; n -= value; } return out; }
+function letters(n) { let out = ''; for (; n > 0; n = Math.floor((n - 1) / 26)) out = String.fromCharCode(97 + (n - 1) % 26) + out; return out; }
+function itemLabels(levels, start = 1) {
+  const count = [start - 1];
+  return levels.map(level => { count.length = Math.max(count.length, level + 1); count[level] = (count[level] || 0) + 1; for (let i = level + 1; i < count.length; i++) count[i] = 0; const n = count[level]; return `${level % 3 === 0 ? n : level % 3 === 1 ? letters(n) : roman(n)}.`; });
 }
 
 // ── undo / redo over whole-page snapshots (strings)
@@ -310,7 +376,8 @@ function todoProgress(tasks = []) {
 const cleanTodoPrefs = raw => ({ hideDone: !!(raw && raw.hideDone), sort: raw && raw.sort === 'priority' ? 'priority' : 'due' });
 
 return { BLOCK_TYPES, TYPE, LIMITS, CALLOUT_ICONS, newId, defaultData, isText, createBlock, cleanBlocks,
-  insertAt, removeAt, move, changeType, duplicate, split, mergeBack, isList, linesOf, checksOf, listEnter, listBack, shortcut, searchTypes, numbering,
+  insertAt, removeAt, move, changeType, duplicate, split, mergeBack, isList, linesOf, checksOf, itemsOf, withItems, richOf, withRich, listEnter, listBack, listLevel, turnLine,
+  removeAll, moveAll, copies, shortcut, searchTypes, numbering, itemLabels,
   createHistory, emptyTabs, cleanTabs, openTab, closeTab, activateTab, pruneTabs, reopenable,
   localDay, localTime, toStamp, calendarEntries,
   PRIORITIES, priorityOf, priorityLabel, todoCards, todoProgress, cleanTodoPrefs };

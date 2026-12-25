@@ -62,7 +62,7 @@ test('pages name their colors instead of writing them out', () => {
   // These keep their own colors in every theme: gradients and photos, the white paper of a study file with its marks, and buttons that are always red.
   const own = /\.cover\b|\.cover-btn|\.swatch|\.pj-cover|\.proj-art|\.proj-x|\.ln-pdfv|\.ln-reader|\.ann-(note|comment|select|btn\.sm|quote)|\.ls-q-quote|\.ln-panel-toggle|\.ln-image-icon|\.sb-(cover|heading|tool)|\.has-img|\.profile-avatar-scrim|\.btn-danger|\.tm-stop|\.chat-switch|\.pj-(tab-dot|save|prio)|^\d+%|^from|^to/;
   const left = [];
-  for (const file of ['styles.css', 'projects.css', 'schedule-blocks.css', 'learning.css', 'learning-cycle.css']) {
+  for (const file of ['styles.css', 'projects.css', 'project-page.css', 'schedule-blocks.css', 'learning.css', 'learning-cycle.css']) {
     for (const [, selector, body] of bare(read(file)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const s = selector.trim(); if (own.test(s) || s.includes('data-theme="black"') || s.startsWith('[data-tone') || /^\s*--series-1:/.test(body)) continue;
       const found = body.replace(/url\("[^"]*"\)/g, '').match(/#[0-9a-f]{3,8}\b|rgba?\((?!from)(?!var)[^)]*\)/gi);

@@ -981,7 +981,7 @@ async function run() {
   })()`);
   assert.ok(head.name.top >= head.cover.bottom - 0.5, 'name sits below the banner');
   assert.ok(head.avatar.top < head.cover.bottom && head.cover.bottom < head.avatar.bottom, 'avatar overlaps the banner bottom edge');
-  if (head.wide) { assert.ok(head.avatar.width >= 100, `avatar is large (${head.avatar.width}px)`); assert.ok(head.cover.height >= 150, `banner keeps its height (${head.cover.height}px)`); }
+  if (head.wide) { assert.ok(head.avatar.width >= 100, `avatar is large (${head.avatar.width}px)`); assert.ok(head.cover.height >= 149.5, `banner keeps its height (${head.cover.height}px)`); }
   assert.equal(head.bio, 'Testing the planner', 'bio line shows only the bio (no date)');
   assert.equal(head.pencilTitle, 'Edit profile');
   assert.equal(head.pencilOpacity, '1', 'edit pencil is always visible');

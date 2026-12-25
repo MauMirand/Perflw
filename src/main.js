@@ -19,6 +19,7 @@ const { createChatEngine } = require('./automation/chat');
 const { createLearningWorkflow } = require('./learning-workflow');
 const { writeFileAtomic, readJsonFile } = require('./safe-file');
 const { SCHEME: IMAGE_SCHEME, createPictures } = require('./pictures');
+const { imageInfo } = require('./learning-images');
 
 // Local Ollama model listing for the Agents page; agent execution goes through the ecosystem's provider layer.
 const agentRuntime = createOllamaRuntime();
@@ -260,6 +261,20 @@ app.whenReady().then(() => {
     persistToken();
     return state();
   });
+  /* Checks the bytes of a picture and keeps it with the account. */
+  function storePicture(user, bytes) {
+    const extension = imageExtension(bytes);
+    // Electron decodes PNG and JPEG only, so the size of a WebP comes from its header. The window decodes it when shown.
+    const decoded = extension === 'webp' ? null : nativeImage.createFromBuffer(bytes);
+    const size = decoded ? decoded.getSize() : imageInfo(bytes);
+    if (!size || !size.width || !size.height || size.width > 4096 || size.height > 4096)
+      throw new Error('Choose a valid image no larger than 4096 × 4096 pixels.');
+    const directory = path.join(root, 'profiles', user.id);
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const imageName = `${randomBytes(16).toString('hex')}.${extension}`;
+    fs.writeFileSync(path.join(directory, imageName), bytes, { mode: 0o600, flag: 'wx' });
+    return { imageName, image: pictureOf(user, imageName, 'wide') };
+  }
   handle('auth:pickImage', async () => {
     const user = requireUser();
     let file;
@@ -275,16 +290,14 @@ app.whenReady().then(() => {
     if (fs.statSync(file).size > 5 * 1024 * 1024) throw new Error('Image must be 5 MB or smaller.');
     const bytes = fs.readFileSync(file);
     if (bytes.length > 5 * 1024 * 1024) throw new Error('Image must be 5 MB or smaller.');
-    const extension = imageExtension(bytes);
-    const decoded = nativeImage.createFromBuffer(bytes);
-    const size = decoded.getSize();
-    if (decoded.isEmpty() || size.width > 4096 || size.height > 4096)
-      throw new Error('Choose a valid image no larger than 4096 × 4096 pixels.');
-    const directory = path.join(root, 'profiles', user.id);
-    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-    const imageName = `${randomBytes(16).toString('hex')}.${extension}`;
-    fs.writeFileSync(path.join(directory, imageName), bytes, { mode: 0o600, flag: 'wx' });
-    return { imageName, image: pictureOf(user, imageName, 'wide') };
+    return storePicture(user, bytes);
+  });
+  // A picture that was pasted or dropped on a project page: the same limits as a chosen file.
+  handle('auth:saveImage', data => {
+    const user = requireUser();
+    if (!(data instanceof Uint8Array) || !data.length) throw new Error('Choose a PNG, JPG, or WebP image.');
+    if (data.length > 5 * 1024 * 1024) throw new Error('Image must be 5 MB or smaller.');
+    return storePicture(user, Buffer.from(data));
   });
   handle('auth:saveProfile', (displayName, bio, imageName, coverImageName = null, coverTheme = 'aurora', coverPosition = 'center 52%') => {
     const user = requireUser();
@@ -326,6 +339,7 @@ app.whenReady().then(() => {
   handle('workspace:createTask', (title,dueAt,projectId,goalId,priority,icon,theme,notes,skill,imageName,skills,schedule) => {const user=requireUser();return workspace.createTask(user.id,title,dueAt,projectId,goalId,priority,icon,theme,notes,skill,validateScheduleImage(user,imageName),skills,schedule);});
   handle('workspace:updateTask', (id,task) => {const user=requireUser();if(!task||typeof task!=='object'||Array.isArray(task))throw new Error('Invalid task.');const next={...task};if(next.imageName!==undefined)next.imageName=validateScheduleImage(user,next.imageName);return workspace.updateTask(user.id,id,next);});
   handle('workspace:deleteTask', (id,eventPolicy) => workspace.deleteTask(requireUser().id,id,eventPolicy));
+  handle('workspace:setTaskStage', (id,stage) => workspace.setTaskStage(requireUser().id,id,stage));
   handle('workspace:complete', (entity,id,completed) => workspace.setCompleted(requireUser().id,entity,id,completed));
   function validateScheduleImage(user, name) {
     if (name == null) return null;

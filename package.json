@@ -15,6 +15,7 @@
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "test:electron": "node test/electron-smoke.js",
+    "test:projects": "node test/project-page-smoke.js",
     "test:automation": "node test/automation-smoke.js",
     "test:learning": "node test/learning-study-smoke.js",
     "test:startup": "node test/startup-error-smoke.js",

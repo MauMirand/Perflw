@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('account', Object.freeze({
   register: (email, password, confirmation) => call('auth:register', email, password, confirmation),
   login: (email, password) => call('auth:login', email, password),
   pickImage: () => call('auth:pickImage'),
+  saveImage: bytes => call('auth:saveImage', bytes), // a pasted or dropped picture
   saveProfile: (name, bio, imageName, coverImageName = null, coverTheme = 'aurora', coverPosition = 'center 52%') =>
     call('auth:saveProfile', name, bio, imageName, coverImageName, coverTheme, coverPosition),
   logout: () => call('auth:logout')
@@ -61,6 +62,7 @@ contextBridge.exposeInMainWorld('workspaceData', Object.freeze({
   createTask: (title,dueAt,projectId,goalId,priority,icon,theme,notes,skill,imageName,skills,schedule) => call('workspace:createTask',title,dueAt,projectId,goalId,priority,icon,theme,notes,skill,imageName,skills,schedule),
   updateTask: (id,task) => call('workspace:updateTask',id,task),
   deleteTask: (id,eventPolicy) => call('workspace:deleteTask',id,eventPolicy),
+  setTaskStage: (id,stage) => call('workspace:setTaskStage',id,stage),
   setCompleted: (entity,id,completed) => call('workspace:complete',entity,id,completed),
   events: () => call('workspace:events'),
   createEvent: (title,startsAt,endsAt,projectId,taskId,theme,eventType,location,notes,imageName) => call('workspace:createEvent',title,startsAt,endsAt,projectId,taskId,theme,eventType,location,notes,imageName),
