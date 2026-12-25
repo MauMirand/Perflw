@@ -14,6 +14,7 @@ const mastery = require('./mastery-model');
 const exam = require('./exam-model');
 const insight = require('./learning-insight');
 const templates = require('./question-templates');
+const { definitionOf } = require('./question-facts');
 const { registerRounds } = require('./learning-round-ipc');
 const { createSupply } = require('./question-supply');
 const { registerLessons } = require('./lesson-ipc');
@@ -95,16 +96,18 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
   // ───────── questions
   /* Repair of older template questions named after a place in the file ("Explain Slide 19 in your own words.", "True or false: Slide 19"):
      the idea comes from the question's own explanation (the section's description). Idempotent; past tests keep their snapshots. */
-  const PLACE = String.raw`(slide|page|section|part|chapter|sheet|figure|item)\s*#?\s*[\d.]+[a-z]?`;
+  const PLACE = String.raw`((slide|page|section|part|chapter|sheet|figure|item)\s*#?\s*[\d.]+[a-z]?|(the )?(overview|introduction|summary|conclusion|background|contents|references|objectives))`;
   const OLD_EXPLAIN = new RegExp(`^Explain ${PLACE} in your own words\.?$`, 'i'); const OLD_TF = new RegExp(`^True or false: ${PLACE}$`, 'i');
+  function betterPrompt(q) { // null: the question says what it asks about
+    if (q.type === 'truefalse' && OLD_TF.test(q.prompt)) return 'True or false?';
+    if (q.type !== 'explain' || !OLD_EXPLAIN.test(q.prompt)) return null;
+    const idea = String(q.explanation || '').split(/(?<=[.!?])\s/)[0].replace(/[.!?]+$/, '').trim(); if (idea.length < 8) return null;
+    const what = definitionOf(idea, { told: true }); if (what) return `Explain in your own words what ${what.word.replace(/^\p{Lu}(?=\p{Ll}+(\s\p{Ll}|$))/u, c => c.toLowerCase())} ${what.plural ? 'are' : 'is'}.`;
+    return `Explain in your own words: ${idea.length > 90 ? `${idea.slice(0, 89).replace(/\s+\S*$/, '')}…` : `${idea}.`}`;
+  }
   function repairPlaceNames(u, list) {
     return list.map(q => {
-      let prompt = null;
-      if (q.type === 'truefalse' && OLD_TF.test(q.prompt)) prompt = 'True or false?';
-      else if (q.type === 'explain' && OLD_EXPLAIN.test(q.prompt)) {
-        const idea = String(q.explanation || '').split(/(?<=[.!?])\s/)[0].replace(/[.!?]+$/, '').trim();
-        if (idea.length >= 8) prompt = `Explain in your own words: ${idea.length > 90 ? `${idea.slice(0, 89).trimEnd()}…` : idea}.`;
-      }
+      const prompt = betterPrompt(q);
       if (!prompt) return q;
       try { return store().saveQuestion(u, { question: { ...q, prompt } }); } catch { return q; }
     });
@@ -505,13 +508,13 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     if (q.type === 'matching') return (r.pairs || []).map(([l, x]) => `${(p.left.find(i => i.id === l) || {}).text} → ${(p.right.find(i => i.id === x) || {}).text}`).join('; ');
     return (r.text || '').trim();
   };
-  const promptLine = q => (q.type === 'truefalse' && q.payload && q.payload.statement ? q.payload.statement : q.prompt); // "True or false?" alone says nothing
+  const promptLine = q => (q.type === 'truefalse' && q.payload && q.payload.statement ? q.payload.statement : betterPrompt(q) || q.prompt); // "True or false?" and "Explain Overview" alone say nothing
   const correctLine = q => {
     const p = q.payload || {};
     if (q.type === 'choice') return (p.correct || []).map(id => (p.options.find(o => o.id === id) || {}).text).join(', ');
     if (q.type === 'truefalse') return p.correct ? 'True' : 'False';
     if (q.type === 'matching') return (p.pairs || []).map(([l, x]) => `${(p.left.find(i => i.id === l) || {}).text} → ${(p.right.find(i => i.id === x) || {}).text}`).join('; ');
-    return p.modelAnswer || '';
+    return p.modelAnswer || (p.rubric || []).map(c => String(c.criterion || '').trim()).filter(Boolean).join(' ') || q.explanation || ''; // a written answer: what belongs in it
   };
   function analyze(u, assessment) {
     const entries = assessment.items.map(i => {

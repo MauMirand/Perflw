@@ -30,7 +30,7 @@ const ENRICH_TIMEOUT = 180000;
 const STRUCTURE_TIMEOUT = 300000;
 const IMAGE_TIMEOUT = 600000; // one picture: a vision model that does not fit the GPU can take minutes
 const ASK_TIMEOUT = 240000;
-const ANALYSIS_VERSION = 2; // 2: pictures are read; files analyzed with an older version are read again
+const ANALYSIS_VERSION = 3; // 2: pictures are read. 3: no cut sentences in the key points. Files read by an older version are read again
 const NOT_FOUND_MESSAGE = 'Your question regarding the file is not included in the file.';
 
 /* ocr(model, image, signal) → plain text: the local OCR model, called directly (no instructions: OCR models take a task
@@ -392,11 +392,12 @@ function createLearningWorkflow({ root, workspace, ecosystem, emit = () => {}, o
     const analysis = doc && loadDoc(userId, file.subjectId, doc.id);
     if (!doc || !analysis) { if (idleFile(file.id)) queueFile(userId, file.id); return { status: 'pending', fileId: file.id }; }
     if ((entry.version || 1) < ANALYSIS_VERSION && idleFile(file.id)) queueFile(userId, file.id); // shown now, refreshed when read again
+    const own = intel.ownCapitals(analysis); // for headings written in capitals: `label` is the calm way to show one
     return {
-      status: 'ready', fileId: file.id, docId: doc.id, title: analysis.title, fileType: analysis.fileType, pages: analysis.pages, empty: analysis.empty,
+      status: 'ready', fileId: file.id, docId: doc.id, title: analysis.title, label: intel.calmTitle(analysis.title, own), fileType: analysis.fileType, pages: analysis.pages, empty: analysis.empty,
       sources: doc.sources, latest: doc.latestFileId === file.id, action: entry.action,
       mainPoints: analysis.mainPoints, keywords: analysis.keywords,
-      sections: analysis.sections.map(s => ({ number: s.number, level: s.level, title: s.title, page: s.page, description: s.description, keyPoints: s.keyPoints, picture: s.picture || [] })),
+      sections: analysis.sections.map(s => ({ number: s.number, level: s.level, title: s.title, label: intel.calmTitle(s.title, own), page: s.page, description: s.description, keyPoints: s.keyPoints, picture: s.picture || [] })),
       enrichment: doc.enrichment || null, enrichStatus: doc.enrichStatus || 'none', enrichError: doc.enrichError || '',
       structuring: structuring.has(doc.id), structure: doc.structureStatus === 'done' ? 'ai' : 'file',
       images: { total: (doc.images && doc.images.total) || 0, read: (doc.images && doc.images.read) || 0, reading: imaging.get(doc.id) || null, error: doc.imagesError || '' },
