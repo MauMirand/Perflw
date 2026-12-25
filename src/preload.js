@@ -97,6 +97,7 @@ contextBridge.exposeInMainWorld('learningData', Object.freeze({
   questionsRetire: arg => call('questions:retire', arg),
   questionsDelete: arg => call('questions:delete', arg),
   questionsTemplates: arg => call('questions:templates', arg),
+  questionsFill: arg => call('questions:fill', arg),
   aiStatus: arg => call('ai:status', arg || {}),
   questionsGenerate: arg => call('questions:generate', arg),
   questionsReview: arg => call('questions:review', arg),

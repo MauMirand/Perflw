@@ -6,28 +6,13 @@
 
    Registered by learning-ipc.js, which passes its own helpers. No Electron import, so it runs in the tests. */
 const { randomBytes } = require('node:crypto');
-const maker = require('./question-maker');
 const rounds = require('./learning-rounds');
 
 const fail = message => { throw new Error(message); };
-const NEW_QUESTIONS = 12; // made at a time
-const LOW = 8;            // fewer new ones than this left in a topic: make more
 const TITLE = { topic: 'Round', review: 'Reviews', missed: 'Missed ones', mix: 'Mixed round', sprint: 'Sprint', teach: 'Teach it' };
 
-/* Questions made from half a sentence, before question-maker.js knew better ("are reports that summarize the _____"), leave the rounds.
-   Retired, not deleted: tests keep their answers, and one the student edits or brings back is theirs and stays. */
-function retireBroken(store, u, subjectId) {
-  for (const q of store.listQuestions(u, { subjectId, status: 'active' })) if (q.createdAt === q.updatedAt && maker.isBroken(q)) store.retireQuestion(u, { questionId: q.id });
-}
-
-function registerRounds({ on, store, workspace, sectionsFor, analysisOf, lessons = null, coach, topicLevels, updateReviews, moveTo, present, now, today, lines }) {
-  const topicsOf = (u, subjectId) => workspace.listTopics(u, subjectId).rows.filter(r => r.kind === 'topic');
-  const readFile = (u, fileId) => { try { return (fileId && analysisOf && analysisOf(u, fileId)) || null; } catch { return null; } };
-  /* Topics whose file was read and gives no questions (a scan without text): not offered as the next round until the file has something
-     new, for example once the Image Reader has read its pictures. topicId → what the file held then. */
-  const barren = new Map();
-  const held = file => (file ? `${file.status} ${(file.sections || []).length} ${(file.images && file.images.read) || 0}` : '');
-  const isBarren = (u, row) => { const id = String(row.id); if (barren.has(id) && barren.get(id) !== held(readFile(u, row.fileId))) barren.delete(id); return barren.has(id); };
+function registerRounds({ on, store, workspace, sectionsFor, supply, lessons = null, coach, topicLevels, updateReviews, moveTo, present, now, today, lines }) {
+  const { topicsOf, readFile, isBarren, stock } = supply; // question-supply.js
 
   // ───────── the cycle a round belongs to: made on the first round, and every new topic joins it
   function cycleOf(u, subjectId, { make = false } = {}) {
@@ -39,27 +24,6 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, lessons
   }
 
   // ───────── questions from the file, made when a topic runs low
-  /* `about`: a test for the questions of one part of a lesson; then it is that part that must not run low. */
-  function stock(u, subjectId, rows, { all = false, about = null } = {}) {
-    const s = store(); retireBroken(s, u, subjectId); const known = s.listQuestions(u, { subjectId }); const ids = new Set(known.map(q => String(q.id))); const seen = s.lastAnswers(u, { subjectId });
-    const made = []; const files = new Map(); let waiting = 0; let failed = 0;
-    for (const row of rows) {
-      const own = known.filter(q => String(q.topicId) === String(row.id) && q.status === 'active' && q.review !== 'rejected' && (!about || about(q)));
-      const fresh = own.filter(q => rounds.playable(q) && !seen.has(q.id)).length; const written = own.filter(rounds.written).length;
-      if (fresh >= LOW && written >= 2) continue;
-      if (row.fileId && !files.has(row.fileId)) files.set(row.fileId, readFile(u, row.fileId));
-      const file = files.get(row.fileId); if (!file) continue;
-      if (file.status === 'pending') { waiting += 1; continue; }
-      if (file.status !== 'ready') { failed += 1; continue; }
-      const draft = maker.questionsFor({ subjectId, topic: { id: row.id, title: row.title, fileId: row.fileId }, file }).filter(q => !ids.has(q.id) && (!about || about(q)));
-      if (fresh < LOW) made.push(...draft.filter(rounds.playable).slice(0, all ? NEW_QUESTIONS * 2 : NEW_QUESTIONS));
-      if (written < 2) made.push(...draft.filter(rounds.written));
-      if (about) continue;
-      if (draft.length || own.length) barren.delete(String(row.id)); else barren.set(String(row.id), held(file));
-    }
-    if (made.length) s.saveQuestions(u, { questions: made });
-    return { made: made.length, waiting, failed };
-  }
   on('round:stock', ['subjectId', 'topicId'], (u, a) => {
     const rows = topicsOf(u, a.subjectId).filter(r => a.topicId == null || String(r.id) === String(a.topicId));
     return stock(u, a.subjectId, rows, { all: a.topicId != null });
@@ -175,4 +139,4 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, lessons
   });
 }
 
-module.exports = { registerRounds, retireBroken };
+module.exports = { registerRounds };
