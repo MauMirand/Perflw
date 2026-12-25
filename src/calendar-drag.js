@@ -161,11 +161,6 @@
     document.body.classList.remove('cal-dragging', 'cal-sizing');
     return g;
   }
-  /* The click that follows a drag must not open what is under the pointer. */
-  function swallowClick() {
-    const stop = event => { event.preventDefault(); event.stopPropagation(); };
-    document.addEventListener('click', stop, true); setTimeout(() => document.removeEventListener('click', stop, true), 0);
-  }
   function onUp(event) {
     if (!G || event.pointerId !== G.pid) return;
     G.x = event.clientX; G.y = event.clientY; keysOf(event);
@@ -174,7 +169,7 @@
       const start = Math.floor(g.anchor / M.SNAP) * M.SNAP; SB.openNew({ day: g.day, start, end: Math.min(M.DAY_MIN, start + 60) }, g.x, g.y); return;
     }
     if (!G.at) G.at = measure(); follow();
-    const g = end(); swallowClick(); const { place } = g;
+    const g = end(); H.swallowClick(); const { place } = g;
     if (g.kind === 'new') { SB.openNew(place, g.x, g.y); return; }
     if (!place) { H.repaint(); return; }
     let work = null;
@@ -183,7 +178,7 @@
     else work = CE.move(g.id, place, { copy: g.copy, still: true });
     Promise.resolve(work).catch(() => {});
   }
-  function cancel(event) { if (!G || (event && event.pointerId !== undefined && event.pointerId !== G.pid)) return; const g = end(); if (g.lifted) { swallowClick(); H.repaint(); } }
+  function cancel(event) { if (!G || (event && event.pointerId !== undefined && event.pointerId !== G.pid)) return; const g = end(); if (g.lifted) { H.swallowClick(); H.repaint(); } }
   function onKey(event) {
     if (!G) return;
     if (event.key === 'Escape' && G.lifted) { event.preventDefault(); event.stopImmediatePropagation(); cancel(); H.announce('Put back.'); return; }

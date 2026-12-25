@@ -50,7 +50,7 @@ async function evaluate(expression) {
 }
 /* Runs a function body in the page with $ and $$. */
 const run = body => evaluate(`(async () => { const $ = s => document.querySelector(s); const $$ = s => [...document.querySelectorAll(s)]; ${body} })()`);
-async function waitFor(expression, label = expression, ms = 6000) {
+async function waitFor(expression, label = expression, ms = 20000) {
   const end = Date.now() + ms;
   while (Date.now() < end) { try { if (await evaluate(expression)) return; } catch { /* retry */ } await sleep(50); }
   throw new Error(`UI condition did not become true: ${label}`);
@@ -115,6 +115,11 @@ async function main() {
   await waitFor("!document.getElementById('main-page').hidden && !!document.querySelector('.dl-track .slot')", 'Today', 15000);
   const days = await run("const list = []; const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - d.getDay()); for (let i = 0; i < 7; i++) { list.push([d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')); d.setDate(d.getDate() + 1); } return list;");
   const today = await run("return $('.dl-track .slot').dataset.day"); const next = days[(days.indexOf(today) + 1) % 7]; const [, monday, , wednesday, , friday] = days;
+
+  // 0. A click right after a drag counts, however busy the computer is
+  await run("window.addEventListener('pointerup', () => { window.__opened = !$('#sb-pop').hidden; $('#sb-pop .sb-cancel').click(); }, { once: true });");
+  await drag(await at(slot(10), .02), await at(slot(11), .48));
+  assert.deepEqual(await run("return [window.__opened, $('#sb-pop').hidden, $$('.ghost').length]"), [true, true, 0], 'Cancel right after drawing closes the panel');
 
   // 1. Draw one in the day
   await drag(await at(slot(10), .02), await at(slot(11), .48)); await waitFor("!document.getElementById('sb-pop').hidden", 'the panel opens where it was drawn');

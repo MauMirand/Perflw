@@ -51,7 +51,7 @@ async function evaluate(expression) {
 }
 /* Runs a function body in the page with $ and $$. */
 const run = body => evaluate(`(async () => { const $ = s => document.querySelector(s); const $$ = s => [...document.querySelectorAll(s)]; ${body} })()`);
-async function waitFor(expression, label = expression, ms = 6000) {
+async function waitFor(expression, label = expression, ms = 20000) {
   const end = Date.now() + ms;
   while (Date.now() < end) { try { if (await evaluate(expression)) return; } catch { /* retry */ } await sleep(50); }
   throw new Error(`UI condition did not become true: ${label}`);

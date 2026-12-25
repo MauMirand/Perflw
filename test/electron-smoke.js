@@ -106,7 +106,7 @@ async function evaluate(expression) {
   if (result.exceptionDetails) throw new Error(`${result.exceptionDetails.exception?.description || result.exceptionDetails.text}\nIn: ${expression.slice(0, 200)}`);
   return result.result.value;
 }
-async function waitFor(expression, label = expression, timeout = 6000) {
+async function waitFor(expression, label = expression, timeout = 20000) {
   const until = Date.now() + timeout;
   while (Date.now() < until) {
     try { if (await evaluate(expression)) return; } catch { /* retry */ }

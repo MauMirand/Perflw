@@ -955,7 +955,7 @@
     await PJ.load(S.user.id); if (S.view === 'home') rerender();
   }
   /* What the calendar's own files need from this page. */
-  const calendarTools = () => ({ api, toast, fmtTime, announce, todo: todoById, setTodo, repaint: () => rerender(), selected: () => S.selected, range: () => prefs.range, stretch: stretchHours,
+  const calendarTools = () => ({ api, toast, fmtTime, announce, todo: todoById, setTodo, repaint: () => rerender(), swallowClick, selected: () => S.selected, range: () => prefs.range, stretch: stretchHours,
     onTime: () => S.view === 'home' && !!S.user, shows: day => S.view === 'home' && !!$(`.time-body [data-day="${day}"], .time-body [data-sb-day="${day}"]`),
     free: () => !homeDrag && !dropConfirm && !(CD && CD.active()) && $('#search-overlay').hidden && $('#account-menu').hidden && !document.body.classList.contains('is-auth'),
     show: range => showRange(range), today: goToday, shift: (way, quiet) => { shiftPeriod(way, quiet); return true; }, projectsChanged: async () => { if (PJ && S.user) await PJ.load(S.user.id); } });
@@ -1082,11 +1082,12 @@
     document.removeEventListener('pointercancel', onHomeCancel, true);
   }
   function endHomeDrag() { unlistenHome(); homeDrag = null; }
-  /* The click that follows a drag must not open the link or button under the pointer. */
+  /* The click that follows a drag must not open the link or button under the pointer. It is told from the next one by the press
+     that comes before that, not by time: on a busy computer a click soon after a drag would be lost. */
   function swallowClick() {
-    const stop = event => { event.preventDefault(); event.stopPropagation(); };
-    document.addEventListener('click', stop, true);
-    setTimeout(() => document.removeEventListener('click', stop, true), 0);
+    const off = () => { document.removeEventListener('click', stop, true); document.removeEventListener('pointerdown', off, true); };
+    const stop = event => { if (!event.isTrusted || !event.detail) return; off(); event.preventDefault(); event.stopPropagation(); };
+    document.addEventListener('click', stop, true); document.addEventListener('pointerdown', off, true);
   }
   /* Glides the held column into the placeholder, then puts it back in the page flow. */
   function settleHome(instant, done) {

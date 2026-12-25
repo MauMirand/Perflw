@@ -49,7 +49,7 @@ async function evaluate(expression) {
   if (r.exceptionDetails) throw new Error(`${r.exceptionDetails.exception?.description || r.exceptionDetails.text}\nIn: ${expression.slice(0, 200)}`);
   return r.result.value;
 }
-async function waitFor(expression, label = expression, ms = 6000) {
+async function waitFor(expression, label = expression, ms = 20000) {
   const end = Date.now() + ms;
   while (Date.now() < end) { try { if (await evaluate(expression)) return; } catch { /* retry */ } await sleep(60); }
   throw new Error(`UI condition did not become true: ${label}`);

@@ -2145,6 +2145,11 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
   `test:projects`, `test:startup`, `test:pdf`, `test:learning` and `test:ml1` PASS. `test:learning` failed once because it ran beside `test:pdf` and both use the same port for their stand-in model; alone it passes.
   Every button of Today, Settings, Projects, Chat and Automate pressed without an error. Contrast checked in all five themes, also for
   the menu, the panel, what is being dragged and the sidebar. Looked at in the smallest window (960 × 620).
+- **After a run on the owner's computer (Windows, processor 87 to 100% busy with another build):** a click right after a drag was
+  lost when the computer was busy, because a timer decided when the click of the drag was over. The next press decides it now, also
+  for the columns of Today (a fault that was there before). `test:calendar` checks it. The app checks wait up to 20 s instead of 6 s
+  for something to happen. *Search opens* took 1.2 s and the project board 0.5 s once in that run; with the same load in the
+  container this version and the one before it (`569b14b`) both need 5 and 17 ms, and the sidebar went from 91 to 7 to 13 ms.
 - **Not done:** `test:automation` was not run (needs Ollama). No all-day schedules, reminders, or import and export of calendar files.
 - **To know before merging:** the workspace database moves to version 4. An older build then refuses it; the backup made before the
   change is `workspace.sqlite.bak-v3-<date>`.
