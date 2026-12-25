@@ -85,6 +85,7 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-033 | Sounds for buttons, right, wrong, win and lose, with a setting (ADR-016) | P2 | SUBMITTED (HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `da89261` |
 | PF-034 | Brick by brick: the reward for the first round of a day, big and beside the sidebar (ADR-017) | P2 | SUBMITTED (HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `da89261`. No migration |
 | PF-036 | Lessons: a file becomes short pages to learn from, with small games, before the round (ADR-018) | P1 | SUBMITTED (HO-062), not reviewed | PF-031 | Branch `feature/black-redesign`. No migration, no new dependency |
+| PF-037 | Scenes: two characters act a lesson out, with a kit of movements, pictures and places; a model only directs (ADR-019) | P1 | SUBMITTED (HO-063), not reviewed | PF-036 | Branch `feature/black-redesign`. No migration, no new dependency |
 | PF-035 | Play right after adding a file waits for the file and does not show an error | P1 | SUBMITTED (HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `07cdc15` |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.

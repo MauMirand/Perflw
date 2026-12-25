@@ -156,6 +156,14 @@ instruction.
    `learning-files/<account>/lessons/<subjectId>.json`. Every sentence on a page is the file's own, except the block "In plain words",
    which names the model. Reading writes no answers, so it moves no level, no review and no day. `learning-lesson.js` and
    `learning-round.js` have the same interface, and `player()` in `learning.js` says which of the two is on the screen.
+18. **A scene is data, the characters are a kit, and a model only directs (ADR-019).** `lesson-scenes.js` (pure, no model) gives each idea its
+   `beats` (who asks what, which blocks of the page answer, which picture, which movement for each character) and a `place`.
+   `learning-scenes.js` draws and plays them. The kit: `mascots.js` (one drawing with separate arms, legs, eyes and mouths),
+   `mascot-moves.js` (named movements as key moments; `tracks()` turns one into keyframes per part), `pictograms.js` with
+   `picture-words.js` (which word gets which picture) and `scene-places.js`. The page always holds the last pose of a movement, so reduced
+   motion needs nothing extra. A new movement, picture or place is one entry in its file; `FOR` in `mascot-moves.js` says who may do it, and
+   the model can choose it from then on. What a model returns is checked against these lists in `learning-coach.js`; a wrong name is dropped
+   and the rules' choice stays. Whatever the characters say as a fact is a sentence of the file.
 
 ## 5. Multi-agent workflow
 

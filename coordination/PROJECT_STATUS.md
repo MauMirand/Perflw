@@ -59,8 +59,8 @@ prototype stage. In the code, package, README, data folder and GitHub repo it is
 
 ---
 
-> **Update 2026-12-25:** the table above is the audit of 2026-11-23. Branch `feature/black-redesign` (HO-053 to HO-062) waits for a
-> review and the owner's decision to merge. It changes the UI/UX row (one menu, new look, one page for time, color themes, new logo, faster pages, new project page, calendar with dragging, Learning as a path of lessons and rounds with shapes, sounds and a daily brick; ADR-009 to ADR-018) and moves the workspace database to version 4. `main` is still `76c2055`.
+> **Update 2026-12-25:** the table above is the audit of 2026-11-23. Branch `feature/black-redesign` (HO-053 to HO-063) waits for a
+> review and the owner's decision to merge. It changes the UI/UX row (one menu, new look, one page for time, color themes, new logo, faster pages, new project page, calendar with dragging, Learning as a path of lessons and rounds with shapes, sounds and a daily brick; ADR-009 to ADR-019) and moves the workspace database to version 4. `main` is still `76c2055`.
 
 ## 3. Current Milestones
 
@@ -218,6 +218,7 @@ large libraries, packaging and installer, the behavior of the Office PDF-convers
 | 2026-12-25 | Learning made again (path, rounds, questions without AI), and displays on Projects, Today and the week, submitted on a branch, not merged | HANDOFF_LOG HO-060; ADR-015 |
 | 2026-12-25 | Floating shapes, sounds and Brick by brick in Learning, submitted on a branch, not merged | HANDOFF_LOG HO-061; ADR-016, ADR-017 |
 | 2026-12-25 | Lessons: a file becomes short pages to learn from, submitted on a branch, not merged | HANDOFF_LOG HO-062; ADR-018 |
+| 2026-12-25 | Scenes: two characters act a lesson out, submitted on a branch, not merged | HANDOFF_LOG HO-063; ADR-019 |
 
 ---
 

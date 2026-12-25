@@ -538,6 +538,33 @@ the owner (law and color) came with it as examples of the feel.
 **Consequences:** a file that is only pictures has no lesson and says so. How good a page is depends on how the file is written: a list of
 key words gives lists, whole sentences give explanations.
 
+### ADR-019 — Two characters act a lesson out; the app draws, the rules or a model direct
+
+**Status:** Accepted by the owner's requests of 2026-12-25 · **Branch:** `feature/black-redesign` · **Task:** PF-037
+
+**Owner's words:** "are we able to put a real senarious or visuals for learning like a person in drawn or a mascot interacting with another
+mascot for learnings, represents visual learning cater experience to help visually prefered people"; the owner picked "Shape friends" from the
+looks shown; then "we should do assets and movement for these mascots" and "that directing is its only work left then we load those movements
+and motion animation".
+
+**Decision**
+- Each idea of a lesson is a scene of a few beats. The round character asks, the tall one answers. The answer is always a sentence of the
+  student's file; the question is made by rules from what kind of sentence it is. A scene needs no model and works offline.
+- Everything on the stage is our own kit: 68 pictures, two characters with 21 movements, 8 places, hats. No image model and no library.
+- A model, when one is on, only directs. In the same call as the plain words it chooses a movement for each line and a place, from the names
+  of the kit, and the app checks each name. It also writes one situation from daily life that ends in a question; the file answers it.
+- Pictures can be switched off (`P`, *Settings*); then a lesson looks as in ADR-018. Reduce motion shows every beat standing still.
+- Nothing moves all the time except a blink every few seconds.
+
+**Why the model does not write what is said:** a trial on the owner's computer with the installed small model (qwen2.5, 3B) gave scenes in the
+right form with a wrong fact in them, and took 53 seconds. A wrong movement looks odd at worst, a wrong fact is learned.
+
+**Alternatives:** pictures by an image model (none is installed, slow, different every time); a model that writes the scene (see above); a video
+or an animation library (weight, and no way to act out a file it has never seen).
+
+**Consequences:** a sentence without a picture word gets none, which is better than a wrong one. A new subject may need new pictures or words
+in `picture-words.js`.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.
