@@ -900,12 +900,15 @@
     closeTimer = setTimeout(finish, 170);
   }
   /* `still`: something else opens over the page right away, and that is the move to show. */
+  /* The next paint shows this subject's page, never a topic left open earlier. */
+  function aimAt(id) {
+    if (L.page !== id) { L.topic = null; L.allMissed = false; }
+    L.page = id; L.preview = id; L.viewer = null; L.focus = '.ln-page-head h1';
+    TS.editing = null; TS.sel.clear(); TS.anchor = null;
+  }
   function openPage(id, { still = false } = {}) {
     if (!subject(id)) return;
-    closeMenu();
-    if (L.page !== id) { L.topic = null; L.allMissed = false; }
-    L.page = id; L.preview = id; L.viewer = null; L.focus = '.ln-page-head h1'; // the subject page, never a topic left open earlier
-    TS.editing = null; TS.sel.clear(); TS.anchor = null;
+    closeMenu(); aimAt(id);
     if (still) paint(); else move('in', id, { from: pocketName(id), to: PAGE_NAME });
     ensureTopics(id);
   }
@@ -1282,7 +1285,7 @@
     init, load, reset, render, mount, home, nextText, loadNext, summaryText: sub => summaryText(sub),
     profile: () => L.profile,
     list: () => L.subjects.slice(),
-    open: id => { if (subject(id)) { L.page = id; L.preview = id; } },
+    open: id => { if (subject(id)) { aimAt(id); ensureTopics(id); } }, // from Today, a shortcut or a link in a project
     openSide: () => toggleSide(true),
     toast: (text, error = false) => H.toast(text, error ? { error: true } : undefined),
     create: () => openDialog()

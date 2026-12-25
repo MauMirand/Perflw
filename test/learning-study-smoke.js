@@ -75,6 +75,8 @@ async function stop() {
   if (socket) socket.close();
 }
 async function dropFile(file) {
+  // The page may still be moving into place: a drop is only taken where the pointer was over the card, and a person is slower than this.
+  await waitFor("!document.getAnimations().some(a => a.id.startsWith('move-') || a.effect.pseudoElement?.startsWith('::view-transition'))", 'the motion is over');
   const at = await evaluate("(() => { const r = document.querySelector('.ln-topics').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 40 }; })()");
   const data = { items: [], files: [file], dragOperationsMask: 1 };
   for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp('Input.dispatchDragEvent', { type, x: at.x, y: at.y, data });
