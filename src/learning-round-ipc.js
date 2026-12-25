@@ -14,6 +14,12 @@ const NEW_QUESTIONS = 12; // made at a time
 const LOW = 8;            // fewer new ones than this left in a topic: make more
 const TITLE = { topic: 'Round', review: 'Reviews', missed: 'Missed ones', mix: 'Mixed round', sprint: 'Sprint', teach: 'Teach it' };
 
+/* Questions made from half a sentence, before question-maker.js knew better ("are reports that summarize the _____"), leave the rounds.
+   Retired, not deleted: tests keep their answers, and one the student edits or brings back is theirs and stays. */
+function retireBroken(store, u, subjectId) {
+  for (const q of store.listQuestions(u, { subjectId, status: 'active' })) if (q.createdAt === q.updatedAt && maker.isBroken(q)) store.retireQuestion(u, { questionId: q.id });
+}
+
 function registerRounds({ on, store, workspace, sectionsFor, analysisOf, lessons = null, coach, topicLevels, updateReviews, moveTo, present, now, today, lines }) {
   const topicsOf = (u, subjectId) => workspace.listTopics(u, subjectId).rows.filter(r => r.kind === 'topic');
   const readFile = (u, fileId) => { try { return (fileId && analysisOf && analysisOf(u, fileId)) || null; } catch { return null; } };
@@ -35,7 +41,7 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, lessons
   // ───────── questions from the file, made when a topic runs low
   /* `about`: a test for the questions of one part of a lesson; then it is that part that must not run low. */
   function stock(u, subjectId, rows, { all = false, about = null } = {}) {
-    const s = store(); const known = s.listQuestions(u, { subjectId }); const ids = new Set(known.map(q => String(q.id))); const seen = s.lastAnswers(u, { subjectId });
+    const s = store(); retireBroken(s, u, subjectId); const known = s.listQuestions(u, { subjectId }); const ids = new Set(known.map(q => String(q.id))); const seen = s.lastAnswers(u, { subjectId });
     const made = []; const files = new Map(); let waiting = 0; let failed = 0;
     for (const row of rows) {
       const own = known.filter(q => String(q.topicId) === String(row.id) && q.status === 'active' && q.review !== 'rejected' && (!about || about(q)));
@@ -169,4 +175,4 @@ function registerRounds({ on, store, workspace, sectionsFor, analysisOf, lessons
   });
 }
 
-module.exports = { registerRounds };
+module.exports = { registerRounds, retireBroken };
