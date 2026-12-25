@@ -70,13 +70,14 @@ strict CSP in `index.html`, external links only via `shell.openExternal` after U
 | `npm run test:electron` | Drives the real app through the UI over the DevTools protocol, with screenshots | minutes |
 | `npm run test:projects` | The project page with real keys, mouse, clipboard and a restart | ~15 s |
 | `npm run test:calendar` | The calendar with a real mouse and real keys: dragging, repeating, undo, a restart | ~15 s |
-| `npm run test:learning`, `test:pdf`, `test:automation` | Feature smoke runs | varies |
+| `npm run test:rounds` | Learning with a real mouse and keys: first file, rounds, second try, sprint, Teach it, the AI helpers with a stand-in model | ~20 s |
+| `npm run test:learning`, `test:pdf`, `test:automation` | Feature smoke runs. `test:learning` and `test:pdf` use the same port, so run them one after the other | varies |
 | `bench:*`, `diag:*` | Quality benchmarks, not pass/fail gates | varies |
 
 Do not pipe a test command into `tail`/`head` when you need its result; the pipe hides the exit code. Use
 `cmd > log 2>&1; echo EXIT=$?`.
 
-`test:electron`, `test:projects` and `test:calendar` load `test/quiet-window.js` before the app: the test window opens behind the
+`test:electron`, `test:projects`, `test:calendar` and `test:rounds` load `test/quiet-window.js` before the app: the test window opens behind the
 others, never takes the focus and gets no mouse or keys from the person at the computer, so both can work at the same time.
 
 **Every git worktree runs `npm ci` before `npm run test:electron`.** The main process finds a parent folder's
@@ -138,6 +139,12 @@ instruction.
 14. **The sidebar only slides (`src/sidebar.js`).** `.sidebar` is the room it takes; what is seen is `.side-clip`, moved with a
    transform. The page gets its new width once and its parts slide from where they were. Only what is outside `.side-clip` may be a
    drag region of the window, because such a region is not cut off with it.
+15. **A learning round is an ordinary practice assessment (ADR-015).** `learning-round-ipc.js` opens it with `config.round`, so its
+   answers, reviews and levels go the same way as those of every other test, and the answer key stays in the main process until an
+   item is answered. Which questions a round holds, what is next on the path and the days in a row are decided in
+   `learning-rounds.js`; questions from a file are written in `question-maker.js`. Both are pure. Lists of tests leave rounds out
+   (`isRound` in `learning-quiz.js`). A question made from a file has an id that starts with `mk-` and is the same each time the file
+   is read, so deleting one only retires it, or it would come back.
 
 ## 5. Multi-agent workflow
 

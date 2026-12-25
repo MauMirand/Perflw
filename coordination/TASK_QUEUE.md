@@ -79,6 +79,8 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-027 | A project page that is better for students than a general tool: writing, views, free times, templates (ADR-013) | P1 | SUBMITTED (HO-058), not reviewed | PF-026 | Branch `feature/black-redesign`. Adds database migration 3 |
 | PF-028 | A calendar where schedules are moved, resized, copied, repeated and undone, with the mouse and with keys (ADR-014) | P1 | SUBMITTED (HO-059), not reviewed | PF-024 | Branch `feature/black-redesign`. Adds database migration 4 |
 | PF-029 | A better sidebar toggle: icons that stay in place, a look at the closed menu, a width that can be changed | P2 | SUBMITTED (HO-059), not reviewed | PF-023 | Branch `feature/black-redesign` |
+| PF-030 | Projects, Today and the week: block buttons that can be reached with the mouse, displays for the empty space, better cards | P1 | SUBMITTED (HO-060), not reviewed | PF-027, PF-028 | Branch `feature/black-redesign`, `6ee88fa` |
+| PF-031 | Learning made again: a path of short rounds, questions from the file without AI, the AI helpers inside the rounds (ADR-015) | P1 | SUBMITTED (HO-060), not reviewed | PF-025 | Branch `feature/black-redesign`, `32097f8` and `11c93cd`. No migration |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.
 

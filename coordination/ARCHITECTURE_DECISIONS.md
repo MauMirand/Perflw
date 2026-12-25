@@ -433,6 +433,31 @@ Do not implement major proposed changes until they are approved.
 - **Consequences**: a repeating schedule always has an end date. The undo history ends when the app closes. A study session that was
   deleted by mistake gets its link to the subject back only in the same run of the app.
 
+### ADR-015 — Learning is a path of short rounds; questions come from the student's file first, AI adds to them
+
+**Date:** 2026-12-25 · **Status:** Direction ACCEPTED (owner, 2026-12-25: "redone the learning feature, remake it, make it simple, and something that works and fun", and "recycle our ai's and agentic features toward the learning"); implementation SUBMITTED, not reviewed · **Author:** Claude · **Related:** HO-060, PF-030, PF-031, ADR-005, ADR-006
+
+- **Context**: Learning had a preview panel, a cycle with phases, a question bank, a pre-test, practice and an exam. Before the first
+  question a student had to write or approve questions, start a cycle and choose a test. Without a local AI model there was close to
+  nothing to answer.
+- **Decision, one thing to press**: every page of Learning offers the next round. The app chooses it: reviews that are due, then the
+  topic that is begun, then the next one on the path. The learning cycle starts by itself with the first round.
+- **Decision, questions without AI**: `question-maker.js` writes questions from the sentences of the file. The right answer is always
+  what the file says, and the wrong choices are other words of the same file. It is deterministic, with no model, network or clock.
+- **Decision, the AI keeps its place**: the agents and skills are unchanged and are used where they help: *Explain it* after a wrong answer,
+  *Compare* in Teach it, the Question Writer for more questions, and the Document Analyzer and Subject Assistant on the study
+  page as before. Each has a way to go on without a model.
+- **Decision, no second record of learning**: a round is a practice assessment. Levels keep the rules of `mastery-model.js`; choosing
+  among given answers alone still never reaches Proficient. There are no points, lives or leagues.
+- **Kept**: subjects, files, questions, reviews, scores, the pre-test, practice, the final exam, Benchmarks. The four phases moved to
+  Benchmarks. Only the preview panel is gone.
+- **Alternatives**: a separate game with its own points (two truths about what a student knows); questions from AI only (does not work
+  on a computer without a model, and every question needs a review first); flash cards only (recognition, which the mastery rules cap).
+- **Compatibility**: no migration. A round is a row that older versions read as a practice test.
+- **Consequences**: made questions ask what the file says, not what it implies. Files without full sentences (a scan, a deck of
+  pictures) give none until the Image Reader has read them, and such a topic is not offered as the next round. The writer is tuned to
+  English sentences.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

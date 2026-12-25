@@ -2164,6 +2164,33 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **To know before merging:** the workspace database moves to version 4. An older build then refuses it; the backup made before the
   change is `workspace.sqlite.bak-v3-<date>`.
 
+### HO-060 — Claude: better Projects, Today and week, and Learning made again (branch `feature/black-redesign`)
+
+**Date:** 2026-12-25 · **Status:** SUBMITTED (not reviewed) · not merged · follows HO-059 on the same branch
+
+- **Owner requests:** "we need a better designs on these" (Today's lower row, the week's To do column, the project blocks, the Projects
+  page), "on project I want the left side feature the plus and move to not disapear", "remake [learning], make it simple, and something
+  that works and fun", and "recycle our ai's and agentic features toward the learning" (PF-030, PF-031, ADR-015).
+- **Projects, Today, week (`6ee88fa`):** the plus and the handle now touch their block, so the way to them has no gap. New files
+  `project-home.js`, `project-home-model.js`, `project-rail.js`, `today-cards.js`. A due date on a card no longer reads "Jan NaN".
+- **Learning (`32097f8`, `11c93cd`):** new files `question-maker.js`, `learning-rounds.js`, `learning-round-ipc.js`,
+  `learning-round.js`, `learning-path.js`. New channels `round:stock`, `round:start`, `round:grade`, `round:explain`, `round:finish`
+  and `learning:pulse`. The preview panel is gone and the four phases stand on Benchmarks. No migration.
+- **Errors fixed on the way:** the Question Writer found nothing to do because made questions already covered every fact. Benchmarks
+  showed "Loading" for a moment. A topic named after a file showed underscores. `test/electron-smoke.js` failed between 2 and
+  3:30 PM because it named the focus timer after the schedule of that time.
+- **Speed (`npm run bench:speed`, Linux container):** the bench has five new steps. Learning opens in 17 ms, a round in 49 ms, an
+  answer shows after 14 ms, the end after 25 ms; none has a frame over 34 ms.
+- **Tests:** new `test/question-maker.test.js`, `test/learning-rounds.test.js`, `test/learning-round-ipc.test.js`,
+  `test/project-home-model.test.js` and `npm run test:rounds` (`test/learning-round-smoke.js`, real mouse and keys, a stand-in model
+  from `test/fake-ollama.js`).
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 436/436. `test:electron`, `test:rounds`, `test:calendar`,
+  `test:projects`, `test:startup`, `test:pdf`, `test:learning` and `test:ml1` PASS. Looked at in all five themes and in the smallest
+  window (960 × 620).
+- **Not checked:** the AI helpers with a real model (only with the stand-in), `test:automation` (needs Ollama), questions from files in
+  Filipino.
+- **Known limits:** `learning.js` (1,258 lines) and `learning-quiz.js` (1,378 lines) are over the size the project aims for.
+
 ---
 
 ## 5. Review Decision Definitions
