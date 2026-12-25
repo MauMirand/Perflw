@@ -2270,8 +2270,8 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 478/478. `test:electron`, `test:rounds`, `test:projects`,
   `test:calendar`, `test:startup`, `test:ml1`, `test:learning` and `test:pdf` PASS. Scenes were looked at in all five themes, at 1440 × 900
   and 960 × 620. At 960 × 620 a few game pages scroll by 5 to 40 px.
-- **On the owner's computer (Windows, qwen2.5 3B, `bench:director`, nine ideas of three sample files):** about 4 s for each idea, 44 of 50
-  movements kept. Tried and taken out again, because they did not fit the page: a place chosen by the model, a question from daily life
+- **On the owner's computer (Windows, qwen2.5 3B, `bench:director`, nine ideas of three sample files):** 3.0 s for each idea at `b490f6c`, plain
+  words kept for 8 of 9, 36 of 50 movements kept (the rest are repeats, there the rules' choice stays). Tried and taken out again, because they did not fit the page: a place chosen by the model, a question from daily life
   written by it, a comparison in the plain words.
 - **Open:** `test:rounds` stopped once on that computer: a page motion did not end within 15 s after a lesson was opened again. It passed there
   before and twice after, and in the cloud five times at once on a full processor. The check now prints what still moves and whether the window draws frames.

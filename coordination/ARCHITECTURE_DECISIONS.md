@@ -561,7 +561,7 @@ and motion animation".
 **Why the model does nothing more:** trials on the owner's computer with the installed small model (qwen2.5, 3B). As a writer of scenes it had
 the right form with a wrong fact in it, and took 53 seconds. As a writer of questions from daily life it told of a bike in the rain and
 asked what happened in 1764. As a set designer it put a market in a living room. Choosing a movement for a line is what it does well, in
-about 4 seconds for an idea (`npm run bench:director`). A wrong movement looks odd at worst, a wrong fact is learned.
+about 3 seconds for an idea (`npm run bench:director`). A wrong movement looks odd at worst, a wrong fact is learned.
 
 **Alternatives:** pictures by an image model (none is installed, slow, different every time); a model that writes the scene (see above); a video
 or an animation library (weight, and no way to act out a file it has never seen).
