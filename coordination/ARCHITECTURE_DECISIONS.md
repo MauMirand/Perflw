@@ -569,6 +569,33 @@ or an animation library (weight, and no way to act out a file it has never seen)
 **Consequences:** a sentence without a picture word gets none, which is better than a wrong one. A new subject may need new pictures or words
 in `picture-words.js`.
 
+### ADR-020 — Questions are cards with a pocket, Benchmarks is a staircase
+
+**Status:** Accepted by the owner's request of 2026-12-25 · **Branch:** `fix/window-buttons` · **Task:** PF-039
+
+**Owner's words:** "we need better design ui/ux on the benchmarks. question bank format desing should look like question pocjkts having its own
+like box with question and correct answers"
+
+**Decision**
+- **Question bank.** Every question is a box of its own. On its face stand the kind, how hard it is, the question and the answers to choose
+  from. At the bottom is a pocket, and the right answer stands in it on a green slip. "Hide answers" pushes every slip into its pocket, and a
+  press on a pocket gives one back, so the bank can be used to test oneself. The pocket also holds the buttons of the question. Cards stand
+  under the name of their topic. The rarely used ways to add questions are behind "More ways to add".
+- **Benchmarks.** The page had four charts to read. Now the level of a topic is a staircase of four steps: the round character stands on the
+  step of today and walks up to it, a flag marks the next goal, the step of the pre-test says so. The four skills are rings, with a mark for what
+  Proficient needs. The tests stay columns. The final exam is a wall with a brick for every approved question. A list of topics to choose
+  from shows only when there is more than one.
+- The rules of before hold: no single score for a subject, each chart also says its values in words, green and red mean only right and
+  wrong, the accent marks only what is on now or needed next, one light button per page.
+- The step Prove and the box Final exam say the same: with fewer approved questions than the exam needs, Prove names the number that is
+  missing instead of "The final exam is open".
+
+**Alternatives:** a table of questions (what it was: long rows, the answer hard to find); cards that turn over (the answer needs a press for
+each question, and motion for reading a list); one dot plot for all topics (what it was: correct, but nobody reads it at a glance).
+
+**Consequences:** `question-cards.js` and `question-cards.css`, `benchmarks.css` are new; `levelPlot` is gone from `benchmark-charts.js`. The
+characters of ADR-019 are used outside lessons for the first time, through the same drawing and movements.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

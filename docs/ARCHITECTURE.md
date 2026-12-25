@@ -164,6 +164,13 @@ instruction.
    motion needs nothing extra. A new movement, picture or place is one entry in its file; `FOR` in `mascot-moves.js` says who may do
    a movement, and `MEANS` which ones a model may choose. What it returns is checked against that list in `learning-coach.js`; a wrong name is dropped
    and the rules' choice stays. Whatever the characters say as a fact is a sentence of the file.
+19. **What moves the window takes every click, whatever lies on top.** `-webkit-app-region: drag` and `no-drag` are added up in the order of
+   the document; `z-index` does not count. A bar at the top leaves out the 148 px of the window buttons, and what lies directly in `body` is `no-drag`. A
+   test that presses with `el.click()` cannot feel this. `test/page-faults.js` can: `DEAD` lists what cannot be pressed, `BROKEN` lists words
+   that break in the middle. Use both in the smoke test of a new page.
+20. **Question cards and Benchmarks (ADR-020).** `question-cards.js` turns a stored question into a card and says which cards show; the buttons on
+   it are the actions of `learning-quiz.js`. `benchmark-charts.js` draws the stairs, rings, columns and the wall. `isWhole` and `tidy` in
+   `question-templates.js` decide which line of a file is a sentence one can ask about.
 
 ## 5. Multi-agent workflow
 
