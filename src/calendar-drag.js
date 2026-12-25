@@ -58,7 +58,7 @@
     if (g.kind === 'new') { event.preventDefault(); const line = G.at.lines.find(l => l.day === slot.dataset.day); if (!line) { G = null; return; } g.day = line.day; g.anchor = Math.max(line.from, Math.min(line.to - 1, minuteOn(line, g.x0))); }
     if (g.kind === 'move') { const line = G.at.lines.find(l => l.day === g.from.day); g.grab = line ? minuteOn(line, g.x0) - g.from.start : 0; }
     document.addEventListener('pointermove', onMove, true); document.addEventListener('pointerup', onUp, true); document.addEventListener('pointercancel', cancel, true);
-    document.addEventListener('scroll', stale, true); window.addEventListener('blur', cancel);
+    document.addEventListener('scroll', stale, true);
   }
   const stale = () => { if (G) { G.at = null; G.dirty = true; } };
   function sourceEl() {
@@ -76,6 +76,8 @@
   // ───────────────────────── while it is held
   function onMove(event) {
     if (!G || event.pointerId !== G.pid) return;
+    // Another window that comes up in the middle does not end a drag; a release that was not seen here does.
+    if (!event.buttons) { cancel(); return; }
     G.x = event.clientX; G.y = event.clientY; keysOf(event);
     if (!G.lifted) { if (Math.hypot(G.x - G.x0, G.y - G.y0) < SLOP) return; lift(); }
     event.preventDefault(); G.dirty = true;
@@ -155,7 +157,7 @@
   function end() {
     const g = G; G = null; cancelAnimationFrame(g.raf);
     document.removeEventListener('pointermove', onMove, true); document.removeEventListener('pointerup', onUp, true); document.removeEventListener('pointercancel', cancel, true);
-    document.removeEventListener('scroll', stale, true); window.removeEventListener('blur', cancel);
+    document.removeEventListener('scroll', stale, true);
     if (g.chip) g.chip.remove(); if (g.ghost) g.ghost.remove();
     $$('.drop-here, .lifting, .held-over').forEach(el => el.classList.remove('drop-here', 'lifting', 'held-over'));
     document.body.classList.remove('cal-dragging', 'cal-sizing');
@@ -164,6 +166,7 @@
   function onUp(event) {
     if (!G || event.pointerId !== G.pid) return;
     G.x = event.clientX; G.y = event.clientY; keysOf(event);
+    if (!G.lifted && Math.hypot(G.x - G.x0, G.y - G.y0) >= SLOP) lift(); // let go before a slow page saw it move
     if (!G.lifted) {
       const g = end(); if (g.kind !== 'new') return; // a press on a schedule or a to-do is a click
       const start = Math.floor(g.anchor / M.SNAP) * M.SNAP; SB.openNew({ day: g.day, start, end: Math.min(M.DAY_MIN, start + 60) }, g.x, g.y); return;

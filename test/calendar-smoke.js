@@ -91,8 +91,9 @@ const block = (title, day = null) => `${day ? `.wk-row[data-day="${day}"] ` : ''
 const saved = title => run(`const two = n => String(n).padStart(2, '0'); const f = d => two(d.getHours()) + ':' + two(d.getMinutes());
   return (await window.workspaceData.events()).filter(e => e.title === ${q(title)}).map(e => { const s = new Date(e.starts_at); return s.getFullYear() + '-' + two(s.getMonth() + 1) + '-' + two(s.getDate()) + ' ' + f(s) + '-' + f(new Date(e.ends_at)); }).sort();`);
 async function becomes(title, want, label) {
-  let is; for (let i = 0; i < 80; i++) { is = await saved(title); if (JSON.stringify(is) === JSON.stringify(want)) return; await sleep(40); }
-  assert.deepEqual(is, want, label);
+  let is; for (const end = Date.now() + 20000; Date.now() < end;) { is = await saved(title); if (JSON.stringify(is) === JSON.stringify(want)) return; await sleep(40); }
+  const seen = await run("return { blocks: $$('.tblock').map(b => b.title), messages: $$('.toast').map(t => t.textContent), held: $$('.cal-held').length, focus: document.hasFocus() }");
+  assert.deepEqual(is, want, `${label}. On screen: ${JSON.stringify(seen)}`);
 }
 const range = async (letter, name) => { await key(letter); await waitFor(`!!document.querySelector('.today-page.range-${name}')`, `${name} view`); await still(); };
 
@@ -134,6 +135,11 @@ async function main() {
   from = await at(`${block('Physics')} .tb-edge[data-edge="end"]`); await drag(from, { x: from.x + hour / 2, y: from.y }); await becomes('Physics', [`${today} 12:00-14:00`], 'its end is pulled');
   from = await at(block('Physics')); await drag(from, { x: from.x + hour * 3, y: from.y }, { modifiers: CTRL }); await becomes('Physics', [`${today} 12:00-14:00`, `${today} 15:00-17:00`], 'Ctrl leaves the first one where it is');
   await pick('.toast:not(.leaving)', 'Undo'); await becomes('Physics', [`${today} 12:00-14:00`], 'Undo in the message');
+
+  // Another window comes up while it is held: it can still be dropped. A release that the page did not see puts it back.
+  from = await at(block('Physics')); await carry(from, { x: from.x + hour, y: from.y }); await run("window.dispatchEvent(new Event('blur'))"); await mouse('mouseReleased', { x: from.x + hour, y: from.y }); await becomes('Physics', [`${today} 13:00-15:00`], 'dropped after another window came up');
+  await key('z', CTRL); await becomes('Physics', [`${today} 12:00-14:00`], 'and back');
+  from = await at(block('Physics')); await carry(from, { x: from.x + hour, y: from.y }); await mouse('mouseMoved', { x: from.x + hour + 9, y: from.y }); await waitFor("!document.querySelector('.cal-held')", 'a release that was not seen ends the drag'); await mouse('mouseReleased', from); await becomes('Physics', [`${today} 12:00-14:00`], 'it is where it was');
 
   // 3. Escape puts it back; holding it over the arrow opens the next day
   from = await at(block('Physics')); await carry(from, { x: from.x - hour * 2, y: from.y }); assert.equal(await run("return $$('.cal-held').length"), 1, 'it says where it would go');
