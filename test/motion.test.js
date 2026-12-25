@@ -70,11 +70,37 @@ test('no page writes inline styles into markup', () => {
   assert.deepEqual(found, []);
 });
 
-test('moving between screens: the change happens once, at once without motion, and through the browser when there is some', async () => {
+/* A page part for change(): it records its animations, and `end()` finishes them. */
+function part(rect = { left: 0, top: 0, width: 800, height: 600 }) {
+  const el = { id: 'main-panel', style: {}, isConnected: true, runs: [], getBoundingClientRect: () => rect, animate(frames, options) { const run = { frames, id: options.id, cancel: () => { run.stopped = true; if (run.oncancel) run.oncancel(); } }; el.runs.push(run); return run; } };
+  return el;
+}
+
+test('moving between screens: the page changes in the same moment as the click, and then it moves', async () => {
+  let runs = 0; const update = () => { runs += 1; }; const panel = part();
+  page('motion-off'); global.document.querySelector = () => panel; global.document.startViewTransition = () => assert.fail('only a color theme needs both screens');
+  MO.change(update, { kind: 'down' });
+  assert.equal(runs, 1); assert.equal(panel.runs.length, 0, 'nothing moves without motion');
+  page(); global.document.querySelector = () => panel; global.document.startViewTransition = () => assert.fail('only a color theme needs both screens');
+  const done = MO.change(update, { kind: 'down' });
+  assert.equal(runs, 2, 'the new screen is there before anything moves'); await done;
+  assert.deepEqual(panel.runs.map(r => r.id), ['move-down', undefined]);
+  assert.deepEqual(panel.runs[0].frames, [{ transform: 'translateY(44px)' }, { transform: 'none' }], 'a page further down comes up from below');
+  MO.change(update, { kind: 'next' });
+  assert.ok(panel.runs[0].stopped && panel.runs[1].stopped, 'the next move does not wait for the last one');
+  assert.equal(panel.runs[2].id, 'move-next');
+});
+
+test('a zoom starts from the item that was opened', () => {
+  const panel = part({ left: 200, top: 40, width: 800, height: 600 }); const card = { ...part({ left: 300, top: 140, width: 100, height: 60 }), id: 'card' };
+  page(); global.document.querySelector = s => (s === '#card' ? card : panel);
+  MO.change(() => {}, { kind: 'in', at: '#card' });
+  assert.equal(panel.style.transformOrigin, '150px 130px'); assert.deepEqual(panel.runs[0].frames[0], { transform: 'scale(0.92)' });
+  panel.runs[0].cancel(); assert.equal(panel.style.transformOrigin, '', 'nothing is left behind on the page');
+});
+
+test('another color theme goes through the browser when it can, and just changes when it cannot', async () => {
   let runs = 0; const update = () => { runs += 1; };
-  page('motion-off'); global.document.startViewTransition = () => assert.fail('no transition without motion');
-  await MO.change(update, { kind: 'down', parts: { page: '#stage' } });
+  page(); await MO.change(update, { kind: 'theme' });
   assert.equal(runs, 1);
-  page(); await MO.change(update, { kind: 'down', parts: { page: '#stage' } });
-  assert.equal(runs, 2, 'a browser without view transitions just shows the new screen');
 });

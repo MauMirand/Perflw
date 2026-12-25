@@ -361,52 +361,17 @@ select.field { appearance: none; padding-right: 36px; background: var(--card) va
 .item-in { animation: riseIn 180ms ease both; }
 
 /* ── Moving between screens ── (motion.js, change)
-   One rule for the whole app: the way a screen moves says where it is. Up and down are places in the menu, sideways is the same
-   thing beside it, and a zoom is one level deeper or back. The old screen leaves fast, the new one settles. */
-:root { view-transition-name: none; --settle: cubic-bezier(.16, 1, .3, 1); }
-::view-transition { pointer-events: none; }
-::view-transition-group(*) { animation-duration: 360ms; animation-timing-function: var(--settle); }
-::view-transition-old(*), ::view-transition-new(*) { mix-blend-mode: normal; }
-::view-transition-group(page) { overflow: clip; }
-::view-transition-group(time) { overflow-x: clip; }
-::view-transition-old(page), ::view-transition-old(time) { animation: vtLeave 100ms cubic-bezier(.4, 0, 1, 1) both; transform-origin: var(--at-x) var(--at-y); }
-::view-transition-new(page), ::view-transition-new(time) { animation: vtArrive 380ms var(--settle) 95ms both; transform-origin: var(--at-x) var(--at-y); }
-:root:active-view-transition-type(down) { --off: 0 -28px; --on: 0 64px; }
-:root:active-view-transition-type(up) { --off: 0 28px; --on: 0 -64px; }
-:root:active-view-transition-type(next) { --off: -56px 0; --on: 110px 0; }
-:root:active-view-transition-type(prev) { --off: 56px 0; --on: -110px 0; }
-:root:active-view-transition-type(in) { --off-size: 1.12; --on-size: .9; }
-:root:active-view-transition-type(out) { --off-size: .9; --on-size: 1.1; }
-@keyframes vtLeave { to { opacity: 0; translate: var(--off, 0 0); scale: var(--off-size, 1); } }
-@keyframes vtArrive { from { opacity: 0; translate: var(--on, 0 0); scale: var(--on-size, 1); } }
-/* A surface that is on both screens grows or shrinks into its new place; its old and new content cross over inside it. */
-::view-transition-group(box) { overflow: clip; border-radius: 11px; background: var(--band); z-index: 1; }
-::view-transition-group(box), ::view-transition-group(lead) { animation-duration: 420ms; animation-timing-function: cubic-bezier(.35, .15, .1, 1); }
-::view-transition-old(box) { animation-duration: 120ms; }
-::view-transition-new(box) { animation-duration: 260ms; animation-delay: 60ms; }
-/* The small one of the two keeps its size, so its text never blows up. */
-:root:active-view-transition-type(in)::view-transition-old(box), :root:active-view-transition-type(out)::view-transition-new(box) { width: auto; height: auto; }
-/* The title of the period changes in place; a name that is on both screens grows or shrinks on its way. */
-::view-transition-old(head) { animation-duration: 110ms; }
-::view-transition-new(head) { animation-duration: 240ms; animation-delay: 70ms; }
-::view-transition-group(lead) { z-index: 2; }
-::view-transition-group(bar) { z-index: 3; }
-::view-transition-old(lead), ::view-transition-new(lead) { height: 100%; width: auto; max-width: none; }
-::view-transition-old(lead) { animation-duration: 120ms; }
-::view-transition-new(lead) { animation-duration: 200ms; animation-delay: 40ms; }
+   One rule for the whole app: the way a screen comes in says where it is. Up and down are places in the menu, sideways is the
+   same thing beside it, and a zoom is one level deeper or back. */
+.workspace { overflow: clip; }
+.move-box { position: fixed; z-index: 5; border-radius: 11px; transform-origin: 0 0; pointer-events: none; }
 /* A new color theme opens in a circle from the picture that was pressed. */
-:root:active-view-transition-type(theme)::view-transition-old(root) { animation: none; }
-:root:active-view-transition-type(theme)::view-transition-new(root) { animation: vtReveal 620ms cubic-bezier(.45, .05, .25, 1) both; }
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: normal; }
+::view-transition-old(root) { animation: none; }
+::view-transition-new(root) { animation: vtReveal 520ms cubic-bezier(.45, .05, .25, 1) both; }
 @keyframes vtReveal { from { clip-path: circle(0 at var(--at-x) var(--at-y)); } to { clip-path: circle(hypot(max(var(--at-x), 100vw - var(--at-x)), max(var(--at-y), 100vh - var(--at-y))) at var(--at-x) var(--at-y)); } }
 .recolor, .recolor *, .recolor *::before, .recolor *::after { transition: none !important; }
-/* The window buttons stand still, on top. */
-::view-transition-group(window) { animation: none; z-index: 4; }
-::view-transition-old(window) { display: none; }
-::view-transition-new(window) { animation: none; }
-/* The sidebar steps aside for the study page and a test, and comes back after it. */
-::view-transition-old(side):only-child { animation: vtAside 260ms var(--settle) both; }
-::view-transition-new(side):only-child { animation: vtAside 340ms var(--settle) reverse both; }
-@keyframes vtAside { to { opacity: 0; translate: -72px 0; } }
 
 /* ── Page header ── */
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; }

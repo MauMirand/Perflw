@@ -85,48 +85,81 @@
     scope.querySelectorAll('.toggle-track').forEach((track, i) => glide(track, strips.get(stripName(track, i)), track.querySelector('.toggle-pill.active')));
   }
 
-  /* From one screen to the next, with the browser's view transitions: it keeps a picture of the old screen, `update` changes
-     the page, and styles.css ("Moving between screens") moves the picture out and the new screen in. Runs `update` at once when
-     motion is off. The promise resolves when the new screen is there, not when it stops moving.
-       kind   how the screens relate, and so the way they move:
+  /* From one screen to the next. `update` changes the page at once, in the same moment as the click, and then the new screen
+     settles into its place. Only position, size and opacity move, which the graphics card does by itself: nothing waits for the
+     motion, everything can be clicked while it runs, and work that arrives meanwhile does not make it stutter.
+       kind   how the screens relate, and so where the new one comes from:
               down, up     places in the menu            next, prev   the same thing beside it (a day, a question)
               in, out      one level deeper, or back    theme      the same screen in other colors
-       parts  { name: selector } of what moves; everything else on screen stays live and in place
+       parts  { page, head, side } selectors: `page` is what moves (required), `head` a title that fades over in its place,
+              `side` the menu, which slides back in when the new screen shows it again
+       at     element or selector the zoom starts from or ends in (looked up in the screen that shows it)
        lead   { from, to } elements or selectors: a name on both screens that travels to its new place and size
-       box    { from, to } the same for a surface: a day of the month that grows into the day's own page
-       at     element or selector the zoom starts from or ends in (looked up in the screen that shows it) */
-  let running = null; let named = [];
+       box    { from, to } the same for a surface: a day of the month that grows into the day's own page */
+  const SETTLE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+  const COMES = { down: 'translateY(44px)', up: 'translateY(-44px)', next: 'translateX(76px)', prev: 'translateX(-76px)', in: 'scale(0.92)', out: 'scale(1.06)' };
   const pick = x => (typeof x === 'string' ? document.querySelector(x) : x && x.isConnected ? x : null);
-  const name = (el, value) => { if (el) { el.style.viewTransitionName = value; named.push(el); } };
-  const unname = () => { for (const el of named) el.style.viewTransitionName = ''; named = []; };
+  const rectOf = x => { const el = pick(x); const r = el && el.getBoundingClientRect(); return r && r.width && r.height ? r : null; };
+  let moving = [];
+  const play = (el, frames, options, end = null) => {
+    const run = el.animate(frames, { easing: SETTLE, ...options }); moving.push(run);
+    run.onfinish = run.oncancel = () => { moving = moving.filter(x => x !== run); if (end) end(); };
+  };
   function change(update, { kind = 'in', parts = { page: '#main-panel' }, lead = null, box = null, at = null } = {}) {
-    if (reduced() || document.hidden || !document.startViewTransition) { update(); return Promise.resolve(); }
-    const root = document.documentElement;
-    const label = end => { if (kind !== 'theme') name(pick('.wm-bar'), 'window'); for (const [key, selector] of Object.entries(parts)) name(pick(selector), key); if (lead) name(pick(lead[end]), 'lead'); if (box) name(pick(box[end]), 'box'); };
-    // The zoom starts at the middle of the item, measured inside the moving part.
-    const aim = () => {
-      const el = pick(at); const area = pick(Object.values(parts)[0]); if (!el || !area) return false;
-      const a = el.getBoundingClientRect(); const b = area.getBoundingClientRect();
-      root.style.setProperty('--at-x', `${a.left + a.width / 2 - b.left}px`); root.style.setProperty('--at-y', `${a.top + a.height / 2 - b.top}px`);
-      return true;
-    };
-    unname(); root.style.setProperty('--at-x', '50%'); root.style.setProperty('--at-y', '30%');
-    label('from'); const aimed = aim();
-    const run = document.startViewTransition({ types: [kind], update: () => { unname(); update(); label('to'); if (!aimed) aim(); } });
-    running = run;
-    const over = () => { if (running === run) { running = null; unname(); } };
+    if (reduced() || document.hidden) { update(); return Promise.resolve(); }
+    if (kind === 'theme') return reveal(update, at);
+    for (const run of [...moving]) run.cancel(); // a new move starts from the finished screen
+    const was = { at: rectOf(at), lead: lead && rectOf(lead.from), size: lead && fontOf(lead.from), box: box && rectOf(box.from), side: rectOf(parts.side) };
+    update();
+    const page = pick(parts.page); if (!page) return Promise.resolve();
+    const id = `move-${kind}`; const area = page.getBoundingClientRect(); const spot = was.at || rectOf(at);
+    if (spot) page.style.transformOrigin = `${spot.left + spot.width / 2 - area.left}px ${spot.top + spot.height / 2 - area.top}px`;
+    // A part of the page that starts larger than its place must not make the page scroll for a moment.
+    const panel = kind === 'out' && page.id !== 'main-panel' ? page.closest('#main-panel') : null; if (panel) panel.style.overflowY = 'hidden';
+    play(page, [{ transform: COMES[kind] }, { transform: 'none' }], { id, duration: 340 }, () => { page.style.transformOrigin = ''; if (panel) panel.style.overflowY = ''; });
+    play(page, [{ opacity: 0.3 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' }); // never empty, so nothing flickers
+    const head = parts.head && pick(parts.head); if (head) play(head, [{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 240 });
+    const side = parts.side && !was.side && rectOf(parts.side) ? pick(parts.side) : null; if (side) play(side, [{ opacity: 0, transform: 'translateX(-64px)' }, { opacity: 1, transform: 'none' }], { duration: 320 });
+    const to = lead && was.lead ? pick(lead.to) : null;
+    if (to) {
+      const now = to.getBoundingClientRect(); const scale = was.size / fontOf(to) || 1;
+      to.style.transformOrigin = '0 0';
+      play(to, [{ transform: `translate(${was.lead.left - now.left}px, ${was.lead.top - now.top}px) scale(${scale})` }, { transform: 'none' }], { duration: 400, easing: 'cubic-bezier(0.3, 0.1, 0.1, 1)' }, () => { to.style.transformOrigin = ''; });
+    }
+    if (box && was.box) grow(was.box, pick(box.to));
+    return Promise.resolve();
+  }
+  const fontOf = x => { const el = pick(x); return el ? parseFloat(getComputedStyle(el).fontSize) : 0; };
+  /* An empty copy of the surface grows or shrinks from its old place to the new one and dissolves over the content that is there. */
+  function grow(from, el) {
+    const to = rectOf(el); if (!to) return;
+    const look = getComputedStyle(el); const copy = document.createElement('i'); copy.className = 'move-box'; copy.setAttribute('aria-hidden', 'true');
+    Object.assign(copy.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, backgroundColor: look.backgroundColor, backgroundImage: look.backgroundImage, backgroundSize: 'cover', backgroundPosition: 'center' });
+    document.body.append(copy);
+    play(copy, [{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`, opacity: 1 }, { opacity: 0.85, offset: 0.35 }, { transform: 'none', opacity: 0 }], { duration: 360 }, () => copy.remove());
+  }
+
+  /* Another color theme needs both screens at once, so it is the one move that uses the browser's view transition: the new
+     colors open in a circle from the middle of `at` (styles.css, vtReveal). */
+  let running = null;
+  function reveal(update, at) {
+    if (!document.startViewTransition) { update(); return Promise.resolve(); }
+    const r = rectOf(at); const root = document.documentElement;
+    root.style.setProperty('--at-x', r ? `${r.left + r.width / 2}px` : '50%'); root.style.setProperty('--at-y', r ? `${r.top + r.height / 2}px` : '50%');
+    const run = document.startViewTransition(update); running = run;
+    const over = () => { if (running === run) running = null; };
     run.ready.catch(() => {}); run.finished.then(over, over);
     return run.updateCallbackDone;
   }
-  /* The moving parts are pictures, so a press on them would hit nothing. It ends the motion and goes to what is really there,
-     both the press (a drag on the hours starts with it) and the click. */
+  /* While the colors change the screen is a picture, so a press on it would hit nothing. It ends the motion and goes to what is
+     really there, both the press and the click. */
   if (typeof document !== 'undefined') {
     let caught = false;
     const under = event => { const el = document.elementFromPoint(event.clientX, event.clientY); return el && el !== event.target ? el : null; };
     const same = event => ({ bubbles: true, cancelable: true, view: window, clientX: event.clientX, clientY: event.clientY, button: event.button, buttons: event.buttons, detail: event.detail });
     document.addEventListener('pointerdown', event => {
       if (!event.isTrusted) return;
-      caught = Boolean(running) && named.some(el => event.target.contains(el));
+      caught = Boolean(running);
       if (running) running.skipTransition();
       const el = caught && under(event); if (!el) return;
       event.stopImmediatePropagation();

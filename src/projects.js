@@ -185,7 +185,7 @@
     const how = old && id ? { kind: tabOrder(id) >= tabOrder(old) ? 'next' : 'prev' }
       : id ? { kind: 'in', at: `.proj-card[data-id="${CSS.escape(id)}"]`, lead: { from: cardName(id), to: TITLE }, box: { from: cardArt(id), to: '.pj-cover' } }
         : { kind: 'out', at: `.proj-card[data-id="${CSS.escape(old)}"]`, lead: { from: TITLE, to: cardName(old) }, box: { from: '.pj-cover', to: cardArt(old) } };
-    window.PerflwMotion.change(() => { paint(); const panel = $('#main-panel'); if (panel) panel.scrollTop = 0; }, { ...how, parts: { page: '#main-panel', bar: '.pj-tabs' } });
+    window.PerflwMotion.change(() => { paint(); const panel = $('#main-panel'); if (panel) panel.scrollTop = 0; }, { ...how, parts: { page: '.pj-body' } });
   }
   function open(id, { focusTitle = false, from = null } = {}) {
     if (!projectOf(id)) { H.toast('That project is no longer available.', { error: true }); return; }
@@ -486,7 +486,8 @@
     const todo = $('.pj-todo'); const title = $('[data-pj-title]'); const column = $('.pj-column');
     if (!todo || !title || !column) return;
     const beside = getComputedStyle(todo.closest('.pj-page')).display === 'grid';
-    todo.style.marginTop = beside ? `${Math.max(0, Math.round(title.getBoundingClientRect().top - column.getBoundingClientRect().top))}px` : '';
+    const top = el => { let y = 0; for (let x = el; x; x = x.offsetParent) y += x.offsetTop; return y; }; // the place in the layout, also while the page is still moving
+    todo.style.marginTop = beside ? `${Math.max(0, top(title) - top(column))}px` : '';
   }
   function paintTodo(page, focusKey = null) {
     const el = $('.pj-todo'); if (!el || P.tabs.active !== page.id || !inView()) return;

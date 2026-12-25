@@ -62,11 +62,14 @@ async function launch() {
     stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true
   });
   child.stderr.on('data', chunk => { diagnostics += chunk.toString().slice(0, 2000); });
+  await connect(`http://127.0.0.1:${number}`);
+}
+async function connect(base) {
   let endpoint;
   for (let i = 0; i < 150; i++) {
     if (child.exitCode !== null) throw new Error(`Electron exited: ${child.exitCode}\n${diagnostics}`);
     try {
-      const pages = await (await fetch(`http://127.0.0.1:${number}/json/list`)).json();
+      const pages = await (await fetch(`${base}/json/list`)).json();
       endpoint = pages.find(page => page.type === 'page' && page.url.includes('index.html'))?.webSocketDebuggerUrl;
       if (endpoint) break;
     } catch { /* not ready */ }
@@ -86,6 +89,15 @@ async function launch() {
   await waitFor("document.readyState === 'complete' && !!window.account && ['login','register','profile','main'].some(p => !document.getElementById(p + '-page').hidden)");
 }
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+/* Ends the process that draws the page, as the system does when memory runs out, and connects to the page that is loaded instead. */
+async function stopPage() {
+  const base = new URL(socket.url).origin.replace('ws:', 'http:'); const browser = new WebSocket((await (await fetch(`${base}/json/version`)).json()).webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { browser.onopen = resolve; browser.onerror = reject; });
+  const answer = new Promise(resolve => { browser.onmessage = event => resolve(JSON.parse(event.data)); }); browser.send(JSON.stringify({ id: 1, method: 'SystemInfo.getProcessInfo' }));
+  const pages = (await answer).result.processInfo.filter(p => p.type === 'renderer'); browser.close(); socket.close();
+  assert.ok(pages.length, 'the process of the page was found'); for (const p of pages) process.kill(p.id);
+  await sleep(1000); await connect(base);
+}
 function cdp(method, params) {
   return new Promise((resolve, reject) => { const id = ++nextId; pending.set(id, { resolve, reject, method }); socket.send(JSON.stringify({ id, method, params })); });
 }
@@ -121,10 +133,14 @@ const text = selector => evaluate(`(document.querySelector(${q(selector)})?.text
 const count = selector => evaluate(`document.querySelectorAll(${q(selector)}).length`);
 const press = (selector, init) => evaluate(`(() => { const el = document.querySelector(${q(selector)}); if (!el) throw new Error('Missing ' + ${q(selector)}); el.focus(); el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...${JSON.stringify(init)} })); return true; })()`);
 const valueOf = selector => evaluate(`document.querySelector(${q(selector)})?.value`);
-/* Runs `js` in the page and says which screen changes it started: down, up, next, prev, in or out (src/motion.js, change()). */
-const moves = js => evaluate(`(async () => { const kinds = []; const start = Document.prototype.startViewTransition; document.startViewTransition = o => { kinds.push(o.types.join()); return start.call(document, o); }; const until = async s => { for (let i = 0; i < 100 && !document.querySelector(s); i++) await new Promise(r => setTimeout(r, 20)); }; ${js}; await new Promise(r => setTimeout(r, 60)); delete document.startViewTransition; return kinds; })()`);
+/* Runs `js` in the page and says which screen changes it started: down, up, next, prev, in, out or theme (src/motion.js, change()). */
+const moves = js => evaluate(`(async () => { const kinds = []; const { animate } = Element.prototype; const start = Document.prototype.startViewTransition;
+  Element.prototype.animate = function (frames, options) { if (String(options?.id).startsWith('move-')) kinds.push(options.id.slice(5)); return animate.call(this, frames, options); };
+  document.startViewTransition = update => { kinds.push('theme'); return start.call(document, update); };
+  const until = async s => { for (let i = 0; i < 100 && !document.querySelector(s); i++) await new Promise(r => setTimeout(r, 20)); };
+  ${js}; await new Promise(r => setTimeout(r, 60)); Element.prototype.animate = animate; delete document.startViewTransition; return kinds; })()`);
 /* The motion between two screens is over (a mouse is faster than a person, so drags wait for it). */
-const still = () => waitFor("!document.getAnimations().some(a => a.effect.pseudoElement?.startsWith('::view-transition'))", 'the motion is over');
+const still = () => waitFor("!document.getAnimations().some(a => a.id.startsWith('move-') || a.effect.pseudoElement?.startsWith('::view-transition'))", 'the motion is over');
 /* Opens a page the way a person does. Pages without their own entry in the menu are reached through the area they belong to. */
 const VIA = { routine: ['home', '.today-page .t-open[data-go="routine"]'], agents: ['automation', '#sidebar .nav-sub[data-go="agents"]'], skills: ['automation', '#sidebar .nav-sub[data-go="skills"]'], settings: [null, '#sidebar .side-settings'] };
 const range = async (value, ready) => { await click(`.today-page [data-action="range"][data-value="${value}"]`); await waitFor(`!!document.querySelector('.range-${value}')${ready ? ` && ${ready}` : ''}`, `${value} on Today`); };
@@ -524,7 +540,7 @@ async function run() {
   await screenshot('05-project-page');
   // A second project in its own tab; switching keeps each page
   assert.deepEqual(await moves(`document.querySelector('[data-pj="tab-home"]').click()`), ['out'], 'the Projects overview is one level out');
-  await waitFor("!!document.querySelector('.proj-grid') && document.querySelectorAll('.proj-card').length === 1 && document.querySelector('.proj-name')?.textContent === 'Learn watercolor'", 'overview lists the project');
+  await waitFor("!!document.querySelector('.proj-grid') && document.querySelectorAll('.proj-card').length === 1 && document.querySelector('.proj-name')?.textContent === 'Learn watercolor'", 'overview lists the project'); await still();
   assert.ok(await evaluate("(() => { const t = document.querySelector('.proj-card .proj-art'); return t.classList.contains('has-img') && t.style.backgroundImage.includes('url(') && !!t.dataset.pjTile; })()"), 'uploaded banner shows on the project card');
   assert.ok(await evaluate("(() => { const t = document.querySelector('.pj-tabs').getBoundingClientRect(); const h = document.querySelector('.page-head h1').getBoundingClientRect(); return h.top >= t.bottom + 12; })()"), 'overview title clears the tabs');
   await screenshot('05g-overview');
@@ -595,7 +611,7 @@ async function run() {
   await waitFor("!document.querySelector('[data-ln-form]') && (document.querySelector('.ln-panel-body')?.textContent || '').includes('Earlier self-estimate (entered manually)')", 'subject saved; the old value is shown as an earlier self-estimate');
   const meta = await text('.ln-panel-body');
   for (const part of ['Major', '42% mastery', '3h 20m spent', 'Limits, derivatives and integrals.', 'Topics', 'Levels']) assert.ok(meta.includes(part), `Preview shows ${part}`);
-  assert.ok(await evaluate("getComputedStyle(document.querySelector('.ln-panel .ln-cover-art')).backgroundImage.startsWith('url(\"data:image/png')"), 'Preview cover uses the subject image');
+  assert.ok(await evaluate("getComputedStyle(document.querySelector('.ln-panel .ln-cover-art')).backgroundImage.startsWith('url(\"perflw-image://')"), 'Preview cover uses the subject image');
   await screenshot('06d-learning-preview');
   // Learn in the preview opens the subject page; Study there with no topics yet: a hint to upload, no viewer
   await click('.ln-panel [data-ln="open-subject"]');
@@ -1187,6 +1203,10 @@ async function run() {
   await waitFor("!document.getElementById('main-page').hidden", 'logged back in');
   const errors = await evaluate("[...document.querySelectorAll('.toast.error')].map(t => t.textContent)");
   assert.deepEqual(errors, [], 'No error toasts');
+
+  // The page stops working (out of memory, a driver fault): the window loads it again, still signed in and on the same page
+  await view('learning'); await stopPage();
+  await waitFor("!document.getElementById('main-page').hidden && !!document.querySelector('.ln-root')", 'the page is back after it stopped', 10000);
 }
 
 run().then(async () => { await stop(); fs.rmSync(root, { recursive: true, force: true }); console.log('Electron smoke test passed.'); })

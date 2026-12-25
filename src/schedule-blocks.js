@@ -62,9 +62,19 @@
     const end = day === b ? to.getHours() * 60 + to.getMinutes() + to.getSeconds() / 60 : DAY_MIN;
     return { id: LIVE, title: t.description, project_id: t.project_id, starts_at: stampOf(day, start), ends_at: stampOf(day, Math.max(end, start + 1)), live: true };
   }
-  const eventsOn = day => { const list = D.events.filter(e => dayOf(e) === day); const live = liveOn(day); return live ? [...list, live] : list; };
+  /* Schedules by day and by id, made once per load: the month asks for 42 days, and each date is slow to work out. */
+  let index = { of: null, days: new Map(), ids: new Map() };
+  function indexed() {
+    if (index.of !== D.events) {
+      index = { of: D.events, days: new Map(), ids: new Map() };
+      for (const e of D.events) { const day = dayOf(e); if (!index.days.has(day)) index.days.set(day, []); index.days.get(day).push(e); index.ids.set(e.id, e); }
+    }
+    return index;
+  }
+  const savedOn = day => indexed().days.get(day) || [];
+  const eventsOn = day => { const live = liveOn(day); return live ? [...savedOn(day), live] : savedOn(day); };
   const whenOf = e => { const { start, end } = spanOf(e); return `${H.fmtTime(hhmm(start))} – ${H.fmtTime(hhmm(end % DAY_MIN))}`; };
-  const eventsFor = day => D.events.filter(e => dayOf(e) === day).sort((a, b) => spanOf(a).start - spanOf(b).start).map(e => ({ id: e.id, title: e.title, project_id: e.project_id, theme: e.theme, when: whenOf(e) }));
+  const eventsFor = day => [...savedOn(day)].sort((a, b) => spanOf(a).start - spanOf(b).start).map(e => ({ id: e.id, title: e.title, project_id: e.project_id, theme: e.theme, when: whenOf(e) }));
 
   /* Overlapping blocks share the space: each cluster of overlaps gets as many lanes as it needs. */
   function layout(day) {
@@ -106,7 +116,7 @@
     el.style.top = `calc(${lane / lanes * 100}% + 1px)`;
     el.style.height = `calc(${100 / lanes}% - 2px)`;
     const gone = $('.tb-gone', el); if (gone) gone.style.width = `${gone.dataset.gone}%`;
-    const e = el.dataset.sbBlock ? D.events.find(ev => ev.id === el.dataset.sbBlock) : null;
+    const e = el.dataset.sbBlock ? indexed().ids.get(el.dataset.sbBlock) : null;
     if (e && e.image) { el.classList.add('has-img'); el.style.backgroundImage = `linear-gradient(90deg, rgba(18, 18, 19, .8), rgba(18, 18, 19, .42)), url("${e.image}")`; }
   }
   function mount(root = document) {
@@ -485,11 +495,15 @@
   function refreshLive(force = false) {
     const el = $('#tm-elapsed'); if (el) el.textContent = elapsedText();
     const mark = $('[data-focus-time]'); if (mark && T.timer) mark.textContent = elapsedText();
-    if (!T.timer) { if ($('.tblock.timer-live')) $$('.tg-col').forEach(col => { col.innerHTML = blocksHtml(col.dataset.sbDay); }), mount(); return; }
-    if (!force && T.ticks % 15) return;
-    if (!$('.tg-hours')) return;
-    $$('.tg-col').forEach(col => { col.innerHTML = blocksHtml(col.dataset.sbDay); });
-    mount();
+    if (T.timer ? !force && T.ticks % 15 : !$('.tblock.timer-live')) return;
+    // Only the days that hold the timer change, and a block that has the keyboard keeps it.
+    for (const col of $$('.tg-col')) {
+      if (!liveOn(col.dataset.sbDay) && !$('.tblock.timer-live', col)) continue;
+      const at = col.contains(document.activeElement) ? document.activeElement.dataset.sbBlock : null;
+      col.innerHTML = blocksHtml(col.dataset.sbDay); $$('.tblock[data-start]', col).forEach(place);
+      const el = at ? $(`.tblock[data-sb-block="${CSS.escape(at)}"]`, col) : null; if (el) el.focus({ preventScroll: true });
+    }
+    if (P.ghost && P.open) showGhost(P.ghost.day, P.ghost.start, P.ghost.end);
   }
   function tick() { T.ticks++; refreshLive(false); }
   function create(day) {
@@ -521,5 +535,5 @@
     window.addEventListener('resize', () => { if (P.open) closePanel(); if (TP.open) closeTimer(); });
   }
 
-  window.PerflwSchedules = { init, load, reset, rowHtml, mount, spanOf, liveOn, startFocus, stopFocus: () => stopTimer().catch(() => false), elapsed: elapsedText, eventsFor, create, toggleTimer, timerRunning: () => !!T.timer, close: closePanel, isOpen: () => !!P.open, events: () => D.events, dayOf };
+  window.PerflwSchedules = { init, load, reset, rowHtml, mount, spanOf, liveOn, startFocus, stopFocus: () => stopTimer().catch(() => false), elapsed: elapsedText, eventsFor, create, toggleTimer, timerRunning: () => !!T.timer, close: closePanel, isOpen: () => !!P.open, events: () => D.events, on: savedOn, dayOf };
 })();

@@ -172,7 +172,7 @@
   /* Benchmarks, the question bank and the schedule stand side by side (the tabs in the bar). A test, its setup and the notes are
      a level below them, and the workspace itself is a level below the subject page. Returns how a change of screen moves (motion.js). */
   const SIDES = ['home', 'bank', 'schedule'];
-  const WHOLE = { page: '#main-panel', side: '#sidebar' };
+  const WHOLE = { page: '[data-qz-host]:not([hidden]) .qz-cycle', side: '#sidebar' };
   function wayTo(S) {
     if (S.entering) return { kind: 'in', parts: WHOLE };
     const from = SIDES.indexOf(S.shown); const to = SIDES.indexOf(S.mode);
@@ -1336,7 +1336,7 @@
   function collapse(S) {
     stopTimer(S); S.expanded = false; S.scopeOpen = false; S.entering = false;
     if (['quiz', 'notes'].includes(S.mode)) S.mode = 'home';
-    window.PerflwMotion.change(() => { const host = hostOf(S); if (host) host.hidden = !S.expanded; syncFocus(S); }, { kind: 'out', parts: WHOLE });
+    window.PerflwMotion.change(() => { const host = hostOf(S); if (host) host.hidden = !S.expanded; syncFocus(S); }, { kind: 'out', parts: { page: '#main-panel', side: '#sidebar' } });
     if (H.refreshPage) H.refreshPage(S.subjectId); // levels and missed questions may have changed
     paintEval(S).then(() => { const b = document.querySelector('.ln-page-head h1'); if (b) b.focus({ preventScroll: true }); });
   }

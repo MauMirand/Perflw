@@ -88,7 +88,7 @@
       window.windowControls.setMode(theme.mode).catch(() => {});
       requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('recolor')));
       announce(`${theme.name} theme`);
-    }, { kind: 'theme', parts: { root: 'html' }, at: `#theme-${next} .theme-ring` });
+    }, { kind: 'theme', at: `#theme-${next} .theme-ring` });
   }
   function applyMotionPref() {
     document.body.classList.toggle('motion-off', prefs.motion === 'on');
@@ -445,17 +445,17 @@
   }
   function focusLater(id) { requestAnimationFrame(() => { const el = document.getElementById(id); if (el) el.focus(); }); }
 
-  function renderAll() { renderSidebar(); renderStage(); }
+  function renderAll() { const slide = paintSidebar(); renderStage(); slide(); }
   function rerender({ focus } = {}) {
     const panel = $('#main-panel');
     const active = document.activeElement;
     const restore = active && active.dataset && active.dataset.action && active.dataset.id ? `[data-action="${active.dataset.action}"][data-id="${CSS.escape(active.dataset.id)}"]` : null;
     const keep = { main: panel.scrollTop, msgs: $('.chat-messages') ? $('.chat-messages').scrollTop : null };
     const stage = $('#stage'); const rows = MO.take(stage); const strips = MO.takeStrips(stage);
-    renderSidebar(false);
+    const slide = paintSidebar();
     renderStage();
     panel.scrollTop = keep.main;
-    MO.settle(stage, rows); MO.settleStrips(stage, strips);
+    slide(); MO.settle(stage, rows); MO.settleStrips(stage, strips);
     if (focus) { const el = document.getElementById(focus); if (el) el.focus(); }
     else if (restore && !document.querySelector('[data-autofocus]')) { const el = document.querySelector(restore); if (el) el.focus(); }
   }
@@ -525,7 +525,9 @@
     announce(on ? 'Unpinned.' : 'Pinned to the sidebar.');
   }
   let sidebarHtml = '';
-  function renderSidebar(animate = false) {
+  /* Draws the sidebar and returns the motion of its highlight, to be started once the rest of the page is written too: the page
+     is then measured once instead of once per part. */
+  function paintSidebar(animate = false) {
     const nav = $('#sidebar'); const area = areaOf(S.view);
     nav.classList.toggle('collapsed', prefs.collapsed);
     const toggle = $('#sidebar-toggle');
@@ -558,12 +560,13 @@
         ${pinned.length + recent.length ? `<section class="side-group" aria-label="Shortcuts"><h2 class="side-label">Shortcuts</h2><ul>${pinned.map(x => shortcutRow(x, true)).join('')}${recent.map(x => shortcutRow(x, false)).join('')}</ul></section>` : ''}
       </div>`;
     const body = $('#sidebar-body');
-    if (html === sidebarHtml && body.firstElementChild) return; // nothing new: keep focus and running motion
+    if (html === sidebarHtml && body.firstElementChild) return () => {}; // nothing new: keep focus and running motion
     sidebarHtml = html;
     const old = $('.nav-item.active:not(.nav-sub), .nav-icon-btn.active', body); const from = old && !animate ? old.getBoundingClientRect() : null;
     body.innerHTML = html;
-    if (from) MO.glide(body.firstElementChild, from, $('.nav-item.active:not(.nav-sub), .nav-icon-btn.active', body));
+    return () => { if (from) MO.glide(body.firstElementChild, from, $('.nav-item.active:not(.nav-sub), .nav-icon-btn.active', body)); };
   }
+  function renderSidebar(animate = false) { paintSidebar(animate)(); }
   let sidebarTimer = null;
   function toggleSidebar() {
     clearTimeout(sidebarTimer);
@@ -591,6 +594,7 @@
     if (homeDrag && homeDrag.lifted && S.view === 'home') { homeDrag.dirty = true; return; }
     if (S.view !== 'learning') document.body.classList.remove('focus-study', 'focus-quiz'); // the sidebar is back
     stage.innerHTML = view.render();
+    if (window.PerflwPdfViewer) window.PerflwPdfViewer.sweep();
     if (view.mount) view.mount(stage);
     applyDynamic(stage);
     if (SB && S.view === 'home') SB.mount(stage);
@@ -739,7 +743,7 @@
   }
   /* What a stretch of days holds, in one sentence. */
   function rangeSum(days) {
-    const set = new Set(days); const schedules = SB ? SB.events().filter(e => set.has(SB.dayOf(e))).length : 0;
+    const schedules = SB ? days.reduce((n, day) => n + SB.on(day).length, 0) : 0;
     const open = days.reduce((n, day) => n + todosFor(day).filter(r => r.tick && !r.done).length, 0);
     const parts = [schedules && plural(schedules, 'schedule'), open && `${plural(open, 'thing')} to do`].filter(Boolean);
     return parts.length ? `${parts.join(', ')}.` : 'Nothing planned yet.';
@@ -749,7 +753,7 @@
     S.selected = day; S.year = d.getFullYear(); S.month = d.getMonth(); S.editing = null; S.calFocus = null;
   }
   /* The parts of the page that move when another day, week or month opens. The arrows and the switch stay where they are. */
-  const timeParts = () => ($('#main-panel').scrollTop ? { page: '#main-panel' } : { time: '.time-body', head: '.today-title' });
+  const timeParts = () => ($('#main-panel').scrollTop ? { page: '#main-panel' } : { page: '.time-body', head: '.today-title' });
   const dayMark = day => `.time-body :is(.wk-row, .cell)[data-day="${CSS.escape(day)}"]`; // a day inside the week or the month
   function shiftPeriod(direction) {
     MO.change(() => {
@@ -793,7 +797,7 @@
   /* Everything on a day that has a time: schedules (with a length) and timed plans, tasks and milestones (moments). */
   function timedItems(day) {
     const items = [];
-    if (SB) for (const e of SB.events()) if (SB.dayOf(e) === day) items.push({ id: e.id, title: e.title, ...SB.spanOf(e), tone: eventTone(e) });
+    if (SB) for (const e of SB.on(day)) items.push({ id: e.id, title: e.title, ...SB.spanOf(e), tone: eventTone(e) });
     for (const p of plansFor(day)) if (p.time) items.push({ id: p.id, title: p.text, start: TL.minutesOf(p.time), end: null, done: !!p.doneOn, tone: 0 });
     for (const e of linkedFor(day)) if (e.time && e.kind !== 'schedule') items.push({ id: e.id, title: e.title, start: TL.minutesOf(e.time), end: null, done: !!e.done, tone: toneOf(e.projectId) });
     return items.filter(x => x.start != null);
