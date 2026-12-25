@@ -8,7 +8,7 @@
   const D = () => window.learningData;
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const LEVELS = window.PerflwBenchmarks.LEVELS;
-  const TYPES = { choice: 'Multiple choice', truefalse: 'True / false', explain: 'Explain', matching: 'Matching', essay: 'Essay' };
+  const QC = window.PerflwQuestionCards; const TYPES = QC.TYPES; // the question bank as cards (question-cards.js)
   const KIND_LABEL = { diagnostic: 'Pre-test', practice: 'Practice', final: 'Final exam', retention: 'Retention check' };
   const svg = (d, extra = '') => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${d}</svg>`;
   const ICON = {
@@ -165,7 +165,15 @@
   /* Bar widths and chart positions: set here because the page's CSP blocks style="…" in markup. */
   function dress(root) {
     window.PerflwMotion.fill(root);
-    BC.place(root);
+    BC.place(root); climb(root);
+  }
+  /* On Benchmarks the round one walks up to its step: from the start the first time, then from where it last stood. */
+  const stood = new Map();
+  function climb(root) {
+    const el = root.querySelector('[data-climber]'); if (!el) return; const stairs = el.parentElement; const at = Number(stairs.dataset.at); const topic = stairs.dataset.topic; const from = stood.has(topic) ? stood.get(topic) : 0; stood.set(topic, at);
+    if (from === at || window.PerflwMotion.reduced()) return; const steps = [...stairs.querySelectorAll('.bm-step')]; const spot = k => [steps[k].offsetLeft - steps[at].offsetLeft, steps[k].offsetTop - steps[at].offsetTop]; const path = []; const way = at > from ? 1 : -1;
+    for (let k = from; k !== at; k += way) { const [x, y] = spot(k); const [nx, ny] = spot(k + way); path.push(`translate(${x}px, ${y}px)`, `translate(${(x + nx) / 2}px, ${Math.min(y, ny) - 26}px)`); }
+    el.animate([...path, 'none'].map(transform => ({ transform, easing: 'ease-in-out' })), { duration: 300 * Math.abs(at - from) + 60, delay: 180, fill: 'backwards' });
   }
   /* Focus: the sidebar steps aside and the page fills the window (styles.css, body.focus-quiz). */
   const syncFocus = S => document.body.classList.toggle('focus-quiz', Boolean(S.expanded && FOCUS_MODES.includes(S.mode) && hostOf(S)));
@@ -289,7 +297,7 @@
     const has = id => S.questions.some(q => String(q.topicId) === String(id));
     const main = !S.questions.length ? big('bank', 'Add questions')
       : !tested ? big('start', 'Take the pre-test')
-        : nx.topic ? (has(nx.topic.topicId) ? big('practice-topic', esc(nx.action), `data-id="${esc(nx.topic.topicId)}" data-skill="${nx.skill || ''}"`) : big('bank', `Add questions for ${esc(nx.topic.title)}`))
+        : nx.topic ? (has(nx.topic.topicId) ? big('practice-topic', nx.skill ? `Practice ${nx.skill}` : 'Practice', `title="${esc(nx.action)}" data-id="${esc(nx.topic.topicId)}" data-skill="${nx.skill || ''}"`) : big('bank', 'Add questions', `title="For ${esc(nx.topic.title)}"`))
           : big('exam', 'Set up the exam');
     const sub = tested ? esc(nx.text) : S.questions.length ? 'The pre-test shows where you stand before you study.' : 'Write or generate questions from your files first, then take the pre-test.';
     const chosen = topics.find(t => String(t.topicId) === String(S.benchTopic)) || nx.topic || topics[0];
@@ -299,12 +307,13 @@
     return `${head({ kicker, title: esc(BM.headline(topics)), sub, actions: `${open ? quiet('resume', `Resume ${esc((KIND_LABEL[open.kind] || 'test').toLowerCase())}`, `data-id="${esc(open.id)}"`) : ''}${main}` })}
       <section class="ln-phases" data-qz-eval data-subject="${esc(S.subjectId)}" aria-label="Your learning cycle"></section>
       ${S.questions.length ? '' : genBanner(S)}${hintView(S)}${O && O.error ? `<p class="qz-error" role="alert">${esc(O.error)}</p>` : ''}
-      <div class="bm-grid">
-        <section class="bm-levels" aria-labelledby="bm-h1"><h2 id="bm-h1">Level by topic</h2>${BC.levelPlot(topics, chosen.topicId)}</section>
-        <section class="bm-one" aria-labelledby="bm-h2"><div class="bm-h"><h2 id="bm-h2">${esc(chosen.title)} by skill</h2><span>${BM.plural(chosen.post.items, 'answer')}</span></div>${BC.skillMeters(chosen, 'bench')}</section>
-        <section class="bm-all" aria-labelledby="bm-h3"><div class="bm-h"><h2 id="bm-h3">Every test this cycle</h2>${mark != null && past.length ? `<span class="bm-key">Final exam pass mark, ${mark}%</span>` : ''}</div>
-          ${past.length ? BC.testBars(past.slice(-8).map(a => ({ id: a.id, label: testLabel(a), date: day(a.submittedAt), percent: Math.round(a.percent) })), mark) : '<p class="ln-soon">The pre-test, practice tests and exams show here, one column each. Rounds are not tests.</p>'}</section>
-        <section class="bm-exam" aria-labelledby="bm-h4"><h2 id="bm-h4">Final exam</h2>${examBox(S, O)}</section>
+      <div class="bm-grid${topics.length > 1 ? '' : ' single'}">
+        <section class="bm-box bm-stand" aria-labelledby="bm-h1">${topics.length > 1 ? BC.topicList(topics, chosen.topicId) : ''}
+          <div class="bm-climb"><div class="bm-h"><h2 id="bm-h1">${esc(chosen.title)}</h2><span>${chosen.post.items ? `${BM.LEVELS[chosen.post.level]}, ${BM.plural(chosen.post.items, 'answer')}` : 'Not assessed yet'}</span></div>${BC.stairs(chosen, (who, move) => `<div class="sc-who ${who}" data-qz="poke" data-who="${who}" data-move="${move}" data-hat="" data-prop="">${window.PerflwMascots.svg(who, window.PerflwMoves.endOf(move))}</div>`)}</div>
+          <div class="bm-one">${BC.skillRings(chosen)}</div></section>
+        <section class="bm-box bm-all" aria-labelledby="bm-h3"><div class="bm-h"><h2 id="bm-h3">Your tests</h2>${mark != null && past.length ? `<span class="bm-key">Final exam pass mark, ${mark}%</span>` : ''}</div>
+          ${past.length ? BC.testBars(past.slice(-8).map(a => ({ id: a.id, label: testLabel(a), date: day(a.submittedAt), percent: Math.round(a.percent) })), mark) : `<div class="bm-none"><i></i><i></i><i></i><i></i></div><p>Every test you take becomes a column here. Rounds are not tests.</p>${S.questions.length ? `<div class="qz-row">${quiet('start', 'Take the pre-test')}</div>` : ''}`}</section>
+        <section class="bm-box bm-exam" aria-labelledby="bm-h4"><h2 id="bm-h4">Final exam</h2>${examBox(S, O)}</section>
       </div>
       <div class="bm-more">${S.journey && S.targeted.length ? ghost('notes', `Targeted notes (${new Set(S.targeted.map(n => String(n.topicId))).size})`) : ''}${tested ? ghost('report', 'Compare as a table') : ''}${S.assessments.length ? ghost('history', 'All tests') : ''}${cycleDone(S) && !(O && O.final) ? ghost('newcycle', 'Start the next cycle', 'title="The numbers start at zero; this cycle stays as it was"') : ''}${E ? `<span class="ln-soon">${BM.plural(E.studySessions, 'study session')}, ${BM.plural(E.studyMinutes, 'minute')}, ${BM.plural(E.notes, 'note')} this cycle</span>` : ''}</div>`;
   }
@@ -320,7 +329,7 @@
     const min = (P && P.min) || 50; const count = P ? P.count || 0 : 0;
     if (!P || !P.timeLimitSeconds && !P.passMark) {
       const approved = S.questions.filter(q => q.review === 'approved').length;
-      return `<p>It needs at least ${min} approved questions. You have ${approved}.</p><p>A test final is a shorter run with the questions you have.</p><div class="qz-row">${approved >= min ? '' : quiet('bank', 'Add questions')}${approved ? quiet('exam', 'Set up a test final') : ''}</div>`;
+      return `${BC.wall(approved, min)}<p>${approved < min ? `${approved} of ${min} approved questions. ${min - approved} more to go.` : `You have ${approved} approved questions, enough for the exam.`} A test final is a shorter run with what you have.</p><div class="qz-row">${approved >= min ? '' : quiet('bank', 'Add questions')}${approved ? quiet('exam', 'Set up a test final') : ''}</div>`;
     }
     return `<p>${BM.plural(count, 'question')}${P.timeLimitSeconds ? ` in ${Math.round(P.timeLimitSeconds / 60)} minutes` : ''}. ${ready ? 'It is open now.' : 'It opens after a Review session.'} Mastered needs 80% on a topic here, and 70% recall a week later.</p><div class="qz-row">${ready ? quiet('exam', 'Set up the exam') : quiet('review', 'Start a Review session')}</div>`;
   }
@@ -499,37 +508,33 @@
     await load(S); if (S.mode !== 'quiz') paint(S);
     H.toast(S.gen.saved.length ? `${S.gen.saved.length} new question${S.gen.saved.length === 1 ? '' : 's'} ready for your review.` : 'No usable questions this time.');
   }
-  /* A true/false question whose prompt is only "True or false?": the statement is what it asks. */
-  const plainTf = q => q.type === 'truefalse' && Boolean(q.payload && q.payload.statement) && /^true or false\??$/i.test(String(q.prompt || '').trim());
+  // ───────── the question bank: every question its own card (question-cards.js)
+  const answersKey = () => `perflw-bank-answers:${accountKey}`; // 'hidden': the answers stay in their pockets until one is asked for
+  const answersHidden = () => { try { return localStorage.getItem(answersKey()) === 'hidden'; } catch { return false; } };
+  const waiting = S => S.allQuestions.filter(q => q.status === 'active' && q.review === 'unreviewed').length;
+  function sourceOf(S, q) {
+    const source = (q.source || [])[0]; const file = source && (S.files || []).find(f => String(f.id) === String(source.fileId));
+    return file ? { text: BM.place(source, file), file: file.id, page: Number.isInteger(source.page) ? source.page : '', quote: source.quote || source.section || '' } : null;
+  }
+  const deck = (S, list, extra = {}) => `<ul class="qz-qlist qp-list">${list.map(q => QC.card(q, { source: sourceOf(S, q), confirm: S.confirmDelete === q.id, ...extra })).join('')}</ul>`;
   function bankView(S) {
-    const f = S.bankFilter || {};
-    const list = S.allQuestions.filter(x => (!f.topicId || String(x.topicId) === String(f.topicId)) && (!f.type || x.type === f.type) && (f.retired ? true : x.status === 'active' && x.review !== 'rejected'));
-    const topicTitle = id => (S.topics.find(t => String(t.id) === String(id)) || {}).title || 'No topic';
-    // What the question asks and its key, so it can be reviewed without opening Edit.
-    const preview = x => {
-      const p = x.payload || {};
-      if (x.type === 'truefalse') return `<p class="qz-q-stmt">${plainTf(x) ? '' : `${esc(p.statement || '')} `}<span class="qz-q-key">${p.correct ? 'True' : 'False'}</span></p>`;
-      if (x.type === 'choice') return `<ol class="qz-q-opts" type="A">${(p.options || []).map(o => `<li${(p.correct || []).includes(o.id) ? ' class="key"' : ''}>${esc(o.text)}${(p.correct || []).includes(o.id) ? ' <span class="qz-q-key">✓</span>' : ''}</li>`).join('')}</ol>`;
-      return '';
-    };
-    const rows = list.map(x => `<li class="qz-q"><p class="qz-q-prompt">${esc(plainTf(x) ? x.payload.statement : x.prompt)}</p>${preview(x)}<p class="ln-soon">${[esc(TYPES[x.type] || x.type), esc(topicTitle(x.topicId)), esc(x.dimension), ['', 'easy', 'medium', 'hard'][x.difficulty] || '', x.used ? 'used in an assessment' : '', x.status === 'retired' ? 'retired' : '', x.review !== 'approved' ? esc(x.review) : ''].filter(Boolean).join(', ')}</p>
-      <span class="qz-row">${x.review === 'unreviewed' ? `<span class="qz-chip">AI, not reviewed</span>${btn('q-approve', 'Approve', `data-id="${esc(x.id)}"`)}${ghost('q-reject', 'Reject', `data-id="${esc(x.id)}"`)}` : x.review === 'rejected' ? `<span class="qz-chip">Rejected</span>${ghost('q-approve', 'Approve instead', `data-id="${esc(x.id)}"`)}` : ''}${ghost('edit', 'Edit', `data-id="${esc(x.id)}"`)}${x.status === 'active' ? ghost('retire', 'Retire', `data-id="${esc(x.id)}"`) : ghost('restore', 'Restore', `data-id="${esc(x.id)}"`)}${x.used ? '' : ghost('delete', 'Delete', `data-id="${esc(x.id)}"`)}</span>${S.confirmDelete === x.id ? `<span class="qz-confirm" role="alert">Delete this question for good? ${btn('delete-yes', 'Delete', `data-id="${esc(x.id)}"`)} ${ghost('delete-no', 'Keep')}</span>` : ''}</li>`).join('');
-    const topics = S.topics.map(t => `<option value="${esc(t.id)}"${String(f.topicId) === String(t.id) ? ' selected' : ''}>${esc(t.title)}</option>`).join('');
-    const types = Object.keys(TYPES).map(k => `<option value="${k}"${f.type === k ? ' selected' : ''}>${TYPES[k]}</option>`).join('');
-    const topicOpts = S.topics.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('');
-    const ai = `<details class="qz-ai-more"><summary>More options</summary><div class="qz-ai" role="group" aria-label="Write questions with AI"><span class="qz-opt-row"><label class="ln-field"><span>AI question writer</span><select class="field" data-qz-ai-topic>${topicOpts}</select></label><label class="ln-field"><span>How many</span><input class="field" data-qz-ai-count type="number" min="1" max="25" value="25"></label>${btn('ai-generate', 'Generate with AI', S.ai.available ? 'title="Drafts from your file, each quoting it; they wait for your review"' : `disabled title="${esc(S.ai.reason)}"`)}</span>${S.ai.available ? '' : `<p class="ln-soon">${esc(S.ai.reason)} You can still write your own questions and use the template drafts.</p>`}</div></details>`;
-    return `${head({ kicker: esc(S.name || ''), title: 'Question bank', sub: `${BM.plural(list.length, 'question')}${S.allQuestions.some(x => x.status === 'active' && x.review === 'unreviewed') ? `, ${S.allQuestions.filter(x => x.status === 'active' && x.review === 'unreviewed').length} waiting for your review` : ''}`, actions: `${quiet('templates', 'Template drafts', 'title="Draft questions built from your analyzed files, no AI"')}${quiet('add', 'Add question', 'data-qz-focus')}${genButton(S)}` })}${genBanner(S)}${ai}<form class="qz-form qz-filter" data-qz-form="bank-filter" novalidate><span class="qz-opt-row"><label class="ln-field"><span>Topic</span><select class="field" name="topicId"><option value="">All topics</option>${topics}</select></label><label class="ln-field"><span>Type</span><select class="field" name="type"><option value="">All types</option>${types}</select></label></span>
-      <label class="qz-dk"><input type="checkbox" name="retired"${f.retired ? ' checked' : ''}> Show retired and rejected questions</label></form>
-      ${rows ? `<ul class="qz-qlist">${rows}</ul>` : '<p class="ln-soon">No questions match. Write your first one with Add question.</p>'}`;
+    const f = S.bankFilter || {}; const list = QC.pick(S.allQuestions, f); const n = waiting(S); const hidden = answersHidden(); const groups = QC.groups(list, S.topics);
+    const select = (name, label, rows) => `<select class="field" name="${name}" aria-label="${label}">${rows.map(([v, l]) => `<option value="${esc(v)}"${String(f[name] || '') === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    const more = `<details class="qp-more"><summary>More ways to add</summary><div class="qp-ways">
+      <section><h2>From your files, without AI</h2><p>Drafts from the sections and key points of your files. You choose which ones to keep.</p><div class="qz-row">${quiet('templates', 'See the drafts')}</div></section>
+      <section role="group" aria-label="Write questions with AI"><h2>With AI, for one topic</h2><p>${S.ai.available ? 'Each draft quotes your file and waits for your review.' : esc(S.ai.reason)}</p><div class="qz-row"><select class="field" data-qz-ai-topic aria-label="Topic">${S.topics.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('')}</select><input class="field" data-qz-ai-count type="number" min="1" max="25" value="25" aria-label="How many"><button class="btn btn-quiet" type="button" data-qz="ai-generate"${S.ai.available ? ' title="Drafts from your file, each quoting it; they wait for your review"' : ` disabled title="${esc(S.ai.reason)}"`}>Write them</button></div></section></div></details>`;
+    return `${head({ kicker: esc(S.name || ''), title: 'Question bank', sub: `${BM.plural(list.length, 'question')}${n && f.show !== 'review' ? `, ${n} waiting for your review` : ''}`, actions: `${quiet('add', 'Add question')}${genButton(S)}` })}${genBanner(S)}
+      <form class="qp-bar" data-qz-form="bank-filter" novalidate>${select('topicId', 'Topic', [['', 'All topics'], ...S.topics.map(t => [t.id, t.title])])}${select('type', 'Type', [['', 'All types'], ...Object.entries(QC.TYPES)])}${select('show', 'Which ones', [['', 'In use'], ['review', `Waiting for review${n ? ` (${n})` : ''}`], ['retired', 'Retired and rejected']])}
+        <button class="btn btn-quiet qp-eye" type="button" data-qz="bank-answers" aria-pressed="${hidden}" title="Hide them to test yourself, then press a card">${hidden ? 'Show answers' : 'Hide answers'}</button></form>${more}
+      <div class="qp-deck${hidden ? ' hidden-answers' : ''}" data-qz-deck>${!list.length ? `<p class="qp-empty">${S.allQuestions.length ? 'No questions here. Choose another topic or type.' : 'No questions yet. Write one with Add question, or let your files give the drafts.'}</p>`
+        : groups.map(g => `<section>${groups.length > 1 ? `<h2 class="qp-topic">${esc(g.title)}<span>${g.questions.length}</span></h2>` : ''}${deck(S, g.questions)}</section>`).join('')}</div>`;
   }
 
   function templatesView(S) {
     const T = S.templates || { drafts: [], analysed: 0, files: 0 };
-    const rows = T.drafts.map(d => `<li class="qz-q"><p class="qz-q-prompt">${esc(d.prompt)}</p><p class="ln-soon">${esc(TYPES[d.type] || d.type)}, from "${esc((d.source[0] || {}).section || '')}": “${esc((d.source[0] || {}).quote || '')}”</p>
-      <span class="qz-row">${btn('tpl-accept', 'Accept', `data-id="${esc(d.id)}"`)}${ghost('tpl-skip', 'Skip', `data-id="${esc(d.id)}"`)}</span></li>`).join('');
     const empty = !T.files ? 'These topics have no file yet. Upload a file as a topic and its analysis will give drafts here.' : !T.analysed ? 'Your files are still being analysed. Try again in a moment.' : 'No more drafts: everything useful is already in your bank.';
-    return `${head({ kicker: 'Question bank', title: 'Template drafts', sub: "Built from your files' sections and key points, with no AI. Nothing is saved until you accept it." })}
-      ${rows ? `<ul class="qz-qlist">${rows}</ul><div class="qz-row">${btn('tpl-all', `Accept all ${T.drafts.length}`)}${ghost('bank', 'Back')}</div>` : `<p class="ln-soon">${empty}</p><div class="qz-row">${ghost('bank', 'Back', 'data-qz-focus')}</div>`}`;
+    return `${head({ kicker: 'Question bank', title: 'Drafts from your files', sub: 'Made from the sections and key points, without AI. Only what you add is kept.', actions: `${quiet('bank', 'Back', T.drafts.length ? '' : 'data-qz-focus')}${T.drafts.length ? big('tpl-all', `Add all ${T.drafts.length}`) : ''}` })}
+      ${T.drafts.length ? `<div class="qp-deck">${deck(S, T.drafts, { draft: true })}</div>` : `<p class="qp-empty">${empty}</p>`}`;
   }
 
   function addView(S) {
@@ -709,7 +714,7 @@
         <div class="qz-count-row"><span>Question ${Q.index + 1} of ${items.length}</span><span class="qz-tally">${streak >= 2 ? `<span class="qz-streak${fx === 'right' ? ' pop' : ''}" role="status">${streak} in a row</span>` : ''}${tally}</span></div>
         <form id="qz-answer" class="qz-card${enter}${verdict ? ` is-${verdict}` : ''}${fx ? ` fx-${fx}` : ''}" data-qz-form="answer" novalidate tabindex="-1">
           <p class="qz-meta">${esc(TYPES[q.type] || '')}${topic ? `, ${esc(topic)}` : ''}</p>
-          ${q.type === 'truefalse' && q.payload && q.payload.statement && !plainTf(q) ? `<p class="qz-ask">${esc(q.prompt)}</p>` : ''}
+          ${q.type === 'truefalse' && q.payload && q.payload.statement && QC.asks(q) === q.prompt ? `<p class="qz-ask">${esc(q.prompt)}</p>` : ''}
           <h1 id="qz-cycle-title" class="qz-prompt" tabindex="-1" data-qz-focus>${esc(q.type === 'truefalse' && q.payload && q.payload.statement ? q.payload.statement : q.prompt)}</h1>
           ${control(item, answer, Boolean(checked), checked)}
         </form></div></div>
@@ -1031,6 +1036,13 @@
     try {
       if (action === 'collapse') { collapse(S); return; }
       if (action === 'bench-topic') { S.benchTopic = target.dataset.id; paint(S); return; }
+      if (action === 'poke') { window.PerflwScenes.poke(target); return; }
+      if (action === 'q-peek') { const up = target.closest('.qp').classList.toggle('up'); target.setAttribute('aria-expanded', String(up)); return; }
+      if (action === 'bank-answers') { // no new drawing: the slips move
+        const hide = !answersHidden(); try { localStorage.setItem(answersKey(), hide ? 'hidden' : ''); } catch { /* until the page is drawn again */ }
+        const page = hostOf(S).querySelector('[data-qz-deck]'); page.classList.toggle('hidden-answers', hide); page.querySelectorAll('.qp.up').forEach(li => { li.classList.remove('up'); li.querySelector('.qp-peek').setAttribute('aria-expanded', 'false'); });
+        target.setAttribute('aria-pressed', String(hide)); target.textContent = hide ? 'Show answers' : 'Hide answers'; return;
+      }
       if (action === 'result-topic') { S.resultTopic = target.dataset.id; paint(S); return; }
       if (action === 'practice-topic') { target.disabled = true; await practiceTopic(S, target.dataset.id, target.dataset.skill); return; }
       if (action === 'source') { stopTimer(S); if (H.openSource) H.openSource({ subjectId: S.subjectId, fileId: target.dataset.file, page: Number(target.dataset.page) || null, text: target.dataset.text }); return; }
@@ -1279,7 +1291,7 @@
           const f = event.target.form.elements; S.setup = { count: Number(f.count.value) || 1, types: [...event.target.form.querySelectorAll('input[name="type"]:checked')].map(i => i.value) }; paint(S); return;
         }
         if (S.mode === 'bank' && event.target.form && event.target.form.dataset.qzForm === 'bank-filter') {
-          const f = event.target.form.elements; S.bankFilter = { topicId: f.topicId.value, type: f.type.value, retired: f.retired.checked }; paint(S); return;
+          const f = event.target.form.elements; S.bankFilter = { topicId: f.topicId.value, type: f.type.value, show: f.show.value }; paint(S); return;
         }
         if (event.target.matches('[data-qz-scope-topic]')) { const id = event.target.dataset.qzScopeTopic; if (event.target.checked) S.scopeSel.add(id); else S.scopeSel.delete(id); scopeChanged(S, `[data-qz-scope-topic="${CSS.escape(id)}"]`); return; }
         if (event.target.matches('[data-qz-type]')) { const form = event.target.form; S.form = { type: event.target.value, topicId: form.elements.topicId.value, prompt: form.elements.prompt.value }; paint(S); return; }
@@ -1314,6 +1326,7 @@
       stage: j && j.stage, finished: Boolean(j && ['completed', 'done'].includes(j.status)), topics: S.topics.length, questions: S.questions.length,
       open: { diagnostic: !pre && Boolean(resumable(S, 'diagnostic')), practice: Boolean(resumable(S, 'practice')), final: Boolean(resumable(S, 'final')) },
       pre, notes: new Set(S.targeted.map(n => String(n.topicId))).size, mistakes: pre ? pre.total - pre.correct : 0, due: S.due, ready: Boolean(E && E.ready),
+      short: Math.max(0, ((S.overview && S.overview.exam && S.overview.exam.min) || 50) - S.questions.filter(q => q.review === 'approved').length),
       final: final && final.exam ? { passed: final.exam.passed, percent: final.exam.percent } : null, retention: R ? { eligible: R.eligible, on: R.eligible ? '' : day(R.eligibleOn) } : null,
     });
     S.finalId = final && final.id; const was = el.contains(document.activeElement) && document.activeElement.dataset.qzPh;

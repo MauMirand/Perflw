@@ -67,15 +67,31 @@ test('place: the slide or page an answer comes from', () => {
 });
 
 test('charts say their values in words, escape names and carry no inline style', () => {
-  const t = topic('<1>', 'A <b>', 'developing', { recall: 0.5 }, 9, { level: 'emerging', recall: 0.25 });
-  const plot = BC.levelPlot([t, topic('2', 'Ecology', 'not_assessed', {}, 0)], '2');
-  assert.match(plot, /aria-label="A &lt;b&gt;: Emerging in the pre-test, Developing now"/);
-  assert.match(plot, /data-id="&lt;1&gt;" aria-pressed="false"/); assert.match(plot, /data-id="2" aria-pressed="true" aria-label="Ecology: not assessed yet"/);
-  assert.match(plot, /bm-line" data-x="12\.5" data-w="25"/);
+  const t = topic('<1>', 'A <b>', 'developing', { recall: 0.5 }, 9, { level: 'emerging', recall: 0.25 }); const none = topic('2', 'Ecology', 'not_assessed', {}, 0);
+  const rows = BC.topicList([t, none], '2');
+  assert.match(rows, /data-id="&lt;1&gt;" aria-pressed="false" aria-label="A &lt;b&gt;: Emerging in the pre-test, Developing now"/);
+  assert.match(rows, /data-id="2" aria-pressed="true" aria-label="Ecology: not assessed yet"/);
   const meters = BC.skillMeters(t, 'bench');
   assert.match(meters, /data-pct="50"/); assert.match(meters, /Pre-test: 25%/); assert.equal((meters.match(/class="bm-skill"/g) || []).length, 4);
+  const rings = BC.skillRings(t);
+  assert.match(rings, /stroke-dasharray="50 100"/); assert.match(rings, /Pre-test: 25%/); assert.equal((rings.match(/class="bm-ring-of"/g) || []).length, 4); assert.equal((rings.match(/class="now"/g) || []).length, 1, 'a skill without a score has an empty ring');
+  assert.equal((rings.match(/class="need"/g) || []).length, 2, 'only recall and understanding have a minimum');
   const bars = BC.testBars([{ id: 7, label: 'Pre-test', date: 'Dec 23', percent: 70 }], 75);
   assert.match(bars, /data-mark="75"/); assert.match(bars, /aria-label="Pre-test, Dec 23: 70%"/); assert.doesNotMatch(BC.testBars([], null), /data-mark/);
-  for (const html of [plot, meters, bars, BC.levelBar('mastered')]) assert.doesNotMatch(html, /style=/);
+  for (const html of [rows, meters, rings, bars, BC.levelBar('mastered'), BC.stairs(t, String), BC.wall(3, 50)]) assert.doesNotMatch(html, /style=/);
   assert.match(BC.levelBar('mastered'), /data-pct="100"/);
+});
+
+test('stairs: the round one stands on the level, the flag marks the next goal, the pre-test names its step', () => {
+  const at = (level, pre) => { const moves = []; const html = BC.stairs(topic('1', 'Genetics', level, {}, 9, pre ? { level: pre } : {}), (who, move) => { moves.push(`${who} ${move}`); return ''; }); return { html, moves, step: html.split('<div class="bm-step') }; };
+  const low = at('emerging', 'emerging'); assert.match(low.html, /aria-label="Genetics is Emerging, step 1 of 4\. The pre-test was Emerging\."/); assert.match(low.step[2], /^ done here".*Pre-test/); assert.match(low.step[4], /bm-flag/);
+  const start = at('not_assessed'); assert.match(start.html, /data-at="0"/); assert.match(start.html, /has no level yet/); assert.deepEqual(start.moves, ['ask wonder', 'tell wait']); assert.doesNotMatch(start.html, / done| here/);
+  assert.match(at('proficient').step[5], /bm-flag/); // the goal after Proficient is Mastered
+  const top = at('mastered'); assert.doesNotMatch(top.html, /bm-flag/); assert.deepEqual(top.moves, ['ask cheer', 'tell clap']);
+});
+
+test('wall: a brick for every approved question, full only when there are enough', () => {
+  const on = html => (html.match(/class="on"/g) || []).length; const all = html => (html.match(/<i/g) || []).length;
+  assert.equal(on(BC.wall(15, 50)), 15); assert.equal(all(BC.wall(15, 50)), 50); assert.equal(on(BC.wall(70, 50)), 50); assert.match(BC.wall(70, 50), /aria-label="50 of 50 approved questions"/);
+  assert.equal(all(BC.wall(0, 150)), 50, 'many questions: a brick stands for three'); assert.equal(on(BC.wall(149, 150)), 49, 'one short is not a full wall');
 });

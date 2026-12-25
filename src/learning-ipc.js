@@ -14,7 +14,7 @@ const mastery = require('./mastery-model');
 const exam = require('./exam-model');
 const insight = require('./learning-insight');
 const templates = require('./question-templates');
-const { registerRounds } = require('./learning-round-ipc');
+const { registerRounds, retireBroken } = require('./learning-round-ipc');
 const { registerLessons } = require('./lesson-ipc');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -107,7 +107,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
       try { return store().saveQuestion(u, { question: { ...q, prompt } }); } catch { return q; }
     });
   }
-  on('questions:list', ['subjectId', 'topicId', 'status', 'review'], (u, a) => repairPlaceNames(u, store().listQuestions(u, a)));
+  on('questions:list', ['subjectId', 'topicId', 'status', 'review'], (u, a) => { retireBroken(store(), u, a.subjectId); return repairPlaceNames(u, store().listQuestions(u, a)); });
   on('questions:save', ['question'], (u, a) => store().saveQuestion(u, a));
   on('questions:retire', ['questionId'], (u, a) => store().retireQuestion(u, a));
   /* A question made from a file (ADR-015) is retired instead of deleted; otherwise the next round would make it again. */

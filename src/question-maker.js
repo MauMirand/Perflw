@@ -62,7 +62,7 @@
   const cleanTitle = title => squash(title).replace(/^\s*(\d+(\.\d+)*|[ivxlc]+)[.):]?\s+(?=\S)/i, '');
   const UNTOLD = /^(it|its|they|their|this|that|these|those|he|she|his|her|here|there|such|both|each|one|another)\b/i; // a sentence that needs the one before it
   function usable(text) {
-    const n = words(text).length;
+    const n = words(text).length; if (!TPL.isWhole(text)) return false;
     return !/^(how|why|what|when|where|who|which)\b/i.test(text) && text.length >= 24 && text.length <= 230 && n >= 5 && n <= 38 && !/\?\s*$/.test(text) && !/https?:|www\.|@|…$/.test(text)
       && !/^(see|refer|click|note|source|references?|copyright)\b/i.test(text) && (text.match(/[^\p{L}\p{N}\s.,;:'’"“”()%-]/gu) || []).length <= 4;
   }
@@ -71,7 +71,7 @@
     list(sections).forEach((section, at) => {
       if (!section) return;
       for (const text of [...sentences(section.description), ...list(section.keyPoints).flatMap(sentences)]) {
-        const clean = squash(text).replace(/^[•\-–*]\s*/, ''); const key = words(clean).join(' ');
+        const clean = TPL.tidy(text); const key = words(clean).join(' ');
         if (!usable(clean) || seen.has(key)) continue;
         seen.add(key); out.push({ text: clean, section, at });
       }
@@ -244,6 +244,8 @@
     return out.slice(0, 6);
   }
 
+  /* A question of this module whose sentence would not be taken today: made before a rule above existed. */
+  const isBroken = q => String(q.id).startsWith('mk-') && list(q.source).some(s => s.quote && !s.quote.endsWith('…') && (TPL.tidy(s.quote) !== s.quote || !usable(s.quote)));
   function sourceOf(fileId, fact) {
     const ref = { fileId, section: clip(fact.section.title, 200), quote: clip(fact.text, 300) };
     if (Number.isInteger(fact.section.page) && fact.section.page >= 1) ref.page = fact.section.page;
@@ -276,5 +278,5 @@
     return out.map(q => (q.type === 'explain' ? { ...q, points: q.payload.rubric.length } : q));
   }
 
-  return Object.freeze({ GAP, sentences, shares, questionsFor, factsOf, definitionOf, termsOf, numberIn, hash, mixed });
+  return Object.freeze({ GAP, sentences, shares, usable, questionsFor, factsOf, definitionOf, termsOf, numberIn, isBroken, hash, mixed });
 });

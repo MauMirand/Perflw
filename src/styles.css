@@ -115,6 +115,8 @@ body.is-auth .sidebar { display: none; }
 body:is(.focus-study, .focus-quiz) :is(.sidebar, .wm-drag) { display: none; }
 body:is(.focus-study, .focus-quiz) .wm-bar { position: fixed; top: 0; right: 0; z-index: 41; height: 62px; -webkit-app-region: no-drag; }
 body.focus-study .main-panel { padding: 0; overflow: hidden; scrollbar-gutter: auto; }
+/* Menus, dialogs and panels lie over the sidebar and the window bar, which move the window: without this their buttons there take no click. */
+body > :not(.shell) { -webkit-app-region: no-drag; }
 
 /* ── Core controls ── */
 .icon-btn { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; color: var(--muted); cursor: pointer; transition: background 140ms ease, color 140ms ease, transform 120ms ease; flex: none; }

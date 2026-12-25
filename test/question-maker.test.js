@@ -74,3 +74,19 @@ test('bullet points of slides work, and a file without sentences gives nothing',
   assert.deepEqual(make({ sections: [{ title: 'Slide 1', description: '', keyPoints: ['Intro', 'Q&A'] }] }), []);
   assert.deepEqual(maker.questionsFor({ subjectId: 's', topic: { id: 't', title: 'x' }, file: genetics }), [], 'no file, no questions');
 });
+
+test('half a sentence and a heading are no questions; a heading in capitals is cut off the sentence behind it', () => {
+  const file = { keywords: ['equity', 'cash', 'company'], sections: [
+    { number: '1', title: 'Financial statements', description: 'are reports that summarize the financial performance and position of a company.', keyPoints: ['STATEMENT OF CHANGES IN EQUITY', 'Shows the balance of cash at the end of a period.', 'Statement of Financial Position and Its Main Elements', 'Assets are resources that the company controls.'] },
+    { number: '2', title: 'Equity', description: 'STATEMENT OF CHANGES IN EQUITY The statement shows how equity moved during one period.', keyPoints: ['Equity is what remains after the debts are paid.', 'Owners add cash to the company when they invest in it.', 'mRNA carries the message to the ribosome in the cell.'] }] };
+  const said = maker.factsOf(file.sections).map(f => f.text);
+  assert.deepEqual(said, ['Assets are resources that the company controls.', 'The statement shows how equity moved during one period.', 'Equity is what remains after the debts are paid.', 'Owners add cash to the company when they invest in it.', 'mRNA carries the message to the ribosome in the cell.']);
+  const made = make(file, 'Accounting'); assert.ok(made.length); assert.ok(!/are reports that|CHANGES IN EQUITY|Shows the balance/.test(JSON.stringify(made)));
+  assert.ok(made.every(q => !maker.isBroken(q)), 'what is made today is whole');
+  const old = quote => ({ ...made[0], source: [{ ...made[0].source[0], quote }] });
+  assert.ok(maker.isBroken(old('are reports that summarize the financial performance and position of a company.'))); assert.ok(maker.isBroken(old('STATEMENT OF CHANGES IN EQUITY')));
+  assert.ok(!maker.isBroken({ ...old('STATEMENT OF CHANGES IN EQUITY'), id: 'written-by-the-student' }));
+});
+test('for every test file: a question made today is never called broken', () => {
+  for (const [file, title] of [[genetics, 'Genetics'], ...corpus.map(c => [{ sections: c.sections, keywords: [] }, c.title])]) for (const q of make(file, title)) assert.ok(!maker.isBroken(q), q.source.map(s => s.quote).join(' | '));
+});

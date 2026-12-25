@@ -6,7 +6,7 @@
    not stored until the student accepts one; the student may edit it first.
 
    - explain: one per section that has at least 2 key points; the key points are the rubric (1 point each).
-   - true/false: the first 2 key points of a section, as written, are TRUE. No false variants are invented (error-prone).
+   - true/false: the first 2 key points of a section, as written, are TRUE (not a heading or half a sentence). No false variants are invented (error-prone).
    - matching: from sections of one file that have a description: left = titles, right = descriptions (3–6 pairs). */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -25,6 +25,22 @@ function sectionsOf(topic, file) {
   if (!own || !own.number) return all;
   const prefix = `${own.number}.`;
   return all.filter(s => s === own || String(s.number || '').startsWith(prefix));
+}
+
+/* Text taken from slides is not always a sentence. Its beginning can be lost ("are reports that summarize …", "Shows the balance of …"),
+   or it is a heading: in capitals, or with a capital on every long word and no full stop. */
+const LOST = /^(?:is|are|was|were|be|been|has|have|had|can|could|may|might|will|would|must|shall|should|do|does|and|or|but|nor|so|than|that|which|who|whose|whom|of|to|for|from|with|by|as)\s|^\p{Ll}+\s+(?:the|an?|its|their)\s/u;
+const NO_SUBJECT = /^(?!(?:unless|besides|towards|sometimes|perhaps|always|afterwards|regardless)\s)\p{L}+(?<![aisu])s\s+(?:the|an?)\s/iu;
+function isHeading(text) {
+  const letters = text.match(/\p{L}/gu) || []; if (letters.filter(l => /\p{Lu}/u.test(l)).length > letters.length * 0.6) return true;
+  const long = text.match(/\p{L}{4,}/gu) || []; return !/[.!]["”)]?$/.test(text) && long.length >= 4 && long.every(w => /^\p{Lu}/u.test(w));
+}
+const isWhole = text => !LOST.test(text) && !NO_SUBJECT.test(text) && !isHeading(text);
+/* A line without its bullet, and without a heading that runs into it: "STATEMENT OF CHANGES IN EQUITY The statement shows …". */
+const SHOUT = /^(?:[\p{Lu}\d&'’,()–-]+[:.]?\s+){2,}(?=\p{Lu}\p{Ll}|An?\s+\p{Ll})/u;
+function tidy(text) {
+  const line = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().replace(/^[•\-–*]\s*/, ''); const head = SHOUT.exec(line);
+  return head && /\p{Lu}{5}/u.test(head[0]) ? line.slice(head[0].length) : line;
 }
 
 function source(fileId, section, quote) {
@@ -57,7 +73,7 @@ function templateQuestions({ subjectId, topics, files }) {
           explanation: clip(s.description, 2000), source: [source(topic.fileId, s, points[0])],
           payload: { maxWords: 120, rubric: points.slice(0, 5).map((p, i) => ({ id: `c${i}`, criterion: p, points: 1 })) } });
       }
-      points.slice(0, 2).forEach((p, i) => out.push({ ...base, id: `tpl-tf-${topic.id}-${s.number || s.title}-${i}`, type: 'truefalse', prompt: 'True or false?', dimension: 'recognition', difficulty: 1,
+      points.slice(0, 2).forEach((p, i) => isWhole(p) && out.push({ ...base, id: `tpl-tf-${topic.id}-${s.number || s.title}-${i}`, type: 'truefalse', prompt: 'True or false?', dimension: 'recognition', difficulty: 1,
         explanation: clip(s.description, 2000), source: [source(topic.fileId, s, p)], payload: { statement: p, correct: true, requireJustification: false } }));
     }
     const described = sections.filter(s => clip(s.description, 200) && !isGeneric(s.title)).slice(0, 6); // "Slide 3 ↔ …" teaches nothing
@@ -70,5 +86,5 @@ function templateQuestions({ subjectId, topics, files }) {
   return out;
 }
 
-return { templateQuestions, sectionsOf, isGeneric, ideaOf };
+return { templateQuestions, sectionsOf, isGeneric, ideaOf, isWhole, tidy };
 });

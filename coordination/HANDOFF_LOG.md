@@ -2290,6 +2290,29 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
   build refuses the new file, so going back means putting that copy back.
 - **To undo:** `git revert -m 1 cc265e6`.
 
+### HO-065 — Claude: window buttons, question cards and a new Benchmarks page (branch `fix/window-buttons`)
+
+**Date:** 2026-12-25 · **Tasks:** PF-038, PF-039 · **Status:** ready for the owner's review, not merged
+
+- **Window buttons in a lesson (owner report).** Minimize, maximize and close took no clicks. Electron adds and removes the areas that move the
+  window in the order of the document, whatever lies on top, so the bar of a lesson took the buttons' place. The bar now leaves their
+  corner out. The same fault had closed Profile, Settings and Sign out in the account menu; what lies directly in `body` no longer moves the window.
+- **Letter by letter on a board (owner report).** An item without a picture had a class name that also belongs to a small dot elsewhere,
+  so its words got 7 px of width. The class is gone.
+- **Why no test had seen it:** the tests press with `el.click()`, which works on a dead button. `test/page-faults.js` finds both faults from the
+  layout, and three smoke tests use it. All pages and 108 lesson pages were checked with it at 1440×900 and 960×620, and the
+  window buttons with real clicks of the mouse: 0 of 3 arrived before, 3 of 3 after.
+- **Question bank and Benchmarks (owner request):** ADR-020.
+- **Half sentences (found in the owner's pictures).** Slides gave questions such as "are reports that summarize the _____" and "Current OF CHANGES
+  IN EQUITY". A line that lost its beginning, or is a heading, is no sentence now (`isWhole` in `question-templates.js`), and a heading in
+  capitals is cut off the sentence behind it. Questions already made from such lines are retired when the bank is opened or
+  a round starts, not deleted. One the student edited or brought back stays.
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 487/487. `test:electron`, `test:rounds`, `test:ml1`, `test:projects`,
+  `test:calendar`, `test:startup`, `test:learning` and `test:pdf` passed. Both pages looked at in all five themes and at 960×620. Not run:
+  `test:automation`, which needs Ollama.
+- **Known limits:** a line such as "Focuses on the needs of customers." has lost its subject too, but cannot be told from "Genes in the cell …"
+  without grammar, so it may still become a question. A lesson still shows a line that starts in the middle, under its heading.
+
 ---
 
 ## 5. Review Decision Definitions

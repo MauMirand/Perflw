@@ -30,7 +30,7 @@
   /* The four boxes on the subject page: a tick, one line of text, and what can be done from there. Only the phase the cycle is in
      has the main button; the phase after it may offer a quiet one, so a student is never held back.
      ctx = { stage, finished, topics, questions, open: { diagnostic, practice, final }, pre: { correct, total } | null, notes,
-             mistakes, due, ready (a Review session is done), final: { passed, percent } | null, retention: { eligible, on } | null }.
+             mistakes, due, ready (a Review session is done), short (approved questions the exam still needs), final: { passed, percent } | null, retention: { eligible, on } | null }.
      → [{ id, label, state, text, action: { id, label } | null, quiet: boolean }] */
   function boxes(ctx) {
     const stage = ctx.stage || 'material'; const open = ctx.open || {};
@@ -71,7 +71,7 @@
         // Without a pre-test there is nothing to review against, so the exam is open once practice starts (D9). A test final moves
         // the cycle to its last stages too, while the real exam is still to come.
         const late = PHASES[2].stages.includes(stage) || PHASES[3].stages.includes(stage);
-        if (ctx.ready || (!ctx.pre && late)) return { text: 'The final exam is open', action: act('final', 'Set up exam') };
+        if (ctx.ready || (!ctx.pre && late)) return ctx.short ? { text: `The exam needs ${plural(ctx.short, 'more question')}`, action: act('final', 'Test final') } : { text: 'The final exam is open', action: act('final', 'Set up exam') };
         return { text: late ? 'Opens after a Review session' : 'Final exam and report', action: late ? act('review', 'Start review') : null };
       },
     };

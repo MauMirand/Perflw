@@ -54,7 +54,7 @@
     if (beat.kind === 'sides') return b.items.map((w, i) => bubble(i ? 'tell' : 'ask', `${beat.pics[0] && beat.pics[1] ? PG.svg(beat.pics[i]) : ''}<div><strong>${esc(w.word)}</strong><p>${esc(w.meaning)}</p></div>`, ' side')).join('');
     if (beat.kind === 'why') return ask + (open ? bubble('tell', `<p><b>Because</b> ${esc(b.because)}.</p>`, ' strong') : '<button class="sc-bubble tell wait" type="button" data-ll="why" aria-expanded="false"><i></i><i></i><i></i><span>Think first, then tap here</span></button>');
     if (beat.kind === 'path') return (step ? '' : ask) + bubble('tell', `<p><em>${step + 1 + (b.from || 0)}</em><span>${rich(b.items[step])}</span></p>`, ' strong step');
-    if (beat.kind === 'board') { const items = b.items.map((t, i) => { const mark = PG.svg(beat.pics[i]); return `<li${mark ? '' : ' class="dot"'}>${mark || '<i></i>'}<span>${t.word ? `<strong>${esc(t.word)}</strong> ${esc(t.meaning)}` : rich(t)}</span></li>`; }).join(''); return ask + bubble('tell', `<ul class="${b.items.length > 4 ? 'two' : ''}">${items}</ul>`, ' board'); }
+    if (beat.kind === 'board') { const items = b.items.map((t, i) => { const mark = PG.svg(beat.pics[i]); return `<li>${mark || '<i></i>'}<span>${t.word ? `<strong>${esc(t.word)}</strong> ${esc(t.meaning)}` : rich(t)}</span></li>`; }).join(''); return ask + bubble('tell', `<ul class="${b.items.length > 4 ? 'two' : ''}">${items}</ul>`, ' board'); }
     const lines = blocks.map(x => `<p>${x.kind === 'words' ? esc(x.items[0].meaning) : rich(x.text)}</p>`);
     return ask + bubble('tell', lines.join(''), ` strong${beat.mood === 'watch' ? ' warn' : ''}${flat(b.text).length > 170 ? ' long' : ''}`);
   }

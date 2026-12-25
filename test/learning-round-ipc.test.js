@@ -44,6 +44,16 @@ test('a first round needs nothing set up: questions are made from the file and t
   const n = t.store.listQuestions('u', { subjectId: 's1' }).length; t.call('round:start', { subjectId: 's1', kind: 'topic', topicId: 't1' }); assert.equal(t.store.listQuestions('u', { subjectId: 's1' }).length, n, 'nothing is made twice');
 });
 
+test('questions made from half a sentence leave the bank and the rounds; one the student edits or brings back stays', () => {
+  const t = setup(); t.call('round:stock', { subjectId: 's1', topicId: 't1' }); const [a, b, c, whole] = t.store.listQuestions('u', { subjectId: 's1' }); const half = 'are reports that summarize the position of a company.';
+  for (const q of [a, b]) t.db.prepare('UPDATE question_items SET source=? WHERE id=?').run(JSON.stringify([{ ...q.source[0], quote: half }]), q.id);
+  t.db.prepare('UPDATE question_items SET source=?, updated_at=? WHERE id=?').run(JSON.stringify([{ ...c.source[0], quote: half }]), '2099-01-01T00:00:00.000Z', c.id); // the student changed this one
+  const now = () => Object.fromEntries(t.call('questions:list', { subjectId: 's1' }).map(q => [q.id, q.status]));
+  let list = now(); assert.deepEqual([a, b, c, whole].map(q => list[q.id]), ['retired', 'retired', 'active', 'active']);
+  t.clock.now += 5000; t.call('questions:save', { question: { ...t.store.getQuestion('u', { questionId: a.id }), status: 'active' } }); t.db.prepare('UPDATE question_items SET updated_at=? WHERE id=?').run('2099-01-01T00:00:00.000Z', a.id);
+  t.call('round:stock', { subjectId: 's1' }); list = now(); assert.equal(list[a.id], 'active'); assert.equal(list[b.id], 'retired');
+});
+
 test('the end of a round: score, level, what was missed, the day, and what comes next', () => {
   const t = setup(); const end = play(t, { subjectId: 's1', kind: 'topic', topicId: 't1' }, n => n !== 1);
   assert.equal(end.total, 6); assert.equal(end.right, 5); assert.equal(end.missed.length, 1); assert.ok(end.missed[0].prompt && end.missed[0].correct); assert.equal(end.missed[0].source.fileId, 'f1');

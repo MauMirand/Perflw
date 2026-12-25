@@ -1,0 +1,109 @@
+/* Benchmarks (learning-quiz.js, benchmark-charts.js, ADR-020): where a topic stands as stairs, its four skills as rings, every test as a
+   column and the final exam as a wall of bricks. The results page uses the skill bars and the columns too.
+   Green and red only ever mean right and wrong; lilac marks what is on now or needed next. */
+
+/* ── The cycle: four steps on one line ── */
+.qz .ln-phases { min-height: 74px; margin-bottom: 26px; }
+.qz .ph-row { gap: 14px 0; }
+.qz .ph { position: relative; flex: 1 1 0; display: grid; grid-template-columns: 26px minmax(0, 1fr); grid-template-rows: auto; align-content: start; gap: 2px 12px; min-height: 0; padding: 0 18px 0 0; border-radius: 0; background: none; color: var(--muted); }
+.qz .ph::before { content: ''; grid-column: 1; grid-row: 1 / 4; align-self: start; width: 14px; height: 14px; margin: 5px 0 0 6px; box-sizing: border-box; border-radius: 50%; background: var(--rest); }
+.qz .ph.done::before { background: var(--text); } .qz .ph.now::before { background: var(--now); box-shadow: 0 0 0 5px var(--now-bg); }
+.qz .ph :is(.ph-name, .ph-text, .btn) { grid-column: 2; grid-row: auto; }
+.qz .ph .btn { justify-self: start; height: 28px; margin: 4px 0 0 -10px; padding: 0 10px; border-radius: 8px; background: transparent; color: var(--text); font-size: 13.5px; }
+.qz .ph .btn:hover { background: var(--chip); }
+
+/* ── The boxes ── */
+.bm-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; }
+.bm-box { min-width: 0; padding: 22px 24px 24px; border-radius: 18px; background: var(--card); }
+.bm-h { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.bm-h > span { flex: none; color: var(--muted); font-size: 13.5px; text-align: right; }
+.bm-key { display: inline-flex; align-items: center; gap: 9px; }
+.bm-key::before { content: ''; width: 20px; border-top: 2px dashed var(--now); }
+.bm-box > p { margin-top: 12px; max-width: 58ch; color: var(--muted); font-size: 14px; line-height: 1.55; }
+.bm-box > p:empty { display: none; }
+.bm-box > .qz-row { margin-top: 16px; }
+
+/* ── Where a topic stands ── */
+.bm-stand { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 2.1fr) minmax(0, 1.35fr); gap: 0 34px; }
+.single .bm-stand { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+.bm-topics { display: grid; align-content: start; list-style: none; margin: -4px 0 0 -12px; padding: 0; max-height: 356px; overflow-y: auto; }
+.bm-row { all: unset; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; align-items: baseline; width: 100%; padding: 11px 12px 13px; border-radius: 11px; cursor: pointer; transition: background 140ms ease; }
+.bm-row:hover { background: var(--raised); } .bm-row.on { background: var(--chip); }
+.bm-name { font-size: 14.5px; font-weight: 600; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.bm-word { color: var(--muted); font-size: 13px; white-space: nowrap; } .bm-row .lv-bar { grid-column: 1 / 3; width: 100%; }
+.bm-climb { min-width: 0; display: flex; flex-direction: column; }
+.bm-climb h2 { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* The stairs. --h: how high a step is, --mid: where its middle is. */
+.bm-stairs { --size: 96px; position: relative; flex: 1; min-height: 292px; display: grid; grid-template-columns: .8fr repeat(4, 1fr); gap: 5px; align-items: end; margin-top: 8px; }
+.bm-step { position: relative; box-sizing: border-box; height: var(--h); padding: 11px 4px 0; border-radius: 10px 10px 4px 4px; background: var(--raised); color: var(--muted); font-size: 13px; text-align: center; }
+.bm-step[data-k="0"], .bm-stairs[data-at="0"] { --h: 40px; --mid: 8.2%; } .bm-step[data-k="1"], .bm-stairs[data-at="1"] { --h: 74px; --mid: 27%; } .bm-step[data-k="2"], .bm-stairs[data-at="2"] { --h: 108px; --mid: 48%; }
+.bm-step[data-k="3"], .bm-stairs[data-at="3"] { --h: 142px; --mid: 69%; } .bm-step[data-k="4"], .bm-stairs[data-at="4"] { --h: 176px; --mid: 89.7%; }
+.bm-step.done { background: var(--tone-bg); color: var(--tone-fg); } .bm-step.here { box-shadow: inset 0 4px 0 var(--tone); font-weight: 600; }
+.bm-step-name { display: block; overflow: hidden; text-overflow: ellipsis; }
+.bm-was { display: inline-flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 12px; font-weight: 400; white-space: nowrap; } .bm-was i { width: 8px; height: 8px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 50%; }
+.bm-flag { position: absolute; right: 12px; bottom: 100%; width: 22px; } .bm-flag .pole { stroke: var(--muted); stroke-width: 2.4; stroke-linecap: round; } .bm-flag .cloth { fill: var(--now); }
+.bm-stairs .sc-who { width: 100%; }
+.bm-climber, .bm-guide { position: absolute; left: var(--mid); bottom: calc(var(--h) - 5px); width: var(--size); margin-left: calc(var(--size) / -2); }
+.bm-guide { --mid: 89.7%; --h: 176px; --size: 84px; } .bm-stairs[data-at="4"] .bm-guide { margin-left: -12px; } .bm-stairs[data-at="4"] .bm-climber { margin-left: -84px; }
+
+/* ── Four skills as rings ── */
+.bm-one { min-width: 0; align-self: center; }
+.bm-rings { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 20px 16px; }
+.bm-ring-of { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.bm-round { position: relative; width: 88px; height: 88px; display: flex; align-items: center; justify-content: center; }
+.bm-round svg { position: absolute; inset: 0; } .bm-round circle:not(.was) { fill: none; stroke-width: 9; transform: rotate(-90deg); transform-origin: 50px 50px; }
+.bm-round .rest { stroke: var(--rest); } .bm-round .now { stroke: var(--tone); stroke-linecap: round; } .bm-round .need { stroke: var(--now); stroke-width: 4; stroke-linecap: round; }
+.bm-round .was { fill: var(--text); stroke: var(--card); stroke-width: 2.5; }
+.bm-ring-of .bm-num { position: relative; font-size: 18px; } .bm-ring-of .bm-skill-name { margin-top: 9px; } .bm-ring-of .bm-note { margin-top: 2px; max-width: 170px; text-wrap: balance; }
+body.moves .bm-round .now { animation: bmRing 620ms var(--ease-out); } @keyframes bmRing { from { stroke-dasharray: 0 100; } }
+.bm-one .bm-legend { justify-content: center; margin: 18px 0 0; }
+
+/* ── Four skills as bars (the results page) ── */
+.bm-legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 16px 0 20px; color: var(--muted); font-size: 13px; }
+.bm-legend span { display: inline-flex; align-items: center; gap: 8px; }
+.k-ring { width: 11px; height: 11px; box-sizing: border-box; border: 2px solid var(--text); border-radius: 50%; }
+.k-now { width: 18px; height: 7px; border-radius: 4px; background: var(--tone); }
+.k-need { width: 3px; height: 14px; border-radius: 2px; background: var(--now); }
+.k-was { width: 9px; height: 9px; border-radius: 50%; background: var(--text); }
+.bm-skills { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 20px; }
+.bm-skill { display: grid; grid-template-columns: 116px minmax(0, 1fr) 50px; column-gap: 14px; align-items: center; }
+.bm-skill-name { font-size: 14.5px; font-weight: 600; }
+.bm-meter { position: relative; height: 8px; }
+.bm-fill { position: absolute; inset: 0; border-radius: 4px; background: var(--rest); overflow: hidden; }
+.bm-fill i { display: block; height: 100%; border-radius: 4px; background: var(--tone); }
+.bm-need { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--now); }
+.bm-ring { position: absolute; top: 50%; box-sizing: border-box; width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; border: 2px solid var(--text); border-radius: 50%; background: var(--main); }
+.bm-num { text-align: right; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bm-note { color: var(--muted); font-size: 13px; line-height: 1.4; } .bm-skill .bm-note { grid-column: 2 / 4; margin-top: 6px; }
+
+/* ── Every test of the cycle ── */
+.bm-tests { --unit: 1.15px; position: relative; margin-top: 18px; }
+.bm-tests ol { list-style: none; margin: 0; padding: 0; display: flex; gap: 14px; }
+.bm-tests li { flex: 1 1 0; min-width: 0; max-width: 110px; }
+.bm-test { all: unset; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; width: 100%; border-radius: 8px; cursor: pointer; }
+.bm-test:focus-visible { outline: 2px solid var(--text); outline-offset: 4px; }
+.bm-col { width: 100%; height: calc(100 * var(--unit) + 26px); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; border-bottom: 1px solid var(--line); }
+.bm-col b { position: relative; z-index: 1; padding: 0 5px; background: var(--card); font-size: 13.5px; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bm-col i { width: 38px; height: max(2px, calc(var(--v) * var(--unit))); border-radius: 6px 6px 0 0; background: var(--tone); transition: filter 140ms ease; }
+.bm-test:hover .bm-col i { filter: brightness(1.12); }
+.bm-test-name { max-width: 100%; margin-top: 9px; font-size: 13.5px; font-weight: 600; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bm-test-date { font-size: 13px; line-height: 18px; color: var(--muted); }
+.bm-mark { position: absolute; left: 0; right: 0; top: calc(26px + (100 - var(--mark)) * var(--unit)); border-top: 2px dashed var(--now); opacity: .8; pointer-events: none; }
+/* No test yet: where the columns will stand. */
+.bm-none { display: flex; align-items: flex-end; gap: 14px; height: 78px; margin-top: 18px; border-bottom: 1px solid var(--line); }
+.bm-none i { width: 38px; border: 1.5px dashed var(--edge); border-bottom: 0; border-radius: 6px 6px 0 0; } .bm-none i:nth-child(1) { height: 26px; } .bm-none i:nth-child(2) { height: 40px; } .bm-none i:nth-child(3) { height: 54px; } .bm-none i:nth-child(4) { height: 70px; }
+
+/* ── The final exam: a brick for every approved question ── */
+.bm-wall { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-top: 18px; transform: scaleY(-1); } /* the first brick lies at the bottom */
+.bm-wall i { height: 13px; border-radius: 3px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); } .bm-wall i.on { background: var(--tone); box-shadow: none; }
+.bm-exam > p.qz-pass { color: var(--right); font-weight: 600; } .bm-exam > p.qz-fail { color: var(--wrong); font-weight: 600; }
+.bm-more { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+.bm-more .ln-soon { margin-left: auto; font-size: 13px; }
+
+@container (max-width: 1000px) {
+  .bm-stand { grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr); gap: 26px; } .bm-one { grid-column: 1 / -1; } .bm-rings { grid-template-columns: repeat(4, 1fr); } .bm-skill { grid-template-columns: 104px minmax(0, 1fr) 46px; }
+  .single .bm-stand { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 760px) {
+  .bm-grid, .bm-stand, .single .bm-stand { grid-template-columns: minmax(0, 1fr); } .bm-topics { grid-template-columns: 1fr 1fr; gap: 2px 8px; max-height: 190px; margin-right: -12px; } .bm-stairs { --size: 84px; } .bm-guide { --size: 72px; } .qz .ph { padding-right: 10px; grid-template-columns: 20px minmax(0, 1fr); gap: 2px 8px; } .qz .ph::before { margin-left: 2px; }
+}
