@@ -470,8 +470,9 @@ lose, neutral flow like clicking or interacting with buttons".
 - The shapes lie behind Learning and its rounds only, not behind Today or Projects, where text and time come first. This is our reading
   of the request; the picture that came with it shows Learning.
 - `drift-model.js` decides how they move and is pure. `drift.js` draws them as about ten elements that are moved with `transform` only:
-  20 frames a second while they float, 60 for a moment after a touch. Nothing runs while they are covered, while the window is hidden or
-  not in front, or with Reduce motion. When frames come much too late six times in a row, they rest for 12 seconds.
+  20 frames a second while they float, 60 for a moment after a touch. Nothing runs while a test or the notes cover them, while the window
+  is hidden or not in front, or with Reduce motion. Benchmarks, the question bank and the schedule lie over the subject page but have no
+  background: the shapes go on behind them and are never cut at an edge that cannot be seen (2026-12-26, owner report). When frames come much too late six times in a row, they rest for 12 seconds.
 - A wrong answer sends a light-red wave from the chosen tile, a right one a green wave, everything else the color of the subject. "I
   don't know" is not wrong and gets no red. Red and green keep their one meaning (ADR-009).
 - Sounds are notes in `sound-model.js` (pure). `sound.js` makes every sound once, a moment after the app has opened, with an
@@ -623,6 +624,29 @@ grammar (a large dependency for a handful of patterns); more true or false quest
 
 **Consequences:** English sentences only, like the rules before. The first draft kinds of `question-templates.js` are gone. The word lists in
 `question-lexicon.js` decide what is found; a sentence with a verb that is not in them only gives a missing word or true or false.
+
+### ADR-022 — For an application question the model writes only the case
+
+**Status:** Proposed, part of the owner's request of 2026-12-25 for a better question maker · **Branch:** `fix/ai-application-questions` · **Task:** PF-044
+
+**What was wrong.** ADR-021 let the model write the whole application question. Measured for the first time with the real model (qwen2.5 3B on the
+owner's computer, 2026-12-26, sample files): 14 of 14 passed the checks, about 2 were of use. Four were about the bees of the example in the prompt, one
+about a garden for a file on chemical bonds, some had a wrong key. Answering its own question blind does not help when the question has left the file.
+
+**Decision**
+- **The model writes one or two sentences: a case.** `question-cases.js` picks a sentence of the file that a case can belong to: an idea with its meaning,
+  what follows when something happens, or what something brings about. The question, the right answer and the wrong ones are the file's own.
+- **Code refuses a case** that uses the word it should lead to, tells the result, repeats the meaning, copies an example of the prompt or comes twice.
+- **The model reads the case again, blind and twice,** and must find its idea among the other ideas of the file, the close ones too, with "none" as an answer.
+- **What happened once gets no case.** A file on history without ideas gives no application questions, and the model is not started for it.
+- **A wrong answer must be wrong.** What else brings something about may be true as well (a net loss lowers retained earnings, and it decreases equity). So
+  "What does … do?" offers the other direction, no change, and what only describes something. This holds for the questions without AI too: the kind `brings`
+  took the place of `does` there, and unused questions of the old kind are replaced.
+
+**Alternatives:** a stricter check of whole questions by shared words (stops the bees, not the wrong keys); a larger model (slower, and not on every computer).
+
+**Consequences:** fewer application questions, for the file must have an idea or a cause. A small model can still tell a case with a wrong detail, above all in
+chemistry, so these questions keep waiting for the student's check (ADR-007). Understanding questions still are written whole by the model.
 
 ## 8. Deprecated and Superseded Decisions
 

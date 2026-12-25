@@ -33,7 +33,7 @@
 
   // ───────── the clock: one timer that asks for one frame, so a fast screen does not mean more work
   const awake = () => on && !document.hidden && document.hasFocus() && !MO.reduced();
-  const covered = () => Boolean(document.querySelector('[data-qz-host]:not([hidden])'));
+  const covered = () => document.body.classList.contains('focus-quiz'); // a test or the notes: a solid page over the whole window
   function plan(ms) { clearTimeout(timer); due = performance.now() + ms; timer = setTimeout(() => { frame = requestAnimationFrame(tick); }, ms); }
   function wake() { if (!awake()) { stop(); return; } if (performance.now() < restUntil) return; if (!last) last = performance.now(); if (due - performance.now() > QUICK || !timer) plan(0); }
   function stop() { clearTimeout(timer); cancelAnimationFrame(frame); timer = 0; last = 0; tired = 0; }

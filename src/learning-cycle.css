@@ -3,7 +3,12 @@
    Uses the tokens of styles.css. Green and red only ever mean right and wrong; lilac marks what is on now or needed next. */
 
 /* ── Frame ── */
-[data-qz-host] { z-index: 40; box-sizing: border-box; background: var(--main); overflow: hidden; }
+/* The floating shapes go on behind it (drift.css), so it has no background of its own: the page under it steps out of sight instead.
+   Only a test and the notes are solid, they are for reading. */
+[data-qz-host] { z-index: 40; box-sizing: border-box; overflow: hidden; }
+body.focus-quiz [data-qz-host] { background: var(--main); }
+.ln-page:has(> [data-qz-host]:not([hidden])) > :not([data-qz-host]) { visibility: hidden; }
+.main-panel:has([data-qz-host]:not([hidden])) { overflow-y: hidden; }
 [data-qz-host][hidden] { display: none; }
 .qz-cycle { display: flex; flex-direction: column; height: 100%; }
 .qz-bar { flex: none; display: flex; align-items: center; gap: 14px; padding: 14px var(--page-x) 10px; }

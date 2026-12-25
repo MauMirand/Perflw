@@ -179,6 +179,9 @@ instruction.
    maker made. When a rule changes the questions so much that old ones should go, raise `VERSION` in `question-maker.js`: unused questions of
    an older version are replaced, used, edited and thrown-away ones are left alone. Which sections belong to a topic is asked with
    `topicOf(row, rows)` and `sectionsOf`: the only topic of a file has all of it.
+22. **What the AI writer may do (ADR-022).** For recognition, recall and understanding `learning-coach.js` asks for a whole question and checks it. For
+   application `question-cases.js` asks for a case only; what is asked and all answers come from the file. After a change to a prompt or a check run
+   `npm run bench:questions -- --ai qwen2.5:3b` where Ollama is, and read the questions: the count of accepted ones says nothing about their quality.
 
 ## 5. Multi-agent workflow
 

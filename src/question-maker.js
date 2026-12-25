@@ -13,7 +13,7 @@ const KINDS = require('./question-kinds');
 
 /* What a set of questions should be made of, so that a level can be measured: Proficient asks for recall and understanding. */
 const SHARE = Object.freeze({ recognition: 0.2, recall: 0.33, understanding: 0.37, application: 0.1 });
-const WORTH = Object.freeze({ why: 9, effect: 9, differ: 9, case: 8, more: 7, does: 7, way: 7, says: 6, meaning: 6, match: 6, member: 5, gap: 5, truth: 4, about: 2 });
+const WORTH = Object.freeze({ why: 9, effect: 9, differ: 9, case: 8, more: 7, brings: 8, does: 7, way: 7, says: 6, meaning: 6, match: 6, member: 5, gap: 5, truth: 4, about: 2 });
 const MOST = 90;   // more than anybody answers about one topic
 const TIMES = 3;   // a sentence is asked about this often at most
 const PLAYED = 120; // a long part is asked about all over, but not in every sentence
@@ -78,7 +78,8 @@ function questionsFor({ subjectId, topic, file }) {
 
 // ───────── questions of an earlier version (question-supply.js)
 const VERSION = 2; // part of the ids; the first version (ADR-015) had none
-const isOld = q => /^mk-.*-(gap|truth|meaning|about|match|teach)-[0-9a-z]+$/.test(String(q.id));
+const isOld = q => /^mk-.*-(gap|truth|meaning|about|match|teach)-[0-9a-z]+$/.test(String(q.id))
+  || /^mk-.*-does2-/.test(String(q.id)) && q.dimension === 'understanding' && /^What do(es)?\s/.test(q.prompt); // for one day "does" had wrong answers that could be true; "brings" took its place
 /* The id the same question had in the first version. */
 const oldId = id => String(id).replace(/^(mk-.*-[a-z]+)2(-[0-9a-z]+)$/, '$1$2');
 /* A question of this module whose sentence would not be taken today: made before a rule above existed. */

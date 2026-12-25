@@ -165,18 +165,10 @@ test('writeQuestions: a question that points at "Slide 19" or "the text" is reje
 // ───────── questions for one skill (ADR-021)
 const shop = coach.excerptsOf([{ number: '2', title: 'Demand', description: 'Demand is the amount of a good that buyers want at each price.', keyPoints: ['When the price of a good rises, buyers want less of it.', 'STATEMENT OF THE LAW OF DEMAND', 'The demand curve slopes down.'] }]);
 const reply = (prompt, options, correct, dimension = 'recognition') => JSON.stringify({ prompt, options, correct, dimension, difficulty: 2 });
-const cases = ['She sells fewer cakes', 'She sells more cakes', 'She sells just as many', 'She sells no bread'];
+const cases = ['They want less of a dearer good', 'They like it more then', 'They do not see the price', 'They have no other shop'];
 /* A model that writes `text` and, asked blind, picks the option `knows` says. */
 const fake = (text, knows, seen = []) => async prompt => { seen.push(prompt); if (!/^Answer this question/.test(prompt)) return text; const row = [...prompt.matchAll(/^\((\w)\) (.+)$/gm)].find(m => knows(m[2], prompt)); return JSON.stringify({ answer: row ? row[1] : 'a' }); };
 const write = (run, dimension, over = {}) => coach.writeQuestions(run, { topicTitle: 'Demand', excerpts: shop, types: ['choice'], dimensions: [dimension], count: 1, ctx, ...over });
-
-test('application: a new case is asked for, and the question has the skill it was written for', async () => {
-  const seen = []; const out = await write(fake(reply('Mia raises the price of her cakes from 20 to 35 pesos. What happens next?', cases, 'a'), text => text === cases[0], seen), 'application');
-  assert.match(seen[0], /new everyday case that is NOT in the excerpt/); assert.ok(!seen.some(p => /THIS fact of the excerpt: "STATEMENT/.test(p)), 'a heading is no fact');
-  const [q] = out.questions; assert.equal(q.dimension, 'application', 'not what the model called it'); assert.equal(q.payload.options.find(o => o.id === q.payload.correct[0]).text, cases[0]); assert.equal(q.review, 'unreviewed');
-  const plain = await write(fake(reply('When the price of a good rises, what do buyers want?', ['Less of the good', 'More of the good', 'The same', 'None'], 'a'), t => t === 'Less of the good'), 'application');
-  assert.equal(plain.questions.length, 0); assert.ok(plain.rejected.every(r => /no new case|tells the fact/.test(r.reason)), JSON.stringify(plain.rejected));
-});
 
 test('understanding: a sentence with a reason comes first, and "What is …?" is no understanding', async () => {
   const seen = []; await write(fake(reply('What is demand?', ['An amount', 'A curve', 'A price', 'A shop'], 'a'), () => true, seen), 'understanding').then(out => assert.ok(out.rejected.every(r => /not for an explanation/.test(r.reason)) && !out.questions.length));
@@ -184,10 +176,10 @@ test('understanding: a sentence with a reason comes first, and "What is …?" is
 });
 
 test('a choice is answered blind twice, with its options turned around: a lucky letter does not count', async () => {
-  const text = reply('Mia raises the price of her cakes from 20 to 35 pesos. What happens next?', cases, 'a'); const asked = [];
-  const good = await write(fake(text, t => t === cases[0], asked), 'application'); const orders = asked.filter(p => /^Answer/.test(p)).map(p => [...p.matchAll(/^\(\w\) (.+)$/gm)].map(m => m[1]));
-  assert.equal(good.questions.length, 1); assert.equal(orders.length, 2); assert.deepEqual(orders[1], [...orders[0]].reverse());
-  const lucky = async prompt => (/^Answer/.test(prompt) ? '{"answer":"b"}' : text); const out = await write(lucky, 'application'); assert.equal(out.questions.length, 0); assert.ok(out.rejected.some(r => /did not hold/.test(r.reason)));
+  const text = reply('How does a dearer price change what people want?', cases, 'a'); const asked = [];
+  const good = await write(fake(text, t => t === cases[0], asked), 'understanding'); const orders = asked.filter(p => /^Answer/.test(p)).map(p => [...p.matchAll(/^\(\w\) (.+)$/gm)].map(m => m[1]));
+  assert.equal(good.questions.length, 1, JSON.stringify(good.rejected)); assert.equal(orders.length, 2); assert.deepEqual(orders[1], [...orders[0]].reverse());
+  const lucky = async prompt => (/^Answer/.test(prompt) ? '{"answer":"b"}' : text); const out = await write(lucky, 'understanding'); assert.equal(out.questions.length, 0); assert.ok(out.rejected.some(r => /did not hold/.test(r.reason)));
 });
 
 test('agent UI: Thinking block with checklist and count, Worked for Ns, task bar, stage log', () => {

@@ -158,6 +158,10 @@ async function main() {
   await pageTitle('Nothing tested yet');
   const covers = "(() => { const a = document.querySelector('[data-qz-host]').getBoundingClientRect(), b = document.getElementById('main-panel').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && Math.abs(a.left - b.left) < 2 && Math.abs(a.width - b.width) < 2 && Math.abs(a.height - b.height) < 2; })()";
   assert.ok(await evaluate(covers), 'the workspace covers the main panel');
+  // The shapes float on behind it, uncut: the workspace has no background, and the page under it is out of sight (owner bug report 2026-12-26).
+  const drifted = async () => { const at = async () => (await evaluate('window.PerflwDrift.state()')).shapes; const was = await at(); await sleep(700); const is = await at(); return was.some((s, i) => Math.abs(s.x - is[i].x) + Math.abs(s.y - is[i].y) > 0.5); };
+  const behind = "(() => { const host = document.querySelector('[data-qz-host]'); return [getComputedStyle(host).backgroundColor, getComputedStyle(document.querySelector('.ln-page-head')).visibility]; })()";
+  assert.deepEqual(await evaluate(behind), ['rgba(0, 0, 0, 0)', 'hidden']); assert.ok(await drifted(), 'the shapes float behind Benchmarks');
   assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-qz-sections] .qz-tab')].map(b => b.textContent)"), ['Benchmarks', 'Question bank', 'Schedule']);
   // The sidebar collapsing and expanding moves the main panel; the workspace follows it (owner bug report 2026-11-26).
   const panelLeft = await evaluate("document.getElementById('main-panel').getBoundingClientRect().left");
@@ -299,6 +303,7 @@ async function main() {
   assert.equal(await head(), 'Pre-test'); assert.match(await evaluate("document.querySelector('.qz-count-row').textContent"), new RegExp(`^Question 1 of ${n}0 answered$`));
   const whole = "(() => { const a = document.querySelector('[data-qz-host]').getBoundingClientRect(); return document.body.classList.contains('focus-quiz') && a.left < 2 && Math.abs(a.right - innerWidth) < 2 && Math.abs(a.bottom - innerHeight) < 2 && !document.querySelector('[data-qz-sections]').offsetParent; })()";
   await waitFor(whole, 'a test fills the whole window, without the sidebar and the sections');
+  await sleep(800); assert.equal(await drifted(), false, 'nothing moves behind a test'); assert.notEqual((await evaluate(behind))[0], 'rgba(0, 0, 0, 0)', 'a test is a solid page');
   step(`pre-test started: ${n} questions`);
   assert.equal(await unnamedControls(), 0, 'every control on the quiz card has an accessible name');
   // WCAG 2.1 AA: text contrast of the quiz block (4.5:1) and navigator targets of at least 24 px.

@@ -3,7 +3,7 @@
    when the sentence does not carry it, because no question is better than a wrong one. The right answer is what the file says. Wrong ones
    are the right one turned into its opposite, or what the file says about something else.
 
-   understanding: why, effect, differ, way, does (when it brings something about), tell and teach (written answers)
+   understanding: why, effect, differ, way, brings, tell and teach (written answers)
    application:   kase (which idea a case belongs to)
    recall:        does, says, gap, meaning
    recognition:   truth, member, about, match, meaning
@@ -24,7 +24,7 @@ function choice(answer, others, seed) {
 }
 const ask = (dimension, difficulty, prompt, payload, explanation = '') => (payload ? { type: 'choice', dimension, difficulty, prompt, explanation, payload } : null);
 const put = (text, spot, word) => `${text.slice(0, spot.at)}${word}${text.slice(spot.at + spot.text.length)}`;
-const opposite = text => { const hit = LANG.oppositeIn(text); return hit ? LANG.turned(text, hit) : null; };
+const opposite = text => { const hit = LANG.oppositeIn(text); return hit ? LANG.turned(text, hit) : ''; };
 
 /* The right answer among whole phrases: first its own opposite, then the others closest in length. Null when fewer than two are left. */
 const FAR = 150;
@@ -64,6 +64,23 @@ function way(fact) {
   return ask('understanding', 2, put(fact.text, hit, GAP), choice(hit.text, [hit.other, STILL[v.form]], fact.text));
 }
 
+/* What something does not bring about: the other direction, no change, and what the file says about things that only are so ("slopes
+   downward"). What else brings something about is no wrong answer, for it may be true here too: a net loss lowers retained earnings, and it
+   decreases equity. */
+const causes = d => Boolean(d && !d.past && d.named == null && LANG.CAUSING.has(d.verb));
+function untrue({ who, does: own, many, verb }, fact, R) {
+  const turned = opposite(`${who} ${own}`); const rest = own.split(' ').slice(1).join(' ').replace(/^both\s+/i, '').replace(/\s+by\s.*$/i, '');
+  const said = t => words(t).every(w => COMMON.has(w) || stems(own).has(stem(w))); // "conduct electricity" is half of "let metals conduct electricity"
+  const others = mixed(R.doings.filter(x => x.f !== fact && !x.past && x.many === many && x.named == null && !LANG.CAUSING.has(x.verb) && !shares(x.does, who) && !said(x.does)).map(x => x.does), fact.text);
+  const all = [...(turned.startsWith(`${who} `) ? [turned.slice(who.length + 1)] : []), ...(AMOUNT.test(verb) && rest ? [`${STILL[many ? 'base' : 's']} ${rest}`] : []), ...others];
+  return [...new Set(all)].filter(t => t !== own && t.length <= FAR).slice(0, 3).map(cap);
+}
+/* "What does a net loss do?" */
+function brings(fact, R) {
+  const d = R.read.get(fact.text).doing; if (!causes(d) || !words(d.does).slice(1).some(w => !COMMON.has(w))) return null;
+  const wrong = untrue(d, fact, R); return wrong.length < 2 || d.does.length > FAR ? null : ask('understanding', 2, `What ${d.many ? 'do' : 'does'} ${R.lower(d.who)} do?`, choice(cap(d.does), wrong, fact.text));
+}
+
 /* Two words told apart. A pair is two meanings that belong together: "operating activities" and "investing activities", or two words of
    one part that are built alike. → [{ a, b, c }], c = a third meaning for a wrong answer. */
 function meaningsOf(fact) { // "A price ceiling is a legal maximum price; a price floor is a legal minimum price."
@@ -101,7 +118,7 @@ function agreed(d, many) {
 }
 /* "What does a net loss do?", or by its verb when that says more: "What do suppliers want?" */
 function does(fact, R) {
-  const d = R.read.get(fact.text).doing; if (!d) return null; const byVerb = d.named != null;
+  const d = R.read.get(fact.text).doing; if (!d || causes(d)) return null; const byVerb = d.named != null;
   if (!words(d.does).slice(byVerb ? 0 : 1).some(w => !COMMON.has(w))) return null; // "Stakeholders want different things"
   const rows = R.doings.filter(x => x.f !== fact && !shares(x.who, d.who) && !shares(x.does, d.who) && (x.named != null) === byVerb && Boolean(x.past) === Boolean(d.past));
   const near = byVerb ? rows.filter(x => x.verb === d.verb) : []; const others = (near.length >= 2 ? near : rows).map(x => agreed(x, d.many));
@@ -224,6 +241,6 @@ function teach(topic, own, R) {
 }
 
 /* For one sentence. The name becomes part of the question's id. */
-const OF_A_SENTENCE = { why, effect, does, way, case: kase, more: (fact, R) => kase(fact, R, { which: 1 }), member, says, meaning, gap, truth, about };
+const OF_A_SENTENCE = { why, effect, does, brings, way, case: kase, more: (fact, R) => kase(fact, R, { which: 1 }), member, says, meaning, gap, truth, about };
 
-module.exports = { GAP, OF_A_SENTENCE, pairsOf, differ, tell, match, teach };
+module.exports = { GAP, OF_A_SENTENCE, causes, untrue, pairsOf, differ, tell, match, teach };
