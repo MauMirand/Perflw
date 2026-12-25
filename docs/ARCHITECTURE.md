@@ -148,8 +148,8 @@ instruction.
 16. **What floats, sounds and falls (ADR-016, ADR-017).** `drift.js` (shapes behind Learning), `sound.js` (clicks and results) and
    `bricks.js` (the daily brick) each have a pure model beside them with the numbers. Pages only call `PerflwDrift.show/wave/flow`,
    `PerflwSound.play(name)` and `PerflwBricks.play({ days, streak, tone })`. Something that never ends must stop when it is covered,
-   hidden or behind another window, and moves with `transform` only. A new sound is notes in `sound-model.js`, not a file. Test windows
-   are muted in `main.js`.
+   hidden or behind another window, and moves with `transform` only. A new sound is notes in `sound-model.js`, not a file. Never open an
+   `AudioContext` in the page: it stops the window for half a second on a busy computer. Test windows are muted in `main.js`.
 
 ## 5. Multi-agent workflow
 

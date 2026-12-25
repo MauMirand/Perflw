@@ -474,12 +474,16 @@ lose, neutral flow like clicking or interacting with buttons".
   not in front, or with Reduce motion. When frames come much too late six times in a row, they rest for 12 seconds.
 - A wrong answer sends a light-red wave from the chosen tile, a right one a green wave, everything else the color of the subject. "I
   don't know" is not wrong and gets no red. Red and green keep their one meaning (ADR-009).
-- Sounds are notes in `sound-model.js` (pure), played with Web Audio by `sound.js`. No sound files, no license, no network. One listener
-  gives every button its quiet click; a place with its own sound calls `PerflwSound.play()`. The sound card is let go after 30 seconds.
+- Sounds are notes in `sound-model.js` (pure). `sound.js` makes every sound once, a moment after the app has opened, with an
+  `OfflineAudioContext`, keeps it as a short recording in memory (20 takes, 2.7 MB) and plays it with a media element. No sound files, no
+  license, no network. One listener gives every button its quiet click; a place with its own sound calls `PerflwSound.play()`.
+- The page never opens an `AudioContext`. The first version did, and on the owner's computer the first click then held up the whole
+  window for 496 to 569 ms, also when the computer was calm.
 - Settings, Sounds: Off, Quiet, Normal. Normal is the default because the owner asked for the sounds.
 
 **Alternatives:** a canvas or WebGL scene (redraws the window all the time), CSS animations without a model (cannot be pushed), recorded
-sound files (size and licenses).
+sound files (size and licenses), a live `AudioContext` (stops the window when it opens the sound card), a hidden window only for sound
+(another process of about 50 MB).
 
 **Consequences:** a page that wants the shapes calls `PerflwDrift.show(true, tone)` and has no background of its own. Text over a shape
 must stay readable; `test/theme.test.js` checks it in all five themes.

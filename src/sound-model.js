@@ -1,6 +1,6 @@
 'use strict';
-/* The sounds of the app as notes (ADR-016). Pure: names in, notes out; sound.js plays them. Nothing is recorded, so there are no files
-   and no licenses.
+/* The sounds of the app as notes (ADR-016). Pure: names in, notes out; sound.js plays them. They are made on this computer, so there are
+   no files and no licenses.
 
    A note: { at, f, to, dur, gain, voice }. `at` and `dur` in seconds, `f` in Hz (`to`: where it glides), gain 0 to 1.
    Voices: 'mallet' (a wooden bar, bright and short), 'soft' (the same with a cloth over it), 'tick' (a fingertip), 'air' (a breath),
@@ -16,11 +16,11 @@
 
   const SOUNDS = {
     // Neutral: something was pressed, a page changed, a box was ticked, the next question came.
-    tap: () => [note(0, 620, 0.05, 0.26, 'tick', 440)],
+    tap: () => [note(0, 620, 0.05, 0.42, 'tick', 440)],
     page: () => [note(0, up(7), 0.09, 0.11, 'soft'), note(0.045, up(12), 0.12, 0.11, 'soft')],
     on: () => [note(0, up(16), 0.1, 0.14), note(0.06, up(21), 0.18, 0.15)],
     off: () => [note(0, up(14), 0.1, 0.13, 'soft'), note(0.06, up(9), 0.14, 0.13, 'soft')],
-    flow: () => [note(0, 480, 0.2, 0.11, 'air', 1700)],
+    flow: () => [note(0, 480, 0.2, 0.2, 'air', 1700)],
     // Answers. Right answers in a row climb; a wrong one is low and soft, never a buzzer.
     right: ({ row = 1 } = {}) => { const n = Math.max(0, Math.min(5, row - 1)); return [note(0, up(LADDER[n]), 0.26, 0.26), note(0.075, up(LADDER[n + 2]), 0.42, 0.3)]; },
     wrong: () => [note(0, up(-3), 0.24, 0.3, 'soft'), note(0.12, up(-7), 0.4, 0.3, 'soft')],
@@ -37,9 +37,12 @@
   };
   const NAMES = Object.freeze(Object.keys(SOUNDS));
   const notes = (name, options) => (SOUNDS[name] ? SOUNDS[name](options) : []);
+  /* A take is one sound as it is recorded. Only two sounds change with their options: `right` climbs, `win` is longer with a new level. */
+  const takeOf = (name, { row = 1, level = false } = {}) => (name === 'right' ? `right${Math.max(1, Math.min(6, row))}` : name === 'win' && level ? 'win+' : name);
+  const TAKES = Object.freeze(NAMES.flatMap(name => (name === 'right' ? [1, 2, 3, 4, 5, 6].map(row => ({ row })) : name === 'win' ? [{}, { level: true }] : [{}]).map(options => ({ key: takeOf(name, options), name, options }))));
   const levelOf = value => (value in LEVELS ? LEVELS[value] : LEVELS.normal);
   const lengthOf = list => list.reduce((end, n) => Math.max(end, n.at + n.dur), 0);
   /* How a round went: at least 80% right wins, less than half loses. A round too short to say is only done. */
   const outcome = (right, total) => (total < 3 ? 'done' : right >= total * 0.8 ? 'win' : right < total * 0.5 ? 'lose' : 'done');
-  return { LEVELS, NAMES, notes, levelOf, lengthOf, outcome };
+  return { LEVELS, NAMES, TAKES, takeOf, notes, levelOf, lengthOf, outcome };
 });

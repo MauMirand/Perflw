@@ -1519,7 +1519,7 @@
         break;
       }
       case 'theme': chooseTheme(button.dataset.value); break;
-      case 'sound': prefs.sound = button.dataset.value; savePrefs(); window.PerflwSound.setLevel(prefs.sound); window.PerflwSound.play('right'); rerender(); break;
+      case 'sound': prefs.sound = button.dataset.value; savePrefs(); window.PerflwSound.setLevel(prefs.sound); if (prefs.sound !== 'off') window.PerflwSound.ready().then(() => window.PerflwSound.play('right')); rerender(); break;
       case 'motion': prefs.motion = button.dataset.value; savePrefs(); applyMotionPref(); rerender(); break;
       case 'week-start': prefs.weekStart = Number(button.dataset.value); savePrefs(); rerender(); break;
       case 'time-format': prefs.timeFormat = button.dataset.value; savePrefs(); rerender(); break;

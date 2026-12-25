@@ -162,6 +162,7 @@ async function run() {
   assert.equal(await count('.lr-end .btn:not(.btn-quiet)'), 1, 'one next step');
   const heard = await evaluate('({ waves: window.__waves, sounds: window.__sounds })'); assert.equal(heard.waves[0], 'touch', 'not knowing is not wrong'); for (const how of ['right', 'wrong']) assert.ok(heard.waves.includes(how) && heard.sounds.includes(how), `${how}: ${JSON.stringify(heard)}`);
   assert.equal(heard.sounds.filter(s => ['win', 'done', 'lose'].includes(s)).length, 1, 'one sound for the end');
+  const sound = await evaluate('(async () => { await window.PerflwSound.ready(); window.PerflwSound.play("tap"); await new Promise(r => setTimeout(r, 200)); return { ...window.PerflwSound.state(), all: window.PerflwSoundModel.TAKES.length }; })()'); assert.equal(sound.takes.length, sound.all, 'every sound is recorded'); assert.ok(sound.started > 0, 'and a player plays it');
   step(`a round by mouse: 6 questions, ${shown - 6} came back, and the page at the end`);
 
   // The first round of the day lays a brick over the whole window. A key shows the finished wall, the next one closes it.

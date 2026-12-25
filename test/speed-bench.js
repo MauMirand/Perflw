@@ -40,7 +40,7 @@ function photo(file) {
   x.putImageData(data, 0, 0); fs.writeFileSync(file, c.toBuffer('image/jpeg', 88));
 }
 
-let child; let socket; let next = 0; const pending = new Map(); const errors = [];
+let child; let socket; let next = 0; const pending = new Map(); const errors = []; let doing = 'start';
 const cdp = (method, params = {}) => new Promise((resolve, reject) => { const id = ++next; pending.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params })); });
 async function run(expression) {
   const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
@@ -57,7 +57,8 @@ async function launch() {
   let url; for (let i = 0; i < 400 && !url; i++) { try { url = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(p => p.type === 'page' && p.url.includes('index.html'))?.webSocketDebuggerUrl; } catch { /* not yet */ } if (!url) await sleep(25); }
   if (!url) throw new Error('Perflw did not open.');
   socket = new WebSocket(url); await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-  socket.onmessage = event => { const d = JSON.parse(event.data); if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error') errors.push(`${d.params.entry.text} ${d.params.entry.url || ''}`); const p = pending.get(d.id); if (p) { pending.delete(d.id); if (d.error) p.reject(new Error(d.error.message)); else p.resolve(d.result); } };
+  const oops = text => errors.push(`${doing}: ${text}`);
+  socket.onmessage = event => { const d = JSON.parse(event.data); if (d.method === 'Runtime.exceptionThrown') oops(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text); if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error') oops(`${d.params.entry.text} ${d.params.entry.url || ''}`); const p = pending.get(d.id); if (p) { pending.delete(d.id); if (d.error) p.reject(new Error(d.error.message)); else p.resolve(d.result); } };
   await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Performance.enable');
   await until(scene); return Date.now() - started;
 }
@@ -102,7 +103,7 @@ const STEPS = [
   ...(own ? [['All projects', "$('[data-pj=tab-home]')"], ['Open a page of 160 blocks', "[...document.querySelectorAll('.proj-card')].find(c => /Long project/.test(c.textContent)).querySelector('[data-pj]')"], ['Its board, 45 tasks', "$('.pj-views [data-view=board]')"], ['Its timeline', "$('.pj-views [data-view=timeline]')"], ['Its page again', "$('.pj-views [data-view=page]')"]] : []), ['Chat', go('chat')], ['Open a chat', "$('[data-action=open-chat]')"], ['Workflows', go('automation')], ['Settings', "$('.side-settings')"], ['Search opens', "$('#side-search')"], ['Back to Today', go('home')]
 ];
 async function step([label, target, type = 'click']) {
-  if (why) await cdp('Profiler.start');
+  doing = label; if (why) await cdp('Profiler.start');
   const before = Object.fromEntries((await cdp('Performance.getMetrics')).metrics.map(m => [m.name, m.value]));
   const out = await run(`(async () => { const $ = s => document.querySelector(s); const el = ${target}; if (!el) return null;
     let first = 0; const seen = new MutationObserver(() => { first = first || performance.now(); }); seen.observe(document.body, { childList: true, subtree: true });

@@ -2211,9 +2211,15 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
   the time busy.
 - **Tests:** new `test/drift-model.test.js`, `test/sound-model.test.js`, `test/bricks-model.test.js`; `test/theme.test.js` checks text over
   the shapes; `test:rounds` checks waves, sounds, the brick, once a day, the setting and Reduce motion.
-- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 450/450. `test:electron`, `test:rounds`, `test:projects`,
+- **Checks (Linux container, Node 22, Xvfb, `TZ=Asia/Manila`):** `npm test` 451/451. `test:electron`, `test:rounds`, `test:projects`,
   `test:calendar`, `test:startup`, `test:ml1`, `test:learning` and `test:pdf` PASS. Looked at in all five themes, at 1440 × 900 and
   960 × 620. Loudness of every sound measured (clicks 8 to 15 dB under the answers).
+- **Lag found on the owner's computer and fixed:** with `da89261` the first click after the start stopped the window for 496 to 569 ms
+  (`open` in `sound.js`, the new `AudioContext`); without sounds it did not. Sounds are now made ahead and played by media elements:
+  `play()` takes 0.2 ms, at worst 0.5 ms (Linux container). The falling sound was also cut off after half a second and is whole now.
+- **`npm run bench:speed`** has `--why` (which functions held up a slow step) and `--sound off`, and names the step of an error.
+- **Seen there, not explained:** "Today, week", "New schedule opens" and "Open a project" have one frame of 173 to 307 ms, with and without
+  sounds, with little script. Single stalls over a second came only in runs at 84% load with 1.4 GB of free memory.
 - **Not checked:** how the sounds are heard on real speakers, `test:automation` (needs Ollama).
 - **Choices of ours the owner may change:** shapes only in Learning; bricks count days with learning and stay after a missed day.
 
