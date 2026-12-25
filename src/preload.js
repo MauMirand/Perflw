@@ -114,6 +114,13 @@ contextBridge.exposeInMainWorld('learningData', Object.freeze({
   masterySubject: arg => call('mastery:subject', arg),
   learningSummary: arg => call('learning:summary', arg),
   learningHome: arg => call('learning:home', arg),
+  // Learning rounds (ADR-015): what comes next per subject and the days in a row, a round from start to end, an AI check of an answer.
+  learningPulse: arg => call('learning:pulse', arg || {}),
+  roundStock: arg => call('round:stock', arg),
+  roundStart: arg => call('round:start', arg),
+  roundFinish: arg => call('round:finish', arg),
+  roundGrade: arg => call('round:grade', arg),
+  roundExplain: arg => call('round:explain', arg),
   masteryJourney: arg => call('mastery:journey', arg),
   masteryReport: arg => call('mastery:report', arg),
   learningMistakes: arg => call('learning:mistakes', arg),

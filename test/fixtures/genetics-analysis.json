@@ -1,0 +1,76 @@
+{
+ "status": "ready",
+ "title": "1 Genes and alleles",
+ "mainPoints": [
+  "A gene is a stretch of DNA that carries the instructions for one trait.",
+  "Dominant and recessive: A dominant allele shows even when only one copy is present.",
+  "2 Genotype and phenotype: Homozygous means two of the same allele, such as BB or bb.",
+  "3 Punnett squares: A Punnett square shows every pair of alleles a child can get from two parents.",
+  "4 X-linked traits: Males have one X chromosome, so a single recessive allele is enough for the trait to show."
+ ],
+ "keywords": [
+  "alleles",
+  "trait",
+  "recessive",
+  "dominant",
+  "genotype",
+  "phenotype",
+  "punnett",
+  "squares",
+  "x-linked",
+  "gene"
+ ],
+ "sections": [
+  {
+   "number": "",
+   "level": 0,
+   "title": "Overview",
+   "page": 1,
+   "description": "A gene is a stretch of DNA that carries the instructions for one trait.",
+   "keyPoints": [
+    "You carry two copies of each gene, one from each parent.",
+    "The versions of a gene are called alleles."
+   ]
+  },
+  {
+   "number": "1",
+   "level": 1,
+   "title": "Dominant and recessive",
+   "page": 1,
+   "description": "A dominant allele shows even when only one copy is present.",
+   "keyPoints": [
+    "A recessive allele shows only when both copies are recessive."
+   ]
+  },
+  {
+   "number": "2",
+   "level": 1,
+   "title": "2 Genotype and phenotype",
+   "page": 2,
+   "description": "",
+   "keyPoints": [
+    "Homozygous means two of the same allele, such as BB or bb.",
+    "Heterozygous means two different alleles, such as Bb."
+   ]
+  },
+  {
+   "number": "3",
+   "level": 1,
+   "title": "3 Punnett squares",
+   "page": 3,
+   "description": "A Punnett square shows every pair of alleles a child can get from two parents.",
+   "keyPoints": [
+    "Bb with Bb gives BB, Bb, Bb and bb.",
+    "Only one of those four is bb, so the chance is 25%."
+   ]
+  },
+  {
+   "number": "4",
+   "level": 1,
+   "title": "4 X-linked traits",
+   "page": 4,
+   "description": "Males have one X chromosome, so a single recessive allele is enough for the trait to show.",
+   "keyPoints": []
+  }
+ ]
+}

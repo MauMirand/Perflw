@@ -232,6 +232,31 @@ function createLearningStore(db) {
     }
     return getQuestion(userId, { questionId: id });
   }
+  /* Several questions as one step (the ones made from a file, ADR-015). */
+  function saveQuestions(userId, input) {
+    const { questions } = args(input); if (!Array.isArray(questions)) fail('questions: must be a list.');
+    const out = []; transaction(() => { for (const question of questions) out.push(saveQuestion(userId, { question })); });
+    return out;
+  }
+  /* How many active questions each topic has, by type: [{ topicId, type, n }]. Rejected ones do not count. */
+  function countQuestions(userId, input) {
+    const subject = subjectOf(userId, args(input).subjectId);
+    return all("SELECT topic_id, type, count(*) AS n FROM question_items WHERE user_id=? AND subject_id=? AND status='active' AND review<>'rejected' GROUP BY topic_id, type", userId, subject.id)
+      .map(r => ({ topicId: r.topic_id, type: r.type, n: r.n }));
+  }
+  /* The newest graded answer to each question of a subject: Map(question id → { at, right }). */
+  function lastAnswers(userId, input) {
+    const subject = subjectOf(userId, args(input).subjectId); const out = new Map();
+    for (const r of all(`SELECT i.question_id, i.max_score, n.score, a.submitted_at FROM assessment_answers n JOIN assessment_items i ON i.id=n.item_id JOIN assessments a ON a.id=i.assessment_id
+      WHERE a.user_id=? AND a.subject_id=? AND a.status IN ('submitted','graded') AND i.question_id IS NOT NULL ORDER BY a.submitted_at, a.rowid`, userId, subject.id)) out.set(r.question_id, { at: r.submitted_at, right: r.score != null && r.score >= r.max_score });
+    return out;
+  }
+  /* When this person learned since `since`: every test or round handed in and every study session ended, any subject. */
+  function learnedAt(userId, input) {
+    const since = String(args(input).since || '');
+    return all(`SELECT submitted_at AS at FROM assessments WHERE user_id=? AND status IN ('submitted','graded') AND submitted_at>=?
+      UNION ALL SELECT ended_at FROM learning_sessions WHERE user_id=? AND ended_at>=?`, userId, since, userId, since).map(r => r.at).filter(Boolean);
+  }
   // `used`: an assessment item references the question (it can then be retired, not deleted).
   const USED = 'EXISTS(SELECT 1 FROM assessment_items i WHERE i.question_id=q.id) AS used';
   function getQuestion(userId, input) {
@@ -354,6 +379,13 @@ function createLearningStore(db) {
   }
   const startAssessment = (userId, input) => move(userId, input, ['draft'], 'in_progress', 'started_at=?,');
   const abandonAssessment = (userId, input) => move(userId, input, ['draft', 'in_progress'], 'abandoned');
+  /* A round that ends early keeps what was answered; the questions nobody reached leave it, so they are never counted as wrong. */
+  function dropUnanswered(userId, input) {
+    const row = assessmentRow(userId, args(input).assessmentId);
+    if (row.kind !== 'practice' || row.status !== 'in_progress') fail('Only a practice round in progress can end early.');
+    run('DELETE FROM assessment_items WHERE assessment_id=? AND user_id=? AND NOT EXISTS(SELECT 1 FROM assessment_answers n WHERE n.item_id=assessment_items.id)', row.id, userId);
+    return getAssessment(userId, { assessmentId: row.id });
+  }
 
   // ───────── answers
   function saveAnswer(userId, input) {
@@ -719,7 +751,7 @@ function createLearningStore(db) {
 
   return {
     createJourney, getJourney, listJourneys, updateJourney,
-    saveQuestion, getQuestion, listQuestions, retireQuestion, deleteQuestion, setReview,
+    saveQuestion, saveQuestions, getQuestion, listQuestions, countQuestions, lastAnswers, learnedAt, retireQuestion, deleteQuestion, setReview, dropUnanswered,
     createAssessment, startAssessment, getAssessment, assessmentOfItem, listAssessments, abandonAssessment,
     saveAnswer, setAnswerAttempt, submitAssessment, gradeOpenAnswer, setAiGrade, acceptAiGrade,
     startSession, endSession, markVisited, addMaterial, getMaterial, listMaterials,

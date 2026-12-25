@@ -14,6 +14,7 @@ const mastery = require('./mastery-model');
 const exam = require('./exam-model');
 const insight = require('./learning-insight');
 const templates = require('./question-templates');
+const { registerRounds } = require('./learning-round-ipc');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -108,7 +109,8 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
   on('questions:list', ['subjectId', 'topicId', 'status', 'review'], (u, a) => repairPlaceNames(u, store().listQuestions(u, a)));
   on('questions:save', ['question'], (u, a) => store().saveQuestion(u, a));
   on('questions:retire', ['questionId'], (u, a) => store().retireQuestion(u, a));
-  on('questions:delete', ['questionId'], (u, a) => store().deleteQuestion(u, a));
+  /* A question made from a file (ADR-015) is retired instead of deleted; otherwise the next round would make it again. */
+  on('questions:delete', ['questionId'], (u, a) => (String(a.questionId).startsWith('mk-') ? { ...store().retireQuestion(u, a), deleted: true } : store().deleteQuestion(u, a)));
   /* Template drafts from the analysed files (spec §4.8.2). Nothing is stored; the student accepts the ones they want. */
   on('questions:templates', ['subjectId'], (u, a) => {
     const subject = store().listQuestions(u, { subjectId: a.subjectId }) && a.subjectId; // ownership check through the store
@@ -259,17 +261,18 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     return s.listJourneys(u, { subjectId: a.subjectId }).map(journey => {
       const list = s.listAssessments(u, { subjectId: a.subjectId, journeyId: journey.id }).filter(x => x.status !== 'draft');
       const rows = s.journeyEvidence(u, { journeyId: journey.id });
-      const kept = []; const assessments = [];
+      const kept = new Set(); const assessments = [];
       for (const x of list) {
         const excluded = x.status === 'abandoned' || !['submitted', 'graded'].includes(x.status);
+        const round = (x.config && x.config.round) || null; // a round is played many times a day, so it carries no picture of the levels
         let score = null; let max = null; let levels = null;
         if (!excluded) {
           const full = s.getAssessment(u, { assessmentId: x.id }); const t = totals(full); score = t.score; max = t.max;
-          kept.push(x.id);
-          const upto = rows.filter(r => kept.includes(r.assessmentId));
-          levels = journey.topicIds.map(topicId => ({ topicId, title: titles.get(String(topicId)) || '', level: mastery.topicLevel({ items: evidenceItems(upto, topicId), now: now() }).level }));
+          kept.add(x.id);
+          const upto = round ? null : rows.filter(r => kept.has(r.assessmentId));
+          if (upto) levels = journey.topicIds.map(topicId => ({ topicId, title: titles.get(String(topicId)) || '', level: mastery.topicLevel({ items: evidenceItems(upto, topicId), now: now() }).level }));
         }
-        assessments.push({ id: x.id, kind: x.kind, attempt: x.attempt, title: x.title, status: x.status, submittedAt: x.submittedAt, startedAt: x.startedAt, score, max, percent: max ? Math.round((score / max) * 1000) / 10 : null, excluded, levels });
+        assessments.push({ id: x.id, kind: x.kind, attempt: x.attempt, title: x.title, status: x.status, submittedAt: x.submittedAt, startedAt: x.startedAt, score, max, percent: max ? Math.round((score / max) * 1000) / 10 : null, excluded, round, levels });
       }
       return { id: journey.id, title: journey.title, cycle: journey.cycle, stage: journey.stage, status: journey.status, parentId: journey.parentId, assessments };
     });
@@ -424,7 +427,8 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     const dimensions = (Array.isArray(a.dimensions) && a.dimensions.length ? a.dimensions : ['recognition', 'recall']).filter(x => model.DIMENSIONS.includes(x));
     const count = Math.min(25, Math.max(1, Number.isInteger(a.count) ? a.count : 5));
     // Facts already behind a question on this topic are skipped, so pressing Generate again finds new ones (owner, 2026-11-27).
-    const exclude = store().listQuestions(u, { subjectId: a.subjectId }).filter(q => String(q.topicId) === String(row.id) && q.status !== 'retired').flatMap(q => (q.source || []).map(x => x && x.quote).filter(Boolean));
+    // The ones question-maker.js wrote do not count: they cover every fact, and the writer asks about them in its own way.
+    const exclude = store().listQuestions(u, { subjectId: a.subjectId }).filter(q => String(q.topicId) === String(row.id) && q.status !== 'retired' && !String(q.id).startsWith('mk-')).flatMap(q => (q.source || []).map(x => x && x.quote).filter(Boolean));
     const out = await coach.generateQuestions(u, { subjectId: a.subjectId, topic: { id: row.id, title: row.title }, fileId: row.fileId, sections, types, dimensions, count, exclude });
     const saved = out.questions.map(q => store().saveQuestion(u, { question: q })); // saved as 'unreviewed': practice only until a person approves (D3)
     return { saved, rejected: out.rejected, requested: count, exhausted: Boolean(out.exhausted), provenance: out.provenance };
@@ -609,6 +613,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
       return { topicId, title: titles.get(String(topicId)) || '', level: result.level, items: result.items, dimensions: result.dimensions, finalScore: result.finalScore };
     });
   }
+  registerRounds({ on, store, workspace, sectionsFor, analysisOf, coach, topicLevels, updateReviews, moveTo, present, now, today, lines: { prompt: promptLine, answer: answerLine, correct: correctLine } });
   on('mastery:journey', ['journeyId'], (u, a) => {
     const journey = store().getJourney(u, a);
     return { journeyId: journey.id, cycle: journey.cycle, topics: topicLevels(u, journey) };

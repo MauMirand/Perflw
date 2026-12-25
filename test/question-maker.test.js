@@ -1,0 +1,76 @@
+'use strict';
+/* Questions made from a file's analysis (src/question-maker.js, ADR-015): right answers are what the file says, the same file gives
+   the same questions, and nothing gives itself away. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const maker = require('../src/question-maker');
+const model = require('../src/assessment-model');
+const intel = require('../src/learning-intel');
+const corpus = require('./fixtures/qgen-corpus');
+
+const genetics = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'genetics-analysis.json'), 'utf8'));
+const make = (file, title = 'Genetics') => maker.questionsFor({ subjectId: 's1', topic: { id: 't1', title, fileId: 'f1' }, file });
+const answer = q => q.payload.options.find(o => o.id === q.payload.correct[0]).text;
+const kind = q => q.id.split('-')[2];
+
+test('every question passes the question rules and carries its sentence as the source', () => {
+  for (const [file, title] of [[genetics, 'Genetics'], ...corpus.map(c => [{ sections: c.sections, keywords: [] }, c.title])]) {
+    const made = make(file, title); assert.ok(made.length >= 12, `${title}: ${made.length} questions`);
+    for (const q of made) {
+      const checked = model.validateQuestion(q); assert.ok(checked.ok, `${q.id}: ${checked.errors}`);
+      assert.equal(q.origin, 'template'); assert.ok(q.source[0].quote, 'a source sentence'); assert.equal(q.source[0].fileId, 'f1');
+    }
+    assert.equal(new Set(made.map(q => q.id)).size, made.length, 'ids differ');
+  }
+});
+
+test('the same file gives the same questions, so making them again adds nothing', () => {
+  assert.deepEqual(make(genetics), make(JSON.parse(JSON.stringify(genetics))));
+});
+
+test('a gap takes its word out of the sentence and offers other words of the file once each', () => {
+  const gaps = make(genetics).filter(q => kind(q) === 'gap'); assert.ok(gaps.length >= 6);
+  for (const q of gaps) {
+    assert.equal(q.prompt.split(maker.GAP).length, 2, q.prompt); assert.equal(q.dimension, 'recall');
+    const texts = q.payload.options.map(o => o.text.toLowerCase()); assert.equal(new Set(texts).size, texts.length, 'no option twice');
+    assert.ok(texts.length >= 3);
+    const whole = q.prompt.replace('a(n) ', 'a ').replace(maker.GAP, answer(q)); assert.equal(whole.toLowerCase(), q.source[0].quote.toLowerCase(), 'the right word gives the sentence of the file');
+    assert.ok(!q.prompt.toLowerCase().includes(answer(q).toLowerCase().replace(/s$/, '')), `the answer is not in the question: ${q.prompt}`);
+  }
+});
+
+test('true or false: a false one changes exactly one word and says what the file has', () => {
+  const made = make(genetics).filter(q => kind(q) === 'truth'); const no = made.filter(q => !q.payload.correct); const yes = made.filter(q => q.payload.correct);
+  assert.ok(no.length >= 2 && yes.length >= 2, `${yes.length} true, ${no.length} false`);
+  for (const q of yes) assert.equal(q.payload.statement, q.source[0].quote);
+  for (const q of no) { assert.notEqual(q.payload.statement, q.source[0].quote); assert.ok(q.explanation.endsWith(q.source[0].quote)); }
+});
+
+test('"X is Y" becomes a word and its meaning; a pronoun or a clause does not', () => {
+  assert.deepEqual(maker.definitionOf('Homozygous means two of the same allele, such as BB or bb.'), { word: 'Homozygous', meaning: 'Two of the same allele, such as BB or bb', plural: false });
+  assert.equal(maker.definitionOf('Mitochondria are known as the powerhouse of the cell.').meaning, 'The powerhouse of the cell');
+  for (const text of ['It is surrounded by a double membrane.', 'This is the reason for the change.', 'Cells divide very quickly in young plants.', 'The cell membrane is a membrane around the cell.']) assert.equal(maker.definitionOf(text), null, text);
+});
+
+test('numbers: a year gets years, a percentage stays under 100, two numbers are not asked', () => {
+  const year = maker.numberIn('The Katipunan was founded in 1892 by Andres Bonifacio.'); assert.equal(year.text, '1892'); assert.ok(year.others.every(n => /^1[89]\d\d$/.test(n) && n !== '1892'));
+  const share = maker.numberIn('Only one of those four is bb, so the chance is 25%.'); assert.equal(share.text, '25%'); assert.ok(share.others.every(n => parseFloat(n) <= 100 && n.endsWith('%')));
+  assert.equal(maker.numberIn('It grew from 25,000 people in 1772 to 300,000 by 1850.'), null);
+  assert.equal(maker.numberIn('You carry 2 copies of each gene.'), null);
+});
+
+test('a topic asks about its own part of the file; the rest only lends words', () => {
+  const made = make(genetics, '3 Punnett squares'); assert.ok(made.length);
+  for (const q of made.filter(x => ['gap', 'truth'].includes(kind(x)))) assert.equal(q.source[0].section, '3 Punnett squares');
+});
+
+test('bullet points of slides work, and a file without sentences gives nothing', async () => {
+  const text = '# The Katipunan\n\n## Founding\n- Founded on July 7, 1892 in Tondo, Manila\n- Andres Bonifacio was one of the founders\n- Secret society that wanted independence from Spain\n\n## Discovery\n- The Spanish friars discovered the Katipunan in August 1896\n- Bonifacio and his men tore their cedulas in Pugad Lawin\n';
+  const file = intel.analyze(await intel.extractBlocks(Buffer.from(text), 'md'), { fileName: 'Katipunan.md', fileType: 'md' });
+  const made = make(file, 'Katipunan'); assert.ok(made.filter(q => kind(q) === 'gap').length >= 2 && made.some(q => kind(q) === 'teach'), made.map(kind).join(' '));
+  assert.ok(made.some(q => q.type === 'choice' && answer(q) === 'Bonifacio'), 'a name keeps its capital');
+  assert.deepEqual(make({ sections: [{ title: 'Slide 1', description: '', keyPoints: ['Intro', 'Q&A'] }] }), []);
+  assert.deepEqual(maker.questionsFor({ subjectId: 's', topic: { id: 't', title: 'x' }, file: genetics }), [], 'no file, no questions');
+});

@@ -471,7 +471,7 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
     ownedSubject(userId, subjectId);
     if (!file || typeof file.name !== 'string' || typeof file.storedName !== 'string') fail('Invalid file.');
     const name = topicTitle(file.name, 'File name');
-    const items = (Array.isArray(outline) && outline.length ? outline : [{ title: name.replace(/\.[^.]+$/, '') || name, level: 0 }])
+    const items = (Array.isArray(outline) && outline.length ? outline : [{ title: name.replace(/\.[^.]+$/, '').replace(/_+/g, ' ').trim() || name, level: 0 }])
       .map(item => ({ kind: 'topic', level: item.level === 1 ? 1 : 0, title: topicTitle(item.title), page: item.page }));
     const fileId = id();
     const added = transaction(() => {
