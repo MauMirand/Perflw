@@ -156,6 +156,11 @@ async function main() {
   await waitFor("[...document.querySelectorAll('.t-todo[data-todo]')].some(t => t.textContent.includes('Read chapter 4'))", 'the to-do');
   await drag(await at('.t-todo[data-todo] .t-todo-text'), await at(slot(16), .02)); await becomes('Read chapter 4', [`${today} 16:00-17:00`], 'a to-do dropped on 4 PM');
 
+  // 4b. An empty routine offers first steps: one click adds one, and it can be ticked
+  assert.ok(await run("return !$('[data-card=\"routine\"] .t-todo') && $$('.t-steps button').length >= 4"), 'ideas for an empty routine');
+  await click('.t-steps button'); await waitFor("document.querySelectorAll('[data-card=\"routine\"] .t-todo').length === 1", 'the first step');
+  await click('[data-card="routine"] .check'); await waitFor("document.querySelector('[data-card=\"routine\"] .t-count')?.textContent === '1 of 1'", 'ticked for today');
+
   // 5. The week: another day, and a class on Monday, Wednesday and Friday
   await range('w', 'week'); const other = today === days[2] ? days[4] : days[2];
   await drag(await at(block('Physics')), await at(slot(12, other), .9)); const moved = await saved('Physics'); assert.ok(moved.length === 1 && moved[0].startsWith(other), `another day: ${moved}`);
@@ -164,6 +169,15 @@ async function main() {
   await click('#sb-pop [data-sb-wd="3"]'); await click('#sb-pop [data-sb-wd="5"]'); await screenshot('cal-2-repeat'); await run("$('#sb-pop').requestSubmit()");
   await waitFor("document.querySelectorAll('.wk-row .tblock[title^=\"Calculus\"]').length === 3", 'three times this week');
   const first = await saved('Calculus'); assert.ok(first.length > 20, `it goes on: ${first.length}`); assert.deepEqual(first.slice(0, 3), [monday, wednesday, friday].map(d => `${d} 09:00-10:00`));
+
+  // 5b. The To do column of the week: add on a day, one after the other, and tick there
+  const lane = `.wk-row[data-day="${friday}"] .wk-tasks`; const had = await run(`return $$(${q(`${lane} .wk-todo`)}).length`);
+  await click(`${lane} .wk-add`); await waitFor("document.activeElement.id === 'week-plan-input'", 'the field opens on that day');
+  await fill('#week-plan-input', 'Buy a notebook'); await run("$('#week-plan-input').form.requestSubmit()");
+  await waitFor(`[...document.querySelectorAll(${q(`${lane} .event-chip`)})].some(e => e.textContent === 'Buy a notebook') && document.activeElement.id === 'week-plan-input'`, 'added, ready for the next one');
+  await key('Escape'); await waitFor("!document.getElementById('week-plan-input')", 'Escape closes the field'); assert.equal(await run(`return $$(${q(`${lane} .wk-todo`)}).length`), had + 1); await screenshot('cal-3-todo');
+  await run(`$$(${q(`${lane} .wk-todo`)}).find(e => e.textContent.includes('Buy a notebook')).querySelector('.check').click()`);
+  await waitFor(`![...document.querySelectorAll(${q(`${lane} .wk-todo:not(.done)`)})].some(e => e.textContent.includes('Buy a notebook'))`, 'ticked in the week');
 
   // 6. One of them moves alone, then the later ones follow
   await drag(await at(block('Calculus', wednesday), .3), await at(slot(15, wednesday), .32));

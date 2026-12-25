@@ -180,6 +180,29 @@ async function main() {
   assert.deepEqual(await page(), before, 'undo takes the long text away');
   await saved(); await screenshot('pj-3-writing');
 
+  // The buttons beside a block stay while the mouse goes to them, slowly and straight, from every kind of block
+  await still();
+  for (const [i, kind] of (await page()).map(b => b[0]).entries()) {
+    const at = `.pj-blocks > .pj-block:nth-child(${i + 1})`; await run(`$(${q(at)}).scrollIntoView({ block: 'center' })`);
+    for (const button of ['.pj-handle', '[data-pj="block-add"]']) {
+      const text = await run(`const r = $(${q(`${at} .pj-content`)}).getBoundingClientRect(); return { x: r.left + 40, y: r.top + Math.min(18, r.height / 2) };`); await mouse('mouseMoved', text.x, text.y);
+      const to = await center(`${at} ${button}`); const steps = Math.ceil((text.x - to.x) / 2);
+      for (let n = 1; n <= steps; n++) await mouse('mouseMoved', text.x + (to.x - text.x) * n / steps, text.y + (to.y - text.y) * n / steps);
+      assert.equal(await run(`const e = document.elementFromPoint(${to.x}, ${to.y}); return !!(e && e.closest(${q(`${at} ${button}`)}));`), true, `${button} is still there beside a ${kind}`);
+    }
+  }
+  const plus = await center('.pj-blocks > .pj-block:nth-child(1) [data-pj="block-add"]'); const from = await center('.pj-blocks > .pj-block:nth-child(1) .pj-content');
+  await mouse('mouseMoved', from.x, from.y); await mouse('mouseMoved', plus.x, plus.y); await mouse('mousePressed', plus.x, plus.y, 1); await mouse('mouseReleased', plus.x, plus.y);
+  await waitFor(`!document.getElementById('pj-menu').hidden && document.querySelectorAll('.pj-blocks > .pj-block').length === ${before.length + 1}`, 'a click on the plus adds a block and lists the kinds');
+  await key('Escape'); await key('z', CTRL); await waitFor(`document.querySelectorAll('.pj-blocks > .pj-block').length === ${before.length}`, 'undone');
+  await click('.pj-add-end'); await waitFor("!document.getElementById('pj-menu').hidden && document.activeElement.closest('.pj-block') === document.querySelector('.pj-blocks').lastElementChild", 'Add a block works at the end of the page');
+  await key('Escape'); await key('z', CTRL); await waitFor(`document.querySelectorAll('.pj-blocks > .pj-block').length === ${before.length}`, 'undone');
+  // The side: headings to jump to, and one button for a wider page
+  assert.deepEqual(await run("return $$('.pj-outline button').map(b => b.textContent)"), before.filter(b => /^h\d$/.test(b[0])).map(b => b[1]), 'the headings are listed beside the page');
+  await run("[...document.querySelectorAll('.pj-outline button')].at(-1).click()"); await waitFor("[...document.querySelectorAll('.pj-outline button')].at(-1).classList.contains('on')", 'the chosen heading is marked');
+  const wide = () => run("return $('.pj-column').clientWidth"); const beside = await wide(); await click('.pj-side'); assert.ok(await wide() > beside + 100 && !(await run("return !!$('.pj-todo')")), 'without its side the page is wider');
+  await click('.pj-side'); assert.equal(await run("return $$('.pj-todo-card').length"), 6, 'and the tasks come back');
+
   // 6. Board: by keys, by mouse, and a new task in Doing
   await view('board'); const start = await lanes(); assert.deepEqual([start.todo.length, start.doing.length, start.done.length], [6, 0, 0]);
   await run("$('.pj-lane[data-lane=todo] .pj-todo-card').focus()"); await key('ArrowRight');
@@ -200,6 +223,15 @@ async function main() {
   await click('[data-pj="plan-all"]'); await waitFor("!document.getElementById('pj-plan')?.hidden && document.querySelectorAll('#pj-plan li').length === 5", 'a free time for each open task'); await screenshot('pj-6-plan');
   await run("$('#pj-plan .btn').click()"); await waitFor("/Planned/.test(document.querySelector('.pj-next').textContent)", 'the next task shows its time'); assert.equal(await planned(), 5);
   await run("[...document.querySelectorAll('.toast button')].at(-1).click()"); await waitFor("!/Planned/.test(document.querySelector('.pj-next').textContent)", 'undo takes the times back'); assert.equal(await planned(), 0);
+
+  // 8b. All projects: the card, what is due next, how far it is, and the next two weeks
+  await click('[data-pj="tab-home"]'); await waitFor("document.querySelectorAll('.po-day').length === 14 && !!document.querySelector('.po-due')", 'the displays of the Projects page'); await screenshot('pj-7-overview');
+  assert.match(await run("return $('.proj-card').textContent"), /Next.*1 of 6/s); assert.match(await run("return $('.po-stand').textContent"), /Essay on cells1 of 61 doing, 4 to do/);
+  assert.ok(!/NaN|undefined/.test(await run("return $('.proj-wrap').textContent")), 'no broken dates');
+  const dues = () => run("return $$('.po-due').length"); assert.equal(await dues(), 5); await click('.po-due .check'); await waitFor("document.querySelectorAll('.po-due').length === 4", 'a task ticked where it stands');
+  await run("[...document.querySelectorAll('.toast button')].at(-1).click()"); await waitFor("document.querySelectorAll('.po-due').length === 5", 'and undone');
+  await fill('.po-add [name="title"]', 'Ask the teacher'); await run("$('.po-add').requestSubmit()"); await waitFor("document.querySelectorAll('.po-due').length === 6 && document.activeElement.closest('.po-add')", 'a task added there, ready for the next');
+  await click('.proj-card [data-pj="open"]'); await waitFor("!!document.querySelector('.pj-title')", 'back in the project');
 
   // 9. Everything is there after a restart: the view, the formatting, the levels and the stages
   const stages = (await view('board'), await lanes()); await saved(); await stop(); await launch();

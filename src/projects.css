@@ -40,9 +40,9 @@
 .pj-page { width: 100%; display: flex; flex-direction: column; }
 .pj-page textarea { all: unset; box-sizing: border-box; display: block; width: 100%; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; line-height: 1.7; cursor: text; }
 .pj-page textarea::placeholder { color: var(--dim); }
-.pj-head { position: relative; display: flex; flex-direction: column; gap: 16px; padding-bottom: 30px; }
+.pj-head { position: relative; display: flex; flex-direction: column; gap: 12px; padding-bottom: 22px; }
 .pj-page .pj-title { margin-top: 6px; font-size: 42px; font-weight: 600; letter-spacing: -0.028em; line-height: 1.14; }
-.pj-page .pj-desc { font-size: 17px; line-height: 1.65; color: var(--muted); }
+.pj-page .pj-desc { font-size: 16.5px; line-height: 1.6; color: var(--muted); }
 .pj-save:not([data-state="error"]) { display: none; }
 .pj-save { position: absolute; right: 0; bottom: 8px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); white-space: nowrap; }
 .pj-save::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
@@ -59,11 +59,11 @@
 .pj-blocks { display: flex; flex-direction: column; gap: 5px; }
 .pj-block { position: relative; display: flex; align-items: flex-start; gap: 2px; border-radius: 8px; outline: none; }
 .pj-block:focus { box-shadow: 0 0 0 2px var(--muted); }
-.pj-gutter { position: absolute; left: -52px; top: 0; width: 48px; z-index: 2; display: flex; justify-content: flex-end; padding-top: 4px; opacity: 0; pointer-events: none; content-visibility: hidden; transition: opacity 120ms ease; } /* laid out only when shown: on a long page this was most of the time to open it */
-.pj-block:hover > .pj-gutter { pointer-events: auto; opacity: 1; content-visibility: visible; }
-.pj-grip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 26px; border-radius: 5px; color: var(--dim); cursor: pointer; }
-.pj-grip:hover { background: var(--raised); color: var(--text-2); }
-.pj-grip svg { width: 14px; height: 14px; }
+.pj-gutter { --up: 3px; position: absolute; left: -56px; top: calc(-1 * var(--up)); bottom: -3px; width: 56px; box-sizing: border-box; z-index: 2; display: flex; align-items: flex-start; justify-content: flex-end; padding: calc(var(--up) + 4px) 4px 0 0; opacity: 0; content-visibility: hidden; transition: opacity 120ms ease; } /* laid out only when shown: on a long page this was most of the time to open it. It touches its block and the gutters above and below, so the pointer never leaves the block on its way to a button. */
+.pj-block:hover > .pj-gutter, .pj-gutter:has([aria-expanded="true"]) { opacity: 1; content-visibility: visible; }
+.pj-grip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 28px; border-radius: 7px; color: var(--muted); cursor: pointer; }
+.pj-grip:hover { background: var(--raised); color: var(--text); }
+.pj-grip svg { width: 16px; height: 16px; }
 .pj-handle { cursor: grab; }
 .pj-content { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 4px 0; }
 .pj-page { font-family: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; font-size: 17px; font-optical-sizing: auto; font-feature-settings: 'kern' 1, 'calt' 1; letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
@@ -76,7 +76,7 @@
 .pj-ghost:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 6px; }
 .pj-tail { min-height: 200px; cursor: text; }
 .t-h1 { margin-top: 34px; margin-bottom: 4px; } .t-h2 { margin-top: 26px; margin-bottom: 2px; } .t-h3 { margin-top: 18px; }
-.t-h1 > .pj-gutter { padding-top: 12px; } .t-h2 > .pj-gutter { padding-top: 8px; }
+.t-h1 > .pj-gutter { --up: 34px; padding-top: calc(var(--up) + 11px); } .t-h2 > .pj-gutter { --up: 26px; padding-top: calc(var(--up) + 7px); } .t-h3 > .pj-gutter { --up: 18px; }
 .pj-page .t-h1 .pj-text { font-size: 34px; font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; }
 .pj-page .t-h2 .pj-text { font-size: 27px; font-weight: 650; line-height: 1.3; }
 .pj-page .t-h3 .pj-text { font-size: 21px; font-weight: 600; line-height: 1.4; }
@@ -174,8 +174,8 @@
 /* ── Narrow windows: measured on the page area, because the sidebar takes a share of the window ── */
 @container (max-width: 720px) {
   .pj-column { padding-inline: 40px; }
-  .pj-gutter { left: -34px; width: 30px; }
-  .pj-grip { width: 16px; }
+  .pj-gutter { left: -40px; width: 40px; }
+  .pj-grip { width: 24px; }
   .pj-grip[data-pj="block-add"] { display: none; }
   .pj-keys { display: none; }
   .pj-cover { height: 150px; }
@@ -189,7 +189,7 @@
 /* Left-leaning: on wide pages the column keeps a small offset (at most 48px) instead of centring; the block gutter fits in its 56px padding. */
 .pj-column { width: 100%; max-width: 900px; margin: 0 auto 0 max(0px, min(48px, calc((100% - 900px) / 2))); padding: 0 56px 160px; display: flex; flex-direction: column; }
 .pj-page.no-cover .pj-column { padding-top: 96px; }
-.pj-cover { position: relative; height: 190px; margin: 0 calc(-1 * var(--page-x)); overflow: hidden; background-size: cover; background-position: center; }
+.pj-cover { position: relative; height: 164px; margin: 0 calc(-1 * var(--page-x)); overflow: hidden; background-size: cover; background-position: center; }
 .pj-cover.photo { background: var(--deep); }
 .pj-cover::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 110px; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgb(8 8 9 / .55), rgb(8 8 9 / 0)); }
 .pj-cover-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; -webkit-user-drag: none; }
@@ -263,7 +263,7 @@
 .pj-todo-meter { height: 3px; margin: 0 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
 .pj-todo-meter i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--now); transition: width 240ms var(--ease); }
 .pj-todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.pj-todo-card { display: flex; flex-direction: column; gap: 5px; padding: 8px 9px; border-radius: 9px; background: var(--raised); border: 1px solid transparent; transition: border-color 140ms ease, opacity 140ms ease; content-visibility: auto; contain-intrinsic-size: auto 58px; }
+.pj-todo-card { display: flex; flex-direction: column; gap: 4px; padding: 9px 10px; border-radius: 9px; background: var(--raised); border: 1px solid transparent; transition: border-color 140ms ease, opacity 140ms ease; content-visibility: auto; contain-intrinsic-size: auto 58px; }
 .pj-todo-card:hover, .pj-todo-card:focus-within { border-color: var(--line); }
 .pj-todo-card.done .pj-todo-meta { color: var(--dim); }
 .pj-todo-card.done .pj-todo-name { color: var(--dim); text-decoration: line-through; }
@@ -305,13 +305,15 @@
 .pj-todo-comment:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 .pj-todo-form textarea.pj-todo-notes { height: auto; min-height: 44px; padding: 7px 10px; line-height: 1.4; resize: none; font-family: inherit; }
 
-/* Wide pages: the panel is a column on the right, its top over the cover's lower edge; it stays in view while the page scrolls. */
-@container (min-width: 1040px) {
-  .pj-page { display: grid; grid-template-columns: minmax(0, 1fr) 236px; column-gap: 12px; align-items: start; }
+/* Wide pages: tasks and headings are a column on the right, level with the title; it stays in view while the page scrolls. */
+@container (min-width: 940px) {
+  .pj-page { display: grid; grid-template-columns: minmax(0, 1fr) 264px; column-gap: 16px; align-items: start; }
+  .pj-page.alone { grid-template-columns: minmax(0, 1fr); } .pj-page.alone .pj-column { max-width: 1120px; }
   .pj-cover { grid-column: 1 / -1; }
   .pj-column { grid-column: 1; grid-row: 2; }
-  .pj-todo { grid-column: 2; grid-row: 2; position: sticky; top: 64px; z-index: 3; width: auto; max-width: none; margin: 40px 0 48px; max-height: calc(100vh - 150px); overflow-y: auto; box-shadow: 0 12px 30px rgb(var(--shade) / calc(.35 * var(--shade-k))); }
-  .pj-page.no-cover .pj-todo { margin-top: 96px; }
+  .pj-rail { grid-column: 2; grid-row: 2; position: sticky; top: 64px; z-index: 3; display: flex; flex-direction: column; gap: 22px; min-width: 0; max-height: calc(100vh - 96px); margin: 40px 0 48px; }
+  .pj-todo { flex: 0 1 auto; min-height: 120px; width: auto; max-width: none; margin: 0; overflow-y: auto; }
+  .pj-page.no-cover .pj-rail { margin-top: 96px; }
 }
 @container (max-width: 720px) {
   .pj-todo { width: calc(100% - 80px); margin-left: 40px; }

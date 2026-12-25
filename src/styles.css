@@ -424,7 +424,7 @@ body.side-sizing :is(.side-clip, .side-in) { transition: none; }
 
 /* Week: one row per day, the hours run across. Rows share the height of the window. */
 .wk { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 calc(8px - var(--page-x)) 0 calc(0px - var(--page-x)); overflow-x: auto; }
-.wk-head, .wk-row { display: grid; grid-template-columns: 124px minmax(0, 1fr) 176px; gap: 18px; padding: 0 calc(var(--page-x) - 8px) 0 var(--page-x); min-width: 860px; box-sizing: border-box; }
+.wk-head, .wk-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) 256px; gap: 16px; padding: 0 calc(var(--page-x) - 8px) 0 var(--page-x); min-width: 860px; box-sizing: border-box; }
 .wk-head { flex: none; padding-bottom: 12px; font-size: 12.5px; color: var(--dim); }
 .wk-hours { position: relative; height: 18px; }
 .wk-hours span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -444,10 +444,6 @@ body.side-sizing :is(.side-clip, .side-in) { transition: none; }
 .wk-now { position: absolute; top: 0; bottom: 0; width: 0; z-index: 1; pointer-events: none; }
 .wk-now::before { content: ''; position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; background: var(--now); }
 .wk-now .now-pill { top: -12px; }
-.wk-tasks { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.wk-row.today .event-chip:not(.done) { color: var(--text); }
-.wk-more:hover { color: var(--text); }
-.wk-more { all: unset; cursor: pointer; font-size: 13px; color: var(--dim); border-radius: 4px; }
 .progress { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12px; }
 .progress-track { flex: 1; height: 4px; border-radius: 3px; background: var(--deep); overflow: hidden; }
 .progress-fill { height: 100%; background: var(--text); width: 0; transition: width 240ms var(--ease); }
@@ -558,10 +554,10 @@ body.side-sizing :is(.side-clip, .side-in) { transition: none; }
 .dl-hours { position: relative; height: 44px; font-size: 12.5px; color: var(--dim); }
 .dl-hours span { position: absolute; top: 12px; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-.today-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 36px 56px; padding: 38px 0 12px; }
+.today-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; padding: 22px 0 12px; }
 .today-cols.single { grid-template-columns: minmax(0, 640px); }
 .today-reset { align-self: flex-start; margin: 12px 0 0 -12px; }
-.t-card { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.t-card { position: relative; display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; padding: 18px 22px 12px; border-radius: 16px; background: var(--card); }
 .t-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 12px; cursor: grab; user-select: none; touch-action: none; }
 .today-cols.single .t-card-head { cursor: default; }
 .t-card-head h2 { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
@@ -571,17 +567,17 @@ body.side-sizing :is(.side-clip, .side-in) { transition: none; }
 .t-open:hover svg, .t-open:focus-visible svg { opacity: 1; transform: none; }
 .t-open:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 /* Columns move: drag the heading or use the arrow keys on the grip. */
-.t-grip { all: unset; box-sizing: border-box; position: absolute; left: -22px; top: 0; width: 18px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 5px; color: var(--dim); cursor: grab; opacity: 0; transition: opacity 120ms ease, color 120ms ease; }
+.t-grip { all: unset; box-sizing: border-box; position: absolute; left: 3px; top: 18px; width: 18px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 5px; color: var(--dim); cursor: grab; opacity: 0; transition: opacity 120ms ease, color 120ms ease; }
 .t-grip svg { width: 15px; height: 15px; }
 .t-card:hover .t-grip, .t-card:focus-within .t-grip { opacity: 1; }
 .t-grip:hover { color: var(--text-2); }
 .t-grip:focus-visible { opacity: 1; color: var(--text); outline: 2px solid var(--text); outline-offset: 0; }
 @media (pointer: coarse) { .t-grip { opacity: 1; } }
 .t-card.t-lifted { position: fixed; z-index: 60; margin: 0; pointer-events: none; animation: none; will-change: transform; }
-.t-card.t-lifted::before { content: ''; position: absolute; inset: -16px -20px; z-index: -1; border-radius: 16px; background: var(--raised); box-shadow: 0 16px 40px rgb(var(--shade) / calc(.5 * var(--shade-k))); }
+.t-card.t-lifted::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 16px; background: var(--raised); box-shadow: 0 16px 40px rgb(var(--shade) / calc(.5 * var(--shade-k))); }
 .t-lifted .t-grip { opacity: 1; }
 body.home-dragging, body.home-dragging * { cursor: grabbing !important; user-select: none; }
-.t-ph { box-sizing: border-box; min-width: 0; border: 1px dashed var(--rest); border-radius: 14px; }
+.t-ph { box-sizing: border-box; min-width: 0; border: 1px dashed var(--rest); border-radius: 16px; }
 .t-link { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 12px; border-radius: 9px; font-size: 13.5px; font-weight: 500; color: var(--muted); cursor: pointer; transition: background 140ms ease, color 140ms ease; }
 .t-link:hover { background: var(--raised); color: var(--text); }
 .t-link:focus-visible, .t-next-row:focus-visible, .td-from:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
@@ -745,8 +741,7 @@ kbd { font-family: inherit; font-size: 12px; color: var(--muted); background: va
   .today-cols { gap: 32px 40px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 }
 @media (max-width: 1080px) {
-  .wk-head, .wk-row { grid-template-columns: 104px minmax(0, 1fr); min-width: 0; }
-  .wk-head > span:last-child, .wk-tasks { display: none; }
+  .wk-head, .wk-row { min-width: 0; }
   .focus-btn.running { padding: 0 14px; }
   .focus-btn.running > span:not(.focus-time) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }

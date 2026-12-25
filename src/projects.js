@@ -7,7 +7,7 @@
    Linked records also show on Today; helpers.openDay(day, recordId) opens that day there. */
 (function () {
   const M = window.PerflwProjectModel; const RT = window.PerflwRichText; const L = window.PerflwProjectPlan;
-  const F = window.PerflwProjectFormat; const V = window.PerflwProjectViews; const PL = window.PerflwProjectPlanner;
+  const F = window.PerflwProjectFormat; const V = window.PerflwProjectViews; const PL = window.PerflwProjectPlanner; const HP = window.PerflwProjectHome; const RL = window.PerflwProjectRail;
   const api = window.workspaceData;
   if (!M || !RT || !L || !F || !V || !PL || !api) return;
   let H = null;
@@ -78,6 +78,7 @@
     try {
       const [list, tasks, events, milestones] = await Promise.all([api.projects(false), api.tasks(), api.events(), api.milestones()]);
       P.list = list; P.linked = { tasks, events, milestones };
+      for (const page of P.pages.values()) if (page.status === 'ready') { page.tasks = tasks.filter(t => t.project_id === page.id); page.milestones = milestones.filter(m => m.project_id === page.id); }
       rebuildEntries();
     } catch { /* the lists keep their last known state */ }
   }
@@ -107,7 +108,8 @@
       page.tasks = data.tasks; page.milestones = data.milestones; page.events = data.events;
       page.snap = snapshot(page); page.status = 'ready';
     } catch (error) { page.status = 'error'; page.error = error.message || 'This project could not be opened.'; }
-    if (P.pages.get(page.id) === page && P.tabs.active === page.id && inView()) opening(paint);
+    if (P.pages.get(page.id) !== page || P.tabs.active !== page.id || !inView()) return;
+    opening(paint); const kind = P.startWith; P.startWith = null; if (kind && page.status === 'ready') PL.openTemplate(page, kind);
   }
   /* Every edit goes through here. `key` groups a run of typing into one undo step; null marks a structural change. */
   function change(page, key, apply) {
@@ -120,7 +122,7 @@
     touch(page);
   }
   function touch(page) {
-    page.dirty = true; page.rev++; page.saveError = '';
+    page.dirty = true; page.rev++; page.saveError = ''; RL.sync(page);
     clearTimeout(page.timer);
     page.timer = setTimeout(() => save(page), SAVE_DELAY);
     paintSave(page);
@@ -250,47 +252,13 @@
       ${P.tabs.open.map(tab).join('')}
     </div>`;
   }
-  function entryRow(entry, withProject) {
-    const kind = { schedule: 'Schedule', task: 'Task', milestone: 'Milestone', deadline: 'Deadline' }[entry.kind];
-    return `<div class="up-row pj-up${entry.done ? ' done' : ''}">
-      <button class="pj-date" type="button" data-pj="open-cal" data-day="${entry.day}" data-ref="${esc(entry.id)}" title="Open this day">${H.icon('calendar')}${esc(dayLabel(entry.day))}${entry.time ? `, ${esc(H.fmtTime(entry.time))}` : ''}</button>
-      <span class="up-text">${esc(entry.title)}</span>
-      <span class="pj-kind">${kind}</span>
-      ${withProject ? `<button class="link-btn pj-up-project" type="button" data-pj="open" data-id="${esc(entry.projectId)}">${esc(entry.project)}</button>` : ''}
-    </div>`;
-  }
-  /* The strip on top of a project's card is the cover of its page: the uploaded image, the chosen gradient or the built-in one. */
-  function tileLook(p) {
-    const cover = coverOf({ id: p.id, cover: p.cover, coverImage: p.cover_image });
-    return cover ? (cover.kind === 'image' ? ' has-img' : ` has-g g-${cover.name}`) : '';
-  }
-  function tileMeta(p) {
-    const status = (STATUSES.find(([key]) => key === p.status) || STATUSES[1])[1];
-    return p.target_date ? `${status}, due ${dayLabel(p.target_date)}` : `${status}, edited ${H.stamp(p.updated_at || p.created_at).replace(/^(Today|Yesterday)/, word => word.toLowerCase())}`;
-  }
   function overviewHtml() {
     let body;
     if (P.status === 'loading' || P.status === 'idle') body = '<div class="pj-state" role="status"><span class="spinner" aria-hidden="true"></span><p>Loading projects…</p></div>';
     else if (P.status === 'error') body = `<div class="pj-state error" role="alert"><p>${esc(P.error)}</p><button class="btn btn-sm btn-ghost" type="button" data-pj="reload">Try again</button></div>`;
-    else if (!P.list.length) body = `<div class="proj-none">${H.icon('folder')}<p>No projects yet</p><small>A project page holds your notes, tasks, milestones and dates in one place.</small></div>`;
-    else body = `<div class="proj-grid">${P.list.map(p => `<div class="proj-card" data-id="${esc(p.id)}">
-        <button class="proj-tile" type="button" data-pj="open" data-id="${esc(p.id)}" aria-label="Open ${esc(p.name)}">
-          <span class="proj-art${tileLook(p)}" data-pj-tile="${esc(p.id)}">${p.icon ? `<span class="pj-tab-emoji" aria-hidden="true">${esc(p.icon)}</span>` : ''}</span>
-          <span class="proj-name" title="${esc(p.name)}">${esc(p.name)}</span>
-          <span class="proj-meta">${esc(tileMeta(p))}</span>
-        </button>
-        <button class="icon-btn proj-x" type="button" data-pj="delete-project" data-id="${esc(p.id)}" aria-label="Delete project ${esc(p.name)}">${H.icon('x')}</button>
-      </div>`).join('')}</div>`;
-    const recent = P.tabs.recent.map(projectOf).filter(Boolean).slice(0, 4);
-    // With only a few projects the cards above already show them all.
-    const recentHtml = recent.length && P.list.length > 6 ? `<section class="proj-section" aria-label="Recently opened"><h2 class="proj-h">Recently opened</h2><div class="recent-grid">${recent.map(p => `<button class="recent-card" type="button" data-pj="open" data-id="${esc(p.id)}"><span class="recent-ic">${H.icon('folder')}</span><span class="recent-text"><strong>${esc(p.name)}</strong><small>${P.tabs.open.includes(p.id) ? 'Open in a tab' : `Edited ${esc(H.stamp(p.updated_at || p.created_at))}`}</small></span></button>`).join('')}</div></section>` : '';
-    const start = today();
-    const upcoming = P.entries.filter(e => e.day >= start && !e.done).slice(0, 6);
-    const upcomingHtml = upcoming.length ? `<section class="proj-section up-card" aria-label="Upcoming"><h2 class="proj-h">Upcoming</h2>${upcoming.map(e => entryRow(e, true)).join('')}</section>` : '';
-    return `${H.pageHead('Projects', 'Keep every idea and project in one place.', `<button class="btn proj-new" type="button" data-pj="new-project">${H.icon('plus')}<span>New project</span></button>`)}
-      <div class="list-wrap proj-wrap">
-        ${body}${recentHtml}${upcomingHtml}
-      </div>`;
+    else body = HP.html();
+    return `${H.pageHead('Projects', 'Every project, what is due next and how far it is.', `<button class="btn proj-new" type="button" data-pj="new-project">${H.icon('plus')}<span>New project</span></button>`)}
+      <div class="list-wrap proj-wrap">${body}</div>`;
   }
   // The HTML parser drops one newline right after <textarea>, so every value is written with a leading one.
   const area = (attrs, value) => `<textarea rows="1" ${attrs}>\n${esc(value)}</textarea>`;
@@ -415,7 +383,7 @@
     const chips = [];
     if (!page.icon) chips.push(`<button class="pj-add-chip" type="button" data-pj="icon-open">${ic('smile')}Add icon</button>`);
     if (!cover) chips.push(`<button class="pj-add-chip" type="button" data-pj="cover-add">${ic('image')}Add cover</button>`);
-    return `<article class="pj-page${cover ? '' : ' no-cover'}" data-page="${esc(page.id)}" data-view="${page.view}">
+    return `<article class="pj-page${cover ? '' : ' no-cover'}${RL.shown() ? '' : ' alone'}" data-page="${esc(page.id)}" data-view="${page.view}">
       ${coverHtml(page, cover)}
       <div class="pj-column">
         <header class="pj-head">
@@ -429,17 +397,25 @@
         ${V.barHtml(page)}
         <div class="pj-main">${mainHtml(page)}</div>
       </div>
-      ${page.view === 'page' ? todoHtml(page) : ''}
+      ${RL.html(page, todoHtml(page))}
     </article>`;
   }
   /* What stands under the title: the written page, or the same project as a board or a timeline. */
   const mainHtml = page => (page.view === 'page' ? `<div class="pj-blocks" role="list" tabindex="-1" aria-label="Page content">${blocksHtml(page)}</div>
-          ${PL.startHtml(page)}<div class="pj-tail" data-pj="tail" aria-hidden="true"></div>` : V.viewHtml(page));
+          ${moreHtml(page)}${PL.startHtml(page)}<div class="pj-tail" data-pj="tail" aria-hidden="true"></div>` : V.viewHtml(page));
   function paintMain(page) {
     const main = $('.pj-main'); if (!main || P.tabs.active !== page.id) return; closeMenu(); F.close();
     const article = main.closest('.pj-page'); article.dataset.view = page.view; opening(() => { main.innerHTML = mainHtml(page); }); dress(main); V.mounted(page);
-    const old = $('.pj-todo', article); if (page.view !== 'page') { if (old) old.remove(); } else if (!old) { article.insertAdjacentHTML('beforeend', todoHtml(page)); dress($('.pj-todo')); alignTodo(); }
+    paintSide(page);
   }
+  /* The side is only beside the written page; the board and the timeline take its place. */
+  function paintSide(page) {
+    const article = $('.pj-page'); if (!article || P.tabs.active !== page.id) return; const old = $('.pj-rail', article); const button = $('.pj-side');
+    if (old) old.outerHTML = ''; article.classList.toggle('alone', !RL.shown()); if (button) button.outerHTML = RL.buttonHtml(page);
+    article.insertAdjacentHTML('beforeend', RL.html(page, todoHtml(page))); const todo = $('.pj-todo'); if (todo) { dress(todo); alignTodo(); } RL.mark();
+  }
+  /* A visible way to add to the end, for everybody who does not look for the plus beside a block. */
+  const moreHtml = page => (page.blocks.length ? `<button class="pj-add-end" type="button" data-pj="add-more">${H.icon('plus')}Add a block</button>` : '');
   // ───────────────────────── To Do panel: the project's tasks as cards (same task rows as the Tasks block and Today)
   const todoKey = () => `perflw-project-todo:${P.user}`;
   function todoPrefs() { try { return M.cleanTodoPrefs(JSON.parse(localStorage.getItem(todoKey()) || 'null')); } catch { return M.cleanTodoPrefs(null); } }
@@ -504,7 +480,7 @@
   }
   /* Wide pages: the panel's top lines up with the page title (the icon and chip row above the title vary). */
   function alignTodo() {
-    const todo = $('.pj-todo'); const title = $('[data-pj-title]'); const column = $('.pj-column');
+    const todo = $('.pj-rail'); const title = $('[data-pj-title]'); const column = $('.pj-column');
     if (!todo || !title || !column) return;
     const beside = getComputedStyle(todo.closest('.pj-page')).display === 'grid';
     const top = el => { let y = 0; for (let x = el; x; x = x.offsetParent) y += x.offsetTop; return y; }; // the place in the layout, also while the page is still moving
@@ -596,12 +572,12 @@
     dress(root);
     const page = activePage();
     if (page) paintSave(page);
-    alignTodo(); if (page && page.status === 'ready') V.mounted(page);
+    alignTodo(); if (page && page.status === 'ready') { V.mounted(page); RL.mark(); }
     const active = $('.pj-tabs .active', root); if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (P.pendingFocus === 'title') { const title = $('[data-pj-title]', root); if (title) { title.focus(); title.select(); P.pendingFocus = null; } }
   }
   function paint() { const root = $('.pj-root'); if (!root) return; closeMenu(); closePop(); F.close(); PL.close(); root.innerHTML = innerHtml(); P.shown = P.tabs.active; mount(); }
-  function paintBlocks(page) { const box = $('.pj-blocks'); if (!box || P.tabs.active !== page.id) return; box.innerHTML = blocksHtml(page); dress(box); PL.paintStart(page); F.repaint(); }
+  function paintBlocks(page) { const box = $('.pj-blocks'); if (!box || P.tabs.active !== page.id) return; box.innerHTML = blocksHtml(page); dress(box); const more = $('.pj-add-end'); if (more) more.outerHTML = moreHtml(page); else box.insertAdjacentHTML('afterend', moreHtml(page)); PL.paintStart(page); F.repaint(); }
   function paintBlock(page, id) {
     const el = blockEl(id); const block = page.blocks.find(b => b.id === id);
     if (!el || !block) return;
@@ -736,6 +712,8 @@
     paintBlocks(page);
     focusBlock(focusId, offset, atEnd, line);
   }
+  /* A new line with the list of block types open. */
+  function typeAfter(page, index) { const created = insertAfter(page, index, 'paragraph', '/'); const field = $('[data-pj-text]', blockEl(created.id)); if (field) followTyping(page, created.id, field, '/', 1); }
   function insertAfter(page, index, type = 'paragraph', text = '') {
     const block = M.createBlock(type, text);
     structural(page, M.insertAt(page.blocks, index + 1, block), block.id, text.length);
@@ -955,7 +933,7 @@
     const id = holder ? holder.dataset.block : null;
     const index = page && id ? indexOf(page, id) : -1;
     const block = index >= 0 ? page.blocks[index] : null;
-    if (page && page.status === 'ready' && (V.click(el, page) || PL.click(el, page))) return;
+    if (page && page.status === 'ready' && (V.click(el, page) || PL.click(el, page) || RL.click(el, page))) return;
     switch (el.dataset.pj) {
       case 'todo-menu': if (page && page.status === 'ready') openTodoMenu(page, el); break;
       case 'todo-add': if (page) { page.todoAdd = el.dataset.stage || true; page.todoEdit = null; paintTodo(page, 'new'); } break;
@@ -974,6 +952,8 @@
       case 'tab': activate(el.dataset.id); break;
       case 'tab-close': await closeTab(el.dataset.id); break;
       case 'new-project': await createProject('Untitled', true); break;
+      case 'new-from': P.startWith = el.dataset.id; await createProject(L.template(el.dataset.id).name, false); break;
+      case 'open-board': V.keepView(el.dataset.id, 'board'); if (P.pages.has(el.dataset.id)) P.pages.get(el.dataset.id).view = 'board'; open(el.dataset.id); break;
       case 'open': open(el.dataset.id); break;
       case 'delete-project': await deleteProject(el.dataset.id); break;
       case 'reload': await load(P.user); paint(); break;
@@ -981,6 +961,7 @@
       case 'save-now': if (page) save(page); break;
       case 'open-cal': flush(); H.openDay(el.dataset.day, el.dataset.ref); break;
       case 'open-link': if (block && window.chatData) H.api(() => window.chatData.openExternal(block.data.url)).catch(() => {}); break;
+      case 'add-more': if (page) typeAfter(page, page.blocks.length - 1); break;
       case 'add-end': if (page) insertAfter(page, page.blocks.length - 1); break;
       case 'tail': if (page) {
         const last = page.blocks[page.blocks.length - 1];
@@ -988,7 +969,7 @@
         else insertAfter(page, page.blocks.length - 1);
         break;
       }
-      case 'block-add': if (block) { const created = insertAfter(page, index, 'paragraph', '/'); const field = $('[data-pj-text]', blockEl(created.id)); if (field) followTyping(page, created.id, field, '/', 1); } break;
+      case 'block-add': if (block) typeAfter(page, index); break;
       case 'block-menu': if (block) openBlockMenu(page, id, el); break;
       case 'toggle-open': if (block) { change(page, null, () => { block.data = { ...block.data, open: !block.data.open }; }); paintBlock(page, id); focusBlock(id, null, true); } break;
       case 'callout-icon': if (block) {
@@ -1270,7 +1251,7 @@
     const tools = { H, api, ic, page: activePage, projects: () => P.list, events: () => P.linked.events, menu: () => P.menu, indexOf, blockEl, focusBlock, structural, reorder, change, onEdge, open, flush, fit: dress, openMenu, closeMenu, refreshLinked, paintMain, paintTodo, dayLabel, today, todoCardHtml, copyMarkdown, deleteProject, projectOf, repaint: () => { const focus = captureFocus(); paint(); restoreFocus(focus); },
       openTypes: (id, anchor) => { const page = activePage(); if (page) openTypes(page, id, anchor); } };
     for (const kind of ['keydown', 'pointerdown', 'click', 'paste']) document.addEventListener(kind, () => { if (rest) writeRest(true); }, true); // before every other listener
-    F.init(tools); V.init(tools); PL.init(tools);
+    F.init(tools); V.init(tools); PL.init(tools); RL.init({ ...tools, paintSide }); HP.init({ ...tools, coverOf, linked: () => P.linked, entries: () => P.entries, reload: reloadLists });
     document.addEventListener('click', onClick);
     document.addEventListener('input', onInput);
     document.addEventListener('change', onChange);

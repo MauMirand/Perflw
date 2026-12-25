@@ -335,7 +335,7 @@ async function run() {
   // Week view: one row per day, hours running across; drag along a row to add a schedule
   await range('week');
   await waitFor("document.querySelectorAll('.wk-row').length === 7 && !!document.querySelector('.wk-row.today .tblock[data-sb-block]')", 'week view rows');
-  assert.deepEqual([await count('.wk-row.today .event-chip'), await text('.wk-row.today .wk-more')], [1, '+2'], 'the week names one open to-do per day and counts the rest');
+  assert.deepEqual([await count('.wk-row.today .event-chip'), await text('.wk-row.today .wk-more')], [1, '2 more'], 'the week names one open to-do of a full day and counts the rest');
   assert.ok(await evaluate("(() => { const b = document.querySelector('.wk-row.today .tblock').getBoundingClientRect(); const s = document.querySelector('.wk-row.today .slot[data-time=\"14:00\"]').getBoundingClientRect(); return Math.abs(b.left - s.left) <= 4 && Math.abs(b.width - s.width * 1.5) <= 8; })()"), 'a schedule stands at its hours, at its length');
   await screenshot('03-today-week');
   const other = await evaluate("document.querySelector('.wk-row:not(.today)').dataset.day");
@@ -456,7 +456,7 @@ async function run() {
   // Wide page: the panel is a right-hand column over the cover's lower edge; a narrow page puts it below the document
   await evaluate("document.querySelector('.main-panel').scrollTop = 0");
   await sleep(250);
-  assert.ok(await evaluate("(() => { const t = document.querySelector('.pj-todo').getBoundingClientRect(); const c = document.querySelector('.pj-column').getBoundingClientRect(); const cv = document.querySelector('.pj-cover').getBoundingClientRect(); const h = document.querySelector('.pj-title').getBoundingClientRect(); return t.left >= c.right - 1 && Math.abs(t.top - h.top) <= 2 && t.top >= cv.bottom && t.width < 260; })()"), 'panel sits right of the document, level with the title');
+  assert.ok(await evaluate("(() => { const t = document.querySelector('.pj-todo').getBoundingClientRect(); const c = document.querySelector('.pj-column').getBoundingClientRect(); const cv = document.querySelector('.pj-cover').getBoundingClientRect(); const h = document.querySelector('.pj-title').getBoundingClientRect(); return t.left >= c.right - 1 && Math.abs(t.top - h.top) <= 2 && t.top >= cv.bottom && t.width < 300; })()"), 'panel sits right of the document, level with the title');
   await evaluate("document.querySelector('.pj-root').style.maxWidth = '760px'");
   await sleep(100);
   assert.ok(await evaluate("(() => { const t = document.querySelector('.pj-todo').getBoundingClientRect(); const b = document.querySelector('.pj-blocks').getBoundingClientRect(); const c = document.querySelector('.pj-column').getBoundingClientRect(); return t.top >= b.bottom && t.left >= c.left && t.right <= c.right + 1; })()"), 'narrow page: panel collapses below the document');

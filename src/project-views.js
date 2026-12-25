@@ -40,7 +40,7 @@
     const loose = page.tasks.filter(t => !t.completed_at && !page.events.some(e => e.task_id === t.id && Date.parse(e.ends_at || e.starts_at) > Date.now())).length;
     return `<div class="pj-views"><div class="toggle-track" role="tablist" aria-label="Views of this project">${VIEWS.map(([key, label]) => `<button class="toggle-pill${page.view === key ? ' active' : ''}" type="button" role="tab" aria-selected="${page.view === key}" data-pj="view" data-view="${key}">${SIGNS[key]}<span>${label}</span></button>`).join('')}</div>
       <span class="pj-gap"></span>${loose ? `<button class="pj-quiet" type="button" data-pj="plan-all" title="Give every open task a free time on Today">${C.H.icon('calendar')}Plan ${loose === 1 ? 'the open task' : `${loose} open tasks`}</button>` : ''}
-      <button class="icon-btn" type="button" data-pj="page-menu" aria-haspopup="menu" aria-label="Project options" title="Options">${C.ic('more')}</button></div>`;
+      ${window.PerflwProjectRail.buttonHtml(page)}<button class="icon-btn" type="button" data-pj="page-menu" aria-haspopup="menu" aria-label="Project options" title="Options">${C.ic('more')}</button></div>`;
   }
   /* After a change in tasks or dates: the facts, the count of open tasks and the timeline. A field that is in use keeps its focus. */
   function refresh(page) {
@@ -177,5 +177,5 @@
     document.addEventListener('drop', event => { if (!drag || !drag.card) return; const lane = event.target.closest && event.target.closest('.pj-lane'); const page = C.page(); if (lane && page) { event.preventDefault(); moveCard(page, drag.card, lane.dataset.lane, false); } });
     document.addEventListener('dragend', () => { if (!drag || !drag.card) return; drag = null; for (const el of $$('.pj-lane.over, .pj-todo-card.dragging')) el.classList.remove('over', 'dragging'); });
   }
-  window.PerflwProjectViews = { init, viewOf, factsHtml, barHtml, viewHtml, mounted, refresh, paintBoard, click, key };
+  window.PerflwProjectViews = { init, viewOf, keepView, factsHtml, barHtml, viewHtml, mounted, refresh, paintBoard, click, key };
 })();

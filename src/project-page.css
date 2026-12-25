@@ -44,7 +44,7 @@ pj-line a.pj-ref:hover { background: var(--chip); }
 .pj-link-list .menu-item.active { background: var(--raised); color: var(--text); }
 
 /* ── The facts under the title ── */
-.pj-facts { display: flex; flex-direction: column; gap: 14px; font-size: 14px; letter-spacing: 0; }
+.pj-facts { display: flex; flex-direction: column; gap: 10px; font-size: 14px; letter-spacing: 0; }
 .pj-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pj-fact { position: relative; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 9px; background: var(--card); color: var(--text-2); font-size: 13.5px; font-weight: 500; white-space: nowrap; transition: background 140ms ease, color 140ms ease; }
 label.pj-fact:hover { background: var(--raised); color: var(--text); }
@@ -71,7 +71,10 @@ label.pj-fact:hover { background: var(--raised); color: var(--text); }
 .pj-next .pj-quiet { margin-right: -6px; }
 
 /* ── One project, three views ── */
-.pj-views { display: flex; align-items: center; gap: 6px; margin: 0 -8px 26px; letter-spacing: 0; }
+.pj-views { display: flex; align-items: center; gap: 6px; margin: 0 -8px 20px; letter-spacing: 0; }
+.pj-views ~ .pj-main > .pj-blocks > .pj-block:first-child { margin-top: 0; } .pj-views ~ .pj-main > .pj-blocks > .pj-block:first-child > .pj-gutter { --up: 3px; }
+.pj-side[aria-pressed="true"] { color: var(--text); }
+.pj-side svg { width: 18px; height: 18px; }
 .pj-views .toggle-pill { gap: 8px; height: 34px; padding: 0 12px; font-size: 13.5px; }
 .pj-views .toggle-pill svg { width: 15px; height: 15px; }
 .pj-gap { flex: 1; }
@@ -79,7 +82,19 @@ label.pj-fact:hover { background: var(--raised); color: var(--text); }
 .pj-page:not([data-view="page"]) { display: flex; align-items: stretch; }
 .pj-page:not([data-view="page"]) .pj-column { max-width: 1240px; }
 /* The title keeps its place from view to view, also where the page has the To Do panel beside it. */
-@container (min-width: 1040px) { .pj-page:not([data-view="page"]) .pj-column { width: auto; margin: 0 0 0 max(0px, min(48px, calc((100% - 1148px) / 2))); } }
+@container (min-width: 940px) { .pj-page:not([data-view="page"]) .pj-column { width: auto; margin: 0 0 0 max(0px, min(48px, calc((100% - 1148px) / 2))); } }
+
+/* ── The headings of the page, beside it ── */
+.pj-outline { display: none; min-height: 0; overflow-y: auto; padding-left: 12px; font-size: 13px; letter-spacing: 0; }
+@container (min-width: 940px) { .pj-outline:not([hidden]) { display: flex; flex-direction: column; } }
+.pj-outline h2 { margin-bottom: 6px; padding-left: 12px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.pj-outline button { all: unset; box-sizing: border-box; flex: none; padding: 5px 8px 5px 12px; border-left: 2px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 18px; color: var(--muted); cursor: pointer; transition: color 140ms ease, border-color 140ms ease; }
+.pj-outline button[data-deep="1"] { padding-left: 24px; } .pj-outline button[data-deep="2"] { padding-left: 36px; }
+.pj-outline button:hover { color: var(--text); }
+.pj-outline button.on { border-color: var(--text); color: var(--text); font-weight: 500; }
+.pj-outline button:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; border-radius: 4px; }
+.pj-block.found { animation: pjFound 1.2s ease-out; }
+@keyframes pjFound { 0%, 40% { background: var(--raised); } }
 
 /* Board */
 .pj-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; font-size: 14px; letter-spacing: 0; }

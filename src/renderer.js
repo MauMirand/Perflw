@@ -119,6 +119,7 @@
   const LN = window.PerflwLearning || null;
   // Today page card order (pure layout rules) lives in home-layout.js.
   const HL = window.PerflwHomeLayout;
+  const TC = window.PerflwTodayCards; // the cards under the day and the To do column of the week
 
   // ───────────────────────── state
   const now = new Date();
@@ -858,46 +859,27 @@
   }
   function renderDay() {
     const day = S.selected; const today = day === todayISO();
-    const rows = todosFor(day); const ticks = rows.filter(r => r.tick);
-    const count = (done, total) => (total ? `<span class="t-count">${done} of ${total}</span>` : '');
-    const col = (id, title, extra, body, open = '') => `<section class="t-card" data-card="${id}" aria-label="${title}">
-        <header class="t-card-head">${today ? `<button class="t-grip" type="button" data-action="home-grip" data-id="${id}" aria-label="Move ${title} column" aria-describedby="home-move-hint">${icon('grip')}</button>` : ''}<h2>${open ? `<button class="t-open" type="button" data-go="${open}">${title}${icon('right')}</button>` : title}</h2>${extra}</header>${body}</section>`;
-    const todo = () => col('todo', 'To do', count(ticks.filter(r => r.done).length, ticks.length), `
-          <ul class="t-todos">${rows.map(todoRow).join('')}</ul>
-          <form class="t-add" data-form="home-plan" aria-label="Add a to-do"><span class="t-add-ic" aria-hidden="true">${icon('plus')}</span><input class="t-add-input" id="home-plan-input" name="text" maxlength="500" placeholder="Add ${today ? 'to today' : 'a to-do'}" autocomplete="off" aria-label="Add a to-do for ${today ? 'today' : esc(longDate(day))}"></form>`);
     // Learning and the routine belong to today; another day only has its own to-dos.
-    if (!today) return `${dayLine(day)}<div class="today-cols single">${todo()}</div>`;
-    const routine = S.items.routine;
-    const subjects = LN ? LN.list().slice().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))).slice(0, 3) : [];
-    const cols = {
-      todo,
-      learn: () => col('learn', 'Continue learning', '', subjects.length ? `<ul class="t-next">${subjects.map(sub => `<li><button class="t-next-row" type="button" data-action="home-subject" data-id="${esc(sub.id)}">${dot(sub.id)}<span class="t-next-main"><strong>${esc(sub.name)}</strong><small data-ln-next="${esc(sub.id)}">${esc(LN.nextText(sub.id))}</small></span>${icon('right')}</button></li>`).join('')}</ul>${LN.loadNext(subjects.map(x => x.id))}`
-        : '<p class="t-empty">No subjects yet. <button class="link-btn" type="button" data-action="new" data-value="learning">Add one</button> and upload your study files.</p>', 'learning'),
-      routine: () => col('routine', 'Routine', count(routine.filter(routineDone).length, routine.length), routine.length ? `<ul class="t-todos">${routine.map(r => `<li class="t-todo${routineDone(r) ? ' done' : ''}" data-id="${r.id}" data-flip="${r.id}">
-          <input type="checkbox" class="check" data-action="toggle-routine" data-id="${r.id}" aria-label="Mark “${esc(r.text)}” done" ${routineDone(r) ? 'checked' : ''}><span class="t-todo-text">${esc(r.text)}</span></li>`).join('')}</ul>`
-        : '<p class="t-empty">No routine yet. <button class="link-btn" type="button" data-action="new" data-value="routine">Add a step</button></p>', 'routine')
-    };
+    if (!today) return `${dayLine(day)}<div class="today-cols single">${TC.todo(day, false)}</div>`;
     return `${dayLine(day)}
       <p id="home-move-hint" class="sr-only">Arrow keys change the place of this column. Moves save at once.</p>
-      <div class="today-cols">${HL.normalize(prefs.homeLayout).map(id => cols[id]()).join('')}</div>${HL.isDefault(prefs.homeLayout) ? '' : HOME_RESET}`;
+      <div class="today-cols">${TC.columns(HL.normalize(prefs.homeLayout), day)}</div>${HL.isDefault(prefs.homeLayout) ? '' : HOME_RESET}`;
   }
+  const lastSubjects = () => (LN ? LN.list().slice().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))).slice(0, 3) : []);
 
   // ── the week and the month
   /* Seven rows, one per day, with the hours running across. The hours fit what is planned (8 AM to 5 PM or more). */
   function renderWeek() {
     const days = weekDays(); const today = todayISO(); const now = nowMinutes(); const ax = hoursOf(days, 8, 17);
-    const chip = (r, day) => (r.plan ? `<span class="event-chip${r.done ? ' done' : ''}" role="button" tabindex="0" data-action="chip" data-id="${esc(r.id)}" data-todo="${esc(r.id)}" data-day="${day}" title="${esc(`${r.title}${r.time ? `, ${fmtTime(r.time)}` : ''}`)}">${esc(r.title)}</span>`
-      : `<span class="event-chip linked${r.done ? ' done' : ''}" role="button" tabindex="0" data-action="open-project" data-id="${esc(r.entry.projectId)}" data-todo="${esc(r.id)}" title="${esc(`${LINK_KIND[r.entry.kind]}, ${r.entry.project}`)}">${dot(r.entry.projectId)}${esc(r.title)}</span>`);
-    // One to-do per day by name, the rest as a number. The day itself has the whole list.
     const row = day => {
-      const d = parse(day); const on = day === today; const todos = todosFor(day); const open = todos.filter(r => !r.done); const list = open.length ? open : todos;
+      const d = parse(day); const on = day === today;
       return `<div class="wk-row${on ? ' today' : ''}" data-day="${day}">
           <button class="wk-day" type="button" data-action="open-day" data-day="${day}" aria-label="Open ${esc(longDate(day))}"><strong>${DAYS[d.getDay()]}</strong><span>${on ? 'Today' : `${MONTHS[d.getMonth()]} ${d.getDate()}`}</span></button>
           <div class="wk-lane">${hourSlots(day, ax)}${SB ? SB.rowHtml(day, ax) : ''}${on ? `<div class="wk-now" data-x="${TL.place(now, ax)}">${nowPill(now)}</div>` : ''}</div>
-          <div class="wk-tasks">${list.length ? chip(list[0], day) : ''}${list.length > 1 ? `<button class="wk-more" type="button" data-action="open-day" data-day="${day}" aria-label="${list.length - 1} more on ${esc(longDate(day))}">+${list.length - 1}</button>` : ''}</div>
+          ${TC.weekCell(day, S.weekAdd === day)}
         </div>`;
     };
-    return `<div class="wk"><div class="wk-head"><span></span><div class="wk-hours"><div aria-hidden="true">${hourMarks(ax, 12)}</div>${hourMore(-1, ax)}${hourMore(1, ax)}</div><span aria-hidden="true">To do</span></div>
+    return `<div class="wk"><div class="wk-head"><span></span><div class="wk-hours"><div aria-hidden="true">${hourMarks(ax, window.innerWidth < 1180 ? 6 : 12)}</div>${hourMore(-1, ax)}${hourMore(1, ax)}</div>${TC.weekHead(days)}</div>
       <div class="tg-hours wk-rows">${days.map(row).join('')}</div></div>`;
   }
   /* A click on a day opens it. Its schedules show by name and can be opened or dragged to another day; what else is planned is one number. */
@@ -1510,6 +1492,9 @@
       case 'time-today': goToday(); break;
       case 'time-new': if (SB) SB.create(S.selected); break;
       case 'range': showRange(button.dataset.value); break;
+      case 'week-add': S.weekAdd = button.dataset.day; rerender({ focus: 'week-plan-input' }); break;
+      case 'routine-step': await createItem({ kind: 'routine', text: button.dataset.value }).catch(() => {}); break;
+      case 'home-play': if (LN && LN.play) LN.play(id, button); else button.previousElementSibling.click(); break;
       case 'open-day': showRange('day', button.dataset.day); break;
       case 'tslot': break; // the hours and the schedules of the month are handled by schedule-blocks.js and calendar-drag.js
       case 'hours': stretchHours(Number(button.dataset.value), 2); break;
@@ -1605,6 +1590,12 @@
     } else if (kind === 'home-plan') {
       if (!textValue) { form.querySelector('[name=text]').focus(); return; }
       await createItem({ kind: 'plan', text: textValue, day: S.selected }, { focus: 'home-plan-input' }).catch(() => {});
+    } else if (kind === 'home-routine') {
+      if (!textValue) { form.querySelector('[name=text]').focus(); return; }
+      await createItem({ kind: 'routine', text: textValue }, { focus: 'home-routine-input' }).catch(() => {});
+    } else if (kind === 'week-plan') {
+      if (!textValue) { S.weekAdd = null; rerender(); return; }
+      await createItem({ kind: 'plan', text: textValue, day: form.dataset.day }, { focus: 'week-plan-input' }).catch(() => {}); // the field stays, for the next one
     } else if (kind === 'edit-plan') {
       if (!textValue) { form.querySelector('[name=text]').focus(); return; }
       S.editing = null;
@@ -1674,6 +1665,10 @@
         await updateItem(el.dataset.id, { doneOn: el.checked ? todayISO() : null }).catch(() => { el.checked = !el.checked; });
       }
     });
+    // The field of a day in the week closes when it is left empty or with Escape.
+    const endWeekAdd = () => { if (!S.weekAdd) return; S.weekAdd = null; const form = $('.wk-add-form'); if (form) rerender(); };
+    document.addEventListener('focusout', event => { if (event.target.id === 'week-plan-input' && !event.target.value.trim()) setTimeout(() => { if (document.activeElement?.id !== 'week-plan-input') endWeekAdd(); }, 180); });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && event.target.id === 'week-plan-input') { event.preventDefault(); event.stopPropagation(); endWeekAdd(); } }, true);
     document.addEventListener('submit', event => {
       const form = event.target.closest('[data-form]');
       if (!form) return;
@@ -1753,8 +1748,10 @@
       timerChanged: () => { refreshToday(); },
       changed: async () => { if (PJ && S.user) await PJ.load(S.user.id); if (S.view === 'home') rerender(); } });
     if (CE) CE.init(calendarTools()); if (CD) CD.init(calendarTools());
-    if (PJ) PJ.init({ icon, toast, confirmDialog, go, stamp, api, rerender, pageHead, fmtTime, openDay, view: () => S.view });
+    if (PJ) PJ.init({ icon, toast, confirmDialog, go, stamp, api, rerender, pageHead, fmtTime, openDay, toneOf, view: () => S.view });
     if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, toneOf, view: () => S.view, refreshNav: () => renderSidebar() });
+    TC.init({ icon, dot, toneOf, todosFor, todoRow, addDays, longDate, fmtTime, routineDone, routine: () => S.items.routine, kindName: kind => LINK_KIND[kind], subjects: lastSubjects, nextText: id => LN.nextText(id), moreSubjects: () => LN.loadNext(lastSubjects().map(x => x.id)),
+      dayName: day => (day === addDays(todayISO(), 1) ? 'Tomorrow' : DAYS[parse(day).getDay()]) });
     applyMotionPref(); window.windowControls.setMode(TH.LIST.find(t => t.id === prefs.theme).mode).catch(() => {});
     $('#stage').addEventListener('keydown', themeKey);
     initWindowControls();
