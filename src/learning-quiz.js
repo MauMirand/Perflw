@@ -110,8 +110,8 @@
   const longDay = iso => new Date(iso || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
   function placeOverlay(host) {
     const panel = document.getElementById('main-panel'); if (!panel || !host) return;
-    const r = panel.getBoundingClientRect();
-    Object.assign(host.style, { position: 'fixed', top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px`, height: `${r.height}px` });
+    const r = panel.getBoundingClientRect(); const under = Math.min(0, parseFloat(getComputedStyle(panel).marginLeft) || 0); // what of it is under the opening sidebar (sidebar.js)
+    Object.assign(host.style, { position: 'fixed', top: `${r.top}px`, left: `${r.left - under}px`, width: `${r.width + under}px`, height: `${r.height}px` });
   }
   /* The overlay follows the main panel: window resizes, and the sidebar collapsing or expanding (which moves and resizes the panel
      with an animation). After each change it re-measures for a few frames, so it tracks the animation and settles on the end. */

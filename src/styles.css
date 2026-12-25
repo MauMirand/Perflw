@@ -96,7 +96,7 @@ body > .sr-only { top: 0; left: 0; }
 .now-pill { position: absolute; left: 0; transform: translateX(-50%); padding: 3px 9px; border-radius: 12px; background: var(--now); color: var(--ink); font-size: 12.5px; line-height: 18px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
 
 /* ── Shell ── */
-.shell { display: flex; height: 100vh; width: 100vw; background: var(--main); }
+.shell { position: relative; display: flex; height: 100vh; width: 100vw; background: var(--main); }
 body.is-auth .shell { background: var(--shell); }
 body.is-auth .sidebar { display: none; }
 .column { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -137,7 +137,7 @@ body.focus-study .main-panel { padding: 0; overflow: hidden; scrollbar-gutter: a
 .btn-sm { height: 30px; padding: 0 12px; font-size: 12.5px; border-radius: 7px; }
 .btn-block { width: 100%; }
 .icon-btn:active { transform: scale(.94); animation: puff 280ms ease; }
-.icon-btn:focus-visible, .btn:focus-visible, .nav-item:focus-visible, .nav-icon-btn:focus-visible, .side-search:focus-visible, .side-account:focus-visible, .cell:focus-visible, .toggle-pill:focus-visible, .link-btn:focus-visible, .slot:focus-visible, .chat-item:focus-visible, .search-result:focus-visible, .menu-item:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.icon-btn:focus-visible, .btn:focus-visible, .nav-item:focus-visible, .side-search:focus-visible, .side-account:focus-visible, .toggle-pill:focus-visible, .link-btn:focus-visible, .slot:focus-visible, .chat-item:focus-visible, .search-result:focus-visible, .menu-item:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .link-btn { all: unset; cursor: pointer; color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .field { box-sizing: border-box; flex: 1; min-width: 0; height: 40px; padding: 0 13px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 14px; }
 .field::placeholder { color: var(--dim); }
@@ -273,29 +273,56 @@ select.field { appearance: none; padding-right: 36px; background: var(--card) va
 .stage { flex: 1; display: flex; flex-direction: column; gap: 18px; min-height: 0; }
 @media (max-width: 1180px) { .main-panel { --page-x: 32px; } }
 
-/* ── Sidebar ── */
-.sidebar { width: 236px; flex: none; display: flex; flex-direction: column; background: var(--rail); transition: width 220ms var(--ease); position: relative; z-index: 10; -webkit-app-region: drag; }
-.sidebar > * > *, .side-search { -webkit-app-region: no-drag; }
-.sidebar .side-logo, .sidebar .side-name { -webkit-app-region: drag; }
-.side-head { display: flex; align-items: center; gap: 10px; padding: 18px 14px 14px 22px; }
+/* ── Sidebar ── (sidebar.js)
+   Closed, it is the same list cut off after the icons: .side-clip slides out to the left and .side-in slides back by as much, so
+   the icons and the button stand still. Both only move, nothing is laid out again. */
+.brand { position: absolute; z-index: 11; left: 78px; top: 0; height: 48px; display: flex; align-items: center; gap: 9px; -webkit-app-region: drag; }
+body:is(.is-auth, .focus-study, .focus-quiz) .brand { display: none; }
+/* While it opens, the page reaches under it, so that what slides away from it is not cut off at the new edge. */
+.main-panel.side-under { margin-left: calc(-1 * var(--side-by)); padding-left: calc(var(--page-x) + var(--side-by)); }
 .logo-source { position: absolute; }
 .logo-now { fill: var(--now); }
 .logo-ink { fill: var(--text); }
-.side-logo { width: 32px; height: 32px; display: block; flex: none; }
-.side-name { flex: 1; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
-.sidebar-toggle { color: var(--dim); }
-.side-search { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 11px; height: 40px; margin: 0 14px 22px; padding: 0 12px 0 13px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 14px; cursor: pointer; position: relative; transition: background 140ms ease, border-color 140ms ease, color 140ms ease; }
+.side-logo { width: 26px; height: 26px; display: block; flex: none; }
+.side-name { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.sidebar { --side-w: 236px; --side-ease: cubic-bezier(.2, .8, .2, 1); position: relative; z-index: 10; flex: none; width: var(--side-w); -webkit-app-region: drag; }
+.sidebar.collapsed { width: 68px; }
+.side-clip { position: absolute; inset: 0 auto 0 0; width: var(--side-w); overflow: hidden; contain: layout paint; background: var(--rail); transition: transform 220ms var(--side-ease), box-shadow 220ms ease; }
+.side-in { display: flex; flex-direction: column; height: 100%; transition: transform 220ms var(--side-ease); }
+.sidebar.collapsed:not(.peek) .side-clip { transform: translateX(calc(68px - var(--side-w))); }
+.sidebar.collapsed:not(.peek) .side-in { transform: translateX(calc(var(--side-w) - 68px)); }
+.sidebar.peek .side-clip { box-shadow: 18px 0 50px rgb(var(--shade) / calc(.45 * var(--shade-k))); }
+.side-in button, .side-body > * > *, .side-edge { -webkit-app-region: no-drag; }
+body.side-peek :is(.sidebar, .brand) { -webkit-app-region: no-drag; } /* the pointer is not seen over what moves the window, and it would be taken for gone */
+.side-head { flex: none; display: flex; align-items: center; height: 48px; margin-bottom: 10px; padding-left: 16px; }
+.sidebar-toggle { width: 36px; height: 34px; color: var(--muted); }
+.sidebar-toggle:hover { transform: none; }
+.sidebar-toggle svg { width: 18px; height: 18px; }
+.toggle-fill { transform-origin: 5px 10px; transition: transform 220ms var(--side-ease), opacity 160ms ease; }
+.sidebar.collapsed .toggle-fill { transform: scaleX(.38); opacity: .75; }
+.sidebar-toggle:hover .toggle-fill { transform: scaleX(.6); }
+.side-edge { position: absolute; z-index: 1; top: 0; bottom: 0; right: -5px; width: 10px; cursor: col-resize; touch-action: none; outline: none; }
+.sidebar.collapsed .side-edge { cursor: e-resize; }
+.side-edge::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: var(--rest); opacity: 0; transition: opacity 140ms ease 60ms; }
+.side-edge:is(:hover, :focus-visible)::after, body.side-sizing .side-edge::after { opacity: 1; }
+.sidebar.peek .side-edge { display: none; }
+body.side-sizing, body.side-sizing * { cursor: col-resize !important; user-select: none; }
+body.side-sizing :is(.side-clip, .side-in) { transition: none; }
+.side-tip { position: fixed; z-index: 100; padding: 6px 10px; border-radius: 8px; background: var(--chip); color: var(--text); font-size: 12.5px; font-weight: 500; white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-6px, -50%); transition: opacity 120ms ease, transform 160ms var(--ease-out); }
+.side-tip.on { opacity: 1; transform: translate(0, -50%); }
+.side-search { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 11px; width: calc(var(--side-w) - 28px); height: 40px; flex: none; margin: 0 14px 18px; padding: 0 12px 0 10.5px; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 14px; cursor: pointer; position: relative; transition: background 140ms ease, border-color 140ms ease, color 140ms ease; }
 .side-search:hover { background: var(--raised); border-color: var(--rest); color: var(--text); }
 .side-search svg { width: 17px; height: 17px; }
 .side-search span { flex: 1; white-space: nowrap; }
 .side-search kbd { padding: 0; background: none; font-size: 12.5px; color: var(--dim); white-space: nowrap; }
-.side-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 14px; }
+.side-body { flex: 1; min-height: 0; overflow: hidden auto; padding: 0 14px; }
 .nav-main { display: flex; flex-direction: column; gap: 2px; }
-.nav-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 14px; width: 100%; min-height: 40px; padding: 0 12px; border-radius: 10px; color: var(--muted); font-size: 14.5px; font-weight: 500; cursor: pointer; transition: background 140ms ease, color 140ms ease, transform 120ms ease; }
+.nav-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 14px; width: 100%; min-height: 40px; padding: 0 12px 0 10.5px; border-radius: 10px; color: var(--muted); font-size: 14.5px; font-weight: 500; cursor: pointer; transition: background 140ms ease, color 140ms ease, transform 120ms ease; }
 .nav-item:hover { background: rgb(from var(--text) r g b / .035); color: var(--text); }
 .nav-item:active { transform: scale(.985); }
 .nav-item.active { background: var(--raised); color: var(--text); }
-.nav-item > svg { width: 19px; height: 19px; margin-left: 1px; }
+.nav-item > svg { width: 19px; height: 19px; }
+.nav-item > span:not(.dot) { white-space: nowrap; }
 .nav-item-tag { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--dim); }
 /* The open area lists its own pages, set in under its name. */
 .nav-subs { display: flex; flex-direction: column; gap: 1px; padding: 2px 0 8px 33px; }
@@ -306,24 +333,24 @@ select.field { appearance: none; padding-right: 36px; background: var(--card) va
 .nav-item > svg.nav-end { width: 15px; height: 15px; margin-left: auto; }
 .nav-empty { margin: 0; padding: 5px 10px; font-size: 12.5px; line-height: 1.4; color: var(--dim); }
 /* While the highlight glides (motion.js) the marker carries the color; labels stay above it. */
-.nav-expanded, .nav-collapsed, .toggle-track { position: relative; }
+.nav-list, .toggle-track { position: relative; }
 .glide-mark { position: absolute; z-index: 0; background: var(--raised); pointer-events: none; }
-.nav-item, .nav-icon-btn, .toggle-pill { position: relative; z-index: 1; }
-.nav-item.gliding, .nav-icon-btn.gliding, .toggle-pill.gliding { background: transparent; }
+.nav-item, .toggle-pill { position: relative; z-index: 1; }
+.nav-item.gliding, .toggle-pill.gliding { background: transparent; }
 /* Pinned and recent subjects and projects */
 .side-group { padding-top: 22px; }
 .side-label { padding: 0 12px 6px; font-size: 13px; font-weight: 400; color: var(--dim); }
 .side-group ul { list-style: none; margin: 0; padding: 0; }
 .side-pin { position: relative; }
 .side-pin .nav-item { min-height: 38px; padding-right: 36px; font-size: 14px; font-weight: 400; }
-.side-pin .dot { margin-left: 1px; }
+.side-pin .dot { margin: 0 5px; } /* its middle under the middle of the icons */
 .side-pin-btn { position: absolute; z-index: 2; right: 7px; top: 7px; opacity: 0; }
 .side-pin:hover .side-pin-btn, .side-pin-btn:focus-visible { opacity: 1; }
 .side-pin-btn:hover { transform: none; }
 .side-pin-btn.on { color: var(--text-2); }
 @media (hover: none) { .side-pin-btn { opacity: 1; } }
-.side-foot { display: flex; align-items: center; gap: 4px; padding: 12px 14px 16px 12px; }
-.side-account { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px 0 9px; border-radius: 10px; cursor: pointer; position: relative; transition: background 140ms ease; }
+.side-foot { flex: none; display: flex; align-items: center; gap: 4px; padding: 12px 14px 14px; }
+.side-account { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 5px; border-radius: 10px; cursor: pointer; position: relative; transition: background 140ms ease; }
 .side-account:hover, .side-account[aria-expanded="true"] { background: var(--raised); }
 .side-avatar { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--raised) center / cover no-repeat; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: var(--text); }
 .side-account:hover .side-avatar { background-color: var(--chip); }
@@ -331,28 +358,16 @@ select.field { appearance: none; padding-right: 36px; background: var(--card) va
 .side-settings { position: relative; width: 36px; height: 36px; }
 .side-settings svg { width: 18px; height: 18px; }
 .side-settings.active { background: var(--raised); color: var(--text); }
-/* Collapsed: icons with their names on hover. */
-.sidebar.collapsed { width: 68px; }
-.sidebar.collapsed .side-head { flex-direction: column; gap: 12px; padding: 18px 0 10px; }
-.sidebar.collapsed .side-name, .sidebar.collapsed .side-search span, .sidebar.collapsed .side-search kbd, .sidebar.collapsed .side-user { display: none; }
-.sidebar.collapsed .side-search { width: 42px; margin: 0 auto 14px; padding: 0; justify-content: center; }
-.sidebar.collapsed .side-body { padding: 0; overflow: visible; }
-.sidebar.collapsed .side-foot { flex-direction: column; padding: 10px 0 14px; }
-.sidebar.collapsed .side-account { flex: none; width: 44px; padding: 0; justify-content: center; }
-.nav-collapsed { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.nav-icon-btn { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 42px; height: 40px; border-radius: 10px; color: var(--muted); cursor: pointer; transition: background 140ms ease, color 140ms ease; }
-.nav-icon-btn:hover { background: rgb(from var(--text) r g b / .035); color: var(--text); }
-.nav-icon-btn.active { background: var(--raised); color: var(--text); }
-.nav-icon-btn svg { width: 19px; height: 19px; }
-.sidebar.collapsed [data-tip]::after { content: attr(data-tip); position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%) translateX(-8px); background: var(--chip); color: var(--text); font-size: 12.5px; font-weight: 500; white-space: nowrap; padding: 6px 10px; border-radius: 8px; pointer-events: none; opacity: 0; transition: opacity 160ms ease, transform 180ms var(--ease-out); z-index: 100; box-shadow: 0 6px 18px rgb(var(--shade) / calc(.45 * var(--shade-k))); }
-.sidebar.collapsed [data-tip]:hover::after, .sidebar.collapsed [data-tip]:focus-visible::after { opacity: 1; transform: translateY(-50%) translateX(0); }
-.sidebar.collapsed [aria-expanded="true"]::after { opacity: 0; }
-
-/* Sidebar swoop */
-@keyframes swoopIn { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: translateX(0); } }
-@keyframes swoopOut { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(-16px); } }
-.swoop-in { animation: swoopIn 160ms ease both; }
-.swoop-out { animation: swoopOut 90ms ease both; }
+/* Closed: what is not an icon fades, and every row is as wide as its icon. */
+.side-in :is(.nav-item, .side-search) { transition: width 220ms var(--side-ease), background 140ms ease, border-color 140ms ease, color 140ms ease; }
+.nav-item { overflow: hidden; }
+.side-in :is(.nav-item > span:not(.dot), .nav-item-tag, .side-label, .side-search > :is(span, kbd), .side-user) { transition: opacity 140ms ease; }
+.sidebar.collapsed:not(.peek) :is(.nav-item > span:not(.dot), .nav-item-tag, .side-label, .side-search > :is(span, kbd), .side-user) { opacity: 0; }
+.sidebar.collapsed:not(.peek) :is(.nav-item, .side-search, .side-account) { width: 40px; }
+.sidebar.collapsed:not(.peek) .side-account { flex: none; }
+.sidebar.collapsed:not(.peek) :is(.nav-subs, .side-pin-btn) { display: none; }
+.sidebar.collapsed:not(.peek) .side-foot { flex-direction: column-reverse; align-items: flex-start; }
+.sidebar.collapsed:not(.peek) .side-settings { width: 40px; }
 
 /* ── Transitions ── */
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -364,6 +379,7 @@ select.field { appearance: none; padding-right: 36px; background: var(--card) va
    One rule for the whole app: the way a screen comes in says where it is. Up and down are places in the menu, sideways is the
    same thing beside it, and a zoom is one level deeper or back. */
 .workspace { overflow: clip; }
+.workspace:has(> .side-under) { overflow: visible; }
 .move-box { position: fixed; z-index: 5; border-radius: 11px; transform-origin: 0 0; pointer-events: none; }
 /* A new color theme opens in a circle from the picture that was pressed. */
 ::view-transition { pointer-events: none; }

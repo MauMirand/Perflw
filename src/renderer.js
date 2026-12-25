@@ -62,7 +62,7 @@
   const icon = (name, extra = '') => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${PATH[name] || ''}</svg>`;
 
   // ───────────────────────── preferences
-  const DEFAULT_PREFS = { collapsed: false, range: 'day', weekStart: 0, timeFormat: '12', motion: 'auto', theme: 'black', view: 'home', chatCat: 'work', chatOutput: true, homeLayout: null, pins: [], tones: {} };
+  const DEFAULT_PREFS = { collapsed: false, sideWidth: 236, range: 'day', weekStart: 0, timeFormat: '12', motion: 'auto', theme: 'black', view: 'home', chatCat: 'work', chatOutput: true, homeLayout: null, pins: [], tones: {} };
   let prefs = { ...DEFAULT_PREFS };
   try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { /* storage unavailable */ }
   delete prefs.navGroups; // the folding menu groups of the earlier sidebar
@@ -114,7 +114,7 @@
   const PJ = window.PerflwProjects || null;
   const SB = window.PerflwSchedules || null;
   const CE = window.PerflwCalendarEdit || null; const CD = window.PerflwCalendarDrag || null; // what happens to a schedule by key, menu and drag
-  const CM = window.PerflwCalendarModel;
+  const CM = window.PerflwCalendarModel; const SD = window.PerflwSidebar;
   const TL = window.PerflwDayTimeline || null;
   const LN = window.PerflwLearning || null;
   // Today page card order (pure layout rules) lives in home-layout.js.
@@ -485,10 +485,6 @@
   }
   const dot = id => `<span class="dot" data-tone="${toneOf(id)}" aria-hidden="true"></span>`;
   /* The menu has one entry per area. Pages that belong to an area light its entry, and the open area lists its own pages below it. */
-  function navIcon(view, label, iconName) {
-    const here = S.view === view; const active = areaOf(S.view) === view || here;
-    return `<button class="nav-icon-btn${active ? ' active' : ''}" type="button" data-go="${view}" data-tip="${esc(label)}" aria-label="${esc(label)}"${here ? ' aria-current="page"' : ''}>${icon(iconName)}</button>`;
-  }
   const AREAS = { home: ['home', 'routine', 'activities', 'analytics'], learning: ['learning'], whim: ['whim'], chat: ['chat'], automation: ['automation', 'agents', 'skills'] };
   const areaOf = view => Object.keys(AREAS).find(a => AREAS[a].includes(view)) || view;
   function navItem(view, label, iconName, { tag = '', sub = false } = {}) {
@@ -533,27 +529,14 @@
   let sidebarHtml = '';
   /* Draws the sidebar and returns the motion of its highlight, to be started once the rest of the page is written too: the page
      is then measured once instead of once per part. */
-  function paintSidebar(animate = false) {
-    const nav = $('#sidebar'); const area = areaOf(S.view);
-    nav.classList.toggle('collapsed', prefs.collapsed);
-    const swoop = animate ? ' swoop-in' : '';
-    const toggle = $('#sidebar-toggle');
-    toggle.setAttribute('aria-label', prefs.collapsed ? 'Expand sidebar' : 'Collapse sidebar');
-    toggle.setAttribute('aria-expanded', String(!prefs.collapsed));
-    toggle.title = `${prefs.collapsed ? 'Expand' : 'Collapse'} sidebar (Ctrl+B)`;
+  function paintSidebar() {
+    const nav = $('#sidebar'); const area = areaOf(S.view); SD.paint();
     $('.side-settings', nav).classList.toggle('active', S.view === 'settings');
     if (S.user) { paintAvatar($('#side-avatar'), S.user.image, S.user.displayName); $('#side-user').textContent = S.user.displayName || ''; }
     const { pinned, recent } = shortcuts();
     const automate = [['automation', 'Workflows', 'flow'], ['agents', 'Agents', 'agent'], ['skills', 'Skills', 'skill']];
-    const html = prefs.collapsed ? `
-      <div class="nav-collapsed${swoop}">
-        ${navIcon('home', 'Today', 'home')}
-        ${navIcon('learning', 'Learning', 'learning')}
-        ${navIcon('whim', 'Projects', 'folder')}
-        ${navIcon('chat', 'Chat', 'chat')}
-        ${area === 'automation' ? automate.map(([v, label, ic]) => `<button class="nav-icon-btn${S.view === v ? ' active' : ''}" type="button" data-go="${v}" data-tip="${label}" aria-label="${label}"${S.view === v ? ' aria-current="page"' : ''}>${icon(ic)}</button>`).join('') : navIcon('automation', 'Automate', 'flow')}
-      </div>` : `
-      <div class="nav-expanded${swoop}">
+    const html = `
+      <div class="nav-list">
         <div class="nav-main">
           ${navItem('home', 'Today', 'home')}
           ${navItem('learning', 'Learning', 'learning', { tag: LN && LN.profile() !== 'study' ? LN.profile() : '' })}
@@ -568,20 +551,11 @@
     const body = $('#sidebar-body');
     if (html === sidebarHtml && body.firstElementChild) return () => {}; // nothing new: keep focus and running motion
     sidebarHtml = html;
-    const old = $('.nav-item.active:not(.nav-sub), .nav-icon-btn.active', body); const from = old && !animate ? old.getBoundingClientRect() : null;
+    const old = $('.nav-item.active:not(.nav-sub)', body); const from = old ? old.getBoundingClientRect() : null;
     body.innerHTML = html;
-    return () => { if (from) MO.glide(body.firstElementChild, from, $('.nav-item.active:not(.nav-sub), .nav-icon-btn.active', body)); };
+    return () => { if (from) MO.glide(body.firstElementChild, from, $('.nav-item.active:not(.nav-sub)', body)); };
   }
-  function renderSidebar(animate = false) { paintSidebar(animate)(); }
-  let sidebarTimer = null;
-  function toggleSidebar() {
-    clearTimeout(sidebarTimer);
-    const flip = () => { prefs.collapsed = !prefs.collapsed; savePrefs(); renderSidebar(!reduceMotion()); };
-    if (reduceMotion()) { flip(); return; }
-    const body = $('#sidebar-body').firstElementChild;
-    if (body) body.className = `${body.className.replace(' swoop-in', '')} swoop-out`;
-    sidebarTimer = setTimeout(flip, 90);
-  }
+  function renderSidebar() { paintSidebar()(); }
 
   const VIEWS = {
     whim: { title: 'Projects', subtitle: 'Keep every idea and project in one place.', render: () => (PJ ? PJ.render() : '<p class="empty">Projects are unavailable.</p>'), mount: () => { if (PJ) PJ.mount(); } },
@@ -1302,7 +1276,7 @@
   /* After a turn: new order and titles in the sidebar and the conversation list, without re-rendering the open conversation. */
   async function repaintLists() {
     try { await refreshChats(); } catch { return; }
-    renderSidebar(false);
+    renderSidebar();
     if (S.view !== 'chat') return;
     const aside = $('.chat-list'); if (aside) aside.outerHTML = chatListHtml();
     const active = [...S.chats, ...S.archivedChats].find(c => c.id === S.activeChat);
@@ -1412,8 +1386,9 @@
     const rect = anchor.getBoundingClientRect();
     menu.hidden = false;
     // Above the button when there is no room below its top edge (the account button sits at the foot of the sidebar).
-    menu.style.left = `${prefs.collapsed ? rect.right + 12 : rect.left}px`;
-    menu.style.top = `${Math.max(8, prefs.collapsed ? Math.min(rect.top - 6, window.innerHeight - menu.offsetHeight - 10) : rect.top - menu.offsetHeight - 8)}px`;
+    const rail = !SD.open();
+    menu.style.left = `${rail ? rect.left + 58 : rect.left}px`;
+    menu.style.top = `${Math.max(8, rail ? Math.min(rect.top - 6, window.innerHeight - menu.offsetHeight - 10) : rect.top - menu.offsetHeight - 8)}px`;
     applyDynamic(menu);
     anchor.setAttribute('aria-expanded', 'true');
     const first = menu.querySelector('.menu-item'); if (first) first.focus();
@@ -1569,7 +1544,7 @@
         rerender(); break;
       }
       case 'toggle-output': prefs.chatOutput = prefs.chatOutput === false; savePrefs(); rerender(); break;
-      case 'side-archived': S.showArchived = !S.showArchived; renderSidebar(false); break;
+      case 'side-archived': S.showArchived = !S.showArchived; renderSidebar(); break;
       case 'start-pop': { try { const chatId = await startChat(); if (CH) { await CH.open(chatId); CH.openPop(button.dataset.pop); } } catch { /* shown */ } break; }
       case 'side-chat': if (S.view === 'chat') { await openChat(id); break; } followCat(id); S.activeChat = id; if (!S.messages[id]) { try { S.messages[id] = await api(() => window.workspaceData.chatMessages(id)); } catch { /* shown */ } } go('chat', { focus: 'chat-input', force: true }); break;
       case 'new-chat': await newChat().catch(() => {}); break;
@@ -1689,7 +1664,6 @@
       if (el.dataset.action === 'toggle-plan') {
         const plan = S.items.plan.find(p => p.id === el.dataset.id); if (!plan) return;
         await updateItem(plan.id, { doneOn: el.checked ? plan.day : null }).catch(() => { el.checked = !el.checked; });
-    $('#sidebar-toggle').addEventListener('click', toggleSidebar);
       } else if (el.dataset.action === 'toggle-linked') {
         // A project task or milestone ticked on Today: saved in the project tables, then the project lists reload.
         try { await api(() => window.workspaceData.setCompleted(el.dataset.kind, el.dataset.id, el.checked)); } catch { el.checked = !el.checked; return; }
@@ -1717,7 +1691,7 @@
       }
       if (!S.user || document.body.classList.contains('is-auth')) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openSearch(); }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b') { event.preventDefault(); toggleSidebar(); }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b') { event.preventDefault(); SD.toggle(); }
     });
     document.addEventListener('focusout', event => {
       const form = event.target.closest && event.target.closest('[data-form="edit-plan"]');
@@ -1785,6 +1759,7 @@
     initWindowControls();
     bindAuth();
     bindWorkspace();
+    SD.init({ prefs: () => prefs, save: savePrefs, announce });
     if (!window.account) { showScene('login-page'); return; }
     try { await route(await window.account.state()); }
     catch (error) { showScene('login-page'); toast(error.message || 'Could not open your account.', { error: true }); }

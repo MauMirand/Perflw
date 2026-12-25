@@ -85,7 +85,7 @@ async function seed() {
 const go = view => `$('#sidebar [data-go=${view}]')`;
 const STEPS = [
   ['Today, day', go('home')], ['Today, week', "$('[data-action=range][data-value=week]')"], ['Next week', "$('[data-action=time-next]')"], ['Today, month', "$('[data-action=range][data-value=month]')"], ['Open a day of the month', "$('.cell[data-day]')"],
-  ['New schedule opens', "$('.today-add')"], ['New schedule closes', "$('.sb-cancel')"], ['Today again', go('home')], ['Tick a routine step', "$('.check[data-action=toggle-routine]')"],
+  ['New schedule opens', "$('.today-add')"], ['New schedule closes', "$('.sb-cancel')"], ['Today again', go('home')], ['Sidebar closes', "$('#sidebar-toggle')"], ['Sidebar opens', "$('#sidebar-toggle')"], ['Tick a routine step', "$('.check[data-action=toggle-routine]')"],
   ['Learning', go('learning')], ['Open a subject', "$('.ln-subject')", 'dblclick'], ['Study a file', "[...document.querySelectorAll('[data-ln=\"topic-open\"], [data-ln=\"learn\"]')][0]"], ['Back to the subject', "$('[data-ln=\"viewer-subject\"]')"], ['Benchmarks', "$('[data-ln=\"benchmarks\"]')"],
   ['Projects', go('whim')], ['Open a project', "$('.proj-card [data-pj]') || $('.proj-card')"],
   ...(own ? [['All projects', "$('[data-pj=tab-home]')"], ['Open a page of 160 blocks', "[...document.querySelectorAll('.proj-card')].find(c => /Long project/.test(c.textContent)).querySelector('[data-pj]')"], ['Its board, 45 tasks', "$('.pj-views [data-view=board]')"], ['Its timeline', "$('.pj-views [data-view=timeline]')"], ['Its page again', "$('.pj-views [data-view=page]')"]] : []), ['Chat', go('chat')], ['Open a chat', "$('[data-action=open-chat]')"], ['Workflows', go('automation')], ['Settings', "$('.side-settings')"], ['Search opens', "$('#side-search')"], ['Back to Today', go('home')]
@@ -103,6 +103,19 @@ async function step([label, target, type = 'click']) {
   await sleep(250);
   return { label, ...out, work: spent('ScriptDuration') + spent('RecalcStyleDuration') + spent('LayoutDuration'), script: spent('ScriptDuration'), style: spent('RecalcStyleDuration'), layout: spent('LayoutDuration') };
 }
+/* A schedule is carried over the week with the real mouse for two seconds: how evenly the screen follows. It is put back with Escape. */
+async function dragging() {
+  await run(`document.querySelector('#sidebar [data-go=home]').click(); await new Promise(r => setTimeout(r, 300)); document.querySelector('[data-action=range][data-value=week]').click(); await new Promise(r => setTimeout(r, 700));`.replace(/^/, '(async () => { ') + ' })()');
+  const p = await run("(() => { const b = document.querySelectorAll('.wk-row')[2].querySelector('.tblock[data-sb-block]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()"); if (!p) return { label: 'Carry a schedule', missing: true };
+  const before = Object.fromEntries((await cdp('Performance.getMetrics')).metrics.map(m => [m.name, m.value])); const mouse = (type, x, y, held) => cdp('Input.dispatchMouseEvent', { type, x, y, button: held ? 'left' : 'none', buttons: held ? 1 : 0, clickCount: held ? 1 : 0 });
+  await mouse('mouseMoved', p.x, p.y, false); await mouse('mousePressed', p.x, p.y, true);
+  await run('window.__gaps = []; window.__drag = true; (() => { let last = performance.now(); const tick = () => { const n = performance.now(); window.__gaps.push(n - last); last = n; if (window.__drag) requestAnimationFrame(tick); }; requestAnimationFrame(tick); })(); 0');
+  const t0 = Date.now(); for (let i = 0; Date.now() - t0 < 2000; i++) { await mouse('mouseMoved', p.x + Math.sin(i / 14) * 260, p.y + Math.sin(i / 31) * 120, true); await sleep(6); }
+  const gaps = await run('window.__drag = false; window.__gaps.slice(1)'); const held = await run("!!document.querySelector('.cal-held')"); const after = Object.fromEntries((await cdp('Performance.getMetrics')).metrics.map(m => [m.name, m.value])); const spent = n => (after[n] - before[n]) * 1000;
+  await run("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); 0"); await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', buttons: 0, clickCount: 1 }); await sleep(200);
+  if (!held) return { label: 'Carry a schedule', error: 'the drag did not start' };
+  return { label: 'Carry a schedule (2 s)', ready: NaN, long: Math.max(...gaps), slow: gaps.filter(g => g > 34).length, frames: gaps.length, work: spent('ScriptDuration') + spent('RecalcStyleDuration') + spent('LayoutDuration'), script: spent('ScriptDuration'), style: spent('RecalcStyleDuration'), layout: spent('LayoutDuration') };
+}
 async function idle(label, seconds = 4) {
   const m = async () => Object.fromEntries((await cdp('Performance.getMetrics')).metrics.map(x => [x.name, x.value])); const a = await m(); await sleep(seconds * 1000); const b = await m();
   return { label, busy: ((b.TaskDuration - a.TaskDuration) / seconds) * 100 };
@@ -116,6 +129,7 @@ async function idle(label, seconds = 4) {
   await stop(); const again = await launch(); await until("!!document.querySelector('.today-page')"); const today = await run('performance.now()'); await sleep(1500);
   const screen = await run('[innerWidth, innerHeight, devicePixelRatio].join()'); const gpu = await cdp('SystemInfo.getInfo').then(i => i.gpu.devices.map(d => d.deviceString || d.vendorString).join('; ')).catch(() => '');
   const rows = []; for (const s of STEPS) { try { rows.push(await step(s)); } catch (error) { rows.push({ label: s[0], error: error.message.split('\n')[0] }); } }
+  if (await run("!!document.getElementById('side-edge')")) try { rows.push(await dragging()); } catch (error) { rows.push({ label: 'Carry a schedule', error: error.message.split('\n')[0] }); }
   const still = await idle('Today, nothing happens');
   const n = (v, w = 7) => (Number.isFinite(v) ? v.toFixed(0) : '').padStart(w);
   console.log(`window ${screen}${gpu ? `, ${gpu}` : ''}\nstart ${open} and ${again} ms (page ready after ${today.toFixed(0)} ms)\n${'step'.padEnd(26)}${'ready'.padStart(7)}${'long'.padStart(7)}${'slow'.padStart(7)}${'work'.padStart(7)}${'script'.padStart(8)}${'style'.padStart(7)}${'layout'.padStart(8)}`);

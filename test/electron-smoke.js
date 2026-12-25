@@ -1150,13 +1150,28 @@ async function run() {
   await click('#account-menu [data-go="settings"]');
   await waitFor(viewCheck('settings'));
 
-  // Collapsed menu: icons only, every area still there
-  await click('#sidebar-toggle');
-  await waitFor("document.getElementById('sidebar').classList.contains('collapsed') && !!document.querySelector('.nav-collapsed')");
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('.nav-collapsed [data-go]')].map(e => e.dataset.go)"), ['home', 'learning', 'whim', 'chat', 'automation'], 'the collapsed menu still shows every area');
+  // The sidebar: closed it is its icons, which stay where they were, and the page gets the room
+  const side = () => evaluate(`(() => { const mid = e => { const r = e.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)].join(); };
+    return { open: !document.getElementById('sidebar').classList.contains('collapsed'), page: Math.round(document.getElementById('main-panel').getBoundingClientRect().left), button: mid(document.getElementById('sidebar-toggle')), icons: [...document.querySelectorAll('#sidebar .nav-item:not(.nav-sub)[data-go] > svg')].map(mid).join(' ') }; })()`);
+  const sideOpen = await side(); assert.deepEqual([sideOpen.open, sideOpen.page], [true, 236]);
+  await click('#sidebar-toggle'); await sleep(400);
+  const sideShut = await side(); assert.deepEqual(sideShut, { ...sideOpen, open: false, page: 68 }, 'the button and every icon stay in place');
   await screenshot('14-collapsed');
-  await click('#sidebar-toggle');
-  await waitFor("!document.getElementById('sidebar').classList.contains('collapsed') && !!document.querySelector('.nav-expanded')");
+  // Resting on the button shows it over the page, leaving takes it away
+  const [bx, by] = sideShut.button.split(',').map(Number);
+  await mouse('mouseMoved', 600, 400); await mouse('mouseMoved', bx, by);
+  await waitFor("document.getElementById('sidebar').classList.contains('peek')", 'a look at the closed sidebar');
+  assert.equal((await side()).page, 68, 'the page does not move for it');
+  await mouse('mouseMoved', 700, 400);
+  await waitFor("!document.getElementById('sidebar').classList.contains('peek')", 'it goes away again');
+  // Its edge: a click opens it, pulling resizes it, pulling it far in closes it, and Ctrl+B opens it as wide as it was
+  const pull = async (from, to) => { await mouse('mouseMoved', from, 400); await mouse('mousePressed', from, 400); if (to !== from) for (let i = 1; i <= 6; i++) await mouse('mouseMoved', from + (to - from) * i / 6, 400); await sleep(60); await mouse('mouseReleased', to, 400); await sleep(400); return side(); };
+  assert.deepEqual(await pull(68, 68), sideOpen, 'a click on the edge opens it');
+  assert.equal((await pull(236, 300)).page, 300, 'pulled wider');
+  assert.deepEqual([(await pull(300, 90)).open, (await side()).page], [false, 68], 'pulled in, it closes');
+  await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true }))"); await sleep(400);
+  assert.equal((await side()).page, 300, 'Ctrl+B opens it as wide as it was');
+  assert.deepEqual(await pull(300, 236), sideOpen);
 
   // Restart: session and data persist
   await stop();
