@@ -36,9 +36,11 @@ test('what the model wrote becomes whole sentences without a question', () => {
 test('a case that gives the answer away, copies the example or says nothing new is refused', () => {
   const revenue = idea('Financial statements', 'revenue'); const loss = frames('Financial statements').find(f => f.kind === 'effect'); const no = (text, frame = revenue, before = []) => cases.caseProblem(text, frame, before);
   const good = 'Ana sells 200 loaves of bread in March for 40 pesos each.'; assert.equal(no(good), '');
-  assert.match(no('Ana has a revenue of 8,000 pesos from her small bakery.'), /uses the word/); assert.match(no('Ana sells bread.'), /one or two short/); assert.match(no('A company earns money from selling goods or services today.'), /repeats the meaning/); assert.match(no('Expenses of the company are higher than its revenue.', loss), /nothing new/);
+  assert.match(no('Ana has a revenue of 8,000 pesos from her small bakery.'), /uses the word/); assert.match(no('Ana sells bread.'), /one or two short/);
+  assert.match(no('Mia uses a double-bonded catalyst in her lab to make medicine in half the time.', idea('Chemical bonding', 'double bond')), /uses the word/); assert.equal(no('Ben puts 5,000 pesos into a bakery and gets 100 of its 1,000 shares.', idea('Stakeholders', 'shareholder')), ''); assert.match(no('A company earns money from selling goods or services today.'), /repeats the meaning/); assert.match(no('Expenses of the company are higher than its revenue.', loss), /nothing new/);
   assert.match(no('Lito brings a small wooden boat home from Cebu and puts it on a shelf.'), /copies an example/); assert.match(no('This is an example of Ana and her bakery in the village.'), /talks about the text/);
-  assert.match(no('Ana sells 300 loaves of bread in March for 40 pesos each.', revenue, [good]), /same case/); assert.match(no('Ana spends more than she earns, so her company reports a net loss of 5,000 pesos.', loss), /already tells/);
+  assert.match(no('Ana sells 300 loaves of bread in March for 40 pesos each.', revenue, [good]), /same case/);
+  const land = frames('Agrarian reform').find(f => f.kind === 'effect'); assert.match(no('The government acquires a 50-acre farm for redistribution and builds a community center on the land.', land, ['Mayor Garcia acquires 50 acres of farmland for redistribution and builds a community center on the site.']), /same case/); assert.match(no('Ana spends more than she earns, so her company reports a net loss of 5,000 pesos.', loss), /already tells/);
   const does = frames('Financial statements').find(f => f.happens === 'A net loss'); assert.match(no('The bakery of Ana reports a net loss of 5,000 pesos in May.', does), /instead of showing it/);
 });
 

@@ -115,17 +115,19 @@ function tidyCase(raw) {
   return told && cap(/[.!]$/.test(told) ? told : `${told}.`);
 }
 const POINTS_AT = /\b(the|this) (excerpt|passage|slide|text|idea|example|case)\b|\bexample of\b/i;
+/* Does the text use the word, also as "double-bonded" for "bond"? "Shares" is not yet "shareholder". */
+const uses = (text, own) => words(text).flatMap(w => w.split('-')).some(w => own.some(x => w === x || x.length >= 4 && w.startsWith(x)));
 function caseProblem(text, frame, before) {
-  const n = words(text).length; const named = frame.kind === 'does' && squash(frame.happens).replace(/^(an?|the)\s+/i, '').toLowerCase();
+  const n = words(text).length; const file = meant(`${frame.fact.text} ${frame.happens}`); const fresh = t => meant(t).filter(w => !file.includes(w)); const own = fresh(text);
   if (n < 6 || n > 55) return 'It is not one or two short sentences.';
   if (POINTS_AT.test(text)) return 'It talks about the text instead of telling a case.';
   if (examplesFor(frame).some(([, example]) => part(text, example) > 0.5)) return 'It copies an example.';
-  if (frame.hidden.some(w => meant(text).includes(w))) return `It uses the word "${frame.word}".`;
+  if (uses(text, frame.hidden)) return `It uses the word "${frame.word}".`;
   if (frame.then && part(frame.then, text) >= 0.5) return 'It already tells what follows.';
-  if (named && text.toLowerCase().includes(named)) return `It says "${named}" instead of showing it.`;
+  if (frame.kind === 'does' && part(frame.happens, text) === 1) return `It says "${frame.happens}" instead of showing it.`;
   if (frame.kind === 'idea' && part(frame.happens.slice(frame.word.length), text) > 0.7) return 'It repeats the meaning instead of showing it.';
-  if (meant(text).filter(w => !meant(`${frame.fact.text} ${frame.happens}`).includes(w)).length < 3) return 'It only repeats the file and tells nothing new.';
-  return before.some(x => part(text, x) > 0.6) ? 'It is the same case again.' : '';
+  if (own.length < 3) return 'It only repeats the file and tells nothing new.';
+  return before.some(x => { const has = fresh(x); return own.filter(w => has.includes(w)).length / own.length >= 0.4; }) ? 'It is the same case again.' : '';
 }
 /* Which of these fits the case? Asked twice, the second time turned around, with "none" as the last way out. */
 function checkPrompt(text, options) {

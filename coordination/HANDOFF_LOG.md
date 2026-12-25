@@ -2343,6 +2343,21 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
   moving behind Benchmarks and still behind a test. `theme` and `drift-model` tests 12 of 12. Looked at in Black, Forest and Daylight, on Benchmarks,
   the bank, the schedule and a result. Not measured: the speed on the owner's computer.
 
+### HO-068 — Claude: application questions that stay with the file (branch `fix/ai-application-questions`, on top of HO-067)
+
+**Date:** 2026-12-26 · **Task:** PF-044 · **Status:** SUBMITTED (not reviewed) · not merged
+
+- **Why:** the check that HO-066 left open. `npm run bench:questions -- --ai qwen2.5:3b` on the owner's computer, sample files only. Understanding: about 11 of 14
+  of use. Application: about 2 of 14.
+- **What:** ADR-022. New `src/question-cases.js`; `learning-coach.js` (`coach-18`) uses it for application, alone or among other skills; `learning-ipc.js` hands over the
+  whole analysis for the wrong answers. The bench can do one skill (`--skill`, `--count`) and prints what was refused.
+- **Measured** with the same model, 4 wanted for each of 7 files, 125 s: 19 questions, none off topic, about 14 of use by our own reading. The weak ones: two on
+  chemistry with a wrong detail, two about a factory that is only planned, one case told twice. Three rules were added after that run for two of these
+  (words like "double-bonded", the same case again, a cause that is only named). They are tested, not measured again.
+- **Without AI:** "What does a net loss do?" had "decreases equity" as a wrong answer, which is true. See ADR-022. Unused ones are replaced when the bank is read.
+- **Checks (Linux container, Node 22):** `npm test` 522 of 522 before the last three rules, and all again after them. `test:rounds` 14 of 14.
+- **Known limit:** questions the AI wrote before (`coach-17`) stay in the bank until the student refuses them.
+
 ---
 
 ## 5. Review Decision Definitions
