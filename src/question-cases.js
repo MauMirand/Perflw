@@ -41,13 +41,16 @@ function apart(d, x, all) {
   if (x.meaning) { const turned = opposite(d.meaning); return part(d.meaning, x.meaning) < 0.5 || Boolean(turned) && part(turned, x.meaning) > part(d.meaning, x.meaning); }
   return !shares(x.word, d.word) && !all.some(f => shares(f.text, d.word) && shares(f.text, x.word) && !CONTRAST.test(f.text));
 }
+const PERSON = /^(an?|any|the|one)?\s*(person|people|someone|somebody|individuals?|group|workers?|farmers?|owners?)\b/i;
 function ideas(fact, { all, R, defined }) {
   return meaningsOf(fact).filter(d => !proper(R.lower(d.word)) && !ONLY_ONE.test(d.meaning)).flatMap(d => {
     const near = rows => mixed(rows.filter(x => !proper(R.lower(x.word)) && apart(d, x, all)), fact.text, x => x.word).sort((a, b) => likeness(d.word, b.word) - likeness(d.word, a.word));
     const others = [];
     for (const x of [...near(defined), ...near(R.terms.map(word => ({ word })))]) if (others.length < 3 && !others.some(o => inside(o.word, x.word) || inside(x.word, o.word))) others.push(x);
     if (others.length < 2) return []; const says = x => (x.meaning ? `${cap(x.word)}: ${x.meaning}` : cap(x.word));
-    return [{ kind: 'idea', fact, happens: says(d), word: d.word, hidden: d.own, asks: 'Which word fits this best?', right: cap(d.word), wrong: others.map(x => cap(x.word)), check: [d, ...others].map(says) }];
+    // A word too close to be a wrong answer is there when the case is read again: a case that fits it as well is of no use.
+    const close = defined.filter(x => x.word !== d.word && !others.includes(x) && (shares(x.word, d.word) || shares(x.word, d.meaning) || part(d.meaning, x.meaning) >= 0.5)).slice(0, 5 - 1 - others.length);
+    return [{ kind: 'idea', fact, happens: says(d), word: d.word, hidden: d.own, person: PERSON.test(d.meaning), asks: 'Which word fits this best?', right: cap(d.word), wrong: others.map(x => cap(x.word)), check: [d, ...others, ...close].map(says) }];
   });
 }
 
@@ -65,13 +68,13 @@ function among(first, fact, R) {
 }
 function follows(fact, { R }) {
   const { effect, doing } = R.read.get(fact.text);
-  const frame = (kind, first, then, q, asks) => {
-    const check = q && among(first, fact, R); if (!check) return []; const texts = q.payload.options.map(o => o.text); const right = texts['abcdef'.indexOf(q.payload.correct[0])];
-    return [{ kind, fact, happens: cap(first), hidden: [], then, asks, right, wrong: texts.filter(t => t !== right), check }];
-  };
-  if (effect) return effect.past || !clear(effect.cause) ? [] : frame('effect', effect.cause, effect.effect, KINDS.OF_A_SENTENCE.effect(fact, R), 'What follows from this?');
-  if (!doing || doing.past || doing.named != null || !LANG.CAUSING.has(doing.verb) || !EVENT.test(doing.who) || /,/.test(doing.who) || proper(R.lower(doing.who))) return [];
-  return frame('does', doing.who.replace(SOMETIMES, ''), doing.does, KINDS.OF_A_SENTENCE.does(fact, R), 'What does this do?');
+  const frame = (kind, first, then, right, wrong, asks) => { const check = wrong.length >= 2 && among(first, fact, R); return check ? [{ kind, fact, happens: cap(first), hidden: [], then, asks, right, wrong, check }] : []; };
+  if (effect) {
+    const q = effect.past || !clear(effect.cause) ? null : KINDS.OF_A_SENTENCE.effect(fact, R); if (!q) return []; const texts = q.payload.options.map(o => o.text); const right = texts[letters.indexOf(q.payload.correct[0])];
+    return frame('effect', effect.cause, effect.effect, right, texts.filter(t => t !== right), 'What follows from this?');
+  }
+  if (!KINDS.causes(doing) || !EVENT.test(doing.who) || /,/.test(doing.who) || proper(R.lower(doing.who))) return [];
+  return frame('does', doing.who.replace(SOMETIMES, ''), doing.does, cap(doing.does), KINDS.untrue(doing, fact, R), 'What does this do?');
 }
 
 /* sections: those of the topic; file: the whole analysis, for the wrong answers. */
@@ -85,24 +88,25 @@ function framesOf(sections, file) {
 
 // ───────── the case
 const FORMAT = { type: 'object', properties: { case: { type: 'string' } }, required: ['case'] };
-const ANSWER = { type: 'object', properties: { answer: { type: 'string', enum: ['a', 'b', 'c', 'd', 'e'] } }, required: ['answer'] };
-/* From daily life and from no school subject: a copied example is easy to find (caseProblem). */
-const EXAMPLE = {
-  idea: { of: '"Recycling: used things are made into new ones"', text: 'Lito brings 40 empty jars to a workshop. The next week they are melted into drinking glasses.' },
-  effect: { of: '"a bottle of water freezes"', text: 'Nena leaves a full bottle of water in the freezer overnight.' },
+const ANSWER = { type: 'object', properties: { reason: { type: 'string' }, answer: { type: 'string', enum: [...letters] } }, required: ['reason', 'answer'] };
+/* From daily life and from no school subject, so that a copied one is easy to find (caseProblem). Two, for a small model copies a single one. */
+const EXAMPLES = {
+  idea: [['Shortcut: a shorter way to get somewhere', 'Carlo walks through the market instead of around it and is at school ten minutes earlier.'], ['Souvenir: a thing that is kept to remember a trip', 'Lito brings a small wooden boat home from Palawan and puts it on his shelf.']],
+  effect: [['A bottle of water freezes', 'Nena leaves a full bottle in the freezer overnight.'], ['A street is closed', 'On Monday morning workers put up barriers, and no car gets through before noon.']],
 };
-function casePrompt({ topicTitle, frame, avoid, wrongBefore }) {
-  const idea = frame.kind === 'idea'; const example = EXAMPLE[idea ? 'idea' : 'effect'];
+const examplesFor = frame => EXAMPLES[frame.kind === 'idea' ? 'idea' : 'effect'];
+function casePrompt({ topicTitle, frame, wrongBefore }) {
+  const idea = frame.kind === 'idea';
   return `Write a short case for students who learn about "${topicTitle}".
 
 ${idea ? 'THE IDEA' : 'WHAT HAPPENS'}: "${frame.happens}"
 
-Tell ONE thing that happens in real life ${idea ? 'and is a clear example of this idea' : 'and in which exactly this happens'}. One or two short sentences.
-Name who or what it is about, such as a person, a shop, a village, a plant or a substance, and use a number if it helps. It must belong to "${topicTitle}".
+${!idea ? 'Tell ONE thing in real life in which exactly this happens.' : frame.person ? 'Tell about ONE person with a name who is exactly this, and what they do that makes them so.' : 'Tell ONE thing in real life that is exactly this.'} One or two short sentences.
+Show it: what somebody does, buys, pays, builds or sees, or what a named substance or living thing does. Do not tell what a report says. Every part of the ${idea ? 'idea' : 'sentence'} must be in the case, in other words. Use a name, and numbers where they make it clear.
 ${idea ? `Never use the word "${frame.word}" and do not explain it.` : `Stop there: do not tell what follows from it. Never say this: "${squash(frame.then)}".`} Ask nothing.
-${avoid.length ? `Tell something else than: ${avoid.map(x => `"${x}"`).join('; ')}\n` : ''}${wrongBefore ? `Your last case was not used: ${wrongBefore}\n` : ''}
-Reply with ONE JSON object and nothing else. For ${example.of} it would be:
-${JSON.stringify({ case: example.text })}`;
+${wrongBefore ? `Your last case was not used: ${wrongBefore} Write another one.\n` : ''}
+Reply with ONE JSON object and nothing else. Two examples about other things:
+${examplesFor(frame).map(([of, text]) => `"${of}" → ${JSON.stringify({ case: text })}`).join('\n')}`;
 }
 /* What the model wrote, as whole sentences. Small models like to ask the question too; that is left out. */
 function tidyCase(raw) {
@@ -112,12 +116,14 @@ function tidyCase(raw) {
 }
 const POINTS_AT = /\b(the|this) (excerpt|passage|slide|text|idea|example|case)\b|\bexample of\b/i;
 function caseProblem(text, frame, before) {
-  const n = words(text).length; const example = EXAMPLE[frame.kind === 'idea' ? 'idea' : 'effect'].text;
+  const n = words(text).length; const named = frame.kind === 'does' && squash(frame.happens).replace(/^(an?|the)\s+/i, '').toLowerCase();
   if (n < 6 || n > 55) return 'It is not one or two short sentences.';
   if (POINTS_AT.test(text)) return 'It talks about the text instead of telling a case.';
-  if (part(text, example) > 0.5) return 'It copies the example.';
+  if (examplesFor(frame).some(([, example]) => part(text, example) > 0.5)) return 'It copies an example.';
   if (frame.hidden.some(w => meant(text).includes(w))) return `It uses the word "${frame.word}".`;
-  if (frame.then && part(frame.then, text) > 0.6) return 'It already tells what follows.';
+  if (frame.then && part(frame.then, text) >= 0.5) return 'It already tells what follows.';
+  if (named && text.toLowerCase().includes(named)) return `It says "${named}" instead of showing it.`;
+  if (frame.kind === 'idea' && part(frame.happens.slice(frame.word.length), text) > 0.7) return 'It repeats the meaning instead of showing it.';
   if (meant(text).filter(w => !meant(`${frame.fact.text} ${frame.happens}`).includes(w)).length < 3) return 'It only repeats the file and tells nothing new.';
   return before.some(x => part(text, x) > 0.6) ? 'It is the same case again.' : '';
 }
@@ -130,12 +136,13 @@ CASE: ${text}
 ${options.map((o, i) => `(${letters[i]}) ${o}`).join('\n')}
 (${letters[options.length]}) ${NONE}
 
-Reply with ONE JSON object only: {"answer":"<the letter of the one line that fits>"}`;
+If the case has only a little to do with a line, that line does not fit.
+Reply with ONE JSON object only: {"reason":"<at most 12 words>","answer":"<the letter of the one line that fits>"}`;
 }
 async function fits(check, text, frame) {
   const order = mixed(frame.check, text); let calls = 0;
   for (const options of [order, [...order].reverse()]) {
-    const got = await check(checkPrompt(text, options), { temperature: 0, maxTokens: 24, format: ANSWER, think: false }); calls += 1;
+    const got = await check(checkPrompt(text, options), { temperature: 0, maxTokens: 120, format: ANSWER, think: false }); calls += 1;
     if (!got || String(got.answer || '').trim().toLowerCase() !== letters[options.indexOf(frame.check[0])]) return { ok: false, calls };
   }
   return { ok: true, calls };
@@ -151,7 +158,7 @@ async function writeCases(ask, check, { topicTitle, frames, count, before = [] }
   for (const frame of [...inTurn, ...inTurn]) {
     let wrongBefore = '';
     for (let turn = 0; turn < 2 && questions.length < count && tries > 0; turn += 1) {
-      tries -= 1; calls += 1; const got = await ask(casePrompt({ topicTitle, frame, avoid: told.slice(-3), wrongBefore }), { temperature: turn ? 0.8 : 0.6, maxTokens: 160, format: FORMAT, think: false });
+      tries -= 1; calls += 1; const got = await ask(casePrompt({ topicTitle, frame, wrongBefore }), { temperature: turn ? 0.8 : 0.6, maxTokens: 160, format: FORMAT, think: false });
       const text = tidyCase(got && got.case); let reason = text ? caseProblem(text, frame, told) : 'The model did not return a case.';
       if (!reason) { const seen = await fits(check, text, frame); calls += seen.calls; if (!seen.ok) reason = `Read again, the case does not show it${frame.kind === 'idea' ? ' clearly' : ''}.`; }
       if (reason) { rejected.push({ reason, text }); wrongBefore = reason; continue; }

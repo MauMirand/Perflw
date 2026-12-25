@@ -122,3 +122,10 @@ test('half a sentence and a heading are no questions; a heading in capitals is c
 test('for every test file: a question made today is never called broken', () => {
   for (const [file, title] of samples) for (const q of make(file, title)) assert.ok(!maker.isBroken(q), q.source.map(s => s.quote).join(' | '));
 });
+
+test('what something brings about: its wrong answers are the other way and no change, never another true effect', () => {
+  const [money] = samples.find(([, title]) => title === 'Financial statements'); const made = make(money, 'Financial statements'); const loss = made.find(q => q.prompt === 'What does a net loss do?');
+  assert.equal(kind(loss), 'brings'); assert.equal(answer(loss), 'Lowers retained earnings'); assert.deepEqual(loss.payload.options.map(o => o.text).sort(), ['Does not change retained earnings', 'Lowers retained earnings', 'Raises retained earnings']);
+  const before = { ...loss, id: loss.id.replace('-brings2-', '-does2-') }; assert.ok(maker.isOld(before), 'the kind it replaces makes room'); assert.ok(!made.some(maker.isOld), 'nothing that is made today does');
+  for (const [file, title] of samples) assert.ok(!make(file, title).some(maker.isOld), title);
+});
