@@ -200,8 +200,11 @@ function workspaceSchemaV1(db) {
 /* Migration 3 (ADR-013): when work on a task began. It makes the "Doing" column of a project's board. */
 function taskStartedV3(db) { db.exec('ALTER TABLE tasks ADD COLUMN started_at TEXT'); }
 
+/* Migration 4 (ADR-014): the schedules of one repeating schedule share a series_id. Each of them is an ordinary row. */
+function eventSeriesV4(db) { db.exec('ALTER TABLE events ADD COLUMN series_id TEXT'); }
+
 const WORKSPACE_MIGRATIONS = Object.freeze([{ version: 1, up: workspaceSchemaV1 },
-  { version: 2, up: require('./learning-schema').learningSchemaV2 }, { version: 3, up: taskStartedV3 }]);
+  { version: 2, up: require('./learning-schema').learningSchemaV2 }, { version: 3, up: taskStartedV3 }, { version: 4, up: eventSeriesV4 }]);
 
 function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -592,7 +595,8 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
     return value;
   }
   function eventTheme(value = 'light-blue') {
-    if (!['light-blue','gold','maroon-red'].includes(value)) fail('Choose a valid schedule theme.');
+    // 'tone-1' to 'tone-8' is a color a person picked for this schedule (the tones of src/tones.js).
+    if (!['light-blue','gold','maroon-red'].includes(value) && !/^tone-[1-8]$/.test(value)) fail('Choose a valid schedule theme.');
     return value;
   }
   function scheduleType(value = 'Event') {
@@ -675,6 +679,47 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
   function deleteEvent(userId,eventId) {
     const result=db.prepare('DELETE FROM events WHERE id=? AND user_id=?').run(eventId,userId);
     if (!result.changes) fail('Event not found.');
+  }
+  /* One step on the calendar: every schedule it adds, changes and removes, all of them or none (ADR-014).
+     put     rows with an id. An id that exists is changed in the fields that are given; a new one is added.
+     remove  ids; one that is already gone is no error.
+     A step back can bring a schedule back after its project or task was deleted: `restore` then drops the link. The link to a
+     learning journey goes with the schedule (ON DELETE CASCADE), so it is kept here until the app closes and put back with it. */
+  const EVENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const MAX_EVENT_STEP = 400;
+  const studyLinks = new Map();
+  function saveEvents(userId, { put = [], remove = [], restore = false } = {}) {
+    if (!Array.isArray(put) || !Array.isArray(remove) || put.length + remove.length > MAX_EVENT_STEP) fail(`Change up to ${MAX_EVENT_STEP} schedules at a time.`);
+    const find = db.prepare('SELECT * FROM events WHERE id=?');
+    const there = (table, value) => (value != null && !db.prepare(`SELECT id FROM ${table} WHERE id=? AND user_id=?`).get(value, userId) ? null : value ?? null);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const eventId of remove) {
+        const link = db.prepare('SELECT * FROM learning_schedule WHERE event_id=? AND user_id=?').get(String(eventId), userId);
+        if (link) studyLinks.set(link.event_id, { ...link });
+        db.prepare('DELETE FROM events WHERE id=? AND user_id=?').run(String(eventId), userId);
+      }
+      for (const item of put) {
+        if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !EVENT_ID.test(item.id)) fail('Those schedule details are not valid.');
+        const old = find.get(item.id);
+        if (old && old.user_id !== userId) fail('Event not found.');
+        const given = Object.fromEntries(Object.entries(item).filter(([, value]) => value !== undefined));
+        const row = { project_id: null, task_id: null, theme: 'light-blue', event_type: 'Event', location: '', notes: '', image_name: null, series_id: null, ends_at: null, ...old, ...given };
+        if (restore) { row.project_id = there('projects', row.project_id); row.task_id = there('tasks', row.task_id); }
+        const start = date(row.starts_at, 'start date'); const end = date(row.ends_at, 'end date', true);
+        if (end && end <= start) fail('Event end must be after its start.');
+        if (row.series_id !== null && (typeof row.series_id !== 'string' || !EVENT_ID.test(row.series_id))) fail('Those schedule details are not valid.');
+        const project = projectForTask(userId, row.project_id, row.task_id);
+        const values = [project, text(row.title, 'Schedule name'), start, end, ownedTask(userId, row.task_id, project), eventTheme(row.theme), scheduleType(row.event_type),
+          optionalText(row.location, 'Location', 180), optionalText(row.notes, 'Schedule notes'), row.image_name, row.series_id];
+        const columns = ['project_id','title','starts_at','ends_at','task_id','theme','event_type','location','notes','image_name','series_id'];
+        if (old) db.prepare(`UPDATE events SET ${columns.map(c => `${c}=?`).join(',')} WHERE id=? AND user_id=?`).run(...values, item.id, userId);
+        else insert('events', ['id','user_id',...columns], [item.id, userId, ...values]);
+        const link = !old && restore ? studyLinks.get(item.id) : null;
+        if (link && link.user_id === userId && there('learning_journeys', link.journey_id)) insert('learning_schedule', Object.keys(link), Object.values(link));
+      }
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
   }
   function createMilestone(userId, title, dueAt, projectId = null) {
     const milestoneId = id();
@@ -936,7 +981,7 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
     const result = db.prepare('DELETE FROM chat_sessions WHERE id=? AND user_id=?').run(chatId,userId);
     if (!result.changes) fail('Conversation not found.');
   }
-  return { setChatCategory,createProject,updateProject,archiveProject,deleteProject,getProjectPage,saveProjectPage,adoptLegacyProjects,deleteMilestone,createGoal,createTask,updateTask,deleteTask,createEvent,updateEvent,deleteEvent,createMilestone,createFocusEntry,createManualFocusEntry,editFocusEntry,activeTimer,startTimer,pauseTimer,resumeTimer,stopTimer,stopTimerAt,switchTimer,
+  return { setChatCategory,createProject,updateProject,archiveProject,deleteProject,getProjectPage,saveProjectPage,adoptLegacyProjects,deleteMilestone,createGoal,createTask,updateTask,deleteTask,createEvent,updateEvent,deleteEvent,saveEvents,createMilestone,createFocusEntry,createManualFocusEntry,editFocusEntry,activeTimer,startTimer,pauseTimer,resumeTimer,stopTimer,stopTimerAt,switchTimer,
     listProjects,listProjectData,listProjectTaskCandidates,listTasks,listEvents,listFocus,listMilestones,
     setCompleted,setTaskStage,listChats,createChat,renameChat,archiveChat,deleteChat,
     listPlannerItems,createPlannerItem,updatePlannerItem,deletePlannerItem,

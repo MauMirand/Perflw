@@ -1,15 +1,15 @@
 'use strict';
 /* Time blocks on the Today page: schedules (the `events` table) drawn at their real length. A day is one line of hours, a week is
    seven of them, and time always runs across (a .tg-col with data-from and data-to, in hours).
-   Click an empty time for a 1-hour block, drag for any length (15-minute snap), right-click empty time to set a
-   schedule there, click or right-click a block to edit it. Each opens the schedule panel at the cursor.
-   Storage goes through window.workspaceData (createEvent / updateEvent / deleteEvent), scoped to the signed-in account. */
+   This file holds the schedules, draws them and has the panel that names and edits one. Dragging is in calendar-drag.js, the
+   changes with their undo, the menu and the keys are in calendar-edit.js, the rules in calendar-model.js. */
 (function () {
   const api = window.workspaceData;
   const account = window.account;
+  const M = window.PerflwCalendarModel;
   if (!api) return;
-  const SNAP = 15;           // minutes
-  const DAY_MIN = 24 * 60;
+  const DAY_MIN = M.DAY_MIN;
+  const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   let H = null;
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -26,6 +26,7 @@
     list: SVG('<path d="M7 5.5h10M7 10h10M7 14.5h10"/><circle cx="3.6" cy="5.5" r=".6" fill="currentColor"/><circle cx="3.6" cy="10" r=".6" fill="currentColor"/><circle cx="3.6" cy="14.5" r=".6" fill="currentColor"/>'),
     image: SVG('<rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="7.5" cy="8.5" r="1.3"/><path d="m4 15 4-4 3 3 2-2 3 3"/>'),
     reset: SVG('<path d="M4 10a6 6 0 1 0 1.8-4.3"/><path d="M4 3.5v3h3"/>'),
+    repeat: SVG('<path d="M4 9V8a2.5 2.5 0 0 1 2.5-2.5H16M13.5 3 16 5.5 13.5 8M16 11v1a2.5 2.5 0 0 1-2.5 2.5H4M6.5 17 4 14.5 6.5 12"/>'),
     trash: SVG('<path d="M4 6h12M8 6V4.5h4V6M6 6l.7 9.5h6.6L14 6"/>'),
     x: SVG('<path d="M5 5l10 10M15 5 5 15"/>')
   };
@@ -40,14 +41,22 @@
     } catch (error) { D.events = []; if (H) H.toast(error.message || 'Schedules could not be loaded.', { error: true }); }
   }
   function reset() { D.events = []; D.tasks = []; T.timer = null; closePanel(); closeTimer(); }
-  const startOf = e => new Date(e.starts_at);
-  const dayOf = e => iso(startOf(e));
-  function spanOf(e) {
-    const s = startOf(e);
-    const start = s.getHours() * 60 + s.getMinutes();
-    let end = e.ends_at ? start + Math.round((Date.parse(e.ends_at) - s.getTime()) / 60000) : start + 30;
-    end = clamp(end, start + 15, DAY_MIN);
-    return { start, end };
+  const spanOf = M.spanOf;
+  const dayOf = e => spanOf(e).day;
+  /* A change that calendar-edit.js is storing, shown at once: rows with the fields that change (or whole new ones) and ids that go. */
+  function patch({ put = [], remove = [] }) {
+    const rows = new Map(D.events.map(e => [e.id, e]));
+    for (const id of remove) rows.delete(id);
+    for (const row of put) rows.set(row.id, { ...rows.get(row.id), ...row });
+    D.events = [...rows.values()].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  }
+  /* Schedules are also made on other pages (a project's plan, a study session). Opening Today asks for them again and paints only
+     when something is different. */
+  async function sync() {
+    const mark = () => D.events.map(e => `${e.id}${e.starts_at}${e.ends_at}${e.title}${e.project_id}${e.theme}`).join('|');
+    const was = mark(); const shown = D.events; const rows = await Promise.all([api.events(), api.tasks()]).catch(() => null);
+    if (!rows || D.events !== shown) return; // changed here in the meantime: this page is ahead of the answer
+    D.tasks = rows[1]; D.events = rows[0]; if (mark() !== was && !(window.PerflwCalendarDrag && window.PerflwCalendarDrag.active())) H.repaint();
   }
   /* The running timer shows up as a live block that grows with the clock (one piece per day it spans). */
   const T = { timer: null, ticks: 0 };
@@ -99,8 +108,8 @@
       const when = e.live ? `${H.fmtTime(hhmm(start))} – now` : `${H.fmtTime(hhmm(start))} – ${H.fmtTime(hhmm(end % DAY_MIN))}`;
       return `<div class="tblock${isNow(day, start, end) ? ' running' : ''}${e.project_id ? ' linked' : ''}${e.live ? ' timer-live' : ''}${short ? ' short' : ''}${focus === e.id ? ' focus' : ''}" role="button" tabindex="0"
         data-sb-block="${esc(e.id)}" data-tone="${H.tone ? H.tone(e) : 2}" data-start="${start}" data-end="${end}" data-lane="${lane}" data-lanes="${lanes}"
-        title="${esc(`${e.title}, ${when}${e.location ? `, ${e.location}` : ''}`)}" aria-label="${esc(`${e.title}, ${when}. ${e.live ? 'Running timer. Click to open.' : 'Click to edit.'}`)}">
-        ${isNow(day, start, end) ? `<span class="tb-gone" data-gone="${(nowMin() - start) / (end - start) * 100}" aria-hidden="true"></span>` : ''}<strong>${esc(e.title)}</strong><small>${esc(e.location || when)}</small>
+        title="${esc(`${e.title}, ${when}${e.location ? `, ${e.location}` : ''}`)}" aria-label="${esc(`${e.title}, ${when}. ${e.live ? 'Running timer. Click to open.' : 'Enter edits it, the arrow keys move it.'}`)}">
+        ${e.live ? '' : '<i class="tb-edge" data-edge="start"></i><i class="tb-edge" data-edge="end"></i>'}${isNow(day, start, end) ? `<span class="tb-gone" data-gone="${(nowMin() - start) / (end - start) * 100}" aria-hidden="true"></span>` : ''}<strong>${esc(e.title)}</strong><small>${esc(e.location || when)}</small>
       </div>`;
     }).join('');
   }
@@ -124,12 +133,8 @@
     if (P.ghost && P.open) showGhost(P.ghost.day, P.ghost.start, P.ghost.end);
   }
 
-  // ───────────────────────── creating by click / drag on the line
-  const P = { drag: null, open: null, ghost: null, dirty: false, imageName: null, image: null };
-  function minuteAt(hours, day, event) {
-    const col = colAt(hours, day); const { from, to } = hoursOf(col); const r = col.getBoundingClientRect();
-    return clamp(from + (event.clientX - r.left) / r.width * (to - from), from, to - 1);
-  }
+  // ───────────────────────── the place of a new schedule while its panel is open
+  const P = { open: null, ghost: null, dirty: false, imageName: null, image: null, repeat: null, length: 60 };
   function colAt(hours, day) { return $(`.tg-col[data-sb-day="${CSS.escape(day)}"]`, hours); }
   function showGhost(day, start, end) {
     clearGhost(false);
@@ -141,8 +146,6 @@
     col.append(el); place(el);
   }
   function clearGhost(forget = true) { $$('.tblock.ghost').forEach(el => el.remove()); if (forget) P.ghost = null; }
-  const snapDown = m => Math.floor(m / SNAP) * SNAP;
-  const snapUp = m => Math.ceil(m / SNAP) * SNAP;
 
   function onPointerDown(event) {
     if (TP.open && !event.target.closest('#tm-pop, .focus-btn, .tblock.timer-live')) closeTimer();
@@ -151,37 +154,12 @@
       if (P.dirty) { nudge(); if (event.target.closest('.tg-hours')) event.preventDefault(); return; }
       closePanel();
     }
-    if (event.button !== 0) return;
-    const slot = event.target.closest('.tg-hours .slot');
-    if (!slot || event.target.closest('.event-chip, .tblock')) return;
-    const hours = slot.closest('.tg-hours');
-    const at = minuteAt(hours, slot.dataset.day, event);
-    P.drag = { hours, day: slot.dataset.day, anchor: at, now: at, x: event.clientX, y: event.clientY, moved: false };
-    event.preventDefault();
   }
-  function dragRange(d = P.drag) { return { start: snapDown(Math.min(d.anchor, d.now)), end: Math.max(snapUp(Math.max(d.anchor, d.now)), snapDown(Math.min(d.anchor, d.now)) + SNAP) }; }
-  function onPointerMove(event) {
-    const d = P.drag; if (!d) return;
-    if (!d.moved && Math.hypot(event.clientX - d.x, event.clientY - d.y) < 5) return;
-    d.moved = true;
-    d.now = minuteAt(d.hours, d.day, event);
-    const { start, end } = dragRange();
-    P.ghost = { day: d.day, start, end }; showGhost(d.day, start, end);
-  }
-  function onPointerUp(event) {
-    const d = P.drag; if (!d) return;
-    P.drag = null;
-    let range;
-    if (d.moved) range = dragRange(d);
-    else { const start = snapDown(d.anchor); range = { start, end: Math.min(DAY_MIN, start + 60) }; }
-    openNew({ day: d.day, ...range }, event.clientX, event.clientY);
-  }
+  const minuteAt = event => { const at = window.PerflwCalendarDrag.spot(event.clientX, event.clientY); return at && at.minute != null ? at.minute : 9 * 60; };
   function onContextMenu(event) {
     if (!event.target.closest('.time-body')) return;
     if (P.open && P.dirty) { event.preventDefault(); return; }
     if (TP.open) closeTimer();
-    const block = event.target.closest('.tblock[data-sb-block]');
-    if (block) { event.preventDefault(); openEdit(block.dataset.sbBlock, event.clientX, event.clientY); return; }
     const chip = event.target.closest('.event-chip[data-action="chip"]');
     const slot = event.target.closest('.tg-hours .slot');
     if (chip && H.planById) {
@@ -195,7 +173,7 @@
     }
     if (slot) {
       event.preventDefault();
-      const start = snapDown(minuteAt(slot.closest('.tg-hours'), slot.dataset.day, event));
+      const start = Math.floor(minuteAt(event) / M.SNAP) * M.SNAP;
       openNew({ day: slot.dataset.day, start, end: Math.min(DAY_MIN, start + 60) }, event.clientX, event.clientY);
       return;
     }
@@ -206,8 +184,10 @@
     }
   }
   function onClick(event) {
-    const block = event.target.closest('.time-body .tblock[data-sb-block]');
-    if (block && !(P.open && P.dirty)) { event.preventDefault(); openEdit(block.dataset.sbBlock, event.clientX, event.clientY); }
+    const add = event.target.closest('.time-body .cell-add');
+    if (add) { const start = freeHour(add.dataset.day); openNew({ day: add.dataset.day, start, end: start + 60 }, event.clientX || add.getBoundingClientRect().left, event.clientY || add.getBoundingClientRect().bottom); return; }
+    const block = event.target.closest('.time-body :is([data-sb-block], [data-ev])');
+    if (block && !(P.open && P.dirty)) { event.preventDefault(); const r = block.getBoundingClientRect(); openEdit(block.dataset.sbBlock || block.dataset.ev, event.clientX || r.right, event.clientY || r.top); }
   }
   function onKey(event) {
     if (TP.open && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeTimer(true); return; }
@@ -232,43 +212,64 @@
   }
   function openNew(range, x, y) {
     P.ghost = { day: range.day, start: range.start, end: range.end };
-    openPanel({ id: null, title: range.title || '', day: range.day, start: range.start, end: range.end, projectId: '', taskId: '', eventType: 'Event', location: '', notes: '', imageName: null, image: null }, x, y);
+    openPanel({ id: null, seriesId: null, title: range.title || '', day: range.day, start: range.start, end: range.end, projectId: '', taskId: '', eventType: 'Event', location: '', notes: '', imageName: null, image: null }, x, y);
+  }
+  /* The first free hour of a day, from the next full hour today and from 9 AM on another day. */
+  function freeHour(day) {
+    const first = day === iso(new Date()) ? Math.ceil(nowMin() / 60) * 60 : 9 * 60;
+    for (let start = first; start <= DAY_MIN - 60; start += 30) if (!M.overlapping(savedOn(day), { day, start, end: start + 60 }).length) return start;
+    return Math.min(first, DAY_MIN - 60);
   }
   function openEdit(id, x, y) {
     if (id === LIVE) { openTimer(x, y); return; }
     const e = D.events.find(ev => ev.id === id); if (!e) return;
     clearGhost();
     const { start, end } = spanOf(e);
-    openPanel({ id, title: e.title, day: dayOf(e), start, end, projectId: e.project_id || '', taskId: e.task_id || '', eventType: e.event_type || 'Event', location: e.location || '', notes: e.notes || '', imageName: e.image_name || null, image: e.image || null }, x, y);
+    openPanel({ id, seriesId: e.series_id || null, title: e.title, day: dayOf(e), start, end, projectId: e.project_id || '', taskId: e.task_id || '', eventType: e.event_type || 'Event', location: e.location || '', notes: e.notes || '', imageName: e.image_name || null, image: e.image || null }, x, y);
   }
   function optionsHtml(list, current, none) {
     return `<option value="">${none}</option>${list.map(o => `<option value="${esc(o.id)}"${o.id === current ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}`;
   }
+  const inWords = m => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} m` : ''}`);
+  /* Name, when, how often, what it belongs to. Notes and the type stay folded until they are asked for. */
   function panelHtml(s) {
     const projects = (H.projects ? H.projects() : []).map(p => ({ id: p.id, label: p.name }));
     const tasks = D.tasks.filter(t => !t.completed_at || t.id === s.taskId).map(t => ({ id: t.id, label: t.title }));
+    const later = s.seriesId ? M.reach(D.events, D.events.find(e => e.id === s.id), 'later').length : 0; const folded = !s.notes;
+    const repeat = s.seriesId
+      ? `<label class="sb-pick set">${IC.repeat}<select name="scope" aria-label="What to change">${[['one', 'Change only this one'], ['later', `Change this and later ones (${later})`], ['all', 'Change all of them']].map(([v, label]) => `<option value="${v}">${label}</option>`).join('')}</select></label>`
+      : `<label class="sb-pick" title="Repeat">${IC.repeat}<select name="repeat" aria-label="Repeat">${M.RULES.map(rule => `<option value="${rule.id}">${rule.label}</option>`).join('')}</select></label>
+          <div class="sb-repeat" hidden><div class="sb-days" role="group" aria-label="Days of the week"></div><label class="sb-until">until <input class="sb-field" type="date" name="until" aria-label="Repeat until"></label></div>`;
     return `<header class="sb-cover">
         <strong class="sb-heading" id="sb-heading">${s.id ? 'Edit schedule' : 'New schedule'}</strong>
         <div class="sb-cover-tools">
-          <button class="sb-tool" type="button" data-sb="image" title="Change background image" aria-label="Change background image">${IC.image}</button>
-          <button class="sb-tool" type="button" data-sb="image-reset" title="Use the default image" aria-label="Use the default image"${s.imageName ? '' : ' hidden'}>${IC.reset}</button>
+          <button class="sb-tool" type="button" data-sb="image" title="Add a background image" aria-label="Add a background image">${IC.image}</button>
+          <button class="sb-tool" type="button" data-sb="image-reset" title="Remove the image" aria-label="Remove the image"${s.imageName ? '' : ' hidden'}>${IC.reset}</button>
           <button class="sb-tool" type="button" data-sb="close" title="Close" aria-label="Close">${IC.x}</button>
         </div>
       </header>
       <div class="sb-body">
         <input class="sb-field sb-name" name="title" maxlength="180" placeholder="Name of the schedule" aria-label="Name of the schedule" autocomplete="off" value="${esc(s.title)}">
-        <div class="sb-row">
+        <div class="sb-row sb-when">
+          <input class="sb-field sb-date" type="date" name="day" value="${esc(s.day)}" aria-label="Date" required>
+          <input class="sb-field sb-time" type="time" name="start" step="300" value="${hhmm(s.start)}" aria-label="Start time" required>
+          <span class="sb-arrow" aria-hidden="true">–</span>
+          <input class="sb-field sb-time" type="time" name="end" step="300" value="${hhmm(s.end % DAY_MIN)}" aria-label="End time" required>
+          <span class="sb-len"></span>
+        </div>
+        ${repeat}
+        <div class="sb-row sb-links">
           <label class="sb-pick${s.projectId ? ' set' : ''}" title="Project">${IC.folder}<select name="projectId" aria-label="Project">${optionsHtml(projects, s.projectId, 'No project')}</select></label>
           <label class="sb-pick${s.taskId ? ' set' : ''}" title="Linked task">${IC.list}<select name="taskId" aria-label="Linked task">${optionsHtml(tasks, s.taskId, 'No task')}</select></label>
-          <input class="sb-field sb-date" type="date" name="day" value="${esc(s.day)}" aria-label="Date" required>
-          <input class="sb-field sb-loc" name="location" maxlength="180" placeholder="Add a location" aria-label="Location" autocomplete="off" value="${esc(s.location)}">
         </div>
-        <textarea class="sb-field sb-notes" name="notes" maxlength="2000" rows="3" placeholder="Add useful details" aria-label="Details">${esc(s.notes)}</textarea>
-        <select class="sb-field sb-type" name="eventType" aria-label="Schedule type">${['Event', 'Task schedule'].map(t => `<option${t === s.eventType ? ' selected' : ''}>${t}</option>`).join('')}</select>
+        <input class="sb-field sb-loc" name="location" maxlength="180" placeholder="Add a location" aria-label="Location" autocomplete="off" value="${esc(s.location)}">
+        <div class="sb-more"${folded ? ' hidden' : ''}>
+          <textarea class="sb-field sb-notes" name="notes" maxlength="2000" rows="3" placeholder="Add useful details" aria-label="Details">${esc(s.notes)}</textarea>
+          <select class="sb-field sb-type" name="eventType" aria-label="Schedule type">${['Event', 'Task schedule'].map(t => `<option${t === s.eventType ? ' selected' : ''}>${t}</option>`).join('')}</select>
+        </div>
+        <p class="sb-hint" role="status" hidden></p>
         <div class="sb-foot">
-          <input class="sb-field sb-time" type="time" name="start" step="300" value="${hhmm(s.start)}" aria-label="Start time" required>
-          <span class="sb-arrow" aria-hidden="true">→</span>
-          <input class="sb-field sb-time" type="time" name="end" step="300" value="${hhmm(s.end % DAY_MIN)}" aria-label="End time" required>
+          ${folded ? '<button class="sb-link" type="button" data-sb="more" aria-expanded="false">Add details</button>' : ''}
           <span class="sb-gap"></span>
           ${s.id ? `<button class="sb-del" type="button" data-sb="delete" title="Delete schedule" aria-label="Delete schedule">${IC.trash}</button>` : ''}
           <button class="sb-cancel" type="button" data-sb="close">Cancel</button>
@@ -276,6 +277,22 @@
         </div>
         <p class="sb-error" role="alert" hidden></p>
       </div>`;
+  }
+  /* What follows from the fields: how long it is, the days it repeats on and what it would overlap. */
+  function paintPanel() {
+    const el = $('#sb-pop'); if (!el || !P.open) return; const v = readForm(); const good = M.isDay(v.day) && v.end > v.start;
+    $('.sb-len', el).textContent = good ? inWords(v.end - v.start) : '';
+    const box = $('.sb-repeat', el); let times = 1;
+    if (box) {
+      const rule = v.repeat.every; const week = rule === 'week' || rule === 'weeks2'; box.hidden = !rule; $('[name="repeat"]', el).closest('.sb-pick').classList.toggle('set', !!rule);
+      const own = M.isDay(v.day) ? M.weekdayOf(v.day) : -1; const from = H.weekStart ? H.weekStart() : 0;
+      $('.sb-days', box).hidden = !week;
+      $('.sb-days', box).innerHTML = week ? Array.from({ length: 7 }, (_, i) => (i + from) % 7).map(d => { const on = d === own || P.repeat.days.has(d); return `<button type="button" class="sb-day${on ? ' on' : ''}" data-sb-wd="${d}" aria-pressed="${on}"${d === own ? ' disabled' : ''} aria-label="${WEEKDAYS[d]}" title="${WEEKDAYS[d]}">${WEEKDAYS[d].slice(0, 2)}</button>`; }).join('') : '';
+      if (rule && !P.repeat.until && M.isDay(v.day)) { $('[name="until"]', box).value = M.untilFor(rule, v.day); v.repeat.until = $('[name="until"]', box).value; }
+      if (rule && good) times = M.repeatDays(v.day, v.repeat).length;
+    }
+    const over = good && window.PerflwCalendarEdit ? window.PerflwCalendarEdit.clash(v, P.open.id ? [P.open.id] : []) : ''; const hint = $('.sb-hint', el);
+    hint.textContent = [times > 1 ? `${times} schedules${times === M.MAX_REPEATS ? ', the most at once' : ''}.` : '', over ? `${over}.` : ''].filter(Boolean).join(' '); hint.hidden = !hint.textContent;
   }
   function paintCover() {
     const cover = $('#sb-pop .sb-cover'); if (!cover) return;
@@ -285,21 +302,23 @@
   }
   function openPanel(state, x, y) {
     const el = popEl();
-    P.open = state; P.dirty = false; P.imageName = state.imageName; P.image = state.image;
+    P.open = state; P.dirty = false; P.imageName = state.imageName; P.image = state.image; P.length = state.end - state.start; P.repeat = { days: new Set(), until: false };
     el.setAttribute('aria-labelledby', 'sb-heading');
     el.innerHTML = panelHtml(state);
     el.hidden = false;
-    paintCover();
+    paintCover(); paintPanel();
     if (P.ghost) showGhost(P.ghost.day, P.ghost.start, P.ghost.end);
     // Next to the cursor, kept inside the window.
     const w = el.offsetWidth, h = el.offsetHeight, gap = 14;
     let left = x + gap; if (left + w > window.innerWidth - 10) left = x - w - gap;
     left = clamp(left, 10, window.innerWidth - w - 10);
-    const top = clamp(y - 40, 10, window.innerHeight - h - 10);
+    const top = Math.max(10, Math.min(y - 40, window.innerHeight - h - 10));
     el.style.left = `${left}px`; el.style.top = `${top}px`;
     el.classList.remove('sb-in'); void el.offsetWidth; el.classList.add('sb-in');
     const name = $('[name="title"]', el); name.focus(); if (state.title) name.select();
   }
+  /* The panel got taller: it moves up instead of leaving the window. */
+  function keepInWindow() { const el = $('#sb-pop'); el.style.top = `${Math.max(10, Math.min(parseFloat(el.style.top), window.innerHeight - el.offsetHeight - 10))}px`; }
   function closePanel(refocus = false) {
     const el = $('#sb-pop');
     const wasOpen = !!P.open;
@@ -316,7 +335,8 @@
     const day = String(f.get('day') || '');
     const start = toMin(f.get('start')); let end = toMin(f.get('end'));
     if (end === 0 && start > 0) end = DAY_MIN; // ending at midnight
-    return { title, day, start, end, projectId: String(f.get('projectId') || '') || null, taskId: String(f.get('taskId') || '') || null,
+    const repeat = { every: String(f.get('repeat') || ''), days: M.isDay(day) ? [...new Set([M.weekdayOf(day), ...P.repeat.days])] : [], until: String(f.get('until') || '') };
+    return { title, day, start, end, repeat, scope: String(f.get('scope') || 'one'), projectId: String(f.get('projectId') || '') || null, taskId: String(f.get('taskId') || '') || null,
       eventType: String(f.get('eventType') || 'Event'), location: String(f.get('location') || '').trim(), notes: String(f.get('notes') || '').trim() };
   }
   async function submit(event) {
@@ -327,29 +347,40 @@
     if (!v.title) { showError('Give the schedule a name.'); $('#sb-pop [name="title"]').focus(); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v.day)) { showError('Choose a date.'); $('#sb-pop [name="day"]').focus(); return; }
     if (v.end <= v.start) { showError('The end time must be after the start time.'); $('#sb-pop [name="end"]').focus(); return; }
-    const startsAt = stampOf(v.day, v.start); const endsAt = stampOf(v.day, v.end);
-    const save = $('#sb-pop .sb-save'); save.disabled = true;
-    try {
-      if (state.id) await H.api(() => api.updateEvent(state.id, { title: v.title, startsAt, endsAt, projectId: v.projectId, taskId: v.taskId, eventType: v.eventType, location: v.location, notes: v.notes, imageName: P.imageName }));
-      else await H.api(() => api.createEvent(v.title, startsAt, endsAt, v.projectId, v.taskId, 'light-blue', v.eventType, v.location, v.notes, P.imageName));
-      closePanel();
-      await load();
-      await H.changed(v.day);
-      H.toast(state.id ? 'Schedule updated.' : 'Schedule saved.');
-    } catch (error) { if (save.isConnected) save.disabled = false; showError(error.message || 'The schedule could not be saved.'); }
+    if (v.repeat.every && (!M.isDay(v.repeat.until) || v.repeat.until <= v.day)) { showError('Choose a later day for the end of the repeats.'); $('#sb-pop [name="until"]').focus(); return; }
+    const change = changeOf(state, v); const count = change.put.length;
+    closePanel();
+    const say = state.id ? (count > 1 ? `${count} schedules updated.` : 'Schedule updated.') : count > 1 ? `${v.title} added ${count} times.` : 'Schedule saved.';
+    try { await window.PerflwCalendarEdit.save(change, { say, still: change.put[0].id }); if (!H.shows(v.day)) H.openDay(v.day); }
+    catch { /* the message says why; what was typed is in the panel again */ openPanel({ ...state, ...v, imageName: change.put[0].image_name, image: change.put[0].image }, window.innerWidth / 2 - 220, 140); P.dirty = true; }
+  }
+  /* The rows that a saved panel changes: one, the repeats of a new rule, or the part of a series that was chosen. */
+  function changeOf(state, v) {
+    const task = v.taskId ? D.tasks.find(t => t.id === v.taskId) : null;
+    const same = { title: v.title, project_id: v.projectId || (task && task.project_id) || null, task_id: v.taskId, event_type: v.eventType, location: v.location, notes: v.notes, image_name: P.imageName, image: P.image };
+    const times = day => ({ starts_at: stampOf(day, v.start), ends_at: stampOf(day, v.end) });
+    const old = state.id ? D.events.find(e => e.id === state.id) : null;
+    if (old && old.series_id) {
+      const was = spanOf(old); const place = { day: v.day, start: v.start, end: v.end }; const moved = was.day !== v.day || was.start !== v.start || was.end !== v.end;
+      return { put: M.reach(D.events, old, v.scope).map(row => ({ id: row.id, ...same, ...(moved ? M.follow(row, was, place) : {}) })) };
+    }
+    const own = old ? M.timesFor(old, v) : times(v.day); const days = v.repeat.every ? M.repeatDays(v.day, v.repeat).slice(1) : []; const series = days.length ? crypto.randomUUID() : null;
+    const theme = old ? old.theme : 'light-blue';
+    return { put: [{ id: state.id || crypto.randomUUID(), theme, ...same, ...own, series_id: series }, ...days.map(day => ({ id: crypto.randomUUID(), theme, ...same, ...times(day), series_id: series }))] };
   }
   async function remove() {
-    const state = P.open; if (!state || !state.id) return;
-    const title = state.title;
+    const state = P.open; if (!state || !state.id) return; const scope = readForm().scope;
     closePanel();
-    if (!(await H.confirmDialog({ title: 'Delete this schedule?', text: `“${title}” is removed from your schedule${D.events.find(e => e.id === state.id && e.project_id) ? ' and its project' : ''}.` }))) return;
-    try { await H.api(() => api.deleteEvent(state.id)); await load(); await H.changed(state.day); H.toast('Schedule deleted.'); } catch { /* toast shown */ }
+    try { await window.PerflwCalendarEdit.remove(state.id, scope); } catch { /* toast shown */ }
   }
   async function onPanelClick(event) {
+    const wd = event.target.closest('#sb-pop [data-sb-wd]');
+    if (wd) { const d = Number(wd.dataset.sbWd); if (!P.repeat.days.delete(d)) P.repeat.days.add(d); P.dirty = true; paintPanel(); const again = $(`#sb-pop [data-sb-wd="${d}"]`); if (again) again.focus(); return; }
     const btn = event.target.closest('#sb-pop [data-sb]'); if (!btn) return;
     switch (btn.dataset.sb) {
       case 'close': closePanel(true); break;
       case 'delete': await remove(); break;
+      case 'more': $('#sb-pop .sb-more').hidden = false; btn.remove(); $('#sb-pop [name="notes"]').focus(); keepInWindow(); break;
       case 'image': {
         if (!account || !account.pickImage) break;
         try { const picked = await H.api(() => account.pickImage()); if (picked) { P.imageName = picked.imageName; P.image = picked.image; P.dirty = true; paintCover(); } } catch { /* toast shown */ }
@@ -362,6 +393,11 @@
   function onPanelInput(event) {
     const t = event.target; if (!t.closest || !t.closest('#sb-pop')) return;
     P.dirty = true; showError('');
+    // A new start takes the end with it, so the schedule keeps its length.
+    if (t.name === 'start' && t.value) { const end = $('#sb-pop [name="end"]'); end.value = hhmm(Math.min(DAY_MIN - 5, toMin(t.value) + P.length)); }
+    if (t.name === 'end' && t.value) { const v = readForm(); if (v.end > v.start) P.length = v.end - v.start; }
+    if (t.name === 'until') P.repeat.until = !!t.value;
+    if (['start', 'end', 'day', 'until', 'repeat'].includes(t.name)) { paintPanel(); keepInWindow(); }
     if (t.name === 'projectId' || t.name === 'taskId') t.closest('.sb-pick').classList.toggle('set', !!t.value);
     if (t.name === 'taskId' && t.value) {
       // A linked task brings its project with it.
@@ -403,9 +439,8 @@
     }
     return `${head}<div class="sb-body">
         <input class="sb-field sb-name" name="title" maxlength="180" placeholder="Timer block name" aria-label="Timer block name" autocomplete="off">
-        <div class="sb-row">
-          <label class="sb-pick tm-project" title="Project tag">${IC.folder}<select name="projectId" aria-label="Project tag">${optionsHtml(projects, '', 'No project')}</select></label>
-          <span class="tm-project-label" id="tm-project-label">No project tag</span>
+        <div class="sb-row sb-links">
+          <label class="sb-pick" title="Project tag">${IC.folder}<select name="projectId" aria-label="Project tag">${optionsHtml(projects, '', 'No project')}</select></label>
         </div>
         <div class="sb-foot">
           <label class="tm-start-label" for="tm-start">Starts at</label>
@@ -488,8 +523,7 @@
   }
   function onTimerInput(event) {
     const t = event.target; if (!t.closest || !t.closest('#tm-pop')) return;
-    tmError('');
-    if (t.name === 'projectId') { const label = $('#tm-project-label'); const opt = t.options[t.selectedIndex]; if (label) label.textContent = t.value ? opt.textContent : 'No project tag'; t.closest('.sb-pick').classList.toggle('set', !!t.value); }
+    tmError(''); if (t.name === 'projectId') t.closest('.sb-pick').classList.toggle('set', !!t.value);
   }
   /* Redraw the live block (and the clock) as time passes. */
   function refreshLive(force = false) {
@@ -508,15 +542,13 @@
   function tick() { T.ticks++; refreshLive(false); }
   function create(day) {
     const d = day || iso(new Date());
-    const start = Math.min(DAY_MIN - 60, Math.ceil((new Date().getHours() * 60 + new Date().getMinutes()) / 60) * 60);
+    const start = freeHour(d);
     openNew({ day: d, start, end: start + 60 }, Math.max(10, window.innerWidth / 2 - 280), 120);
   }
 
   function init(helpers) {
     H = helpers;
     document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('pointermove', onPointerMove);
-    document.addEventListener('pointerup', onPointerUp);
     document.addEventListener('contextmenu', onContextMenu);
     document.addEventListener('click', onClick);
     document.addEventListener('click', onPanelClick);
@@ -535,5 +567,5 @@
     window.addEventListener('resize', () => { if (P.open) closePanel(); if (TP.open) closeTimer(); });
   }
 
-  window.PerflwSchedules = { init, load, reset, rowHtml, mount, spanOf, liveOn, startFocus, stopFocus: () => stopTimer().catch(() => false), elapsed: elapsedText, eventsFor, create, toggleTimer, timerRunning: () => !!T.timer, close: closePanel, isOpen: () => !!P.open, events: () => D.events, on: savedOn, dayOf };
+  window.PerflwSchedules = { init, load, reset, rowHtml, mount, spanOf, liveOn, startFocus, stopFocus: () => stopTimer().catch(() => false), elapsed: elapsedText, eventsFor, create, toggleTimer, timerRunning: () => !!T.timer, close: closePanel, isOpen: () => !!P.open, dirty: () => P.dirty, edit: openEdit, openNew, events: () => D.events, row: id => indexed().ids.get(id) || null, patch, sync, on: savedOn, dayOf };
 })();

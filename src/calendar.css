@@ -1,0 +1,62 @@
+/* The calendar's moving parts: what can be held, what is held, and the menu of a schedule (ADR-014). Tokens from styles.css. */
+
+/* ── What can be held ── */
+.tblock[data-sb-block]:not(.timer-live), .cell-ev, .t-todo[data-todo], .event-chip[data-todo], .dl-dot[data-todo] { cursor: grab; }
+/* An end of a schedule makes it longer or shorter. The mark shows while the pointer is on the block. */
+.tb-edge { position: absolute; z-index: 3; top: 0; bottom: 0; width: 9px; cursor: ew-resize; }
+.tb-edge[data-edge="start"] { left: 0; }
+.tb-edge[data-edge="end"] { right: 0; }
+.tb-edge::after { content: ''; position: absolute; top: 50%; left: 3px; width: 3px; height: min(18px, 50%); border-radius: 2px; transform: translateY(-50%); background: currentColor; opacity: 0; transition: opacity 120ms ease; }
+.tblock:hover .tb-edge::after { opacity: .5; }
+.tblock .tb-edge:hover::after { opacity: .9; }
+@container (max-width: 30px) { .tb-edge[data-edge="start"] { display: none; } .tb-edge[data-edge="end"] { width: 6px; } }
+.dl-dot[data-todo]::after { content: ''; position: absolute; inset: -9px; }
+/* More hours than the line shows. The buttons stand at its two ends and appear with the pointer or the keyboard. */
+.hr-more { all: unset; box-sizing: border-box; position: absolute; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity 120ms ease, background 120ms ease; }
+.hr-more svg { width: 13px; height: 13px; }
+.dl-hours .hr-more { top: 8px; }
+.wk-hours .hr-more { top: -3px; }
+.hr-more.before { left: -44px; }
+.hr-more.after { right: -26px; }
+.wk-hours .hr-more.after { right: -9px; }
+.hr-more:hover { background: var(--raised); color: var(--text); }
+:is(.day-line, .wk):hover .hr-more, .hr-more:focus-visible { opacity: 1; }
+.hr-more:focus-visible { outline: 2px solid var(--text); }
+
+/* ── While something is held ── */
+body.cal-dragging, body.cal-dragging * { cursor: grabbing !important; user-select: none; }
+body.cal-sizing, body.cal-sizing * { cursor: ew-resize !important; }
+.lifting { opacity: .32; }
+body.cal-sizing .lifting { opacity: 0; } /* the block that is being sized stands in for it */
+.tblock.ghost { z-index: 4; }
+.tblock.ghost[data-tone] { border-color: var(--tone); background: linear-gradient(rgb(from var(--tone) r g b / .3) 0 0), var(--card); color: var(--text); }
+.tblock.ghost:not([data-tone]) { background: linear-gradient(rgb(from var(--text) r g b / .12) 0 0), var(--card); }
+.cal-held { position: fixed; z-index: 90; left: 0; top: 0; display: flex; flex-direction: column; gap: 1px; max-width: 300px; padding: 7px 11px; border-radius: 9px; background: var(--float); border: 1px solid var(--chip-on); box-shadow: 0 10px 28px rgb(var(--shade) / calc(.5 * var(--shade-k)));
+  color: var(--text); font-size: 13px; line-height: 1.35; pointer-events: none; will-change: transform; }
+.cal-held strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cal-held small { font-size: 12.5px; color: var(--muted); }
+.cal-held :empty { display: none; }
+.wk-row.drop-here { background: var(--raised); }
+.cell.drop-here { background: var(--raised); box-shadow: inset 0 0 0 2px var(--text-2); }
+.icon-btn.held-over { background: var(--raised); color: var(--text); }
+
+/* ── A day of the month ── */
+.cell-top { display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
+button.cell-num { all: unset; min-width: 18px; font-weight: 500; line-height: 1.2; cursor: pointer; border-radius: 4px; }
+.cell-add { all: unset; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -3px -5px -3px 0; border-radius: 6px; color: var(--muted); cursor: pointer; opacity: 0; }
+.cell-add svg { width: 13px; height: 13px; }
+.cell:hover .cell-add { opacity: 1; }
+.cell-add:hover { background: var(--chip-on); color: var(--text); }
+button.cell-ev { all: unset; box-sizing: border-box; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 7px; border-radius: 5px; background: var(--tone-bg); color: var(--tone-fg); font-size: 12.5px; line-height: 1.55; cursor: grab; }
+button.cell-ev:hover { filter: brightness(1.15); }
+.cell-num:focus-visible, .cell-ev:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+
+/* ── The menu of a schedule ── */
+.cal-menu { min-width: 232px; max-width: 300px; }
+.cal-menu-title { margin: 0; padding: 7px 10px 8px; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-menu kbd { padding: 0; background: none; font-size: 12px; color: var(--dim); }
+.cal-tones { display: flex; justify-content: space-between; margin-top: 5px; padding: 10px 8px 7px; border-top: 1px solid var(--line); }
+.cal-tone { all: unset; box-sizing: border-box; width: 18px; height: 18px; border-radius: 50%; background: var(--tone); cursor: pointer; }
+.cal-tone.auto { background: none; border: 2px dashed var(--rest); }
+.cal-tone:hover { transform: scale(1.15); }
+.cal-tone.on, .cal-tone:focus-visible { box-shadow: 0 0 0 2px var(--float), 0 0 0 4px var(--text); }

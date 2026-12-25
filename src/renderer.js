@@ -113,6 +113,8 @@
   // Project pages (upper project tabs and the block editor) live in projects.js.
   const PJ = window.PerflwProjects || null;
   const SB = window.PerflwSchedules || null;
+  const CE = window.PerflwCalendarEdit || null; const CD = window.PerflwCalendarDrag || null; // what happens to a schedule by key, menu and drag
+  const CM = window.PerflwCalendarModel;
   const TL = window.PerflwDayTimeline || null;
   const LN = window.PerflwLearning || null;
   // Today page card order (pure layout rules) lives in home-layout.js.
@@ -131,11 +133,12 @@
 
   // ───────────────────────── toasts / confirm
   const TOASTS_MAX = 3;
-  function toast(message, { error = false, action = null, timeout = 4200 } = {}) {
+  /* `action` is one offer { label, run }, `actions` several. Returns a function that takes the message away. */
+  function toast(message, { error = false, action = null, actions = action ? [action] : [], timeout = 4200 } = {}) {
     const stack = $('#toasts');
     // The same message again replaces the old one; more than three at once would cover the page.
     const open = () => $$('.toast:not(.leaving)', stack);
-    for (const old of open()) if (!action && old.firstChild.textContent === String(message) && !old.querySelector('button')) old.dispatchEvent(new Event('toast-drop'));
+    for (const old of open()) if (!actions.length && old.firstChild.textContent === String(message) && !old.querySelector('button')) old.dispatchEvent(new Event('toast-drop'));
     for (const old of open().slice(0, Math.max(0, open().length - (TOASTS_MAX - 1)))) old.dispatchEvent(new Event('toast-drop'));
     const box = document.createElement('div');
     box.className = `toast${error ? ' error' : ''}`;
@@ -144,12 +147,12 @@
     let timer;
     const close = () => { clearTimeout(timer); if (!box.classList.contains('leaving')) MO.leave(box, 'leaving', () => box.remove()); };
     const wait = ms => { clearTimeout(timer); timer = setTimeout(close, ms); };
-    if (action) {
-      const button = document.createElement('button'); button.type = 'button'; button.textContent = action.label;
+    for (const offer of actions) {
+      const button = document.createElement('button'); button.type = 'button'; button.textContent = offer.label;
       button.addEventListener('click', async () => {
         if (box.classList.contains('leaving')) return;
         close();
-        try { await action.run(); } catch { /* api() has already shown why */ }
+        try { await offer.run(); } catch { /* api() has already shown why */ }
       });
       box.append(button);
     }
@@ -159,6 +162,7 @@
     for (const type of ['mouseleave', 'focusout']) box.addEventListener(type, () => wait(1600));
     stack.append(box);
     wait(timeout);
+    return close;
   }
   async function api(task, quiet = false) {
     try { return await task(); }
@@ -353,7 +357,7 @@
     if (AF) AF.reset();
     if (CH) CH.reset();
     if (PJ) PJ.reset();
-    if (SB) SB.reset();
+    if (SB) SB.reset(); if (CE) CE.reset();
     if (LN) LN.reset();
   }
 
@@ -432,7 +436,8 @@
     if (PJ && S.view === 'whim' && view !== 'whim') PJ.flush(); // project edits stay in their tab; this only saves them
     const from = PAGE_ORDER.indexOf(S.view); const to = PAGE_ORDER.indexOf(view);
     const open = () => {
-      if (SB) SB.close();
+      if (SB) SB.close(); S.stretch = null;
+      const arrives = view === 'home' && S.view !== 'home';
       S.view = view; S.editing = null; S.renamingChat = false; S.editingProfile = false;
       if (before) before();
       prefs.view = view; savePrefs();
@@ -440,6 +445,7 @@
       $('#main-panel').scrollTop = 0;
       if (focus) focusLater(focus);
       if (then) then();
+      if (arrives && SB) SB.sync();
     };
     if (from === to && !how) open(); else MO.change(open, how || { kind: from < to ? 'down' : 'up' });
   }
@@ -479,15 +485,15 @@
   }
   const dot = id => `<span class="dot" data-tone="${toneOf(id)}" aria-hidden="true"></span>`;
   /* The menu has one entry per area. Pages that belong to an area light its entry, and the open area lists its own pages below it. */
+  function navIcon(view, label, iconName) {
+    const here = S.view === view; const active = areaOf(S.view) === view || here;
+    return `<button class="nav-icon-btn${active ? ' active' : ''}" type="button" data-go="${view}" data-tip="${esc(label)}" aria-label="${esc(label)}"${here ? ' aria-current="page"' : ''}>${icon(iconName)}</button>`;
+  }
   const AREAS = { home: ['home', 'routine', 'activities', 'analytics'], learning: ['learning'], whim: ['whim'], chat: ['chat'], automation: ['automation', 'agents', 'skills'] };
   const areaOf = view => Object.keys(AREAS).find(a => AREAS[a].includes(view)) || view;
   function navItem(view, label, iconName, { tag = '', sub = false } = {}) {
     const here = S.view === view; const active = sub ? here : areaOf(S.view) === view;
     return `<button class="nav-item${sub ? ' nav-sub' : ''}${active ? ' active' : ''}" type="button" data-go="${view}"${here ? ' aria-current="page"' : ''}>${sub ? '' : icon(iconName)}<span>${esc(label)}</span>${tag ? `<small class="nav-item-tag">${esc(tag)}</small>` : ''}</button>`;
-  }
-  function navIcon(view, label, iconName) {
-    const here = S.view === view; const active = areaOf(S.view) === view || here;
-    return `<button class="nav-icon-btn${active ? ' active' : ''}" type="button" data-go="${view}" data-tip="${esc(label)}" aria-label="${esc(label)}"${here ? ' aria-current="page"' : ''}>${icon(iconName)}</button>`;
   }
   function chatRows() {
     const pool = (S.showArchived ? S.archivedChats : S.chats).filter(c => catOf(c) === chatCat());
@@ -530,13 +536,13 @@
   function paintSidebar(animate = false) {
     const nav = $('#sidebar'); const area = areaOf(S.view);
     nav.classList.toggle('collapsed', prefs.collapsed);
+    const swoop = animate ? ' swoop-in' : '';
     const toggle = $('#sidebar-toggle');
     toggle.setAttribute('aria-label', prefs.collapsed ? 'Expand sidebar' : 'Collapse sidebar');
     toggle.setAttribute('aria-expanded', String(!prefs.collapsed));
     toggle.title = `${prefs.collapsed ? 'Expand' : 'Collapse'} sidebar (Ctrl+B)`;
     $('.side-settings', nav).classList.toggle('active', S.view === 'settings');
     if (S.user) { paintAvatar($('#side-avatar'), S.user.image, S.user.displayName); $('#side-user').textContent = S.user.displayName || ''; }
-    const swoop = animate ? ' swoop-in' : '';
     const { pinned, recent } = shortcuts();
     const automate = [['automation', 'Workflows', 'flow'], ['agents', 'Agents', 'agent'], ['skills', 'Skills', 'skill']];
     const html = prefs.collapsed ? `
@@ -755,8 +761,10 @@
   /* The parts of the page that move when another day, week or month opens. The arrows and the switch stay where they are. */
   const timeParts = () => ($('#main-panel').scrollTop ? { page: '#main-panel' } : { page: '.time-body', head: '.today-title' });
   const dayMark = day => `.time-body :is(.wk-row, .cell)[data-day="${CSS.escape(day)}"]`; // a day inside the week or the month
-  function shiftPeriod(direction) {
-    MO.change(() => {
+  /* `quiet` turns the page without the movement: something is being dragged across it. */
+  function shiftPeriod(direction, quiet = false) {
+    const turn = quiet ? work => work() : MO.change;
+    turn(() => {
       if (prefs.range === 'month') {
         const first = new Date(S.year, S.month + direction, 1); const now = parse(todayISO());
         // A new month stands on today when today is in it, otherwise on its 1st (not on the same day number).
@@ -770,7 +778,7 @@
     if (range === prefs.range && day === S.selected && !then) return;
     const deeper = RANGES.indexOf(range) < RANGES.indexOf(prefs.range); const same = range === prefs.range;
     MO.change(() => {
-      selectDate(day); prefs.range = range; savePrefs();
+      selectDate(day); if (range !== prefs.range) S.stretch = null; prefs.range = range; savePrefs();
       if (then) then();
       $('#main-panel').scrollTop = 0; rerender(); announce(rangeTitle());
     }, same ? { kind: 'next', parts: timeParts() } : { kind: deeper ? 'in' : 'out', parts: timeParts(), at: dayMark(day),
@@ -789,6 +797,7 @@
 
   /* A schedule takes the color of its project, else of the subject it is named after, else of its own theme. */
   function eventTone(e) {
+    const picked = /^tone-([1-8])$/.exec(e.theme || ''); if (picked) return Number(picked[1]); // chosen for this schedule
     if (e.project_id) return toneOf(e.project_id);
     const title = String(e.title || '').toLowerCase();
     const subject = LN && LN.list().find(x => x.name && title.includes(x.name.toLowerCase()));
@@ -840,19 +849,26 @@
   /* The whole hours a set of days needs, so that every schedule (and the running timer) fits. */
   function hoursOf(days, from, to) {
     const today = todayISO(); const here = days.includes(today); const live = SB && here ? SB.liveOn(today) : null;
-    const timed = days.flatMap(day => timedItems(day)); if (live) timed.push(SB.spanOf(live));
-    return TL.axis(timed, { from, to, now: here ? nowMinutes() : null });
+    const timed = days.flatMap(day => timedItems(day)); if (live) timed.push(SB.spanOf(live)); const more = S.stretch || { from: 24, to: 0 };
+    return TL.axis(timed, { from: Math.min(from, more.from), to: Math.max(to, more.to), now: here ? nowMinutes() : null });
   }
+  /* One more hour at the beginning (-1) or the end (1) of the lines, until the page is left. False when the day has no more. */
+  function stretchHours(way, by = 1) {
+    const line = $('.time-body .tg-col'); if (!line) return false; const at = { from: Number(line.dataset.from), to: Number(line.dataset.to) };
+    const next = way < 0 ? { ...at, from: Math.max(0, at.from - by) } : { ...at, to: Math.min(24, at.to + by) }; if (next.from === at.from && next.to === at.to) return false;
+    S.stretch = next; rerender(); return true;
+  }
+  const hourMore = (way, ax) => ((way < 0 ? ax.from > 0 : ax.to < 24) ? `<button class="hr-more ${way < 0 ? 'before' : 'after'}" type="button" data-action="hours" data-value="${way}" aria-label="Show ${way < 0 ? 'earlier' : 'later'} hours" title="${way < 0 ? 'Earlier' : 'Later'} hours">${icon(way < 0 ? 'left' : 'right')}</button>` : '');
   /* The day as one line. Schedules are blocks at their real length, a dot is a to-do with a time and the lilac mark is now.
      Click an hour for a schedule of one hour, or drag across for any length (schedule-blocks.js). */
   function dayLine(day) {
     const today = day === todayISO(); const now = nowMinutes(); const ax = hoursOf([day], 8, 20);
-    const dots = timedItems(day).filter(i => i.end == null).map(i => `<i class="dl-dot${i.done ? ' done' : ''}" data-tone="${i.tone}" data-x="${TL.place(i.start, ax)}" title="${esc(`${i.title}, ${fmtTime(hhmmOf(i.start))}`)}"></i>`).join('');
+    const dots = timedItems(day).filter(i => i.end == null).map(i => `<i class="dl-dot${i.done ? ' done' : ''}" data-todo="${esc(i.id)}" data-tone="${i.tone}" data-x="${TL.place(i.start, ax)}" title="${esc(`${i.title}, ${fmtTime(hhmmOf(i.start))}`)}"></i>`).join('');
     return `<section class="day-line" aria-label="${today ? 'Your day' : esc(longDate(day))} from ${hourLabel(ax.from)} to ${hourLabel(ax.to % 24)}"><div class="dl-in">
         <div class="tg-hours dl-track" data-day="${day}">${hourSlots(day, ax)}${SB ? SB.rowHtml(day, ax) : ''}
           <div class="dl-base" aria-hidden="true">${today ? `<span data-w="${TL.place(now, ax)}"></span>` : ''}${dots}</div>
           ${today ? `<div class="dl-now" data-x="${TL.place(now, ax)}">${nowPill(now)}</div>` : ''}</div>
-        <div class="dl-hours" aria-hidden="true">${hourMarks(ax, 12)}</div>
+        <div class="dl-hours"><div aria-hidden="true">${hourMarks(ax, 12)}</div>${hourMore(-1, ax)}${hourMore(1, ax)}</div>
       </div></section>`;
   }
   function todoRow(r) {
@@ -860,7 +876,7 @@
         <input class="field" name="text" maxlength="500" value="${esc(r.title)}" aria-label="To-do" data-autofocus><input class="field field-time" name="time" type="time" value="${esc(r.time)}" aria-label="Time">
         <button class="btn btn-sm btn-quiet" type="submit">Save</button></form></li>`;
     const time = r.time ? `<span class="t-todo-time">${esc(fmtTime(r.time))}</span>` : r.tick ? '' : `<span class="t-todo-time">${LINK_KIND[r.entry.kind]}</span>`;
-    return `<li class="t-todo${r.done ? ' done' : ''}${r.entry ? ' td-proj' : ''}${r.entry && S.calFocus === r.id ? ' focus' : ''}" ${r.entry ? `data-ref="${esc(r.id)}"` : `data-id="${esc(r.id)}"`} data-flip="${esc(r.id)}">
+    return `<li class="t-todo${r.done ? ' done' : ''}${r.entry ? ' td-proj' : ''}${r.entry && S.calFocus === r.id ? ' focus' : ''}" ${r.entry ? `data-ref="${esc(r.id)}"` : `data-id="${esc(r.id)}"`} data-todo="${esc(r.id)}" data-flip="${esc(r.id)}">
         ${r.tick ? `<input type="checkbox" class="check" ${r.entry ? `data-action="toggle-linked" data-kind="${r.entry.kind}"` : 'data-action="toggle-plan"'} data-id="${esc(r.id)}" aria-label="Mark “${esc(r.title)}” done" ${r.done ? 'checked' : ''}>` : `<span class="td-ic" aria-hidden="true">${icon('calendar')}</span>`}
         ${r.plan ? `<button class="t-todo-text" type="button" data-action="edit" data-id="${esc(r.id)}" title="Click to edit">${esc(r.title)}</button>` : `<span class="t-todo-text">${esc(r.title)}<button class="td-from" type="button" data-action="open-project" data-id="${esc(r.entry.projectId)}" title="Open project">${dot(r.entry.projectId)}${esc(r.entry.project)}</button></span>`}
         ${time}${r.plan ? `<button class="icon-btn sm t-todo-x" type="button" data-action="remove" data-id="${esc(r.id)}" data-label="To-do" aria-label="Remove “${esc(r.title)}”" title="Remove">${icon('x')}</button>` : ''}
@@ -896,8 +912,8 @@
   /* Seven rows, one per day, with the hours running across. The hours fit what is planned (8 AM to 5 PM or more). */
   function renderWeek() {
     const days = weekDays(); const today = todayISO(); const now = nowMinutes(); const ax = hoursOf(days, 8, 17);
-    const chip = (r, day) => (r.plan ? `<span class="event-chip${r.done ? ' done' : ''}" role="button" tabindex="0" data-action="chip" data-id="${esc(r.id)}" data-day="${day}" title="${esc(`${r.title}${r.time ? `, ${fmtTime(r.time)}` : ''}`)}">${esc(r.title)}</span>`
-      : `<span class="event-chip linked${r.done ? ' done' : ''}" role="button" tabindex="0" data-action="open-project" data-id="${esc(r.entry.projectId)}" title="${esc(`${LINK_KIND[r.entry.kind]}, ${r.entry.project}`)}">${dot(r.entry.projectId)}${esc(r.title)}</span>`);
+    const chip = (r, day) => (r.plan ? `<span class="event-chip${r.done ? ' done' : ''}" role="button" tabindex="0" data-action="chip" data-id="${esc(r.id)}" data-todo="${esc(r.id)}" data-day="${day}" title="${esc(`${r.title}${r.time ? `, ${fmtTime(r.time)}` : ''}`)}">${esc(r.title)}</span>`
+      : `<span class="event-chip linked${r.done ? ' done' : ''}" role="button" tabindex="0" data-action="open-project" data-id="${esc(r.entry.projectId)}" data-todo="${esc(r.id)}" title="${esc(`${LINK_KIND[r.entry.kind]}, ${r.entry.project}`)}">${dot(r.entry.projectId)}${esc(r.title)}</span>`);
     // One to-do per day by name, the rest as a number. The day itself has the whole list.
     const row = day => {
       const d = parse(day); const on = day === today; const todos = todosFor(day); const open = todos.filter(r => !r.done); const list = open.length ? open : todos;
@@ -907,10 +923,10 @@
           <div class="wk-tasks">${list.length ? chip(list[0], day) : ''}${list.length > 1 ? `<button class="wk-more" type="button" data-action="open-day" data-day="${day}" aria-label="${list.length - 1} more on ${esc(longDate(day))}">+${list.length - 1}</button>` : ''}</div>
         </div>`;
     };
-    return `<div class="wk"><div class="wk-head" aria-hidden="true"><span></span><div class="wk-hours">${hourMarks(ax, 12)}</div><span>To do</span></div>
+    return `<div class="wk"><div class="wk-head"><span></span><div class="wk-hours"><div aria-hidden="true">${hourMarks(ax, 12)}</div>${hourMore(-1, ax)}${hourMore(1, ax)}</div><span aria-hidden="true">To do</span></div>
       <div class="tg-hours wk-rows">${days.map(row).join('')}</div></div>`;
   }
-  /* Every day is a button that opens it. Schedules show by name; what else is planned is one number. */
+  /* A click on a day opens it. Its schedules show by name and can be opened or dragged to another day; what else is planned is one number. */
   function renderMonth() {
     const offset = (new Date(S.year, S.month, 1).getDay() - prefs.weekStart + 7) % 7; const today = todayISO();
     const weeks = Math.ceil((offset + monthDays().length) / 7);
@@ -920,8 +936,8 @@
       const foot = [more > 0 && `+${more} more`, open && `${open} to do`].filter(Boolean).join(', ');
       const cls = ['cell', d.getMonth() !== S.month && 'outside', day === today && 'today', day === S.selected && 'selected'].filter(Boolean).join(' ');
       const says = [longDate(day), events.length && plural(events.length, 'schedule'), open && `${open} to do`].filter(Boolean).join(', ');
-      return `<button class="${cls}" type="button" data-action="open-day" data-day="${day}" aria-label="${esc(says)}"><span class="cell-num">${d.getDate()}</span>
-        ${events.slice(0, shown).map(e => `<span class="cell-ev" data-tone="${eventTone(e)}">${esc(e.title)}</span>`).join('')}${foot ? `<span class="cell-foot">${foot}</span>` : ''}</button>`;
+      return `<div class="${cls}" data-action="open-day" data-day="${day}"><div class="cell-top"><button class="cell-num" type="button" data-action="open-day" data-day="${day}" aria-label="${esc(says)}">${d.getDate()}</button><button class="cell-add" type="button" tabindex="-1" data-action="tslot" data-day="${day}" aria-label="New schedule on ${esc(longDate(day))}" title="New schedule">${icon('plus')}</button></div>
+        ${events.slice(0, shown).map(e => `<button class="cell-ev" type="button" data-action="tslot" data-ev="${esc(e.id)}" data-tone="${eventTone(e)}" title="${esc(`${e.title}, ${e.when}`)}">${esc(e.title)}</button>`).join('')}${foot ? `<span class="cell-foot">${foot}</span>` : ''}</div>`;
     });
     return `<div class="dow-row" aria-hidden="true">${Array.from({ length: 7 }, (_, i) => `<div class="dow">${DAYS[(i + prefs.weekStart) % 7].slice(0, 3)}</div>`).join('')}</div>
       <div class="month-grid">${cells.join('')}</div>`;
@@ -932,7 +948,7 @@
   }
   /* The headline and the now mark follow the clock without touching the lists. */
   function refreshToday() {
-    const page = $('.today-page'); if (!page || S.view !== 'home' || homeDrag || (SB && SB.isOpen())) return;
+    const page = $('.today-page'); if (!page || S.view !== 'home' || homeDrag || (SB && SB.isOpen()) || (CD && CD.active())) return;
     const put = (old, html) => { if (!old || old.contains(document.activeElement)) return; old.outerHTML = html; };
     const line = $('.day-line', page); const left = line ? line.scrollLeft : 0;
     put($('.today-head', page), todayHead());
@@ -950,6 +966,25 @@
     const started = await SB.startFocus(event ? { title: event.title, projectId: event.project_id || null } : { title: next.title, projectId: next.entry ? next.entry.projectId : null });
     if (started) toast(`Focus on “${event ? event.title : next.title}” started.`);
   }
+
+  /* The to-do with this id on the days that are shown, whether it is a plan or belongs to a project. */
+  function todoById(id) {
+    const plan = S.items.plan.find(p => p.id === id); if (plan) return { id, kind: 'plan', title: plan.text, day: plan.day, time: plan.time || null };
+    for (const day of daysShown()) { const e = linkedFor(day).find(x => x.id === id && x.kind !== 'schedule'); if (e) return { id, kind: e.kind, title: e.title, projectId: e.projectId, day, time: null }; }
+    return null;
+  }
+  async function setTodo(id, { day, time }) {
+    if (S.items.plan.some(p => p.id === id)) { await updateItem(id, { day, time }); return; }
+    const task = (await api(() => window.workspaceData.tasks())).find(t => t.id === id); if (!task) return;
+    const due = task.due_at ? new Date(task.due_at) : null; // the hour of the deadline stays
+    await api(() => window.workspaceData.updateTask(id, { title: task.title, priority: task.priority, dueAt: CM.stampOf(day, due ? due.getHours() * 60 + due.getMinutes() : 720) }));
+    await PJ.load(S.user.id); if (S.view === 'home') rerender();
+  }
+  /* What the calendar's own files need from this page. */
+  const calendarTools = () => ({ api, toast, fmtTime, announce, todo: todoById, setTodo, repaint: () => rerender(), selected: () => S.selected, range: () => prefs.range, stretch: stretchHours,
+    onTime: () => S.view === 'home' && !!S.user, shows: day => S.view === 'home' && !!$(`.time-body [data-day="${day}"], .time-body [data-sb-day="${day}"]`),
+    free: () => !homeDrag && !dropConfirm && !(CD && CD.active()) && $('#search-overlay').hidden && $('#account-menu').hidden && !document.body.classList.contains('is-auth'),
+    show: range => showRange(range), today: goToday, shift: (way, quiet) => { shiftPeriod(way, quiet); return true; }, projectsChanged: async () => { if (PJ && S.user) await PJ.load(S.user.id); } });
 
   // ───────────────────────── Today columns: pointer drag, keyboard moves, reset
   // Columns are moved in place (no page repaint) and the new order is saved per device in prefs.homeLayout.
@@ -1500,7 +1535,8 @@
       case 'time-new': if (SB) SB.create(S.selected); break;
       case 'range': showRange(button.dataset.value); break;
       case 'open-day': showRange('day', button.dataset.day); break;
-      case 'tslot': break; // mouse and keyboard on the hours are handled by schedule-blocks.js
+      case 'tslot': break; // the hours and the schedules of the month are handled by schedule-blocks.js and calendar-drag.js
+      case 'hours': stretchHours(Number(button.dataset.value), 2); break;
       case 'chip': showRange('day', button.dataset.day, () => { S.editing = id; }); break; // a to-do is edited in its day
       case 'edit': S.editing = id; rerender(); break;
       case 'cancel-edit': S.editing = null; rerender(); break;
@@ -1653,6 +1689,7 @@
       if (el.dataset.action === 'toggle-plan') {
         const plan = S.items.plan.find(p => p.id === el.dataset.id); if (!plan) return;
         await updateItem(plan.id, { doneOn: el.checked ? plan.day : null }).catch(() => { el.checked = !el.checked; });
+    $('#sidebar-toggle').addEventListener('click', toggleSidebar);
       } else if (el.dataset.action === 'toggle-linked') {
         // A project task or milestone ticked on Today: saved in the project tables, then the project lists reload.
         try { await api(() => window.workspaceData.setCompleted(el.dataset.kind, el.dataset.id, el.checked)); } catch { el.checked = !el.checked; return; }
@@ -1689,7 +1726,6 @@
       setTimeout(() => { if (form.isConnected && S.editing === form.dataset.id) form.requestSubmit(); }, 0);
     });
     bindHomeDrag();
-    $('#sidebar-toggle').addEventListener('click', toggleSidebar);
     $('#side-account').addEventListener('click', openAccountMenu);
     $('#side-search').addEventListener('click', openSearch);
     $('#account-menu').addEventListener('keydown', event => {
@@ -1725,7 +1761,7 @@
     if (!S.user || document.body.classList.contains('is-auth')) { S.lastToday = today; return true; }
     const at = document.activeElement; const stage = $('#stage'); const inside = !!at && stage.contains(at);
     const writing = inside && (at.isContentEditable || (at.matches('input:not([type="checkbox"]):not([type="radio"]), textarea') && at.value !== at.defaultValue));
-    if (writing || S.editing || S.editingProfile || homeDrag || dropConfirm || (SB && SB.isOpen())) return true;
+    if (writing || S.editing || S.editingProfile || homeDrag || dropConfirm || (SB && SB.isOpen()) || (CD && CD.active())) return true;
     const followed = S.selected === S.lastToday; S.lastToday = today;
     if (followed) selectDate(today); // looking at "today" keeps showing today
     if (DATED.includes(S.view)) rerender({ focus: (inside && at.id) || undefined }); else renderSidebar();
@@ -1738,11 +1774,12 @@
     if (CH) CH.init({ esc, icon, toast, confirmDialog, go, stamp, state: () => S, rerender, repaintLists });
     if (SB) SB.init({ api, toast, confirmDialog, fmtTime, calFocus: () => S.calFocus, projects: () => (PJ ? PJ.list() : []),
       planById: id => S.items.plan.find(p => p.id === id) || null,
-      tone: eventTone,
+      tone: eventTone, repaint: () => rerender(), weekStart: () => prefs.weekStart, shows: day => calendarTools().shows(day), openDay: day => { if (S.view === 'home') showRange(prefs.range, day); },
       timerChanged: () => { refreshToday(); },
       changed: async () => { if (PJ && S.user) await PJ.load(S.user.id); if (S.view === 'home') rerender(); } });
+    if (CE) CE.init(calendarTools()); if (CD) CD.init(calendarTools());
     if (PJ) PJ.init({ icon, toast, confirmDialog, go, stamp, api, rerender, pageHead, fmtTime, openDay, view: () => S.view });
-    if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, toneOf, view: () => S.view, refreshNav: () => renderSidebar(false) });
+    if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, toneOf, view: () => S.view, refreshNav: () => renderSidebar() });
     applyMotionPref(); window.windowControls.setMode(TH.LIST.find(t => t.id === prefs.theme).mode).catch(() => {});
     $('#stage').addEventListener('keydown', themeKey);
     initWindowControls();

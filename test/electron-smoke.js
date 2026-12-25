@@ -299,14 +299,16 @@ async function run() {
   await waitFor(`${popOpen} && document.getElementById('sb-heading').textContent === 'New schedule' && document.querySelector('#sb-pop [name=start]').value === '17:30'`, 'right-click opens a new schedule');
   await click('#sb-pop .sb-cancel');
   await waitFor("document.getElementById('sb-pop').hidden && !document.querySelector('.tblock.ghost')", 'cancel closes');
-  // Right-click a block → edit → delete
+  // Right-click a block → its menu → delete, without a question; Undo is in the message, and it comes back
   p = await at('.tblock[data-sb-block][title^="Deep work"]', 0.5);
   await evaluate(`document.elementFromPoint(${p.x}, ${p.y}).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: ${p.x}, clientY: ${p.y}, button: 2 }))`);
-  await waitFor(`${popOpen} && document.querySelector('#sb-pop [name=title]').value === 'Deep work'`, 'right-click a block edits it');
-  await click('#sb-pop [data-sb="delete"]');
-  await waitFor("!document.getElementById('confirm-overlay').hidden");
-  await click('#confirm-ok');
+  await waitFor("[...document.querySelectorAll('#cal-menu .menu-item')].some(b => b.textContent.startsWith('Delete'))", 'right-click a block opens its menu');
+  await evaluate("[...document.querySelectorAll('#cal-menu .menu-item')].find(b => b.textContent.startsWith('Delete')).click()");
   await waitFor("document.querySelectorAll('.tblock[data-sb-block]').length === 1", 'block deleted');
+  await evaluate("[...document.querySelectorAll('.toast:not(.leaving) button')].find(b => b.textContent === 'Undo').click()");
+  await waitFor("document.querySelectorAll('.tblock[data-sb-block]').length === 2", 'Undo brings it back');
+  await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true }))");
+  await waitFor("document.querySelectorAll('.tblock[data-sb-block]').length === 1", 'and Ctrl+Y deletes it again');
   await screenshot('03c-schedule-blocks');
   // Timer: Start focus names it by itself; a timer with its own name, project or start is one search away
   await click('#side-search'); await fill('#search-input', 'timer');
@@ -328,8 +330,6 @@ async function run() {
   await mouse('mousePressed', p.x, p.y); await mouse('mouseReleased', p.x, p.y);
   await waitFor(`${popOpen} && document.querySelector('#sb-pop [name=title]').value === 'Timer test'`, 'timer block opens for editing');
   await click('#sb-pop [data-sb="delete"]');
-  await waitFor("!document.getElementById('confirm-overlay').hidden");
-  await click('#confirm-ok');
   await waitFor("document.querySelectorAll('.tblock[data-sb-block]').length === 1", 'timer block deleted');
   // Week view: one row per day, hours running across; drag along a row to add a schedule
   await range('week');

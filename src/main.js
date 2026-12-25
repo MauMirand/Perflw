@@ -571,6 +571,12 @@ if ($Kind -eq 'docx') {
   handle('workspace:events', () => { const user=requireUser(); return workspace.listEvents(user.id).map(event=>({...event,image:pictureOf(user,event.image_name,'card')})); });
   handle('workspace:createEvent', (title,startsAt,endsAt,projectId,taskId,theme,eventType,location,notes,imageName) => {const user=requireUser();return workspace.createEvent(user.id,title,startsAt,endsAt,projectId,taskId,theme,eventType,location,notes,validateScheduleImage(user,imageName));});
   handle('workspace:updateEvent', (id,event) => {const user=requireUser();if(!event||typeof event!=='object')throw new Error('Those schedule details are not valid.');if(event.imageName!==undefined)event.imageName=validateScheduleImage(user,event.imageName);return workspace.updateEvent(user.id,id,event);});
+  handle('workspace:saveEvents', step => {
+    const user=requireUser(); if(!step||typeof step!=='object'||Array.isArray(step))throw new Error('Those schedule details are not valid.');
+    // A picture that is gone from the account's folder is left out when a schedule is brought back.
+    const put=(Array.isArray(step.put)?step.put:[]).map(row=>{ if(!row||typeof row!=='object'||row.image_name===undefined)return row; try{return{...row,image_name:validateScheduleImage(user,row.image_name)};}catch(error){if(step.restore)return{...row,image_name:null};throw error;} });
+    return workspace.saveEvents(user.id,{put,remove:step.remove,restore:step.restore===true});
+  });
   handle('workspace:deleteEvent', id => workspace.deleteEvent(requireUser().id,id));
   handle('workspace:milestones', () => workspace.listMilestones(requireUser().id));
   handle('workspace:createMilestone', (title,dueAt,projectId) => workspace.createMilestone(requireUser().id,title,dueAt,projectId));

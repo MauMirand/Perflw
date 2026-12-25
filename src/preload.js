@@ -68,6 +68,7 @@ contextBridge.exposeInMainWorld('workspaceData', Object.freeze({
   createEvent: (title,startsAt,endsAt,projectId,taskId,theme,eventType,location,notes,imageName) => call('workspace:createEvent',title,startsAt,endsAt,projectId,taskId,theme,eventType,location,notes,imageName),
   updateEvent: (id,event) => call('workspace:updateEvent',id,event),
   deleteEvent: id => call('workspace:deleteEvent',id),
+  saveEvents: step => call('workspace:saveEvents',step),
   milestones: () => call('workspace:milestones'),
   createMilestone: (title,dueAt,projectId) => call('workspace:createMilestone',title,dueAt,projectId),
   focus: () => call('workspace:focus'),

@@ -397,15 +397,12 @@ select.field { appearance: none; padding-right: 36px; background: var(--card) va
 .dow-row, .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .dow { padding: 0 11px 10px; color: var(--dim); font-size: 12.5px; }
 .month-grid { flex: 1; grid-auto-rows: minmax(78px, 1fr); }
-.cell { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 11px; border-radius: 11px; background: var(--card); font-size: 14px; cursor: pointer; overflow: hidden; transition: background 130ms ease; }
+.cell { box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px 11px; border-radius: 11px; background: var(--card); font-size: 14px; cursor: pointer; overflow: hidden; transition: background 130ms ease; }
 .cell:hover { background: var(--raised); }
-.cell:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.cell-num { font-weight: 500; line-height: 1.2; margin-bottom: 2px; }
 .cell.outside { background: none; color: var(--dim); }
 .cell.outside:hover { background: var(--card); }
 .cell.today .cell-num { color: var(--now); font-weight: 600; }
 .cell.selected { box-shadow: inset 0 0 0 1px var(--rest); }
-.cell-ev { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 7px; border-radius: 5px; background: var(--tone-bg); color: var(--tone-fg); font-size: 12.5px; line-height: 1.55; }
 .cell.outside .cell-ev { opacity: .6; }
 .cell-foot { margin-top: auto; font-size: 12.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
