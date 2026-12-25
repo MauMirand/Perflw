@@ -259,10 +259,12 @@ async function main() {
   await waitFor("[...document.querySelectorAll('.qz-q-prompt')].some(e => e.textContent === 'Which bond is ionic? (edited)') && document.querySelectorAll('.qz-q').length === 13", 'edit saved, same count');
   await evaluate("document.querySelectorAll('[data-qz=\"retire\"]')[12].click()");
   await waitFor("document.querySelectorAll('.qz-q').length === 12", 'retired question leaves the list');
-  await check('[data-qz-form="bank-filter"] input[name="retired"]');
-  await waitFor("document.querySelectorAll('.qz-q').length === 13 && !!document.querySelector('[data-qz=\"restore\"]')", 'retired shown with Restore');
+  await fill('[data-qz-form="bank-filter"] [name="show"]', 'retired');
+  await waitFor("document.querySelectorAll('.qz-q').length === 1 && !!document.querySelector('[data-qz=\"restore\"]')", 'the retired one shows with a way back');
   await click('[data-qz="restore"]');
-  await waitFor("!document.querySelector('[data-qz=\"restore\"]')", 'restored');
+  await waitFor("!document.querySelector('.qz-q')", 'restored, so it leaves the retired ones');
+  await fill('[data-qz-form="bank-filter"] [name="show"]', '');
+  await waitFor("document.querySelectorAll('.qz-q').length === 13", 'back among the questions in use');
   await evaluate("document.querySelectorAll('[data-qz=\"delete\"]')[12].click()");
   await waitFor("!!document.querySelector('[data-qz=\"delete-yes\"]')", 'delete asks first');
   await click('[data-qz="delete-no"]');
@@ -271,7 +273,14 @@ async function main() {
   await waitFor("!!document.querySelector('[data-qz=\"delete-yes\"]')", 'delete asks again');
   await click('[data-qz="delete-yes"]');
   await waitFor("document.querySelectorAll('.qz-q').length === 12", 'deleted for good');
-  step('question bank: filter, edit, retire/restore, delete with confirm');
+  // Every card shows its right answer in the pocket; "Hide answers" puts them away and a pocket gives one back.
+  const slip = "(() => { const p = document.querySelector('.qp-pocket'); const k = p.querySelector('.qz-q-key'); const r = k.getBoundingClientRect(); const f = p.querySelector('.qp-front').getBoundingClientRect(); return { text: k.textContent, out: r.height > 0 && r.bottom <= f.top + 1 }; })()";
+  const shown = await evaluate(slip); assert.ok(shown.text && shown.out, `the answer can be read above the pocket: ${JSON.stringify(shown)}`);
+  assert.equal(await evaluate("[...document.querySelectorAll('.qp')].filter(c => { const k = c.querySelector('.qp-opts .key'); return k && k.textContent !== c.querySelector('.qz-q-key').textContent; }).length"), 0, 'the marked option is the answer in the pocket');
+  await click('[data-qz="bank-answers"]'); await sleep(500); assert.equal((await evaluate(slip)).out, false, 'hidden answers sit inside the pocket');
+  await click('[data-qz="q-peek"]'); await sleep(500); assert.equal((await evaluate(slip)).out, true, 'one pocket gives its answer');
+  await click('[data-qz="bank-answers"]'); await sleep(300);
+  step('question bank: cards with the answer in a pocket, filter, edit, retire/restore, delete with confirm');
 
   await section('home');
   await take('diagnostic');
@@ -384,13 +393,15 @@ async function main() {
 
   // Benchmarks: the level of every topic before and now, its skills, every test, and what the final exam asks for (D9).
   await click('.ln-page-head [data-ln="benchmarks"]');
-  await waitFor("!document.querySelector('[data-qz-host]').hidden && document.querySelectorAll('.bm-row').length === 1 && document.querySelectorAll('.bm-skill').length === 4 && document.querySelectorAll('.bm-test').length === 1", 'one topic, four skills, one test');
-  assert.ok(await evaluate("/Ionic bonds: /.test(document.querySelector('.bm-row').getAttribute('aria-label')) && /Pre-test, /.test(document.querySelector('.bm-test').getAttribute('aria-label'))"), 'both charts say their numbers in words');
+  await waitFor("!document.querySelector('[data-qz-host]').hidden && document.querySelectorAll('.bm-stairs').length === 1 && document.querySelectorAll('.bm-ring-of').length === 4 && document.querySelectorAll('.bm-test').length === 1", 'one topic, four skills, one test');
+  assert.ok(await evaluate("/^Ionic bonds (is|has) /.test(document.querySelector('.bm-stairs').getAttribute('aria-label')) && /Pre-test, /.test(document.querySelector('.bm-test').getAttribute('aria-label'))"), 'both charts say their numbers in words');
   const counted = await evaluate("document.querySelector('.bm-more').textContent");
   assert.match(counted, /1 study session, \d+ minutes?, [1-9]\d* notes? this cycle/, `study sessions and notes of this cycle are counted: ${counted}`);
   assert.ok(await evaluate("/50 approved questions/.test(document.querySelector('.bm-exam').textContent)"), 'the final exam box says what is missing');
-  await sleep(900);
-  await honest('.bm-one');
+  await sleep(1600);
+  const stands = await evaluate("(() => { const s = document.querySelector('.bm-stairs'); const step = s.querySelector(`[data-k=\"${s.dataset.at}\"]`).getBoundingClientRect(); const who = s.querySelector('[data-climber]').getBoundingClientRect(); return { x: Math.round(who.left + who.width / 2 - step.left - step.width / 2), y: Math.round(who.bottom - step.top), wall: document.querySelectorAll('.bm-wall .on').length }; })()");
+  assert.ok(Math.abs(stands.x) <= 6 && Math.abs(stands.y) <= 8 && stands.wall > 0, `the character stands on the step of the level, and the exam wall has bricks (${JSON.stringify(stands)})`);
+  assert.ok(await evaluate("[...document.querySelectorAll('.bm-ring-of .now')].every(c => c.getAttribute('stroke-dasharray') === `${c.dataset.ring} 100` && c.closest('.bm-ring-of').querySelector('.bm-num').textContent === `${c.dataset.ring}%`)"), 'a ring is as long as its number');
   const column = await evaluate("(() => { const i = document.querySelector('.bm-test .bm-col i'); const all = document.querySelector('.bm-test .bm-col').getBoundingClientRect(); return { v: Number(i.dataset.v), h: i.getBoundingClientRect().height, all: all.height }; })()");
   assert.ok(column.h > 0 && column.h < column.all, `the test's column is drawn (${JSON.stringify(column)})`);
   assert.equal(await evaluate(`window.learningData.journeyList({ subjectId: ${q(subjectId)} }).then(j => j[0].stage)`), 'main_learning', 'looking at the benchmarks does not move the cycle on');

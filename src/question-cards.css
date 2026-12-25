@@ -1,0 +1,59 @@
+/* The question bank as cards (question-cards.js, ADR-020). A card is a box with a pocket: the question above, the right answer on a green
+   slip that stands in the pocket, and on the pocket's front the skill and what one can do. With hidden answers the slips slide down. */
+.qp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.qp-bar .field { flex: 0 1 230px; min-width: 150px; text-overflow: ellipsis; }
+.qp-eye { margin-left: auto; min-width: 136px; justify-content: center; }
+.qp-more { margin-top: 14px; }
+.qp-more > summary { width: max-content; color: var(--muted); font-size: 13.5px; cursor: pointer; }
+.qp-more > summary:hover { color: var(--text); }
+.qp-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; margin-top: 14px; }
+.qp-ways > section { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px 20px; border-radius: 14px; background: var(--card); }
+.qp-ways h2 { font-size: 15px; } .qp-ways p { color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.qp-ways .qz-row { margin-top: auto; padding-top: 10px; flex-wrap: nowrap; } .qp-ways input.field { flex: none; width: 76px; }
+
+.qp-deck { margin-top: 28px; }
+.qp-deck > section + section { margin-top: 40px; }
+.qz .qp-topic { display: flex; align-items: baseline; gap: 10px; margin: 0 0 14px; font-size: 17px; }
+.qp-topic span { color: var(--muted); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.qp-empty { margin-top: 28px; padding: 44px 28px; border-radius: 16px; background: var(--card); color: var(--muted); font-size: 15px; line-height: 1.55; text-align: center; }
+.qp-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 318px), 1fr)); gap: 14px; }
+
+.qp { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 232px; border-radius: 16px; background: var(--card); overflow: hidden; content-visibility: auto; contain-intrinsic-size: auto 248px; transition: background 160ms ease; }
+.qp-face { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 18px; }
+.qp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 20px; color: var(--muted); font-size: 13px; }
+.qp-kind { display: inline-flex; align-items: center; gap: 8px; } .qp-kind svg { flex: none; width: 15px; height: 15px; color: var(--tone, var(--muted)); }
+.qp-hard { display: inline-flex; align-items: flex-end; gap: 3px; height: 12px; } /* 1 to 3 bars */
+.qp-hard i { width: 4px; border-radius: 1.5px; background: var(--rest); } .qp-hard i:nth-child(1) { height: 5px; } .qp-hard i:nth-child(2) { height: 8px; } .qp-hard i:nth-child(3) { height: 11px; }
+.qp-hard:is([data-n="1"], [data-n="2"], [data-n="3"]) i:nth-child(1), .qp-hard:is([data-n="2"], [data-n="3"]) i:nth-child(2), .qp-hard[data-n="3"] i:nth-child(3) { background: var(--muted); }
+.qp-new { padding: 3px 9px; border-radius: 6px; background: var(--chip); color: var(--text-2); font-size: 12.5px; }
+.qp .qz-q-prompt { font-size: 16px; line-height: 1.42; text-wrap: pretty; }
+.qp-blank { display: inline-block; width: 74px; height: 1.02em; margin: 0 2px; border-radius: 5px; background: var(--chip); box-shadow: inset 0 -2px 0 var(--edge); vertical-align: -.16em; }
+.qp-opts { list-style: none; margin: auto 0 0; padding: 2px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.qp-opts li { max-width: 100%; box-sizing: border-box; padding: 4px 10px; border-radius: 7px; background: var(--chip); color: var(--muted); font-size: 13px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qp-deck:not(.hidden-answers) .qp-opts .key { display: none; } /* it stands on the slip */
+
+.qp-pocket { position: relative; margin-top: auto; }
+.qp-slip { position: relative; display: flex; gap: 10px; margin: 0 14px -14px; padding: 11px 14px 25px; border-radius: 11px 11px 0 0; background: var(--right-bg); transition: transform 280ms var(--ease-out), margin-top 280ms var(--ease-out), opacity 160ms ease; }
+.qp-slip > svg { flex: none; width: 17px; height: 17px; margin-top: 2px; color: var(--right); stroke-width: 2; }
+.qp-slip > div { min-width: 0; }
+.qp-slip .qz-q-key { color: var(--text); font-size: 14.5px; font-weight: 600; line-height: 1.42; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.qp-slip .qz-q-key + .qz-q-key { margin-top: 4px; } .qp-rest { margin-top: 3px; color: var(--muted); font-size: 13px; }
+/* The front of the pocket, with a dip for the thumb. */
+.qp-front { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 50px; box-sizing: border-box; padding: 7px 10px 7px 18px; background: radial-gradient(ellipse 22px 9px at 50% 0, transparent 97%, var(--raised) 100%); }
+.qp-note { min-width: 0; color: var(--muted); font-size: 13px; }
+.qp-tools { flex: none; display: flex; align-items: center; gap: 4px; }
+.qp-tool svg { width: 16px; height: 16px; }
+.qp-tools .btn-sm { height: 32px; padding: 0 12px; border-radius: 8px; font-size: 13px; }
+.qp-tools .btn-ghost { background: var(--chip); color: var(--text); }
+.qp.off .qp-face, .qp.off .qp-slip { opacity: .6; }
+
+/* Hidden answers: the slip sinks into the pocket, and the whole card asks for it back. */
+.qp-peek { display: none; }
+.hidden-answers .qp-peek { all: unset; display: block; position: absolute; z-index: 1; inset: -400px 0 0; cursor: pointer; }
+.hidden-answers .qp:has(.qp-peek:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
+.hidden-answers .qp-front { z-index: 2; }
+.hidden-answers .qp:not(.up) .qp-slip { transform: translateY(calc(100% - 26px)); }
+.hidden-answers .qp:not(.up) .qp-slip > * { visibility: hidden; transition: visibility 0s 160ms; }
+.hidden-answers .qp:not(.up):hover { background: var(--raised); } .hidden-answers .qp:not(.up):hover .qp-slip { transform: translateY(calc(100% - 32px)); }
+.hidden-answers .qp.up .qp-opts .key { background: var(--right-bg); color: var(--right); }
+@media (prefers-reduced-motion: reduce) { .qp-slip { transition: none; } }
