@@ -17,7 +17,7 @@ const optionsIn = prompt => [...prompt.matchAll(/^\((\w)\) (.+)$/gm)].map(m => [
 const answers = (right, seen = []) => async prompt => { seen.push(prompt); const own = optionsIn(prompt); return /Judge each answer/.test(prompt) ? Object.fromEntries(own.map(([l, t]) => [l, right(t) ? 'right' : 'wrong'])) : { reason: '', answer: (own.find(([, t]) => right(t)) || ['none'])[0] }; };
 
 test('the model questions: both skills and every kind of sentence, one right answer, three wrong ones of the same length, nothing about the file', () => {
-  for (const skill of D.SKILLS) for (const kind of ['cause', 'effect', 'compare', 'meaning', 'rule', 'part']) assert.equal(MODELS.filter(m => m.skill === skill && m.kind === kind).length, 2, `${skill} ${kind}`);
+  for (const skill of D.SKILLS) for (const kind of ['cause', 'effect', 'compare', 'meaning', 'rule', 'part']) assert.equal(MODELS.filter(m => m.skill === skill && m.kind === kind).length, skill === 'understanding' ? 4 : 2, `${skill} ${kind}`);
   for (const m of MODELS) {
     assert.equal(Boolean(m.given), m.skill === 'application', m.question); if (m.given) assert.ok(m.given.length > 20);
     assert.equal(m.wrong.length, 3); assert.equal(new Set([m.right, ...m.wrong.map(w => w.answer)]).size, 4, m.question); assert.ok(m.wrong.every(w => w.mistake.length > 8), m.question); assert.match(m.question, /\?$/);
@@ -59,7 +59,6 @@ test('what is thrown away before anybody answers it', () => {
   assert.match(D.problemOf(D.tidy({ given: 'John owns a sole proprietorship and has died.', question: 'John has just passed away. What happens to his little bakery now?', right: 'The bakery closes for good', wrong: wrong('His son owns it at once', 'The bank runs it', 'It gets a new name') }), { spot: shop, skill: 'application' }), /leaves out what decides it: "John owns/);
   const two = { text: 'Mechanical digestion breaks food into smaller pieces, while chemical digestion changes its molecules.', around: ['Mechanical digestion breaks food into smaller pieces, while chemical digestion changes its molecules.'] };
   assert.match(D.problemOf(D.tidy({ question: 'What is the main difference between mechanical and chemical digestion?', right: 'Chemical digestion changes molecules', wrong: wrong('Mechanical digestion breaks food into pieces', 'Mechanical digestion uses acid', 'Mechanical digestion changes molecules') }), { spot: two, skill: 'understanding' }), /true and names a part of the difference/);
-  const same = D.tidy({ question: 'Why does the mucus layer protect the wall of the stomach?', right: 'Hydrochloric acid would otherwise digest the stomach wall', wrong: wrong('It makes the acid that digests all food', 'It keeps the food warm for a long time', 'It moves the food to the small intestine') }); assert.match(D.problemOf(same, { spot, skill: 'understanding', strict: true }), /says this already/); assert.equal(D.problemOf(same, { spot, skill: 'understanding' }), '', 'the second try may');
   assert.equal(D.tidy({ ...good, right: 'b) the acid eats the wall.' }).right, 'The acid eats the wall'); assert.equal(D.tidy('no'), null);
 });
 

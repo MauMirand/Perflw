@@ -126,8 +126,8 @@ const ASKS_DEEPER = /\b(why|how|what (happens|happened|would|will|makes|does|did
 const inside = (a, b) => { const x = words(a); const y = words(b); if (x.length < 2 || x.length >= y.length) return false; const at = y.findIndex((_, i) => x.every((w, j) => y[i + j] === w)); return at >= 0 && !/^(and|or|not|but)$/.test(y[at + x.length] || '') && !/^(and|or|not|no)$/.test(y[at - 1] || ''); };
 /* The file says `t` in one of its half sentences: then it is no wrong answer to "What is the difference?". */
 const told = (t, around) => { const own = meant(t); return own.length > 2 && around.flatMap(x => x.split(/[,;:]|\b(?:whereas|while|but)\b/i)).some(x => { let at = 0; for (const w of words(x).map(stem)) if (w === own[at]) at += 1; return at === own.length; }); };
-/* Why a draft cannot be used, or ''. The words go back to the model, so they say what to do better. `strict`: it has another try. */
-function problemOf(q, { spot, skill, before = [], strict = false }) {
+/* Why a draft cannot be used, or ''. The words go back to the model, so they say what to do better. */
+function problemOf(q, { spot, skill, before = [] }) {
   if (!q || q.prompt.length < 15 || !q.right || q.wrong.length !== 3 || q.wrong.some(w => !w)) return 'A question or an answer is missing.';
   const all = [q.right, ...q.wrong]; const plain = all.map(t => words(t).join(' ') || t); const file = spot.around.join(' ');
   if (new Set(plain).size !== 4) return 'Two of its answers are the same.';
@@ -142,7 +142,6 @@ function problemOf(q, { spot, skill, before = [], strict = false }) {
   if (alike(spot.text, q.prompt) > 0.85) return 'It only repeats the sentence as a question.';
   if (skill === 'understanding' && !ASKS_DEEPER.test(q.prompt)) return 'It asks for a fact, not for an explanation.';
   if (skill === 'understanding' && /\bdiffer(s|ent|ence|ences)?\b/i.test(q.prompt) && q.wrong.some(w => told(w, spot.around))) return 'One of its wrong answers is true and names a part of the difference.';
-  if (skill === 'understanding' && strict && /^(why|how)\b/i.test(q.prompt) && part(spot.text, `${q.prompt} ${q.right}`) >= 0.75 && part(`${q.prompt} ${q.right}`, spot.text) >= 0.5) return 'The sentence says this already. Ask what would happen if something were different, or what follows from it.';
   if (skill === 'application' && q.given && part(q.given, q.prompt) < 0.5) return `The question leaves out what decides it: "${clip(q.given, 120)}"`;
   if (skill === 'application' && meant(q.prompt).filter(w => !meant(file).includes(w)).length < 3) return 'It tells no new situation.';
   return before.some(p => alike(p, q.prompt) > 0.6) ? 'It repeats an earlier question.' : '';
@@ -170,7 +169,7 @@ async function writeDrafts(ask, check, { topicTitle, sections, skill, count, bef
       tries -= 1; calls += 1; const known = [...before, ...questions.map(x => x.prompt)];
       const near = known.map(p => [p, part(p, spot.text)]).filter(([, n]) => n > 0.2).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([p]) => p);
       const q = tidy(await ask(draftPrompt({ topicTitle, title, spot, skill, before: near, wrongBefore, turn }), { temperature: turn ? 0.7 : 0.5, maxTokens: think ? 3000 : 420, format: FORMAT[skill], think }));
-      let reason = problemOf(q, { spot, skill, before: known, strict: !turn }); let seen = null;
+      let reason = problemOf(q, { spot, skill, before: known }); let seen = null;
       if (!reason) { seen = await holds(check, spot, q); calls += seen.calls; reason = seen.reason; }
       if (reason) { rejected.push({ reason, text: q ? `${q.prompt} *${q.right} | ${q.wrong.join(' | ')}` : '' }); wrongBefore = reason; continue; }
       questions.push({ type: 'choice', dimension: skill, difficulty: skill === 'application' ? 3 : 2, prompt: q.prompt, idea: q.idea, line: spot.text, section: spot.section,
