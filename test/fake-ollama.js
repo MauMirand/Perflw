@@ -47,7 +47,7 @@ function start({ delay = 0 } = {}) {
     let body = ''; request.on('data', c => { body += c; });
     request.on('end', () => {
       const send = value => { response.setHeader('content-type', 'application/json'); response.end(JSON.stringify(value)); };
-      if (request.url === '/api/tags') return send({ models: models.map(name => ({ name, size: 3e9, details: { parameter_size: '4B' } })) });
+      if (request.url === '/api/tags') return send({ models: models.map(name => ({ name, size: 4e8, details: { parameter_size: '4B' } })) });
       if (request.url === '/api/show') return send({ model_info: { 'test.context_length': 8192 }, capabilities: ['completion'] });
       if (request.url !== '/api/chat') { response.statusCode = 404; return send({ error: 'not here' }); }
       const messages = JSON.parse(body).messages || []; const content = reply(String((messages[messages.length - 1] || {}).content || ''));

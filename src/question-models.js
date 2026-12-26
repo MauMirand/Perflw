@@ -4,8 +4,12 @@
    writes about: the same kind of sentence, the same skill, another subject.
 
    The subjects are ones Perflw's sample files do not have, so a copied example is easy to notice (question-draft.js).
-   kind: what the sentence gives (kindOf in question-draft.js). wrong: [what a student who picks it mixes up, the answer]. */
-const row = (skill, kind, line, idea, question, right, ...wrong) => Object.freeze({ skill, kind, line, idea, question, right, wrong: wrong.map(([mistake, answer]) => ({ mistake, answer })) });
+   kind: what the sentence gives (kindOf in question-draft.js). wrong: [what a student who picks it mixes up, the answer]. given: what decides a case; the
+   question has to say it. */
+const row = (skill, kind, line, idea, ...rest) => {
+  const given = typeof rest[0] === 'object' ? rest.shift() : {}; const [question, right, ...wrong] = rest;
+  return Object.freeze({ skill, kind, line, idea, ...given, question, right, wrong: wrong.map(([mistake, answer]) => ({ mistake, answer })) });
+};
 const U = 'understanding'; const A = 'application';
 
 const MODELS = Object.freeze([
@@ -49,39 +53,51 @@ const MODELS = Object.freeze([
 
   // ───────── application: a new case that the sentence decides
   row(A, 'cause', 'Bread dough rises because yeast makes gas in it.', 'Without living yeast there is no gas and no rising.',
+    { given: 'Yeast is needed to rise, and boiling water has killed it.' },
     'Rosa pours boiling water over her yeast, which kills it, and mixes it into the dough. How does her bread turn out?', 'Flat and heavy',
     ['thinks heat makes the yeast faster', 'Higher than usual'], ['thinks yeast is only there for the taste', 'As high as usual, with less taste'], ['thinks gas comes from the water', 'Full of large holes']),
   row(A, 'cause', 'Ships float because they push away water that weighs as much as they do.', 'More weight pushes more water away, so the ship sits deeper.',
+    { given: 'A ship gets 200 tons heavier.' },
     'Workers load 200 tons of rice onto a ship in the harbor. What do they see at its side?', 'The ship sits deeper in the water',
     ['turns the direction around', 'The ship rises out of the water'], ['thinks the depth never changes', 'The ship stays exactly as it was'], ['thinks any load sinks a ship', 'The ship sinks to the ground at once']),
   row(A, 'effect', 'When a guitar string is tightened, its note gets higher.', 'To raise a note, tighten the string.',
+    { given: 'A guitar string sounds too low.' },
     'One string of Lina\'s guitar sounds a little too low. What should she do?', 'Tighten the string',
     ['turns the direction around', 'Loosen the string'], ['takes loud for high', 'Pluck the string harder'], ['thinks speed of playing changes the note', 'Play the string more often']),
   row(A, 'effect', 'When soil is pressed down hard, rain runs off instead of sinking in.', 'Heavy loads close the soil, so water stays on top.',
+    { given: 'Trucks have pressed the soil of a field down, then heavy rain falls.' },
     'Trucks have crossed a field every day for a month. What will the farmer find after the next heavy rain?', 'Puddles and water running over the field',
     ['turns the effect around', 'Soil that takes the rain in faster'], ['thinks it changes nothing', 'The same as in the field next to it'], ['thinks pressing makes soil loose', 'Softer soil with more air in it']),
   row(A, 'compare', 'Term insurance pays only if the person dies within the agreed years, whereas whole life insurance pays whenever the person dies.', 'Someone who may outlive the years needs the one without an end.',
+    { given: 'His family should be paid whenever he dies, even at 95.' },
     'Mr. Cruz is 30. His family should be paid even if he lives to be 95. Which insurance does he need?', 'Whole life insurance',
     ['forgets that it ends', 'Term insurance for 20 years'], ['does not add up the years', 'Term insurance for 40 years'], ['thinks they all pay in the end', 'Either one, because both pay in the end']),
   row(A, 'compare', 'A large-scale map shows a small area in detail, while a small-scale map shows a large area with little detail.', 'Small things are only found on a large-scale map.',
+    { given: 'She looks for one narrow path in a small area.' },
     'Ella looks for a narrow path between two farms. Which map helps her most?', 'A large-scale map of the village',
     ['takes the names for the size of the area', 'A small-scale map of the village'], ['thinks more land means more detail', 'A small-scale map of the whole country'], ['takes scale for the size of the paper', 'Any map printed on large paper']),
   row(A, 'meaning', 'Copyright is the right of an author to decide who may copy a work.', 'Using a whole song without asking is copying.',
+    { given: 'A whole song of a band is copied into a video without asking.' },
     'Tom puts a whole song of a band into his video and does not ask anyone. What has he ignored?', 'The copyright of the band',
     ['takes it for the right to an invention', 'The patent of the band'], ['takes it for the right to a name', 'The trademark of the band'], ['thinks only selling needs a yes', 'Nothing, because the video is free']),
   row(A, 'meaning', 'A loanword is a word that a language takes over from another language.', 'A word used in one language that came from another is one.',
+    { given: 'The word piano came into English from Italian.' },
     'English speakers say "piano", a word that came from Italian. What is "piano" in English?', 'A loanword',
     ['thinks it was put into English words', 'A translation'], ['thinks of a word of one region', 'A dialect word'], ['thinks of a shortened word', 'An abbreviation']),
   row(A, 'rule', 'A library book is lent for 14 days and can be renewed twice for 14 days each.', 'The first loan and both renewals are added up.',
+    { given: 'A library book is kept as long as allowed.' },
     'Mia keeps a library book as long as she is allowed to. After how many days must she bring it back?', '42 days',
     ['counts only one renewal', '28 days'], ['forgets the renewals', '14 days'], ['adds one renewal too many', '56 days']),
   row(A, 'rule', 'Sound travels about 340 meters in one second.', 'The seconds tell how far the sound has come.',
+    { given: 'The thunder is heard three seconds after the lightning.' },
     'Ben sees a lightning flash and hears the thunder three seconds later. About how far away was it?', '1,000 meters',
     ['takes the way of one second', '340 meters'], ['divides instead of multiplying', '110 meters'], ['counts one second too many', '1,400 meters']),
   row(A, 'part', 'Solar cells turn light into direct current, and an inverter turns that into the alternating current of a house.', 'If the cells work and the house gets nothing, the part between them has failed.',
+    { given: 'The solar cells give current, the house gets nothing.' },
     'The solar cells on a roof give current, but nothing in the house works with it. Which part should be checked first?', 'The inverter',
     ['does not see that the cells work', 'The solar cells'], ['thinks the light is missing', 'The place of the roof in the sun'], ['thinks every device broke at once', 'The devices in the house']),
   row(A, 'part', 'A printer mixes green from cyan and yellow ink.', 'If one of the two is missing, only the other one is seen.',
+    { given: 'The poster shows blue where green should be.' },
     'All leaves on a poster were printed blue instead of green. Which ink has run out?', 'Yellow',
     ['names the ink that is still seen', 'Cyan'], ['thinks of the ink for red', 'Magenta'], ['thinks of the ink for shadows', 'Black']),
 ]);

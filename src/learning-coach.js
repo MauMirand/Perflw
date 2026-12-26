@@ -456,6 +456,7 @@ function cleanProse(text, max) {
 }
 
 function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
+  let lastWhole = -Infinity; // when a larger model last answered; Ollama keeps it for two minutes (KEEP_ALIVE)
   async function ready(userId, role) {
     const agent = await agents.ready(userId, role);
     if (agent.missing) fail(`${agent.missing} You can still write your own questions and grade your own answers.`);
@@ -477,9 +478,12 @@ function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
     const excerpts = excerptsOf(sections);
     if (!excerpts.length) fail('This topic has no analysed text to write questions from. Write your own, or wait until its file is analysed.');
     const agent = await ready(userId, 'writer');
+    const whole = DRAFT.able(agent.model); // a larger model: it must find room, unless it still is in memory from the question before
+    if (whole && agents.roomFor && now() - lastWhole > 90000) { const problem = await agents.roomFor(agent.model); if (problem) fail(problem); }
     const provenance = await provenanceFor(userId, 'writer', agent);
     const run = (prompt, { temperature = 0.4, maxTokens, format, think } = {}) => ecosystem.runAgent(userId, { agent: { id: agent.id, name: agent.name }, prompt, signal, workflow: null, temperature, maxTokens, format, think });
-    const { questions, rejected, exhausted, tried = [] } = await writeQuestions(run, { topicTitle: topic.title, excerpts, file, types, dimensions, count, exclude, before, whole: DRAFT.able(agent.model) ? texts || sections : null, ctx: { subjectId, topicId: topic.id, fileId, provenance } });
+    let out; try { out = await writeQuestions(run, { topicTitle: topic.title, excerpts, file, types, dimensions, count, exclude, before, whole: whole ? texts || sections : null, ctx: { subjectId, topicId: topic.id, fileId, provenance } }); } finally { if (whole) lastWhole = now(); }
+    const { questions, rejected, exhausted, tried = [] } = out;
     return { questions, rejected, exhausted, tried, provenance };
   }
 

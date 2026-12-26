@@ -19,6 +19,7 @@ const answers = (right, seen = []) => async prompt => { seen.push(prompt); const
 test('the model questions: both skills and every kind of sentence, one right answer, three wrong ones of the same length, nothing about the file', () => {
   for (const skill of D.SKILLS) for (const kind of ['cause', 'effect', 'compare', 'meaning', 'rule', 'part']) assert.equal(MODELS.filter(m => m.skill === skill && m.kind === kind).length, 2, `${skill} ${kind}`);
   for (const m of MODELS) {
+    assert.equal(Boolean(m.given), m.skill === 'application', m.question); if (m.given) assert.ok(m.given.length > 20);
     assert.equal(m.wrong.length, 3); assert.equal(new Set([m.right, ...m.wrong.map(w => w.answer)]).size, 4, m.question); assert.ok(m.wrong.every(w => w.mistake.length > 8), m.question); assert.match(m.question, /\?$/);
     const lengths = m.wrong.map(w => w.answer.length); assert.ok(m.right.length <= Math.max(...lengths) * 1.5, `the right answer stands out: ${m.question}`);
     const own = { text: m.line, around: [m.line], section: {} }; const q = { idea: m.idea, prompt: m.question, right: m.right, wrong: m.wrong.map(w => w.answer), mistakes: [] };
@@ -50,6 +51,15 @@ test('what is thrown away before anybody answers it', () => {
   assert.match(problem({ question: 'Would the acid damage the wall of the stomach without mucus, and why?', right: 'The acid would damage the stomach wall' }), /already says/); assert.match(problem({ question: 'Name the thing that protects a stomach?' }), /asks for a fact/);
   assert.match(problem({}, { before: ['What would happen to a stomach with acid but no mucus?'] }), /repeats/);
   assert.match(D.problemOf(D.tidy({ ...good, question: 'Which layer of mucus protects the stomach wall?' }), { spot, skill: 'application' }), /no new situation/);
+  // Seen in answers of qwen3.5:4b on 2026-12-26.
+  const wrong = (...all) => all.map(answer => ({ mistake: 'x', answer })); const bank = { text: 'Expansionary policy lowers interest rates to encourage borrowing.', around: ['Expansionary policy lowers interest rates to encourage borrowing.'] };
+  assert.match(D.problemOf(D.tidy({ question: 'A city wants many new shops to open this year. How should its central bank act?', right: 'Lower interest rates', wrong: wrong('Raise interest rates to fight inflation', 'Raise interest rates', 'Print less money') }), { spot: bank, skill: 'application' }), /say the same/);
+  assert.equal(problem({ right: 'Cyan ink', wrong: wrong('Cyan ink and yellow ink', 'Magenta ink', 'Black ink') }), '', 'a list is another answer');
+  const shop = { text: 'A sole proprietorship ends when its owner dies.', around: ['A sole proprietorship ends when its owner dies.', 'A corporation goes on when an owner dies.'] };
+  assert.match(D.problemOf(D.tidy({ given: 'John owns a sole proprietorship and has died.', question: 'John has just passed away. What happens to his little bakery now?', right: 'The bakery closes for good', wrong: wrong('His son owns it at once', 'The bank runs it', 'It gets a new name') }), { spot: shop, skill: 'application' }), /leaves out what decides it: "John owns/);
+  const two = { text: 'Mechanical digestion breaks food into smaller pieces, while chemical digestion changes its molecules.', around: ['Mechanical digestion breaks food into smaller pieces, while chemical digestion changes its molecules.'] };
+  assert.match(D.problemOf(D.tidy({ question: 'What is the main difference between mechanical and chemical digestion?', right: 'Chemical digestion changes molecules', wrong: wrong('Mechanical digestion breaks food into pieces', 'Mechanical digestion uses acid', 'Mechanical digestion changes molecules') }), { spot: two, skill: 'understanding' }), /true and names a part of the difference/);
+  const same = D.tidy({ question: 'Why does the mucus layer protect the wall of the stomach?', right: 'Hydrochloric acid would otherwise digest the stomach wall', wrong: wrong('It makes the acid that digests all food', 'It keeps the food warm for a long time', 'It moves the food to the small intestine') }); assert.match(D.problemOf(same, { spot, skill: 'understanding', strict: true }), /says this already/); assert.equal(D.problemOf(same, { spot, skill: 'understanding' }), '', 'the second try may');
   assert.equal(D.tidy({ ...good, right: 'b) the acid eats the wall.' }).right, 'The acid eats the wall'); assert.equal(D.tidy('no'), null);
 });
 

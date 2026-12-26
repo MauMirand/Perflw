@@ -7,7 +7,7 @@ const { createWorkspace } = require('../src/workspace');
 const { createEcosystem } = require('../src/automation/ecosystem');
 const { createLearningWorkflow } = require('../src/learning-workflow');
 const intel = require('../src/learning-intel');
-const { pickModel } = require('../src/learning-agents');
+const { pickModel, roomProblem } = require('../src/learning-agents');
 
 const USER = 'user-a';
 const FIXTURES = path.join(__dirname, 'fixtures', 'learning');
@@ -95,6 +95,8 @@ test('markdown and plain text structure, similar names, and lookup rules', async
   // The Question Writer may take a model that runs partly on the CPU (ADR-032); the others stay on what fits.
   const laptop = [{ id: 'qwen2.5:7b', bytes: 4.7e9 }, { id: 'qwen3.5:4b', bytes: 3.3e9 }, { id: 'qwen2.5:3b', bytes: 1.9e9 }];
   assert.equal(pickModel(laptop, { vram: 4096 }), 'qwen2.5:3b'); assert.equal(pickModel(laptop, { vram: 4096, share: 0.9 }), 'qwen3.5:4b');
+  const gb = 1024 ** 3; const bytes = 3.3e9; // about 3.5 GB in use, of which the graphics card takes what it has free
+  assert.equal(roomProblem({ bytes, ram: 2.2 * gb, vram: 2 * gb }), ''); assert.match(roomProblem({ bytes, ram: 0.9 * gb, vram: 2 * gb }), /needs about 1\.8 GB of free memory, and 0\.9 GB is free now\. Close a program/); assert.equal(roomProblem({ bytes, ram: null }), '', 'not known: not in the way'); assert.match(roomProblem({ bytes, ram: 2.2 * gb }), /about 3\.8 GB/, 'without a graphics card');
 });
 
 test('upload creates the file .md and the information center; a similar name updates it; another file creates a new one', async t => {

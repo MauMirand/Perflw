@@ -8,6 +8,7 @@
                                    excerpts only, or says NOT_IN_FILE (skill: learning-grounded-answers).
 
    If a person deletes one, it is created again the next time the workflow needs it. Edits to their files are kept. */
+const os = require('node:os');
 const path = require('node:path');
 const { writeFileAtomic, readJsonFile } = require('./safe-file');
 
@@ -373,7 +374,16 @@ function pickModel(models, { vision = false, vram = null, share = GPU_SHARE } = 
   return sized[0] || ids[0];
 }
 
-function createLearningAgents({ ecosystem, root }) {
+/* ram, vram: bytes that are free now; ram null: not known. A loaded model is a little larger than its file, what the GPU has no room for goes
+   to the memory of the computer, and something has to stay free for the other programs. */
+const MB = 1024 * 1024; const SPARE = 300 * MB; const inGb = bytes => `${(Math.max(0, bytes) / 1024 / MB).toFixed(1)} GB`;
+function roomProblem({ bytes, ram, vram = 0 }) {
+  const need = Math.max(0, bytes * 1.15 - vram) + SPARE; if (ram == null || ram >= need) return '';
+  return `The AI model needs about ${inGb(need)} of free memory, and ${inGb(ram)} is free now. Close a program or two and try again.`;
+}
+
+/* memory: () => { ram, vram } for tests. */
+function createLearningAgents({ ecosystem, root, memory = null }) {
   const registryFile = userId => path.join(root, 'learning-files', userId, 'intel', 'agents.json');
   // A held registry throws (it is never read as empty, so the agent ids in it are not overwritten).
   function readRegistry(userId) { const value = readJsonFile(registryFile(userId), {}); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; }
@@ -397,17 +407,19 @@ function createLearningAgents({ ecosystem, root }) {
     }
   }
 
-  // GPU memory (MB) from nvidia-smi, asked once; null when there is no NVIDIA GPU or the tool is missing.
+  // GPU memory (MB) from nvidia-smi: 'total' is asked once, 'free' each time. null when there is no NVIDIA GPU or the tool is missing.
   let vramMb;
-  async function gpuMemory() {
-    if (vramMb !== undefined) return vramMb;
-    vramMb = await new Promise(resolve => {
-      try {
-        require('node:child_process').execFile('nvidia-smi', ['--query-gpu=memory.total', '--format=csv,noheader,nounits'], { timeout: 4000, windowsHide: true },
-          (error, out) => resolve(error ? null : Math.max(0, ...String(out).split('\n').map(Number).filter(Number.isFinite)) || null));
-      } catch { resolve(null); }
-    });
-    return vramMb;
+  const smi = what => new Promise(resolve => {
+    try {
+      require('node:child_process').execFile('nvidia-smi', [`--query-gpu=memory.${what}`, '--format=csv,noheader,nounits'], { timeout: 4000, windowsHide: true },
+        (error, out) => resolve(error ? null : Math.max(0, ...String(out).split('\n').map(Number).filter(Number.isFinite)) || null));
+    } catch { resolve(null); }
+  });
+  async function gpuMemory() { if (vramMb === undefined) vramMb = await smi('total'); return vramMb; }
+  /* Why a model that runs partly on the CPU cannot start now, or '': without enough free memory the whole computer becomes slow (ADR-032). */
+  async function roomFor(model) {
+    const known = modelCache && modelCache.models && modelCache.models.find(m => m.id === model); if (!known || !known.bytes) return '';
+    return roomProblem({ bytes: known.bytes, ...(memory ? await memory() : { ram: process.platform === 'darwin' ? null : os.freemem(), vram: ((await smi('free')) || 0) * MB }) });
   }
   let modelCache = null;
   async function chooseModel(userId, role) {
@@ -479,7 +491,7 @@ function createLearningAgents({ ecosystem, root }) {
     return { id: agent.id, name: agent.name, model, ocr: OCR.test(model) && agent.config.provider.connectionId === 'ollama-local' };
   }
 
-  return { ensure, ready, readRegistry };
+  return { ensure, ready, readRegistry, roomFor };
 }
 
-module.exports = { createLearningAgents, pickModel, VISION, OCR, AGENTS, SKILLS };
+module.exports = { createLearningAgents, pickModel, roomProblem, VISION, OCR, AGENTS, SKILLS };

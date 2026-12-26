@@ -229,3 +229,14 @@ test('writeQuestions: with `whole` the model writes understanding and applicatio
   const lines = sections.flatMap(s => [s.description, ...s.keyPoints]); const none = await coach.writeQuestions(run, { ...wanted, dimensions: ['application'], count: 1, before: [{ prompt: 'x', quotes: lines }] }); assert.deepEqual([none.questions.length, none.exhausted], [0, true]);
   seen.length = 0; await coach.writeQuestions(run, { ...wanted, whole: null, dimensions: ['understanding'], count: 1 }); assert.ok(seen.length && !seen.some(p => /^Write ONE multiple-choice question for a student/.test(p)), 'a small model is asked as before');
 });
+
+test('a larger model starts only when there is room for it, and is not asked again while it is still in memory', async () => {
+  let clock = 1000000; let asked = 0; let problem = 'The AI model needs about 1.8 GB of free memory, and 0.9 GB is free now.'; const runs = [];
+  const agents = { ready: async () => ({ id: 'w', name: 'Writer', model: 'qwen3.5:4b' }), roomFor: async model => { asked += 1; assert.equal(model, 'qwen3.5:4b'); return problem; } };
+  const ecosystem = { getAgent: () => ({ config: { provider: { connectionId: 'ollama-local' } } }), runAgent: async (u, a) => { runs.push(a.prompt); return 'no'; } };
+  const c = coach.createLearningCoach({ ecosystem, agents, now: () => clock }); const order = { subjectId: 's1', topic: { id: 't1', title: 'Bonds' }, fileId: 'f', sections, types: ['choice'], dimensions: ['understanding'], count: 1 };
+  await assert.rejects(c.generateQuestions('u', order), /needs about 1\.8 GB/); assert.equal(runs.length, 0, 'nothing was loaded');
+  problem = ''; await c.generateQuestions('u', order); assert.ok(runs.length > 0); problem = 'now it takes the memory itself'; clock += 60000; await c.generateQuestions('u', order); assert.equal(asked, 2);
+  clock += 200000; await assert.rejects(c.generateQuestions('u', order), /takes the memory itself/); assert.equal(asked, 3);
+  assert.equal((await c.status('u')).whole, true); const small = coach.createLearningCoach({ ecosystem, agents: { ...agents, ready: async () => ({ id: 'w', name: 'Writer', model: 'qwen2.5:3b' }) }, now: () => clock }); await small.generateQuestions('u', order); assert.equal(asked, 3, 'a small one needs no check'); assert.equal((await small.status('u')).whole, false);
+});
