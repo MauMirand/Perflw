@@ -1,0 +1,160 @@
+'use strict';
+/* Whole questions by the AI on this computer (ADR-032), for understanding and application. The rules in question-kinds.js turn a sentence
+   around; a model can set two ideas against each other and think of the mistake a student makes.
+
+   One request is one question about one sentence, with the part of the file around it. A small model needs three things for that:
+     two model questions of Opus 5.6 that fit the sentence (question-models.js),
+     an order to think in, given by the shape of the reply: first the idea, then the question, and each wrong answer after its mistake,
+     checks that do not trust it: the form (problemOf), then the question answered twice from the file without the key (holds).
+   Main process only. Pure but for the `ask` and `check` it is given: no I/O, no clock, no chance. */
+const LANG = require('./question-language');
+const { MODELS } = require('./question-models');
+const { clip, factsOf, definitionOf } = require('./question-facts');
+const { list, squash, cap, mixed, stem, words, COMMON } = LANG;
+
+const letters = 'abcdef';
+const meant = text => [...new Set(words(text).filter(w => !COMMON.has(w)).map(stem))];
+/* The part of the words of `a` that `b` has too, from 0 to 1. */
+const part = (a, b) => { const own = meant(a); const has = new Set(meant(b)); return own.length ? own.filter(w => has.has(w)).length / own.length : 0; };
+const alike = (a, b) => Math.min(part(a, b), part(b, a));
+
+// ───────── what a sentence gives
+const COMPARES = /\b(whereas|while|unlike|instead of|rather than|in contrast|on the other hand|differs?|compared (?:to|with)|than|but)\b/i;
+const REASON = /\b(because|so that|therefore|due to|thanks to|in order to|since)\b|,\s+so\s/i;
+const FOLLOWS = /\b(when|if|causes?|leads? to|results? in|increases?|decreases?|reduces?|raises?|lowers?|makes?|prevents?|allows?|helps?|protects?|creates?)\b/i;
+const LIMITS = /\d|\b(must|only|cannot|never|at least|at most|up to|within|required?|may not|no more than)\b/i;
+function kindOf(text) {
+  if (REASON.test(text)) return 'cause'; if (/^(when|if|once|after)\b/i.test(text)) return 'effect'; if (COMPARES.test(text)) return 'compare'; if (FOLLOWS.test(text)) return 'effect';
+  if (LIMITS.test(text)) return 'rule'; return definitionOf(text, { told: true }) ? 'meaning' : 'part';
+}
+/* Which sentences a skill takes first. */
+const FIRST = { understanding: ['cause', 'compare', 'effect', 'part', 'rule', 'meaning'], application: ['effect', 'rule', 'cause', 'compare', 'meaning', 'part'] };
+const SKILLS = Object.keys(FIRST);
+
+const WINDOW = 1100; // characters of the file around the sentence
+/* What happened once ("Rizal was shot in Manila on 30 December 1896") cannot happen again in a new case. */
+const ONCE = text => /\b1\d{3}\b|\b20\d\d\b/.test(text) && LANG.PAST.test(text);
+/* The sentences of a topic that a question can be about, each with the part of the file it stands in: [{ text, kind, section, around }].
+   The parts of the file take turns, so that a set of questions covers all of it. */
+function spotsOf(sections, skill) {
+  const facts = factsOf(sections); const at = facts.map((f, i) => {
+    let from = i; let to = i; let size = f.text.length; const same = j => facts[j] && facts[j].at === f.at;
+    for (let grew = true; grew;) { grew = false; for (const j of [from - 1, to + 1]) if (same(j) && size + facts[j].text.length <= WINDOW) { size += facts[j].text.length; if (j < from) from = j; else to = j; grew = true; } }
+    return { text: f.text, kind: kindOf(f.text), section: f.section, key: f.key, part: f.at, around: facts.slice(from, to + 1).map(x => x.text) };
+  });
+  const fits = s => skill !== 'application' || !ONCE(s.text);
+  const rank = s => FIRST[skill].indexOf(s.kind) + (s.key ? 0 : 2); const lanes = [...new Set(at.map(s => s.part))].map(p => at.filter(s => s.part === p && fits(s)).sort((a, b) => rank(a) - rank(b)));
+  const out = []; for (let i = 0; lanes.some(l => l[i]); i += 1) out.push(...lanes.map(l => l[i]).filter(Boolean)); return out;
+}
+
+// ───────── the request
+const STR = { type: 'string' }; const object = properties => ({ type: 'object', properties, required: Object.keys(properties) });
+const FORMAT = object({ idea: STR, question: STR, right: STR, wrong: { type: 'array', minItems: 3, maxItems: 3, items: object({ mistake: STR, answer: STR }) } });
+const ANSWER = object({ reason: STR, answer: { type: 'string', enum: [...letters.slice(0, 4), 'none'] } });
+const TASK = {
+  understanding: 'Ask WHY it is so, HOW it works, WHAT WOULD HAPPEN if something were different, or WHAT THE DIFFERENCE is. The student must have understood the idea; knowing the sentence by heart is not enough.',
+  application: 'Tell a NEW short situation (one or two sentences) with a person, a thing or a number that the file does not have, and ask what happens, what to do or which one it is. The student must use the idea to decide. Do not name the idea in the question. Numbers must work out exactly.',
+};
+/* Two that fit: the same skill and kind of sentence, then the same skill only. Never one about the student's own subject. */
+function modelsFor(spot, skill, turn = 0) {
+  const own = MODELS.filter(m => m.skill === skill && part(m.line, spot.around.join(' ')) < 0.5); const near = mixed(own.filter(m => m.kind === spot.kind), spot.text, m => m.line); const other = mixed(own.filter(m => m.kind !== spot.kind), spot.text, m => m.line);
+  return [near[turn % Math.max(1, near.length)], turn || near.length < 2 ? other[turn % other.length] : near[1]].filter(Boolean);
+}
+const shown = m => `Sentence: "${m.line}"\n${JSON.stringify({ idea: m.idea, question: m.question, right: m.right, wrong: m.wrong })}`;
+function draftPrompt({ topicTitle, title, spot, skill, before = [], wrongBefore = '', turn = 0 }) {
+  return `Write ONE multiple-choice question for a student who learns "${topicTitle}".
+
+FROM THE FILE${title ? `, part "${title}"` : ''}:
+${spot.around.map(t => `- ${t}`).join('\n')}
+
+ASK ABOUT THE IDEA IN THIS SENTENCE: "${spot.text}"
+
+${TASK[skill]}
+
+Fill in the JSON in this order:
+"idea": what a student has to understand to answer, in one sentence.
+"question": the question, in your own short words. It makes sense without the file and never mentions a file, text, page or part.
+"right": the one right answer. The file proves it.
+"wrong": three times: first the "mistake" a real student makes here (turns the direction around, mixes up two ideas of the file, takes the result for the reason), then the "answer" that student would pick. By the file each of them is clearly false.
+All four answers have the same form and about the same length, at most 12 words.
+Write in the language of the file.
+${before.length ? `\nThe student has these questions already. Ask something else:\n${before.map(p => `- ${clip(p, 120)}`).join('\n')}\n` : ''}${wrongBefore ? `\nYour last question was not used: ${wrongBefore} Write a better one.\n` : ''}
+Two good questions about OTHER subjects, to show the form. Do not copy their content:
+
+${modelsFor(spot, skill, turn).map(shown).join('\n\n')}
+
+Now your question about "${clip(spot.text, 160)}". Reply with the JSON object only.`;
+}
+/* The check: answer it from the file, the reason first. */
+function solvePrompt({ spot, prompt, options }) {
+  return `Answer the question with what the FILE says.
+
+FILE:
+${spot.around.map(t => `- ${t}`).join('\n')}
+
+QUESTION: ${prompt}
+${options.map((o, i) => `(${letters[i]}) ${o}`).join('\n')}
+
+Reply with ONE JSON object: {"reason":"<at most 15 words>","answer":"<the letter of the one right answer, or none if no answer is right or two are>"}`;
+}
+
+// ───────── from a reply to a question
+const tidyAnswer = text => cap(squash(text).replace(/^\(?[a-d][).:]\s+/i, '').replace(/^["“]|["”]$/g, '').replace(/\.$/, ''));
+function tidy(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const wrong = list(raw.wrong).map(w => tidyAnswer(w && typeof w === 'object' ? w.answer : w)); const mistakes = list(raw.wrong).map(w => squash(w && w.mistake));
+  return { idea: squash(raw.idea), prompt: cap(squash(raw.question)), right: tidyAnswer(raw.right), wrong, mistakes };
+}
+const POINTS_AT = /\b(slides?|pages?|sections?|chapters?|figures?|excerpts?)\s*#?\s*\d+|\b(the|this|your) (file|excerpt|passage|slide|text|sentence|lesson)\b|\baccording to\b/i;
+const ASKS_DEEPER = /\b(why|how|what (happens|happened|would|will|makes|does|did|is the (danger|difference|reason|effect|risk))|which|differ(s|ent|ence)?|explains?|reasons?|results?|effects?|causes?|leads?|gains?|because)\b/i;
+/* Why a draft cannot be used, or ''. The words go back to the model, so they say what to do better. */
+function problemOf(q, { spot, skill, before = [] }) {
+  if (!q || q.prompt.length < 15 || !q.right || q.wrong.length !== 3 || q.wrong.some(w => !w)) return 'A question or an answer is missing.';
+  const all = [q.right, ...q.wrong]; const plain = all.map(t => words(t).join(' ') || t); const file = spot.around.join(' ');
+  if (new Set(plain).size !== 4) return 'Two of its answers are the same.';
+  if (!/\?$/.test(q.prompt)) return 'It does not ask anything.';
+  if (q.prompt.length > (skill === 'application' ? 330 : 220) || all.some(t => t.length > 130)) return 'It is too long.';
+  if ([q.prompt, ...all].some(t => POINTS_AT.test(t))) return 'It talks about the file instead of the idea.';
+  if (/\b(all|none|both|neither) of (the above|these|them)\b/i.test(all.join(' | '))) return 'It answers with "all of the above".';
+  if (q.right.length > 45 && q.right.length > Math.max(...q.wrong.map(w => w.length)) * 1.6) return 'Its right answer is much longer than the wrong ones.';
+  if (MODELS.some(m => alike(m.question, q.prompt) > 0.55)) return 'It copies an example.';
+  if (words(q.right).length > 1 && part(q.right, q.prompt) > 0.75) return 'The question already says the right answer.';
+  if (alike(spot.text, q.prompt) > 0.85) return 'It only repeats the sentence as a question.';
+  if (skill === 'understanding' && !ASKS_DEEPER.test(q.prompt)) return 'It asks for a fact, not for an explanation.';
+  if (skill === 'application' && meant(q.prompt).filter(w => !meant(file).includes(w)).length < 3) return 'It tells no new situation.';
+  return before.some(p => alike(p, q.prompt) > 0.6) ? 'It repeats an earlier question.' : '';
+}
+/* Answered from the file without the key, twice, the second time with the answers turned around. */
+async function holds(check, spot, q) {
+  const order = mixed([q.right, ...q.wrong], q.prompt); let calls = 0;
+  for (const options of [order, [...order].reverse()]) {
+    const got = await check(solvePrompt({ spot, prompt: q.prompt, options }), { temperature: 0, maxTokens: 90, format: ANSWER, think: false }); calls += 1;
+    if (!got || String(got.answer || '').trim().toLowerCase() !== letters[options.indexOf(q.right)]) return { ok: false, calls };
+  }
+  return { ok: true, calls, order };
+}
+
+/* `ask` and `check` send a prompt and return the JSON of the reply, or null. `before`: questions the topic has already; `exclude`: sentences
+   that have one. → { questions: [{ type, dimension, …, line, section }], rejected: [{ reason, text }], calls, exhausted } */
+const TRIES = 4; // requests for each question that is wanted, so that a hard file does not keep the computer busy
+async function writeDrafts(ask, check, { topicTitle, sections, skill, count, before = [], exclude = [], think = false }) {
+  const done = new Set(exclude.map(t => words(t).join(' '))); const spots = spotsOf(sections, skill).filter(s => !done.has(words(s.text).join(' '))); const questions = []; const rejected = []; let calls = 0; let tries = count * TRIES;
+  for (const spot of spots) {
+    let wrongBefore = ''; const title = /^\s*((slide|page|section|part|chapter)\s*#?\s*[\d.]+|untitled.*|[\d.]+)\s*$/i.test(spot.section.title || '') ? '' : squash(spot.section.title);
+    for (let turn = 0; turn < 2 && questions.length < count && tries > 0; turn += 1) {
+      tries -= 1; calls += 1; const told = [...before, ...questions.map(x => x.prompt)];
+      const near = told.map(p => [p, part(p, spot.text)]).filter(([, n]) => n > 0.2).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([p]) => p);
+      const q = tidy(await ask(draftPrompt({ topicTitle, title, spot, skill, before: near, wrongBefore, turn }), { temperature: turn ? 0.7 : 0.5, maxTokens: think ? 3000 : 420, format: FORMAT, think }));
+      let reason = problemOf(q, { spot, skill, before: told }); let seen = null;
+      if (!reason) { seen = await holds(check, spot, q); calls += seen.calls; if (!seen.ok) reason = 'Read again, its right answer is not the only right one by the file.'; }
+      if (reason) { rejected.push({ reason, text: q ? `${q.prompt} *${q.right} | ${q.wrong.join(' | ')}` : '' }); wrongBefore = reason; continue; }
+      questions.push({ type: 'choice', dimension: skill, difficulty: skill === 'application' ? 3 : 2, prompt: q.prompt, idea: q.idea, line: spot.text, section: spot.section,
+        payload: { options: seen.order.map((text, i) => ({ id: letters[i], text })), correct: [letters[seen.order.indexOf(q.right)]], multiple: false } });
+      break;
+    }
+    if (questions.length >= count || tries <= 0) break;
+  }
+  return { questions, rejected, calls, exhausted: !spots.length };
+}
+
+module.exports = { SKILLS, kindOf, spotsOf, modelsFor, draftPrompt, solvePrompt, tidy, problemOf, writeDrafts };

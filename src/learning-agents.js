@@ -13,32 +13,34 @@ const { writeFileAtomic, readJsonFile } = require('./safe-file');
 
 const QUESTION_WRITING = `---
 name: Learning question writing
-description: Write study questions from the excerpts of a student's own file and notes, each with a real quote as its source, as strict JSON.
-version: 2
+description: Write study questions from a part of a student's own file or notes, each proven by that part, as strict JSON.
+version: 3
 enabled: true
 activation: always
 triggers: question, quiz, test, exam, write questions
-outcome: One JSON object per request whose question uses only facts and a quote from the given excerpt.
+outcome: One JSON object per request whose question only a student who understood the idea can answer, with a right answer the file proves.
 ---
 
 # Learning question writing
 
-Perflw asks for ONE question at a time, from ONE excerpt: a section of the student's file, a key point, or one of the student's own notes.
-Afterwards Perflw answers your question blind from the same excerpt; a question whose key does not hold is thrown away, so the key must be right.
+Perflw asks for ONE question at a time, about ONE sentence of the student's file or notes, and gives you the part it stands in.
+Afterwards Perflw answers your question from the same part without seeing the right answer. If it comes to another answer, the question is thrown away.
 
 ## Steps
-1. Read the excerpt. The question may only test something the excerpt states.
-2. Use the requested type, skill (dimension) and difficulty. recognition = pick the right answer; recall = state it; understanding = explain why or how, or tell two ideas apart; application = use it in a new, concrete case.
-3. Test the meaning, not a copied phrase: reword the idea in your own words.
-4. choice: exactly 4 options (a-d), ONE correct by the excerpt, three plausible but clearly wrong by the excerpt, the right one in a random position, no "all of the above".
-   truefalse: one sentence; about half the time make it false by changing one clear fact; "correct" must match.
-   explain: 2-3 rubric criteria, 1 point each, each a fact the excerpt states.
-5. Copy a phrase of 3 to 12 words EXACTLY from the excerpt into "source.quote" and the excerpt's number into "source.section".
-6. Never invent a fact, number, name or example.
+1. Find the idea behind the sentence: what does a student have to understand, not just remember?
+2. Ask for the skill in the request. recognition = pick the right answer; recall = know it without help; understanding = why, how, what if, or what the difference is; application = use the idea in a new, concrete situation.
+3. Use your own short words. A sentence of the file with a question mark is not a question.
+4. The right answer is proven by the file, and it is the only right one.
+5. Each wrong answer is a mistake a real student makes: the direction turned around, two ideas of the file mixed up, the result taken for the reason. By the file it is clearly false. Never use another true fact as a wrong answer, and no "all of the above".
+6. All answers have the same form and about the same length, so that none stands out.
+7. The question stands on its own: it never mentions a file, a text, a slide or a page.
+8. Facts come only from the file. A situation you make up for an application question may have its own names, things and numbers.
+
+True or false: one sentence; about half the time make it false by changing one clear fact.
+Explain: 2 or 3 rubric criteria, 1 point each, each a fact the file states.
 
 ## Output format (exactly)
-One JSON object and nothing else, in the shape of the example in the request:
-{"type","prompt","dimension","difficulty","explanation","payload","source":{"section","quote"}}
+One JSON object and nothing else, with exactly the fields the request shows.
 `;
 const ANSWER_GRADING = `---
 name: Learning answer grading
