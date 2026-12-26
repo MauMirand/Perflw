@@ -42,7 +42,8 @@ Afterwards Perflw answers your question blind from the same excerpt; a question 
 One JSON object and nothing else, in the shape of the example in the request:
 {"type","prompt","dimension","difficulty","explanation","payload","source":{"section","quote"}}
 `;
-/* The same for a larger model (ADR-032). A small one keeps the rules above: these were only measured with qwen3.5:4b. */
+/* The same for a larger model (ADR-032). A small one keeps the rules above: with these
+   qwen2.5:3b wrote 10 of 16 questions, with its own 14 of 16. */
 const WHOLE_QUESTIONS = `---
 name: Learning whole questions
 description: Write study questions from a part of a student's own file or notes, each proven by that part, as strict JSON.

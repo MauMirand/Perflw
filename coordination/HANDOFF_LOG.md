@@ -2502,6 +2502,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
   - With one more check and one more field: 12 of 16, 57 s each, about 5 good. Both taken out again.
   - Last form, memory given back after each question: 8 of 8, 79 to 95 s each, about 6 usable. Both bad ones were cases that do not fit the sentence.
   - Least free memory: 14 to 98 MB in every run. Processor 85 to 92% (whole computer).
+- **The small model keeps its rules:** one run each with qwen2.5:3b on the same four files gave 10 of 16 questions with the new rules and 14 of 16 with its own (least free memory 0.7 and 1.6 GB, started from 1.7 and 2.7). The difference is in application (2 and 6 of 8); by reading, both hold weak ones. The bench asked with the same seed each time, so rejected drafts came again; it now changes the seed. The app sets none.
 - **Wrong guesses, corrected:** the memory peak was first put down to old prompts that the engine of Ollama keeps. Unloading the model after each question did not lower it; it is the size of the model. Fewer threads did not help either.
 - **The laptop was restarted by its user during one long run,** probably because it had become slow. No more runs of this model were made there.
 - **Correction to HO-076:** `test:offline` failed where no network exists at all, also at `7ff234e`: it proves that it is watching with a WebRTC call that the browser does not start without a network. It now says so and passes in both cases.
