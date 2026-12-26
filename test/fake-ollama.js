@@ -36,19 +36,19 @@ function reply(prompt) {
   return 'A dominant allele needs only one copy to show. A recessive one needs both copies [1.1].';
 }
 function start({ delay = 0 } = {}) {
-  const models = [MODEL]; const unloaded = []; let wait = delay;
+  const models = [MODEL]; const unloaded = []; const asked = []; let wait = delay;
   const server = http.createServer((request, response) => {
     let body = ''; request.on('data', c => { body += c; });
     request.on('end', () => {
       const send = value => { response.setHeader('content-type', 'application/json'); response.end(JSON.stringify(value)); };
-      if (request.url === '/api/tags') return send({ models: models.map(name => ({ name, size: 4e8, details: { parameter_size: '4B' } })) });
+      if (request.url === '/api/tags') return send({ models: models.map(name => ({ name, size: name === LARGER ? 3.3e9 : 4e8, details: { parameter_size: '4B' } })) });
       if (request.url === '/api/show') return send({ model_info: { 'test.context_length': 8192 }, capabilities: ['completion'] });
       if (request.url === '/api/generate') { unloaded.push(JSON.parse(body)); return send({ done: true, done_reason: 'unload' }); }
       if (request.url !== '/api/chat') { response.statusCode = 404; return send({ error: 'not here' }); }
-      const messages = JSON.parse(body).messages || []; const content = reply(String((messages[messages.length - 1] || {}).content || ''));
+      const sent = JSON.parse(body); asked.push({ model: sent.model, keep: sent.keep_alive, context: sent.options && sent.options.num_ctx, letters: body.length, rules: (/^# Learning (whole questions|question writing)$/m.exec((sent.messages || []).map(m => m.content).join('\n')) || [])[1] }); const messages = sent.messages || []; const content = reply(String((messages[messages.length - 1] || {}).content || ''));
       return setTimeout(() => send({ message: { role: 'assistant', content }, done: true, prompt_eval_count: 10, eval_count: 10 }), wait);
     });
   });
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${server.address().port}`, close: () => server.close(), add: name => models.push(name), delay: ms => { wait = ms; }, unloaded })));
+  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${server.address().port}`, close: () => server.close(), add: name => models.push(name), delay: ms => { wait = ms; }, asked, unloaded })));
 }
 module.exports = { start, MODEL, LARGER };

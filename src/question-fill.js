@@ -48,8 +48,8 @@
     /* How many of a topic's skill are new, for the slots that drop in: 'topic:skill' → n. */
     const freshOf = (S, ids) => { const out = new Map(); const own = new Set(ids); for (const q of S.allQuestions) if (own.has(q.id)) { const k = `${q.topicId}:${q.dimension}`; out.set(k, (out.get(k) || 0) + 1); } return out; };
     const showAt = (S, g) => { const line = host(S) && host(S).querySelector('[data-qz-gen-status]'); if (line) line.textContent = at(g); };
-    /* The AI's part for one topic. A larger model is asked for one at a time, each saved at once, so that Stop loses nothing and the
-       computer has its memory back in between (ADR-032); a smaller one gets the whole order in one request. → how many it gave */
+    /* The AI's part for one topic. A larger model is asked for one at a time, each saved at once, so that Stop loses nothing
+       (ADR-032); a smaller one gets the whole order in one request. → how many it gave */
     async function ask(S, g, { topicId, skills, count }) {
       const order = { subjectId: S.subjectId, topicId };
       g.had = g.saved.length; g.count = S.ai.whole ? count : 0; g.since = Date.now(); showAt(S, g);
@@ -70,8 +70,10 @@
       const n = g.made + g.saved.length; const text = n ? `${BM.plural(n, 'new question')}${g.saved.length ? `, ${g.saved.length} to check` : ''}.` : g.stop ? 'Stopped.' : 'No new questions this time.'; toast(text); say(text);
     }
     /* Only the AI, for one topic. A model that can is asked for what the files' own words cannot give: understanding and application. */
+    const lookAgain = async S => { if (S.ai.available) S.ai = await D().aiStatus().catch(() => S.ai); }; // is there room for the larger model now?
     async function write(S, topicId, count) {
       if (running(S)) return; const topic = S.topics.find(t => String(t.id) === String(topicId)); if (!topic) return;
+      await lookAgain(S); if (running(S)) return;
       const g = begin(S, { alone: true, i: 1, total: 1, topic: topic.title, count: S.ai.whole ? count : 0, since: Date.now() }); paint(S); say('Writing questions with AI.');
       try { await ask(S, g, { topicId: topic.id, skills: S.ai.whole ? ['understanding', 'application'] : ['understanding', 'application', 'recall'], count }); } catch (error) { if (!g.stop) g.error = error.message; }
       await end(S, g);
@@ -84,6 +86,7 @@
       try {
         const out = await D().questionsFill({ subjectId: S.subjectId, topicId: topicId || undefined }); g.made = out.made.length; g.waiting = out.waiting;
         g.bare = out.left.filter(t => !t.file && !t.notes).map(t => t.title); g.short = out.left.filter(t => t.notes || t.file && t.file !== 'pending').reduce((n, t) => n + t.count, 0);
+        if (out.left.length) await lookAgain(S);
         const todo = S.ai.available ? out.left.filter(t => t.notes || t.file === 'ready') : []; g.total = todo.length; if (todo.length) { g.i = 1; g.topic = todo[0].title; }
         if (g.made) { await refresh(S); S.fresh = freshOf(S, out.made); if (S.mode === g.mode) paint(S); S.fresh = new Map(); if (window.PerflwSound) window.PerflwSound.play('flow'); }
         for (const [i, t] of todo.entries()) {

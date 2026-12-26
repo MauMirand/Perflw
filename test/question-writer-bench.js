@@ -18,7 +18,7 @@ const args = process.argv.slice(2); const opt = (name, other = '') => { const i 
 const BASE = process.env.PERFLW_OLLAMA || 'http://127.0.0.1:11434'; const MODEL = opt('model', 'qwen3.5:4b'); const CHECK = opt('check', MODEL); const COUNT = Number(opt('count')) || 2; const THINK = has('think'); const OLD = opt('way') === 'old';
 
 /* The same words around a request as in the app. */
-const writer = AGENTS.writer; const skill = SKILLS['learning-question-writing']; const body = String(skill.file).replace(/^---[\s\S]*?---\s*/, '');
+const writer = AGENTS.writer; const skill = SKILLS[args.includes('--way') ? 'learning-question-writing' : 'learning-whole-questions']; const body = String(skill.file).replace(/^---[\s\S]*?---\s*/, '');
 const system = assembleContext({ agent: { name: writer.name, identity: writer.identity, instructions: writer.instructions, capabilities: writer.capabilities, context: '', resources: [] }, task: '', skills: [{ id: 'learning-question-writing', name: skill.name, description: '', activation: 'always', enabled: true, valid: true, problems: [], triggers: [], references: [] }], loadSkillBody: () => body, loadReference: () => '', budget: { contextWindow: 4096, responseReserve: 1024, maxSkills: 2 } }).system;
 const spent = { in: 0, out: 0, inMs: 0, outMs: 0, calls: 0, cut: 0 };
 const asking = model => async (prompt, { temperature = 0.4, maxTokens, format, think = false } = {}) => {

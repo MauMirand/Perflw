@@ -449,17 +449,35 @@ function cleanProse(text, max) {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
-function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
+function createLearningCoach({ ecosystem, agents, now = () => Date.now(), lookEvery = 2000 }) {
+  let warm = null; // { userId, model, until }: the larger model while it is still in memory from the question before (it leaves after 30 seconds)
+  async function writerNow(userId, model) {
+    if (warm && warm.userId === userId && now() < warm.until) return { model: warm.model, whole: true }; warm = null;
+    return agents.writerModel ? agents.writerModel(userId, model) : { model, whole: DRAFT.able(model) };
+  }
+  async function letGo(userId, agentId, model) { warm = null; if (ecosystem.releaseModel) await ecosystem.releaseModel(userId, agentId, model); }
+  /* Runs work(signal) with a larger model and ends it when the student stops it or the computer runs low on memory. In both cases the model
+     gives its memory back at once; otherwise it stays for the next question. */
+  async function withLarger(userId, agentId, model, signal, work) {
+    const low = new AbortController(); let left = ''; const end = signal ? AbortSignal.any([signal, low.signal]) : low.signal;
+    const look = async () => { const now = agents.runningLow ? await agents.runningLow().catch(() => '') : ''; if (now && !left) { left = now; low.abort(); } };
+    const timer = setInterval(look, lookEvery);
+    try { if (warm) await look(); if (left) throw new Error('low'); return await work(end); }
+    catch (error) { if (!left || (signal && signal.aborted)) throw error; fail(`Stopped so that your computer stays fast: only ${left} of memory is free. What is written so far is saved.`); }
+    finally { clearInterval(timer); if (end.aborted) await letGo(userId, agentId, model); else warm = { userId, model, until: now() + 25000 }; }
+  }
   async function ready(userId, role) {
     const agent = await agents.ready(userId, role);
     if (agent.missing) fail(`${agent.missing} You can still write your own questions and grade your own answers.`);
     return agent;
   }
-  /* { available, reason } for the buttons: AI buttons stay visible but disabled with the reason (spec §3.6). whole: the writer's model can
-     write whole questions, one by one (ADR-032). */
+  /* { available, reason } for the buttons: AI buttons stay visible but disabled with the reason (spec §3.6). whole: the writer has
+     a model that can write whole questions, one by one; waits: what keeps the larger model from it (ADR-032). */
   async function status(userId) {
-    try { const writer = await agents.ready(userId, 'writer'); return writer.missing ? { available: false, reason: writer.missing } : { available: true, reason: '', model: writer.model, whole: DRAFT.able(writer.model) }; }
-    catch (error) { return { available: false, reason: error.message }; }
+    try {
+      const writer = await agents.ready(userId, 'writer'); if (writer.missing) return { available: false, reason: writer.missing };
+      const now = await writerNow(userId, writer.model); return { available: true, reason: '', model: now.model, whole: now.whole, waits: now.waits || '' };
+    } catch (error) { return { available: false, reason: error.message }; }
   }
   async function provenanceFor(userId, role, agent) {
     let provider = 'unknown';
@@ -471,11 +489,13 @@ function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
     const excerpts = excerptsOf(sections);
     if (!excerpts.length) fail('This topic has no analysed text to write questions from. Write your own, or wait until its file is analysed.');
     const agent = await ready(userId, 'writer');
-    const whole = DRAFT.able(agent.model); // a larger model: it must find room, and gives it back after each request (ADR-032)
-    if (whole && agents.roomFor) { const problem = await agents.roomFor(userId, agent.model); if (problem) fail(problem); }
-    const provenance = await provenanceFor(userId, 'writer', agent);
-    const run = (prompt, { temperature = 0.4, maxTokens, format, think } = {}) => ecosystem.runAgent(userId, { agent: { id: agent.id, name: agent.name }, prompt, signal, workflow: null, temperature, maxTokens, format, think });
-    let out; try { out = await writeQuestions(run, { topicTitle: topic.title, excerpts, file, types, dimensions, count, exclude, before, whole: whole ? texts || sections : null, ctx: { subjectId, topicId: topic.id, fileId, provenance } }); } finally { if (whole && ecosystem.releaseModel) await ecosystem.releaseModel(userId, agent.id); }
+    const { model: used, whole, problem } = await writerNow(userId, agent.model); if (problem) fail(problem);
+    const provenance = await provenanceFor(userId, 'writer', { ...agent, model: used });
+    // A larger model has rules of its own, and one part of a file at a time needs no large context.
+    const larger = whole ? { model: used, contextTokens: 4096, keepAlive: '30s', skills: (ecosystem.getAgent(userId, agent.id).config.skills || []).map(id => (id === 'learning-question-writing' ? 'learning-whole-questions' : id)) } : {};
+    const write = stop => writeQuestions((prompt, { temperature = 0.4, maxTokens, format, think } = {}) => ecosystem.runAgent(userId, { agent: { id: agent.id, name: agent.name }, prompt, signal: stop, workflow: null, temperature, maxTokens, format, think, ...larger }),
+      { topicTitle: topic.title, excerpts, file, types, dimensions, count, exclude, before, whole: whole ? texts || sections : null, ctx: { subjectId, topicId: topic.id, fileId, provenance } });
+    const out = await (whole ? withLarger(userId, agent.id, used, signal, write) : write(signal));
     const { questions, rejected, exhausted, tried = [] } = out;
     return { questions, rejected, exhausted, tried, provenance };
   }

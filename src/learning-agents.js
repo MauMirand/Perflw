@@ -11,18 +11,51 @@
 const os = require('node:os');
 const path = require('node:path');
 const { writeFileAtomic, readJsonFile } = require('./safe-file');
+const { able } = require('./question-draft');
 
 const QUESTION_WRITING = `---
 name: Learning question writing
+description: Write study questions from the excerpts of a student's own file and notes, each with a real quote as its source, as strict JSON.
+version: 2
+enabled: true
+activation: always
+triggers: question, quiz, test, exam, write questions
+outcome: One JSON object per request whose question uses only facts and a quote from the given excerpt.
+---
+
+# Learning question writing
+
+Perflw asks for ONE question at a time, from ONE excerpt: a section of the student's file, a key point, or one of the student's own notes.
+Afterwards Perflw answers your question blind from the same excerpt; a question whose key does not hold is thrown away, so the key must be right.
+
+## Steps
+1. Read the excerpt. The question may only test something the excerpt states.
+2. Use the requested type, skill (dimension) and difficulty. recognition = pick the right answer; recall = state it; understanding = explain why or how, or tell two ideas apart; application = use it in a new, concrete case.
+3. Test the meaning, not a copied phrase: reword the idea in your own words.
+4. choice: exactly 4 options (a-d), ONE correct by the excerpt, three plausible but clearly wrong by the excerpt, the right one in a random position, no "all of the above".
+   truefalse: one sentence; about half the time make it false by changing one clear fact; "correct" must match.
+   explain: 2-3 rubric criteria, 1 point each, each a fact the excerpt states.
+5. Copy a phrase of 3 to 12 words EXACTLY from the excerpt into "source.quote" and the excerpt's number into "source.section".
+6. Never invent a fact, number, name or example.
+
+## Output format (exactly)
+One JSON object and nothing else, in the shape of the example in the request:
+{"type","prompt","dimension","difficulty","explanation","payload","source":{"section","quote"}}
+`;
+/* The same for a larger model (ADR-032). A small one keeps the rules above: these were only measured with qwen3.5:4b. */
+const WHOLE_QUESTIONS = `---
+name: Learning whole questions
 description: Write study questions from a part of a student's own file or notes, each proven by that part, as strict JSON.
-version: 3
+version: 1
 enabled: true
 activation: always
 triggers: question, quiz, test, exam, write questions
 outcome: One JSON object per request whose question only a student who understood the idea can answer, with a right answer the file proves.
 ---
 
-# Learning question writing
+# Learning whole questions
+
+These rules take the place of "Learning question writing".
 
 Perflw asks for ONE question at a time, about ONE sentence of the student's file or notes, and gives you the part it stands in.
 Afterwards Perflw answers your question from the same part without seeing the right answer. If it comes to another answer, the question is thrown away.
@@ -119,6 +152,7 @@ KEY POINTS:
   },
   // The AI question and grading helpers are made on first use (only when the student asks for them), not with the core agents.
   'learning-question-writing': { name: 'Learning question writing', file: QUESTION_WRITING, references: {}, optional: true },
+  'learning-whole-questions': { name: 'Learning whole questions', file: WHOLE_QUESTIONS, references: {}, optional: true },
   'learning-answer-grading': { name: 'Learning answer grading', file: ANSWER_GRADING, references: {}, optional: true },
   'learning-image-reading': {
     name: 'Learning image reading',
@@ -253,6 +287,7 @@ const AGENTS = {
     name: 'Learning Question Writer',
     description: 'Drafts study questions from your own files, each quoting its source. Drafts wait for your review.',
     skills: ['learning-question-writing'],
+    larger: ['learning-whole-questions'], // instead of it, while a larger model writes
     identity: `You are the Learning Question Writer in Perflw. You turn the excerpts of a student's own study file into exam-style questions, and you never test anything the excerpts do not say.
 `,
     instructions: `# How you work
@@ -363,22 +398,23 @@ function pickModel(models, { vision = false, vram = null } = {}) {
   const sized = ids.filter(id => size(id) !== null && size(id) <= 14).sort((a, b) => size(b) - size(a));
   if (!vision && vram) {
     const bytesOf = id => { const m = (models || []).find(x => (typeof x === 'string' ? x : x.id) === id); return m && typeof m === 'object' ? Number(m.bytes) || 0 : 0; };
-    const fits = sized.filter(id => bytesOf(id) && bytesOf(id) <= vram * 1024 * 1024 * GPU_SHARE);
-    if (fits.length) return fits[0];
+    const fit = id => bytesOf(id) && bytesOf(id) <= vram * 1024 * 1024 * GPU_SHARE;
+    const fits = sized.find(fit) || ids.filter(fit).sort((a, b) => bytesOf(b) - bytesOf(a))[0]; // a name without a size ("llama3.2:latest") can fit as well
+    if (fits) return fits;
   }
   return sized[0] || ids[0];
 }
 
-/* ram, vram: bytes that are free now; ram null: not known. A model that the graphics card cannot take whole needs about its full size in the
-   normal memory as well: qwen3.5:4b (3.3 GB) with 2 GB free on the card took 2.9 GB until nothing was left (measured on 2026-12-26). */
-const MB = 1024 * 1024; const SPARE = 500 * MB; const inGb = bytes => `${(Math.max(0, bytes) / 1024 / MB).toFixed(1)} GB`;
-function roomProblem({ bytes, ram, vram = 0 }) {
-  const size = bytes * 1.15; const need = (size <= vram ? 0 : size) + SPARE; if (ram == null || ram >= need) return '';
-  return `This AI model needs about ${inGb(need)} of free memory, and ${inGb(ram)} is free now. Close some programs, or choose a smaller model for the Learning Question Writer on the Agents page.`;
-}
+/* A larger model for the Question Writer (ADR-032): one that can write whole questions but does not fit the graphics card with room to spare. It
+   works only while the computer has enough free memory; the writer's own model does the rest. */
+const MB = 1024 * 1024; const LARGER_SHARE = 0.9; const SPARE = 500 * MB; const LOW = 600 * MB; const inGb = bytes => `${(Math.max(0, bytes) / 1024 / MB).toFixed(1)} GB`;
+const largerOf = (models, vram) => (vram ? (models || []).filter(m => m && m.bytes && able(m.id) && !VISION.test(m.id) && !/embed|:cloud\b/i.test(m.id) && m.bytes > vram * MB * GPU_SHARE && m.bytes <= vram * MB * LARGER_SHARE).sort((a, b) => b.bytes - a.bytes)[0] || null : null);
+/* How much memory it needs free: what the graphics card cannot take whole needs about its full size in the normal memory as well. qwen3.5:4b
+   (3.3 GB) with 2 GB free on the card took 2.9 GB until nothing was left (measured on 2026-12-26). */
+const needOf = (bytes, vram = 0) => (bytes * 1.15 <= vram ? 0 : bytes * 1.15) + SPARE;
 
-/* memory: () => { ram, vram } for tests. */
-function createLearningAgents({ ecosystem, root, memory = null }) {
+/* memory: () => { ram, vram }, the bytes that are free now (ram null: not known), and card: () => all of the graphics memory in MB; for tests. */
+function createLearningAgents({ ecosystem, root, memory = null, card = null }) {
   const registryFile = userId => path.join(root, 'learning-files', userId, 'intel', 'agents.json');
   // A held registry throws (it is never read as empty, so the agent ids in it are not overwritten).
   function readRegistry(userId) { const value = readJsonFile(registryFile(userId), {}); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; }
@@ -410,12 +446,23 @@ function createLearningAgents({ ecosystem, root, memory = null }) {
         (error, out) => resolve(error ? null : Math.max(0, ...String(out).split('\n').map(Number).filter(Number.isFinite)) || null));
     } catch { resolve(null); }
   });
-  async function gpuMemory() { if (vramMb === undefined) vramMb = await smi('total'); return vramMb; }
-  /* Why a larger model cannot start now, or '': without enough free memory the whole computer becomes slow (ADR-032). */
-  async function roomFor(userId, model) {
-    const known = ((await installed(userId)) || []).find(m => m.id === model); if (!known || !known.bytes) return '';
-    return roomProblem({ bytes: known.bytes, ...(memory ? await memory() : { ram: process.platform === 'darwin' ? null : os.freemem(), vram: ((await smi('free')) || 0) * MB }) });
+  async function gpuMemory() { if (vramMb === undefined) vramMb = await (card ? card() : smi('total')); return vramMb; }
+  const freeRam = () => (process.platform === 'darwin' ? null : os.freemem()); // macOS counts memory it can give back as used
+  const freeMemory = memory || (async () => ({ ram: freeRam(), vram: ((await smi('free')) || 0) * MB }));
+  /* What the Question Writer works with now, when its own model is `model`: { model, whole: it writes whole questions, waits: why the larger one
+     does not, problem: why it cannot start at all }. A model that a person picked is kept. */
+  async function writerModel(userId, model) {
+    const models = (await installed(userId)) || []; const own = models.find(m => m.id === model); const registry = readRegistry(userId); const picked = registry.models && registry.models.writer && registry.models.writer !== model;
+    if (able(model)) {
+      if (!own || !own.bytes) return { model, whole: true }; const { ram, vram } = await freeMemory(); const need = needOf(own.bytes, vram);
+      return { model, whole: true, problem: ram == null || ram >= need ? '' : `This AI model needs about ${inGb(need)} of free memory, and ${inGb(ram)} is free now. Close some programs, or choose a smaller model for the Learning Question Writer on the Agents page.` };
+    }
+    const larger = own && !picked ? largerOf(models, await gpuMemory()) : null; if (!larger) return { model, whole: false };
+    const { ram, vram } = await freeMemory(); const need = needOf(larger.bytes, vram); if (ram == null) return { model, whole: false };
+    return ram >= need ? { model: larger.id, whole: true } : { model, whole: false, waits: `A larger AI on this computer writes better questions. It starts when about ${inGb(need)} of memory is free. Now it is ${inGb(ram)}.` };
   }
+  /* Is so little memory left that a larger model has to stop? → how much, or ''. Asked every other second, so it does not look at the graphics card. */
+  async function runningLow() { const ram = memory ? (await memory()).ram : freeRam(); return ram != null && ram < LOW ? inGb(ram) : ''; }
   let modelCache = null;
   /* The models Ollama has, or null; asked at most once a minute. */
   async function installed(userId) {
@@ -433,7 +480,7 @@ function createLearningAgents({ ecosystem, root, memory = null }) {
 
   /* Returns { analyzer, assistant, reader } agent ids, creating whatever is missing. */
   async function ensure(userId, roles = []) {
-    ensureSkills(userId, roles.flatMap(role => (AGENTS[role] && AGENTS[role].skills) || []));
+    ensureSkills(userId, roles.flatMap(role => (AGENTS[role] ? [...AGENTS[role].skills, ...(AGENTS[role].larger || [])] : [])));
     const registry = readRegistry(userId);
     const present = new Set(ecosystem.listAgents(userId).map(a => a.id));
     let changed = false;
@@ -489,7 +536,7 @@ function createLearningAgents({ ecosystem, root, memory = null }) {
     return { id: agent.id, name: agent.name, model, ocr: OCR.test(model) && agent.config.provider.connectionId === 'ollama-local' };
   }
 
-  return { ensure, ready, readRegistry, roomFor };
+  return { ensure, ready, readRegistry, writerModel, runningLow };
 }
 
-module.exports = { createLearningAgents, pickModel, roomProblem, VISION, OCR, AGENTS, SKILLS };
+module.exports = { createLearningAgents, pickModel, largerOf, VISION, OCR, AGENTS, SKILLS };

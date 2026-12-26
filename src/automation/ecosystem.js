@@ -303,7 +303,7 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
     const resolved = connections.resolve(userId, config.provider.connectionId);
     if (!resolved) fail(`${agent.name} ${gone(userId, config.provider.connectionId)}. Choose a model on this computer on the Agents page.`);
     const { connection, apiKey } = resolved;
-    const model = config.provider.model;
+    const model = connection.type === 'ollama' && args.model ? args.model : config.provider.model; // a caller may use another one of this computer for a request
 
     // The objective a step serves: the request that started the run, the step's own instructions, and its input.
     const objective = [args.workflow?.prompt, args.nodeInstructions, args.prompt].filter(Boolean).join('\n');
@@ -314,7 +314,7 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
     // On Ollama the agent's own context budget is sent as num_ctx, so it is the window (Ollama's 4,096 default applies
     // only when the agent sets none). Elsewhere the provider's window is the ceiling.
     const contextWindow = connection.type === 'ollama' && config.context.maxContextTokens
-      ? config.context.maxContextTokens
+      ? Math.min(config.context.maxContextTokens, args.contextTokens || Infinity)
       : Math.min(window.tokens, config.context.maxContextTokens || Infinity);
     const responseReserve = config.context.responseReserveTokens || (connection.type === 'ollama' ? 1024 : 4096);
 
@@ -398,6 +398,7 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
         // Thinking off unless a caller asks for it: Qwen3-style models otherwise spend minutes on hidden reasoning (slow jobs, lag, slow quit).
         think: connection.type === 'ollama' ? (typeof args.think === 'boolean' ? args.think : false) : null,
         numCtx: connection.type === 'ollama' && config.context.maxContextTokens ? contextWindow : null,
+        keepAlive: connection.type === 'ollama' && args.keepAlive ? args.keepAlive : null, // how long the model stays in memory afterwards
         // Optional sampling temperature for this request (the Learning workflow asks for low values: facts, not flair).
         temperature: typeof args.temperature === 'number' && args.temperature >= 0 && args.temperature <= 2 ? args.temperature : null
       },
@@ -415,10 +416,10 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
     listAgents, getAgent, createAgent, updateAgentMeta, writeAgentFile, updateAgentConfig, deleteAgentFile, duplicateAgent, deleteAgent, exportAgent, importAgent,
     readAgentFile: (userId, agentId, rel) => { workspace.getAgent(userId, agentId); return agents.readFile(userId, agentId, rel); },
     listSkills, getSkill, deleteSkill, runSkillScript,
-    /* Gives back the memory an agent's model takes, where the AI app can do that (Ollama). */
-    releaseModel: async (userId, agentId) => {
-      const { config } = getAgent(userId, agentId); const resolved = connections.resolve(userId, config.provider.connectionId); const adapter = resolved && provider.adapterFor(resolved.connection.type);
-      return adapter && adapter.unload && config.provider.model ? adapter.unload(config.provider.model) : false;
+    /* Gives back the memory a model takes, where the AI app can do that (Ollama). */
+    releaseModel: async (userId, agentId, model) => {
+      const resolved = connections.resolve(userId, getAgent(userId, agentId).config.provider.connectionId); const adapter = resolved && provider.adapterFor(resolved.connection.type);
+      return adapter && adapter.unload ? adapter.unload(model) : false;
     },
     createSkill: (userId, input) => skills.create(userId, input),
     readSkillFile: (userId, skillId, rel) => skills.readFile(userId, skillId, rel),
