@@ -484,9 +484,9 @@ test('questions about a page or slide use that page; files analyzed before pictu
   // An entry written by the previous analysis version is read again when the notes panel asks for it.
   const statePath = path.join(root, 'learning-files', USER, 'intel', subject.id, 'state.json');
   const state = JSON.parse(fs.readFileSync(statePath, 'utf8')); delete state.files[fileId].version; fs.writeFileSync(statePath, JSON.stringify(state));
-  assert.equal(flow.fileAnalysis(USER, fileId).status, 'ready', 'still shown while it is read again');
-  await idle(flow);
-  assert.equal(JSON.parse(fs.readFileSync(statePath, 'utf8')).files[fileId].version, 3);
+  const shown = flow.fileAnalysis(USER, fileId); assert.equal(shown.status, 'ready', 'still shown while it is read again'); assert.equal(shown.stale, true, 'and says so, for the questions wait');
+  await idle(flow); assert.equal(flow.fileAnalysis(USER, fileId).stale, false);
+  assert.equal(JSON.parse(fs.readFileSync(statePath, 'utf8')).files[fileId].version, 4);
 });
 
 test('OCR models read pictures directly: plain text becomes panels, labels, bullets and table rows', async t => {

@@ -21,6 +21,8 @@
 const intel = require('./learning-intel');
 const QM = require('./question-maker');
 const TPL = require('./question-templates');
+const { rowIn } = require('./question-lines');
+const { cleanTitle } = TPL;
 const { scenesFor, many } = require('./lesson-scenes');
 
 const PART = Object.freeze({ most: 7, aim: 5 }); // ideas
@@ -33,7 +35,6 @@ const low = text => (/^(\p{Lu}{2}|\p{Lu}[\p{Lu}\d.-]|I\b)/u.test(text) ? text : 
 const bare = text => text.replace(/[.;:,]+$/, '');
 const count = text => (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
 const norm = text => squash(text).toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '');
-const cleanTitle = title => squash(title).replace(/^\s*(\d+(\.\d+)*|[ivxlc]+)[.):]?\s+(?=\S)/i, '');
 
 // ───────── what a sentence is good for
 const BACK = /^(they|it|its|their|them|this|these|those|such|he|she|his|her|here|there|both|sellers then|then)\b/i; // needs the sentence before it
@@ -85,6 +86,7 @@ function unitsOf(lines) {
     const text = squash(line.text).replace(/^[•\-–*▪‣]\s*/, ''); if (!text) continue;
     if (line.kind === 'sub') { caption = text; continue; }
     if (line.kind === 'li') {
+      const row = rowIn(text); if (row) { out.push({ type: 'list', caption: row.name, items: row.cells.map(c => (row.cells.length > 1 ? `${cap(c.head)}: ${low(c.text)}` : cap(c.text))), row: true }); caption = ''; continue; } // a row of a table
       if (!readable(text)) continue; const prev = out[out.length - 1];
       if (prev && prev.type === 'list' && !caption) prev.items.push(text); else out.push({ type: 'list', caption, items: [text] });
       caption = ''; continue;
@@ -95,7 +97,7 @@ function unitsOf(lines) {
   return out.flatMap(u => {
     if (u.type !== 'list') return [u];
     const named = u.items.map(i => /^([\p{L}\p{N}][^:–—]{1,46}?)\s*(?::|\s[–—-])\s+(\S.{7,})$/u.exec(i)); // "Allele: one version of a gene"
-    if (named.every(Boolean) && u.items.length >= 2) return [...(u.caption && !ORDERED.test(u.caption) ? [] : []), { type: 'words', caption: u.caption, items: named.map(m => ({ word: cap(m[1]), meaning: cap(m[2]) })), steps: ORDERED.test(u.caption) }];
+    if (named.every(Boolean) && u.items.length >= 2 && !u.row) return [...(u.caption && !ORDERED.test(u.caption) ? [] : []), { type: 'words', caption: u.caption, items: named.map(m => ({ word: cap(m[1]), meaning: cap(m[2]) })), steps: ORDERED.test(u.caption) }];
     return [u];
   });
 }
