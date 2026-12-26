@@ -22,6 +22,8 @@ const intel = require('./learning-intel');
 const QM = require('./question-maker');
 const TPL = require('./question-templates');
 const { rowIn } = require('./question-lines');
+const { meaningsIn, keyOf } = require('./lesson-words');
+const { linesOf } = require('./lesson-lines');
 const { cleanTitle } = TPL;
 const { scenesFor, many } = require('./lesson-scenes');
 
@@ -55,7 +57,7 @@ const readable = text => text.length >= 4 && /\p{L}{2}/u.test(text) && !NOISE.te
 const TERM = String.raw`((?:an?|the)\s+)?([\p{L}][\p{L}\p{N}'’\- ]{2,40}?)`;
 const articleOf = text => ((/^(an?|the)\s/i.exec(text) || [''])[0] || '').toLowerCase();
 function wordIn(text) {
-  const own = QM.definitionOf(text, { told: true }); if (own && !/^(an?|the)\s+(\S+\s+)?example\b/i.test(own.meaning)) return { word: own.word, meaning: own.meaning, art: articleOf(text) };
+  const own = QM.definitionOf(text, { told: true }); if (own && !/^(an?|the)\s+(\S+\s+)?example\b/i.test(own.meaning)) return { word: own.word, meaning: own.meaning, art: articleOf(text), plural: own.plural };
   const plain = bare(text); let m = new RegExp(String.raw`^(.{14,150}?),? (?:which |and )?(?:is|are) (?:called|known as|termed) ${TERM}$`, 'iu').exec(plain);
   if (m && count(m[3]) <= 4 && !/\b(because|if|when)\b/i.test(m[1])) return { word: m[3], meaning: cap(bare(squash(m[1]))), art: m[2] ? articleOf(m[2]) : '' };
   m = new RegExp(String.raw`^${TERM} (measures?|describes?|stands? for) (.{14,170})$`, 'iu').exec(plain);
@@ -77,7 +79,8 @@ function numberOf(text) {
 function unitsOf(lines) {
   const out = []; let caption = '';
   const say = text => {
-    const warn = MIX.test(text); if (!warn && intel.isTalk(text)) return; const clean = warn ? warned(text) : text; if (!readable(clean)) return;
+    const warn = MIX.test(text); if (!warn && (intel.isTalk(text) || /\?$/.test(text))) return; // a question without its answer teaches nothing
+    const clean = warn ? warned(text) : text; if (!readable(clean)) return;
     const prev = out[out.length - 1];
     if (prev && prev.type === 'say' && BACK.test(clean) && !warn && prev.text.length + clean.length < 270) { prev.text += ` ${clean}`; prev.more.push(clean); return; }
     out.push({ type: 'say', text: clean, first: clean, more: [] });
@@ -122,7 +125,9 @@ function blockOf(unit, title) {
   }
   const { text } = unit; const alone = !unit.more.length;
   if (MIX.test(text)) return [{ kind: 'watch', text }];
-  const word = wordIn(unit.first); if (word) return [{ kind: 'words', items: [{ word: cap(word.word), art: word.art, meaning: `${bare(word.meaning)}.${unit.more.length ? ` ${unit.more.join(' ')}` : ''}` }], text, word: word.word }];
+  const word = wordIn(unit.first); const cut = word && /,\s+(?:whereas|while|but)\s+(\S.+)$/i.exec(bare(unit.first)); // "Mass is …, whereas weight is …" explains two words
+  if (cut) { const other = alone && wordIn(cap(cut[1])); return other ? [{ kind: 'words', items: [word, other].map(w => ({ word: cap(w.word), art: w.art, plural: w.plural, meaning: `${bare(w.meaning)}.` })), text }] : [{ kind: 'text', text }]; }
+  if (word) return [{ kind: 'words', items: [{ word: cap(word.word), art: word.art, meaning: `${bare(word.meaning)}.${unit.more.length ? ` ${unit.more.join(' ')}` : ''}` }], text, word: word.word }];
   if (EXAMPLE.test(text)) return [{ kind: 'example', text: cap(text.replace(/^(for example|for instance|e\.g\.),?\s+/i, '')) }];
   const why = alone && reasonIn(text); if (why) return [{ kind: 'why', ...why, text }];
   const number = alone && numberOf(text); if (number) return [{ kind: 'number', ...number, text }];
@@ -152,11 +157,12 @@ function pagesOf(blocks) {
 }
 
 // ───────── the ideas of a file
-function ideasOf(sections, fileTitle) {
+function ideasOf(sections, fileTitle, corpus) {
+  const own = intel.ownCapitals({ chunks: [{ text: corpus }] }); const calm = text => (/^\p{Lu}{5,}$/u.test(text) && !own.has(text) ? cap(text.toLowerCase()) : intel.calmTitle(text, own)); // "CONTRACTS" → "Contracts"
   const ideas = []; let goals = []; let recap = []; let line = ''; let top = 0; let parent = '';
   sections.forEach((s, at) => {
-    const title = cleanTitle(s.title); if (s.level <= 1) { top += 1; parent = s.level === 1 ? title : ''; }
-    const units = unitsOf(list(s.lines)); const items = units.flatMap(u => (u.type === 'list' ? u.items : u.type === 'say' ? [u.text] : []));
+    const raw = cleanTitle(s.title); const title = calm(raw); if (s.level <= 1) { top += 1; parent = s.level === 1 ? title : ''; }
+    const units = unitsOf(linesOf(s.lines)); const items = units.flatMap(u => (u.type === 'list' ? u.items : u.type === 'say' ? [u.text] : []));
     if (GOALS.test(title)) { goals = items.slice(0, 3).map(t => cap(bare(t))); return; }
     if (RECAP.test(title) && items.length >= 2) { recap = items.slice(0, 4); return; }
     if (SKIP.test(title) || !units.length) return;
@@ -164,7 +170,7 @@ function ideasOf(sections, fileTitle) {
     if (small || (!s.level && units.every(u => u.type === 'say' && count(u.text) < 9))) { line = line || units[0].text; if (sections.length > 1) return; }
     const named = !s.level || TPL.isGeneric(s.title) ? (s.level ? TPL.ideaOf({ title: s.title, description: units[0].text || '', keyPoints: units[0].items }) : fileTitle) : title;
     const two = s.level && units.length <= 8 ? sidesOf(title, units) : null;
-    pagesOf([...(two ? [two.block] : []), ...(two ? two.rest : units).flatMap(u => blockOf(u, title))]).forEach((blocks, i) => ideas.push({ title: named, of: s.level > 1 && parent && norm(parent) !== norm(title) ? parent : '', page: s.page, more: i, blocks, top, at }));
+    pagesOf([...(two ? [two.block] : []), ...(two ? two.rest : units).flatMap(u => blockOf(u, title))]).forEach((blocks, i) => ideas.push({ title: named, raw: named === title ? raw : named, of: s.level > 1 && parent && norm(parent) !== norm(title) ? parent : '', page: s.page, more: i, blocks, top, at }));
   });
   return { ideas, goals, recap, line };
 }
@@ -181,25 +187,28 @@ function partsOf(ideas) {
   if (out.length > 1 && out[out.length - 1].length < 3 && out[out.length - 2].length + out[out.length - 1].length <= PART.most) out[out.length - 2].push(...out.pop());
   return out;
 }
+const inside = title => title.replace(/^(The|An?|What|How|Why|When|Where|Who)(?=\s)/, w => w.toLowerCase()); // a title behind other words
 function partTitle(ideas) {
   const names = [...new Set(ideas.map(i => i.of || i.title))]; if (names.length === 1) return names[0];
-  const [a, b] = [names[0], names[names.length - 1]]; if (names.length === 2 && a.length + b.length <= 40) return `${a} and ${b}`;
-  return a.length + b.length <= 56 ? `${a} to ${b}` : a;
+  const [a, b] = [names[0], names[names.length - 1]]; if (names.length === 2 && a.length + b.length <= 40) return `${a} and ${inside(b)}`;
+  return a.length + b.length <= 56 ? `${a} to ${inside(b)}` : a;
 }
 /* A title inside a sentence, the way the file writes it there: "Dominant and recessive" → "dominant and recessive". */
 function low2(title, corpus) {
   const own = title.split(' ').filter(w => /^\p{Lu}\p{Ll}/u.test(w)); const known = w => /^(the|an?|of|in|and|across)$/i.test(w) || corpus.includes(` ${w.toLowerCase().replace(/s$/, '')}`);
-  return own.every(known) ? title.replace(/(?<![\p{L}])\p{Lu}(?=\p{Ll})/gu, c => c.toLowerCase()) : title.replace(/^(The|An?)(?=\s)/, c => c.toLowerCase());
+  if (own.length === 1 && title.startsWith(own[0]) && !/['’]s$/.test(own[0]) && !new RegExp(`[\\p{Ll},;] ${own[0]}`, 'u').test(corpus)) return title.charAt(0).toLowerCase() + title.slice(1); // "Mouth and esophagus": the capital is there because the title begins
+  return own.every(known) ? title.replace(/(?<![\p{L}])\p{Lu}(?=\p{Ll})/gu, c => c.toLowerCase()) : inside(title);
 }
 
 /* What the student can do after a part: one thing per idea, then up to three that differ in kind, in the order of the pages. */
+const LEANING = /\b(it|they|them|he|she|his|her|him|its|their|this|these|those)\b/i; // "rejected his idea" says too little on its own
 function goalsOf(ideas, given, corpus) {
   if (given.length) return given; const all = [];
   ideas.forEach((idea, at) => {
-    if (idea.more) return; const own = wordsOf(idea); const names = own.map(w => low2(w.word, corpus)); const title = low2(idea.title, corpus); const has = kind => idea.blocks.find(b => b.kind === kind); const why = has('why'); const steps = has('steps'); const two = has('compare');
+    if (idea.more) return; const own = wordsOf(idea).filter(w => !/^(introduction|growth|maturity|decline|beginning|middle|end|start)$/i.test(w.word)); const names = own.map(w => low2(w.word, corpus)); const title = low2(idea.title, corpus); const has = kind => idea.blocks.find(b => b.kind === kind); const because = has('why'); const why = because && !LEANING.test(because.what) ? because : null; const single = names.length && own[0].plural === false; const steps = has('steps'); const two = has('compare');
     const [kind, text] = two ? ['apart', `Tell ${two.items.map(i => low2(i.word, corpus)).join(' and ')} apart`] : steps ? ['steps', `Put the steps of ${title} in order`] : why && why.what.length <= 70 ? ['why', `Say why ${low2(low(why.what), corpus)}`]
-      : names.length === 2 ? ['words', `Say what ${names[0]} and ${names[1]} mean`] : names.length ? ['word', `Say what ${own[0].art || ''}${names[0]} ${many(names[0]) ? 'are' : 'is'}`] : ['explain', `Explain ${title}`];
-    if (!all.some(x => norm(x.text) === norm(text))) all.push({ kind, text, at });
+      : names.length === 2 ? ['words', `Say what ${names[0]} and ${names[1]} mean`] : names.length ? ['word', `Say what ${own[0].art || ''}${names[0]} ${!single && many(names[0]) ? 'are' : 'is'}`] : /^(introduction|overview|background|basics|tools|tasks|examples?|definitions?|general provisions|basic principles)$/i.test(title) || TPL.isGeneric(idea.title) ? ['', ''] : ['explain', /^(what|how|why|when|where|who)\s/i.test(title) ? `Say ${title.replace(/^\p{Lu}/u, c => c.toLowerCase()).replace(/\?$/, '')}` : `Explain ${title}`];
+    if (text && !all.some(x => norm(x.text) === norm(text))) all.push({ kind, text, at });
   });
   const out = []; const used = new Set(); for (const once of [true, false]) for (const g of all) { if (out.length >= 3 || out.includes(g) || (once && used.has(g.kind))) continue; used.add(g.kind); out.push(g); }
   return out.sort((a, b) => a.at - b.at).map(g => g.text);
@@ -243,44 +252,51 @@ function richer(words) {
   return (text, { seen, key = '' }) => {
     const hits = []; const free = (a, b) => hits.every(h => b <= h.at || a >= h.at + h.t.length);
     if (key) { const m = new RegExp(`(?<![\\p{L}\\p{N}])${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').exec(text); if (m) hits.push({ at: m.index, t: m[0], k: true }); }
-    for (const r of rows) { if (seen.has(r.i)) continue; const m = r.re.exec(text); if (!m || !free(m.index, m.index + m[0].length)) continue; seen.add(r.i); hits.push({ at: m.index, t: m[0], w: r.i }); }
-    const out = []; let at = 0; for (const h of hits.sort((a, b) => a.at - b.at)) { if (h.at > at) out.push(text.slice(at, h.at)); out.push(h.k ? { k: h.t } : { w: h.w, t: h.t }); at = h.at + h.t.length; }
-    if (at < text.length) out.push(text.slice(at)); return out;
+    for (const r of rows) {
+      const m = r.re.exec(text); if (!m || !free(m.index, m.index + m[0].length)) continue;
+      hits.push({ at: m.index, t: m[0], w: seen.has(r.i) ? null : r.i }); seen.add(r.i); // a word already opened or explained here stays plain, and so does "memory" inside "short-term memory"
+    }
+    const out = []; let at = 0; for (const h of hits.sort((a, b) => a.at - b.at)) { if (h.at > at) out.push(text.slice(at, h.at)); if (h.k) out.push({ k: h.t }); else if (h.w === null) out.push(h.t); else out.push({ w: h.w, t: h.t }); at = h.at + h.t.length; }
+    if (at < text.length) out.push(text.slice(at)); return out.reduce((all, x) => { if (typeof x === 'string' && typeof all[all.length - 1] === 'string') all[all.length - 1] += x; else all.push(x); return all; }, []);
   };
 }
 
 /* The whole lesson. `topic` = { id, title, fileId }, `file` = the analysis (for the questions the games come from). */
 function lessonFor({ topic, sections, file }) {
-  const title = cleanTitle(topic.title); const { ideas, goals, recap, line } = ideasOf(list(sections), title); if (!ideas.length) return { title, words: [], parts: [] };
-  const corpus = ` ${list(sections).flatMap(s => list(s.lines).map(l => l.text)).join(' ')}`; const seenWords = new Set();
-  const words = ideas.flatMap(wordsOf).filter(w => { const k = norm(w.word); if (seenWords.has(k)) return false; seenWords.add(k); return true; }).map(w => ({ word: w.word, meaning: brief(w.meaning) })).slice(0, 60);
-  const rich = richer(words); const index = new Map(words.map((w, i) => [norm(w.word), i]));
+  const corpus = ` ${list(sections).flatMap(s => list(s.lines).map(l => l.text)).join(' ')}`; const title = cleanTitle(topic.title); const { ideas, goals, recap, line } = ideasOf(list(sections), title, corpus); if (!ideas.length) return { title, words: [], parts: [] };
+  const seenWords = new Set();
+  const facts = QM.factsOf(list(sections)); const loose = meaningsIn(facts, QM.termsOf({ sections: list(sections), keywords: file && file.keywords }, facts)); // words a sentence explains without "X is a …"
+  const words = [...ideas.flatMap(wordsOf), ...loose].filter(w => { const k = keyOf(w.word); if (!k || seenWords.has(k)) return false; seenWords.add(k); return true; }).map(w => ({ word: w.word, meaning: brief(w.meaning), said: w.said ? norm(w.said) : '' })).slice(0, 80);
+  const rich = richer(words); const index = new Map(words.map((w, i) => [keyOf(w.word), i]));
+  const explainedOn = texts => { const all = ` ${norm(texts.join(' '))} `; return words.flatMap((w, i) => (w.said && all.includes(` ${w.said} `) ? [i] : [])); }; // a sentence does not open the word it explains
   const questions = QM.questionsFor({ subjectId: 's', topic: { id: 'l', title, fileId: topic.fileId || 'f' }, file: file || { sections: [] } }).map(q => ({ ...q, said: norm(((q.source || [])[0] || {}).quote || '').slice(0, 60) }));
   const groups = partsOf(ideas); const whole = groups.length === 1;
   const parts = groups.map((own, n) => {
-    const key = `p${QM.hash(own.map(i => i.title).join('|') + (textsOf(own[0])[0] || '')).toString(36)}`; const name = whole ? title : partTitle(own);
-    const wins = goalsOf(own, n === 0 && whole ? goals : [], corpus); const ownWords = own.flatMap(wordsOf);
+    const key = `p${QM.hash(own.map(i => i.raw).join('|') + (textsOf(own[0])[0] || '')).toString(36)}`; const name = whole ? title : partTitle(own);
+    const wins = goalsOf(own, n === 0 && whole ? goals : [], corpus); const strict = own.flatMap(wordsOf); const has = new Set(strict.map(w => keyOf(w.word))); const ownWords = [...strict, ...explainedOn(own.flatMap(textsOf)).map(i => words[i]).filter(w => !has.has(keyOf(w.word)))];
     const told = file && file.enrichment && file.enrichment.overview ? QM.sentences(file.enrichment.overview)[0] : ''; const about = n === 0 ? line || (told && told.length <= 200 ? told : '') : '';
+    const firstAt = new Map(); own.forEach((idea, i) => [...wordsOf(idea).map(w => index.get(keyOf(w.word))), ...explainedOn(textsOf(idea))].forEach(w => { if (w != null && !firstAt.has(w)) firstAt.set(w, i); }));
+    const early = (q, at) => q.type === 'choice' && q.payload.options.some(o => (firstAt.get(index.get(keyOf(o.text))) || 0) > at); // it offers a word that is explained later
     const pages = [{ kind: 'start', title: name, line: about, goals: wins, ideas: own.length, words: ownWords.length }];
     const used = new Map(); let since = []; const asked = new Set(); let games = 0;
     own.forEach((idea, i) => {
-      const seen = new Set(wordsOf(idea).map(w => index.get(norm(w.word))).filter(x => x != null));
+      const seen = new Set([...wordsOf(idea).map(w => index.get(keyOf(w.word))).filter(x => x != null), ...explainedOn(textsOf(idea))]);
       const blocks = idea.blocks.map(({ whole: _w, word, ...b }) => ({ ...b, ...(b.text ? { text: rich(b.text, { seen, key: b.kind === 'lead' ? word : '' }) } : {}), ...(b.kind === 'points' || b.kind === 'steps' ? { items: b.items.map(t => rich(t, { seen })) } : {}) }));
       pages.push({ kind: 'idea', key: `i${QM.hash(textsOf(idea).join('|')).toString(36)}`, n: i + 1, title: idea.title, said: low2(idea.title, corpus), of: idea.of, page: idea.page, more: idea.more > 0, blocks });
       since.push(idea); const left = own.length - 1 - i; const due = since.length >= 2 && left !== 1 ? true : left === 0;
       if (!due || games >= 4) return;
-      const said = norm(since.flatMap(textsOf).join(' ')); const here = questions.filter(q => q.said.length > 12 && said.includes(q.said) && !asked.has(q.id));
-      const game = gameFor({ ideas: since, words: since.flatMap(wordsOf), questions: here, seed: key + i }, used); if (!game) return;
+      const said = norm(since.flatMap(textsOf).join(' ')); const here = questions.filter(q => q.said.length > 12 && said.includes(q.said) && !asked.has(q.id) && !early(q, i));
+      const game = gameFor({ ideas: since, words: [...since.flatMap(wordsOf), ...explainedOn(since.flatMap(textsOf)).map(i => words[i])], questions: here, seed: key + i }, used); if (!game) return;
       const q = here.find(x => (game.kind === 'gap' && x.type === 'choice' && x.prompt.includes(QM.GAP)) || (game.kind === 'truth' && x.type === 'truefalse')); if (q) for (const x of here) if (x.said === q.said) asked.add(x.id);
       pages.push(game); games += 1; since = [];
     });
-    const cards = [...new Map(ownWords.map(w => [norm(w.word), { word: w.word, meaning: brief(w.meaning) }])).values()]; if (cards.length >= 2) pages.push({ kind: 'cards', cards: pick(cards, key, 6) });
+    const cards = [...new Map(ownWords.map(w => [keyOf(w.word), { word: w.word, meaning: brief(w.meaning) }])).values()]; if (cards.length >= 2) pages.push({ kind: 'cards', cards: pick(cards, key, 6) });
     const firsts = own.filter(i => !i.more).map(pointOf).filter(Boolean); const points = (n === groups.length - 1 && recap.length ? recap.map(t => brief(t)) : firsts.length >= 2 ? firsts : own.flatMap(textsOf).map(t => brief(t))).slice(0, 4);
     if (points.length >= 2) pages.push({ kind: 'back', title: name, points });
     pages.push({ kind: 'end', title: name, goals: wins, ideas: own.length, words: cards.length, games });
     return { key, title: name, ideas: own.length, texts: own.flatMap(textsOf), pages: scenesFor(pages) };
   });
-  return { title, words, parts };
+  return { title, words: words.map(({ said: _said, ...w }) => w), parts };
 }
 
 /* The words of an idea page as one text, for the model that says it more plainly. */

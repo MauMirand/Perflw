@@ -220,4 +220,4 @@ function gapIn(text, terms) {
   return best;
 }
 
-module.exports = { clip, sentences, cleanTitle, UNTOLD, usable, factsOf, definitionOf, meaningOf, TIME, finder, termsOf, numberIn, gapIn };
+module.exports = { clip, sentences, cleanTitle, UNTOLD, usable, factsOf, definitionOf, meaningOf, TIME, finder, termsOf, numberIn, gapIn, isMeaning };

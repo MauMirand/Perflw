@@ -31,6 +31,7 @@ const cache = new Map();
 async function load(id) {
   if (cache.has(id)) return cache.get(id);
   const doc = truthOf(fs.readFileSync(path.join(DIR, 'text', `${id}.txt`), 'utf8')); const analysis = intel.analyze(await intel.extractBlocks(fs.readFileSync(path.join(DIR, 'pdf', `${id}.pdf`)), 'pdf'), { fileName: `${doc.title}.pdf`, fileType: 'pdf' });
+  const cite = t => t.replace(/\s?\[\d+\]|\s\([A-Z][\p{L}&,. ]*,? \d{4}\)/gu, ''); for (const u of doc.units) if (!/^\[\d/.test(u.text)) u.text = cite(u.text); // a lesson leaves the citations out
   const own = { id, doc, facts: doc.units.filter(u => u.fact), analysis: { ...analysis, status: 'ready' }, text: { ...analysis, status: 'ready', text: intel.sectionText(analysis) } }; cache.set(id, own); return own;
 }
 
@@ -50,7 +51,9 @@ function poorGoal(goal, corpus) {
 function lessonOf({ id, doc, facts, text }) {
   const topic = { id: 't', title: doc.title, fileId: 'f', whole: true }; const started = process.hrtime.bigint(); const lesson = lessons.lessonFor({ topic, sections: text.text, file: text }); const ms = Number(process.hrtime.bigint() - started) / 1e6;
   const pages = lesson.parts.flatMap(p => p.pages); const ideas = pages.filter(p => p.kind === 'idea'); const corpus = text.text.flatMap(s => s.lines.map(l => l.text)).join(' ');
-  const lines = ideas.flatMap(p => p.blocks.flatMap(b => linesOf({ blocks: [b] }).map(line => { const plain = placeOf(line, doc); return { line, at: plain.ok || !b.caption ? plain : placeOf(b.row ? `${b.caption} ${linesOf({ blocks: [b] }).join(' ')}` : `${b.caption} ${line}`, doc), title: p.title }; }))); const bad = lines.filter(l => l.at.unit.junk || !l.at.ok);
+  const lines = ideas.flatMap(p => p.blocks.flatMap(b => linesOf({ blocks: [b] }).map(line => {
+    const plain = placeOf(line, doc); const more = plain.ok || !b.caption ? [] : [`${b.caption} ${line}`, `${b.caption} ${linesOf({ blocks: [b] }).join(' ')}`].map(t => placeOf(t, doc)); return { line, at: more.find(m => m.ok) || plain, title: p.title }; // a line under its caption, or a row of a table
+  }))); const bad = lines.filter(l => l.at.unit.junk || !l.at.ok);
   const on = new Map(); ideas.forEach(p => factsOn(p, facts).forEach(f => on.set(f, p))); const taught = facts.filter(f => on.has(f));
   const known = new Set(lesson.words.map(w => stem(w.word))); const keys = WORDS[id] || []; const meant = keys.filter(k => known.has(stem(k)));
   const early = keys.filter(k => { const w = stem(k); const at = pages.findIndex(p => explains(p, w)); if (at < 0) return false; return pages.slice(0, at).some(p => p.kind !== 'start' && holds(saysOf(p), w) && !opened(p).has(w) && !(p.kind === 'idea' && holds(p.title, w))); });

@@ -11,6 +11,7 @@ const path = require('node:path');
 const maker = require('./lesson-maker');
 const { linesOf } = require('./lesson-scenes');
 const templates = require('./question-templates');
+const { uncited } = require('./question-lines');
 const { writeFileAtomic, readJsonFile } = require('./safe-file');
 
 const fail = message => { throw new Error(message); };
@@ -104,7 +105,7 @@ function registerLessons({ on, workspace, textOf, coach, dataDir, now }) {
     /* A test for questions: is the sentence it asks about on the pages of this part? null when the part is gone. */
     asksAbout(u, subjectId, topicId, key) {
       let out; try { out = read(u, subjectId, topicId); } catch { return null; } const part = out.status === 'ready' && out.lesson.parts.find(p => p.key === key); if (!part) return null;
-      const said = ` ${part.texts.map(norm).join(' ')} `; return q => { const s = (q.source || [])[0]; const quote = norm(s && s.quote).slice(0, 80).trim(); return quote.length >= 8 && said.includes(quote); };
+      const said = ` ${part.texts.map(norm).join(' ')} `; return q => { const s = (q.source || [])[0]; const quote = norm(uncited((s && s.quote) || '')).slice(0, 80).trim(); return quote.length >= 8 && said.includes(quote); };
     },
     /* A round asked about the topic: the next part can be read. */
     asked(u, subjectId, topicId) { let rec; try { rec = book(u, subjectId).topics[String(topicId)]; } catch { return; } if (rec && rec.ask) { rec.ask = ''; save(u, subjectId, true); } },

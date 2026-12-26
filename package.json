@@ -30,6 +30,8 @@
     "setup:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-windows.ps1",
     "test:pdf": "node test/pdf-viewer-smoke.js",
     "bench:learning": "node test/learning-bench.js",
+    "bench:lesson": "node test/learning-lesson-bench.js",
+    "bench:quality": "node test/question-quality-bench.js",
     "bench:director": "node test/director-bench.js",
     "bench:speed": "node test/speed-bench.js",
     "bench:pictures": "node test/picture-bench.js",
