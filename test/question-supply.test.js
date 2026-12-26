@@ -48,7 +48,7 @@ test('a question that was thrown away is not made again, also when the first ver
 });
 
 test('unused questions of the first version make room for as many better ones; used, edited and retired ones stay', () => {
-  const t = setup(); const old = made(stakeholders, 't2', 'f2').filter(q => q.type === 'truefalse').slice(0, 9).map(q => first(q)); assert.equal(old.length, 9);
+  const t = setup(); const old = made(stakeholders, 't2', 'f2').slice(0, 9).map(q => first(q)); assert.equal(old.length, 9);
   t.store.saveQuestions('u', { questions: old }); const [used, edited, retired] = old;
   t.store.createAssessment('u', { subjectId: 's1', kind: 'practice', title: 'Practice', questionIds: [used.id] });
   t.db.prepare("UPDATE question_items SET updated_at='2099-01-01T00:00:00.000Z' WHERE id=?").run(edited.id); t.store.retireQuestion('u', { questionId: retired.id });
@@ -58,13 +58,13 @@ test('unused questions of the first version make room for as many better ones; u
 });
 
 test('a file that is being read again is waited for: its questions stay, and no new ones come from the poorer reading', () => {
-  const t = setup(); const old = made(stakeholders, 't2', 'f2').filter(q => q.type === 'truefalse').slice(0, 5).map(second); t.store.saveQuestions('u', { questions: old });
+  const t = setup(); const old = made(stakeholders, 't2', 'f2').slice(0, 5).map(second); t.store.saveQuestions('u', { questions: old });
   t.files.f2.stale = true; assert.equal(t.supply.refresh('u', 's1'), 0); assert.equal(t.supply.fill('u', { subjectId: 's1', topicId: 't2' }).waiting, 1); assert.equal(t.bank().length, 5);
   t.files.f2.stale = false; assert.ok(t.supply.refresh('u', 's1') >= 5); assert.ok(!t.bank().some(maker.isOld));
 });
 
 test('the first version stays when its file cannot be read or gives too little', () => {
-  const t = setup(); const old = made(stakeholders, 't2', 'f2').filter(q => q.type === 'truefalse').slice(0, 5).map(q => first(q)); t.store.saveQuestions('u', { questions: old });
+  const t = setup(); const old = made(stakeholders, 't2', 'f2').slice(0, 5).map(q => first(q)); t.store.saveQuestions('u', { questions: old });
   t.files.f2 = null; assert.equal(t.supply.refresh('u', 's1'), 0); t.files.f2 = { status: 'ready', sections: [] }; assert.equal(t.supply.refresh('u', 's1'), 0); assert.equal(t.bank().length, 5);
   t.files.f2 = { status: 'ready', ...stakeholders }; assert.ok(t.supply.refresh('u', 's1') >= 5, 'and is renewed once the file is there');
 });

@@ -109,5 +109,6 @@ const OPPOSITE = new Map(); const DIRECTION = new Set(); // DIRECTION: the verbs
 const pair = (x, y) => { OPPOSITE.set(x, y); OPPOSITE.set(y, x); };
 for (const row of VERB_PAIRS) { const [a, b] = row.split(' / ').map(x => x.split(' ')); a.forEach((w, i) => { pair(w, b[i]); DIRECTION.add(w); DIRECTION.add(b[i]); }); }
 for (const row of WORD_PAIRS) pair(...row.split(' '));
+'reduce reduces reduced reducing'.split(' ').forEach((w, i) => { OPPOSITE.set(w, 'increase increases increased increasing'.split(' ')[i]); DIRECTION.add(w); }); // one way only: the opposite of "increase" stays "decrease"
 
 module.exports = { list, squash, safe, cap, bare, hash, mixed, stem, words, stems, shares, COMMON, PALE, PEOPLE, UNCOUNTED, DOING, CAUSING, NOUNISH, NAMED, VAGUE, verbOf, third, PAST, OPPOSITE, DIRECTION };

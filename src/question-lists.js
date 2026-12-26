@@ -65,11 +65,11 @@ function cellsOf(fact, R) {
   }
   const all = R.grids.get(fact.text) || []; const own = all.filter(c => c.f.text === fact.text); return { all, own };
 }
-/* "Chromosome number: what does your file say for meiosis?" */
+/* "Meiosis: what does your file list under “Chromosome number”?" */
 function cell(fact, R) {
   if (fact.kind !== 'row') return null; const { all, own } = cellsOf(fact, R); if (!own.length) return null; const it = pick(own, fact.text);
   const row = all.filter(c => c.side === it.side && !same(c.value, it.value)).map(c => c.value); const rest = mixed(all.filter(c => c.side !== it.side && !same(c.value, it.value)).map(c => c.value), fact.text); const others = once([...mixed(row, fact.text), ...rest]).slice(0, 3);
-  return others.length < 2 ? null : ask('recall', 2, `${cap(it.side)}: what does your file say for ${R.lower(it.thing)}?`, choice(cap(it.value), others.map(cap), fact.text));
+  return others.length < 2 ? null : ask('recall', 2, `${cap(it.thing)}: what does your file list under “${cap(it.side)}”?`, choice(cap(it.value), others.map(cap), fact.text));
 }
 /* "Unlimited for general partners" holds "unlimited" and would be right as well. */
 const holds = (long, part) => { const have = words(long); return words(part).every(w => have.includes(w)); };

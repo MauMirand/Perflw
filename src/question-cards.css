@@ -10,6 +10,7 @@
 .qp-ways > section { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px 20px; border-radius: 14px; background: var(--card); }
 .qp-ways h2 { font-size: 15px; } .qp-ways p { color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 .qp-ways .qz-row { margin-top: auto; padding-top: 10px; flex-wrap: nowrap; } .qp-ways input.field { flex: none; width: 76px; }
+.qp-by { display: flex; align-items: center; gap: 12px; margin-top: 6px; color: var(--muted); font-size: 13.5px; } .qp-by span { flex: none; } .qp-by .field { flex: 1; min-width: 0; } .qp-ways .qp-note { font-size: 13px; }
 
 .qp-deck { margin-top: 28px; }
 .qp-deck > section + section { margin-top: 40px; }

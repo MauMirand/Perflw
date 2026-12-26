@@ -1,0 +1,8 @@
+apply | assets equal liabilities plus equity | A shop has assets of 500,000 and liabilities of 200,000. How much is its equity? | *300,000 | 700,000 | 200,000 | 500,000
+apply | accrual basis, revenue | A shop delivers goods in March and is paid in May. When does the accrual basis record the revenue? | *In March | In May | Half in each month | At the end of the year
+apply | cash basis, revenue | The same sale is recorded on the cash basis. When? | *When the money is received | When the goods are ordered | When the goods are delivered | Never
+under | two equal mistakes | Why can the books be wrong although the trial balance is in balance? | *Two equal mistakes can cancel each other out | It lists only the assets | It is prepared before the journal | Debits never equal credits
+under | forgets to record depreciation | A company forgets the depreciation of its machines. What happens to its net income? | *It looks too high | It looks too low | It does not change
+under | ledger groups | How does the ledger differ from the journal? | *The ledger sorts transactions by account, the journal by time | The journal sorts transactions by account, the ledger by time | The ledger lists only errors | There is no difference
+apply | Prepaid expenses | A firm pays the rent for next year today. What is this payment? | *A prepaid expense | A liability | Depreciation | Revenue
+recall | Post the entries | What do you do with the entries after they are journalized? | *Post them to the ledger | Prepare the financial statements | Adjust them | Prepare a trial balance

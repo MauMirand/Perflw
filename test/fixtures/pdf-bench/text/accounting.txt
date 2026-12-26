@@ -1,0 +1,22 @@
+title: The Accounting Cycle
+set: fresh
+style: word
+head: ACCTG 1 Fundamentals of Accounting
+foot: Department of Accountancy
+# The accounting equation
+^Accounting is the process of recording, summarizing and reporting the transactions of a business. ^The accounting equation states that assets equal liabilities plus equity. ^Assets are resources that a business owns or controls. ^Liabilities are debts that a business must pay to others. Think of a student who borrows money to buy a laptop.
+^In double-entry bookkeeping, every transaction affects at least two accounts. ^A debit increases an asset account, while a credit decreases it.
+# Steps in the cycle
+^The accounting cycle has five steps:
+1) ^Analyze and journalize the transactions
+2) ^Post the entries to the ledger
+3) ^Prepare a trial balance
+4) ^Make the adjusting entries
+5) ^Prepare the financial statements
+^The journal is a record of transactions in the order in which they happen. ^The ledger groups the transactions by account. ^A trial balance is a list of all accounts and their balances that tests whether debits equal credits. ^A trial balance does not show every error, because two equal mistakes can cancel each other out.
+# Accrual and cash basis
+^Under the accrual basis, revenue is recorded when it is earned, even if the customer has not paid yet. ^Under the cash basis, revenue is recorded only when cash is received. ^The matching principle requires that expenses be recorded in the same period as the revenue they help to earn.
+# Adjusting entries
+^Adjusting entries update the accounts at the end of the period. ^Depreciation spreads the cost of an asset over the years in which it is used. ^Prepaid expenses are costs that are paid before they are used, such as rent paid in advance. ^If a company forgets to record depreciation, its net income is overstated.
+# Reference
+~ Ballada, W. (2019). Basic Financial Accounting and Reporting. Manila: DomDane.

@@ -67,7 +67,7 @@ test('generateQuestions: success, nothing to write from, AI unavailable, and an 
   await assert.rejects(() => c.generateQuestions('u', { subjectId: 's1', topic: { id: 't1', title: 'X' }, sections: [], types: ['choice'], dimensions: ['recall'], count: 1 }), /no analysed text/);
   const off = coach.createLearningCoach({ ecosystem, agents: { ready: async () => ({ missing: 'No AI model is available.' }) } });
   await assert.rejects(() => off.generateQuestions('u', { subjectId: 's1', topic: { id: 't', title: 'T' }, sections, types: ['choice'], dimensions: ['recall'], count: 1 }), /No AI model is available\. You can still write your own questions/);
-  assert.deepEqual(await off.status('u'), { available: false, reason: 'No AI model is available.' });
+  const { author: _author, ...said } = await off.status('u'); assert.deepEqual(said, { available: false, reason: "No AI model is available." });
   assert.equal((await c.status('u')).available, true);
   const aborting = coach.createLearningCoach({ ecosystem: { ...ecosystem, runAgent: async () => { throw new Error('This request was stopped.'); } }, agents });
   await assert.rejects(() => aborting.generateQuestions('u', { subjectId: 's1', topic: { id: 't1', title: 'T' }, sections, types: ['choice'], dimensions: ['recall'], count: 1 }), /stopped/);

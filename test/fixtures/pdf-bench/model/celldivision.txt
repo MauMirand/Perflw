@@ -1,0 +1,8 @@
+apply | Anaphase | Under the microscope, sister chromatids are moving to opposite ends of the cell. Which stage is this? | *Anaphase | Prophase | Metaphase | Telophase
+recall | S | In which phase is the DNA copied? | *S | G1 | G2 | M
+under | Animal cells divide | How can you tell a dividing plant cell from a dividing animal cell? | *The plant cell builds a cell plate | The plant cell forms a cleavage furrow | The plant cell does not copy its DNA | The plant cell skips anaphase
+apply | Number of daughter cells | A cell divides and gives four cells that differ from the parent. What happened? | *Meiosis | Mitosis | Cytokinesis | Interphase
+under | Crossing over happens | Why are brothers and sisters not identical, as far as crossing over is concerned? | *It exchanges DNA between chromosomes and increases variation | It copies the DNA twice | It halves the number of chromosomes | It stops the cell cycle
+under | Cancer develops | What do the checkpoints fail to do when cancer develops? | *Stop cells from dividing | Copy the DNA | Separate the chromosomes | Build a cell plate
+under | Down syndrome | Which failure can lead to an extra copy of chromosome 21? | *Nondisjunction | Crossing over | Cytokinesis | Condensation
+under | Chromosome number | What happens to the chromosome number in meiosis? | *It is halved | It is doubled | It stays the same

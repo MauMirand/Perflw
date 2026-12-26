@@ -10,6 +10,7 @@
    If a person deletes one, it is created again the next time the workflow needs it. Edits to their files are kept. */
 const path = require('node:path');
 const { writeFileAtomic, readJsonFile } = require('./safe-file');
+const { CRAFT } = require('./question-author');
 
 const QUESTION_WRITING = `---
 name: Learning question writing
@@ -244,7 +245,21 @@ NOT_IN_FILE
   }
 };
 
+/* The cloud model that writes questions once the student chooses it (ADR-029). Never made by itself: see `chooseAuthor`. */
+const AUTHOR_MODEL = Object.freeze({ type: 'anthropic', id: 'claude-opus-5-6', name: 'Claude Opus 5.6' });
 const AGENTS = {
+  author: {
+    optional: true, chosen: true,
+    name: 'Learning Question Author',
+    description: 'Writes whole sets of study questions from your files with a cloud model you chose. Drafts wait for your review.',
+    skills: [],
+    identity: `You are the Learning Question Author in Perflw. You write the questions a very good teacher would ask about a student's own study file.
+`,
+    instructions: CRAFT,
+    capabilities: `- Writes and checks multiple-choice questions as JSON.
+- Has no tools: the text of the file comes with the request.
+`
+  },
   writer: {
     optional: true,
     name: 'Learning Question Writer',
@@ -412,6 +427,36 @@ function createLearningAgents({ ecosystem, root }) {
     return modelCache.models ? pickModel(modelCache.models, { vision, vram: vision ? null : await gpuMemory() }) : null;
   }
 
+  function make(userId, def, provider) {
+    const agent = ecosystem.createAgent(userId, { name: def.name, description: def.description, ...provider });
+    ecosystem.writeAgentFile(userId, agent.id, 'identity.md', def.identity);
+    ecosystem.writeAgentFile(userId, agent.id, 'instructions.md', def.instructions);
+    ecosystem.writeAgentFile(userId, agent.id, 'capabilities.md', def.capabilities);
+    return agent;
+  }
+
+  /* ───────── the question author: off until the student chooses it, because it sends text to a provider and costs money */
+  const cloud = userId => ecosystem.listConnections(userId).filter(c => c.type === AUTHOR_MODEL.type && c.hasKey);
+  /* → { id, name, model, connectionId } when it is chosen and can run, else null. */
+  function authorOf(userId) {
+    const { author, authorOn } = readRegistry(userId); if (!author || !authorOn || !ecosystem.listAgents(userId).some(a => a.id === author)) return null;
+    const { provider } = ecosystem.getAgent(userId, author).config; return cloud(userId).some(c => c.id === provider.connectionId) && provider.model ? { id: author, name: AGENTS.author.name, model: provider.model, connectionId: provider.connectionId } : null;
+  }
+  /* What can be chosen, and what is: { on, model, choices: [{ connectionId, name }] }. */
+  function authorChoices(userId) {
+    const now = authorOf(userId); return { on: now ? now.connectionId : '', model: now ? now.model : '', choices: cloud(userId).map((c, _, all) => ({ connectionId: c.id, name: all.length > 1 ? `${AUTHOR_MODEL.name} (${c.label})` : AUTHOR_MODEL.name })) };
+  }
+  /* connectionId '' turns it off. A model or instructions the student changed on the Agents page stay. */
+  function chooseAuthor(userId, connectionId) {
+    const registry = readRegistry(userId);
+    if (!connectionId) { writeRegistry(userId, { ...registry, authorOn: false }); return authorChoices(userId); }
+    if (!cloud(userId).some(c => c.id === connectionId)) throw new Error('That connection has no API key. Add one under Agents, LLM APIs.');
+    let id = registry.author; const there = id && ecosystem.listAgents(userId).some(a => a.id === id);
+    if (!there) ({ id } = make(userId, AGENTS.author, { connectionId, model: AUTHOR_MODEL.id }));
+    else if (ecosystem.getAgent(userId, id).config.provider.connectionId !== connectionId) ecosystem.updateAgentConfig(userId, id, { provider: { connectionId, model: AUTHOR_MODEL.id } });
+    writeRegistry(userId, { ...registry, author: id, authorOn: true }); return authorChoices(userId);
+  }
+
   /* Returns { analyzer, assistant, reader } agent ids, creating whatever is missing. */
   async function ensure(userId, roles = []) {
     ensureSkills(userId, roles.flatMap(role => (AGENTS[role] && AGENTS[role].skills) || []));
@@ -419,13 +464,10 @@ function createLearningAgents({ ecosystem, root }) {
     const present = new Set(ecosystem.listAgents(userId).map(a => a.id));
     let changed = false;
     for (const [role, def] of Object.entries(AGENTS)) {
-      if (def.optional && !roles.includes(role)) continue;
+      if (def.optional && !roles.includes(role) || def.chosen) continue;
       if (registry[role] && present.has(registry[role])) continue;
       const model = (await chooseModel(userId, Boolean(def.vision))) || 'unset';
-      const agent = ecosystem.createAgent(userId, { name: def.name, description: def.description, connectionId: 'ollama-local', model });
-      ecosystem.writeAgentFile(userId, agent.id, 'identity.md', def.identity);
-      ecosystem.writeAgentFile(userId, agent.id, 'instructions.md', def.instructions);
-      ecosystem.writeAgentFile(userId, agent.id, 'capabilities.md', def.capabilities);
+      const agent = make(userId, def, { connectionId: 'ollama-local', model });
       ecosystem.updateAgentConfig(userId, agent.id, { skills: def.skills, context: { maxSkills: 2, maxContextTokens: LEARNING_CONTEXT } });
       registry[role] = agent.id; changed = true;
     }
@@ -470,7 +512,7 @@ function createLearningAgents({ ecosystem, root }) {
     return { id: agent.id, name: agent.name, model, ocr: OCR.test(model) && agent.config.provider.connectionId === 'ollama-local' };
   }
 
-  return { ensure, ready, readRegistry };
+  return { ensure, ready, readRegistry, authorOf, authorChoices, chooseAuthor };
 }
 
-module.exports = { createLearningAgents, pickModel, VISION, OCR, AGENTS, SKILLS };
+module.exports = { createLearningAgents, AUTHOR_MODEL, pickModel, VISION, OCR, AGENTS, SKILLS };

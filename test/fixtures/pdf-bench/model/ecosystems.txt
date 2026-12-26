@@ -1,0 +1,8 @@
+under | Food chains rarely | Why are there rarely more than five levels in a food chain? | *Too little energy is left at the top | Predators do not eat each other | Matter is not recycled | Producers make too much food
+apply | Only about 10% | Plants in a field hold 10,000 units of energy. About how much reaches the animals that eat them? | *1,000 units | 10,000 units | 100 units | 9,000 units
+under | Energy flows in one direction | How do energy and matter differ in an ecosystem? | *Energy flows one way, matter is recycled | Matter flows one way, energy is recycled | Both are recycled | Both flow one way
+apply | exceeds its carrying capacity | Deer on an island have become more than the island can feed. What will happen? | *Food runs short and more deer die | The carrying capacity rises | The deer become producers | The deer stop using energy
+under | keystone species | What did the removal of sea stars show? | *They kept the mussels from crowding out other species | They were the largest population | They were an invasive species | They produced food for the mussels
+apply | fertilizer washes | Algae cover a lake next to a farm and the fish are dying. What probably started it? | *Fertilizer washed into the lake | A new predator arrived | The lake became too cold | Mangroves were planted
+under | bacteria use up the oxygen | Why do fish die after the algae in a lake decay? | *Bacteria use up the oxygen | The algae eat the fish | The water becomes too clear | Food chains get longer
+under | invasive species | Why can an invasive species spread so fast? | *Nothing in its new home hunts it | It makes its own food | It lives only at the top level | It has a small population

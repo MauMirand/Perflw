@@ -112,7 +112,7 @@ async function main() {
   const results = []; for (const name of names) { const r = await measure(name); if (!opt('set') || r.set === opt('set')) results.push(r); }
   if (flag('json')) { console.log(JSON.stringify(results.map(({ rows: _rows, ...r }) => r), null, 1)); return; }
   row('File', COLUMNS.map(([name]) => name));
-  for (const set of ['tuned', 'held']) {
+  for (const set of ['tuned', 'held', 'fresh']) {
     const rows = results.filter(r => r.set === set); if (!rows.length) continue;
     for (const r of rows) row(`${r.id} (${r.style})`, COLUMNS.map(([, get]) => get(r)));
     sum(rows, `ALL ${set}`); console.log('');

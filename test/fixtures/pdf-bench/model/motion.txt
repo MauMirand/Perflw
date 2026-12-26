@@ -1,0 +1,8 @@
+apply | first law states | A puck slides over ice without friction. What will it do if no force acts on it? | *Keep moving at the same speed in a straight line | Slow down and stop | Speed up | Turn in a circle
+under | Seat belts save lives | Why does a passenger move forward when the car brakes hard? | *The body tends to keep its motion | The seat pushes the body | Friction pulls the body | The car becomes lighter
+apply | larger mass reduces | You push an empty cart and a full cart equally hard. Which speeds up less? | *The full cart | The empty cart | Both the same
+under | rocket moves upward | What pushes a rocket up? | *The reaction to the hot gas that it pushes down | The air under it | The weaker gravity | Its inertia
+apply | astronaut weighs less | An astronaut flies to the Moon. What changes? | *The weight, but not the mass | The mass, but not the weight | Both | Neither
+under | two forces act on different | Why do action and reaction not cancel each other? | *They act on different objects | They point the same way | One is always larger | They act at different times
+apply | wet road | Why should drivers keep more distance in the rain? | *Water reduces friction, so the car takes longer to stop | Water adds mass to the car | Water increases friction | The engine is weaker
+apply | Oil reduces friction | An engine runs hot because its parts rub against each other. What helps? | *Oil | Water in the fuel | A heavier engine | More force

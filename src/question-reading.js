@@ -32,7 +32,7 @@ function readingOf(facts, terms, keywords) {
   function lower(t) {
     const [w, next = ''] = t.split(' '); const small = w.toLowerCase(); const low = `${small}${t.slice(w.length)}`;
     if (w === small || /\p{Lu}.*[\p{Lu}\p{N}]/u.test(w) || LANG.PEOPLE.test(w) || TIME.test(w)) return t;
-    if (COMMON.has(small) || inside(small)) return low;
+    if (COMMON.has(small) || inside(small) || LANG.UNCOUNTED.test(small)) return low;
     if (inside(w) || proper(next)) return t;
     return next || plural(w) || PLAINLY.test(w) || inside(small, listed) ? low : t;
   }
@@ -64,7 +64,7 @@ function shaped(word, like, R, first) {
 }
 /* Words of the file that could stand where `word` stood. `plain` is how the file writes the word when it does not start the sentence,
    `before` the text in front of it; `same`: only words of as many parts and the same kind, `only`: a test for them. */
-function standIns(word, sentence, R, seed, count, { plain = word, before = '', same = false, only = null } = {}) {
+function standIns(word, sentence, R, seed, count, { plain = word, before = '', same = false, only = null, rank = () => 0 } = {}) {
   const used = stems(sentence); const the = /\bthe\s+$/i.test(before); const first = proper(word) && !proper(plain);
   const all = R.terms.filter(t => (!only || only(t)) && !shares(t, word) && !words(t).some(w => used.has(stem(w)) && !COMMON.has(w)) && (!proper(t) || R.withThe(t) === the)
     && (!same || words(t).length === words(plain).length));
@@ -72,7 +72,7 @@ function standIns(word, sentence, R, seed, count, { plain = word, before = '', s
   const kin = alike.filter(t => proper(t) === proper(plain)); // nor "South America" where "slab pull" stood
   const formed = t => { const s = shaped(t, word, R, first); return !same || (cap(s) === cap(t) || R.wrote(s)) && plural(s) === plural(word) ? s : ''; }; // "Nutrient begins …": the file only has "nutrients"
   const ranked = mixed(same || kin.length >= count ? kin : alike.length >= count ? alike : all, seed).map(formed).filter(Boolean)
-    .map(t => ({ t, n: likeness(plain, t) - (proper(t) || plural(t) === plural(word) ? 0 : 4) })).sort((a, b) => b.n - a.n).map(x => x.t);
+    .map(t => ({ t, n: Math.max(0, rank(t)) * 3 + likeness(plain, t) - (proper(t) || plural(t) === plural(word) ? 0 : 4) })).sort((a, b) => b.n - a.n).map(x => x.t);
   const low = ranked.map(t => t.toLowerCase());
   return ranked.filter((t, i) => low[i] !== word.toLowerCase() && low.indexOf(low[i]) === i).slice(0, count);
 }

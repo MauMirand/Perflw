@@ -194,16 +194,22 @@ function anthropicAdapter(fetchImpl) {
     }
     return out;
   }
-  async function chat({ connection, apiKey, model, system, messages, tools, maxTokens, cache, temperature = null, signal, onDelta = () => {} }) {
+  /* `temperature` is not sent: since API version 2026-10-21 a request with it is refused, whatever the model.
+     schema: the reply is JSON of that shape. effort: how long the model thinks. */
+  async function chat({ connection, apiKey, model, system, messages, tools, maxTokens, cache, schema = null, effort = null, signal, onDelta = () => {} }) {
     const stream = !(tools && tools.length);
-    const body = { model, max_tokens: maxTokens || 4096, messages: wireMessages(messages), stream, ...(temperature != null ? { temperature } : {}) };
+    const body = { model, max_tokens: maxTokens || 4096, messages: wireMessages(messages), stream };
+    if (schema || effort) body.output_config = { ...(effort ? { effort } : {}), ...(schema ? { format: { type: 'json_schema', schema } } : {}) };
     // Explicit prompt caching marks the stable system prefix; the API ignores prefixes below its minimum size.
     if (system) body.system = cache ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : system;
     if (!stream) body.tools = tools.map(tool => ({ name: tool.name, description: tool.description, input_schema: tool.parameters }));
     const response = await send(fetchImpl, `${BASE}/messages`, { method: 'POST', headers: headers(apiKey), body: JSON.stringify(body) }, { signal, apiKey, label: label(connection) });
     if (!response.ok) throw await failure(response, { label: label(connection), apiKey, model });
     const usageOf = usage => (usage ? { inputTokens: (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0), outputTokens: usage.output_tokens ?? null, cachedTokens: usage.cache_read_input_tokens ?? null } : null);
-    const refusal = stopReason => { if (stopReason === 'refusal') throw new ProviderError('refusal', `${label(connection)} declined this request.`); };
+    const refusal = stopReason => {
+      if (stopReason === 'refusal') throw new ProviderError('refusal', `${label(connection)} declined this request.`);
+      if (stopReason === 'schema_enforcement_failed') throw new ProviderError('provider', `${label(connection)}: the reply did not have the form that was asked for. Try again.`);
+    };
     if (!stream) {
       const data = await response.json();
       refusal(data.stop_reason);

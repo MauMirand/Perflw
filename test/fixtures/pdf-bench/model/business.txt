@@ -1,0 +1,8 @@
+apply | Limited to their shares | A company goes bankrupt, and its owners lose only what they paid for their shares. Which form is it? | *Corporation | Sole proprietorship | Partnership | Cooperative
+apply | Sole proprietorship | Ana owns a bakery alone. The bakery cannot pay its debts. What can happen? | *She has to pay with her personal property | She loses only her shares | Her partners pay for her | The shareholders pay the debts
+under | Corporate income is taxed twice | Why is corporate income said to be taxed twice? | *As profit of the corporation and again as dividends of the shareholders | By the city and by the country | Once for each owner | When shares are bought and when they are sold
+under | easiest form to start | Why is a sole proprietorship the easiest form to start? | *It needs only a few permits | It has limited liability | It can sell shares | It never ends
+recall | board of directors | Who manages a corporation? | *A board of directors that the shareholders elect | The general partners | The Securities and Exchange Commission | Each shareholder
+recall | Reserve a company name | What is the first step in setting up a corporation? | *Reserving a company name | Paying the registration fees | Registering with the Bureau of Internal Revenue | Preparing the bylaws
+apply | limited partner risks | A limited partner invested 50,000 pesos in a firm that now owes 2 million. How much can the partner lose? | *50,000 pesos | 2 million pesos | Half of the debt | Nothing
+under | sole proprietorship ends | What happens to a sole proprietorship when its owner dies? | *It ends | The heirs become shareholders | It becomes a corporation | Nothing changes

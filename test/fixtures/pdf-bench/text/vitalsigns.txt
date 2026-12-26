@@ -1,0 +1,28 @@
+title: Vital Signs in Adults
+set: fresh
+style: tables
+head: NCM 101 Fundamentals of Nursing
+# Why vital signs matter
+^Vital signs are measurements of the basic functions of the body. ^A sudden change in vital signs is often the first warning that a patient is getting worse. ^A baseline is the set of values taken when the patient is first seen.
+# Normal values
+| Sign | Normal range | Tool
+| ^Temperature | 36.5 to 37.5 °C | Thermometer
+| ^Pulse rate | 60 to 100 beats per minute | Watch
+| ^Respiratory rate | 12 to 20 breaths per minute | Watch
+| ^Blood pressure | Below 120/80 mmHg | Sphygmomanometer
+~ Table 1. Normal vital signs of an adult at rest
+# Words for abnormal values
+| Term | Meaning
+| ^Tachycardia | A pulse above 100 beats per minute
+| ^Bradycardia | A pulse below 60 beats per minute
+| ^Tachypnea | Fast and shallow breathing
+| ^Hypotension | Blood pressure that is too low
+# Taking blood pressure
+Steps in taking blood pressure:
+1) ^Let the patient rest for five minutes.
+2) ^Wrap the cuff around the bare upper arm.
+3) ^Inflate the cuff until the pulse disappears.
+4) ^Release the air slowly and listen for the first sound.
+^The first sound is the systolic pressure, and the point where the sound disappears is the diastolic pressure. ^A cuff that is too small gives a reading that is falsely high. ^Exercise, pain and caffeine raise the pulse rate.
+# Fever
+^Fever is a rise in body temperature that is controlled by the hypothalamus. ^Fever helps the body fight infection because many bacteria grow poorly at high temperatures. ^Shivering produces heat, whereas sweating cools the body.

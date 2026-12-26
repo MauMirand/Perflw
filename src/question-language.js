@@ -5,6 +5,8 @@
 const LEX = require('./question-lexicon');
 const { squash, safe, cap, bare, mixed, stem, words, shares, COMMON, PALE, DOING, NOUNISH, NAMED, VAGUE, verbOf, PAST, OPPOSITE, DIRECTION } = LEX;
 
+/* "A central bank also acts as …": the small word points at a sentence that a question does not show. */
+const alone = text => text.replace(/(?<=^|\s)(also|therefore|however|thus|hence|moreover|furthermore),?\s(?=\S)/gi, '');
 /* A text that leans on the sentence before it. */
 const LEANS = /\b(it|its|they|them|their|this|these|those|he|she|his|her|such)\b/i;
 const plain = text => !LEANS.test(text) && !/[;?…]/.test(text);
@@ -20,7 +22,7 @@ function reasonIn(text) {
   else if ((m = /^(.{12,120}?),\s+so\s+(?!that\b)(.{10,110})$/i.exec(t))) out = { what: m[2], why: m[1] };
   if (!out || short(out.what) || short(out.why) || !plain(out.what)) return null;
   if (/\b(because|so that)\b/i.test(out.what) || /\b(not|only|mainly|partly|even|just)$/i.test(out.what)) return null; // two reasons, or "not because …"
-  return LEANS.test(out.why) && !/^so that/.test(out.why) ? null : { what: squash(out.what), why: squash(out.why) };
+  return LEANS.test(out.why) && !/^so that/.test(out.why) ? null : { what: squash(alone(out.what)), why: squash(alone(out.why)) };
 }
 const acts = text => /\b(is|are|was|were|has|have|had|can|does|do|gets?|becomes?)\b/i.test(text) || PAST.test(text) || text.split(' ').slice(1).some(w => verbOf(w));
 /* "When X, Y" and "Y when X" → { joint: 'when', cause, effect, past }. */
@@ -29,15 +31,15 @@ function effectIn(text) {
   if ((m = /^(when|if|once|after)\s+(.{8,100}?),\s+(?:then\s+)?(.{10,130})$/i.exec(t))) [, joint, cause, effect] = m;
   else if ((m = /^(.{8,110}?)\s+(when|if|once)\s+([^,]{10,100})(?:,.*)?$/i.exec(t)) && acts(m[3])) [, effect, joint, cause] = m;
   else return null;
-  if (!plain(cause) || /,/.test(cause) || /^\p{L}+(ed|en|ing)\b/iu.test(cause) || LEANS.test(effect.split(' ')[0]) || short(cause) || short(effect)) return null;
+  if (!plain(cause) || !acts(cause) || /,/.test(cause) || /^\p{L}+(ed|en|ing)\b/iu.test(cause) || LEANS.test(effect.split(' ')[0]) || short(cause) || short(effect)) return null;
   if (/\b(even|especially|not|except|and|or|of|by|is|are)$/i.test(effect) || /\bonly\b/i.test(effect) || /\b(when|if|because)\b/i.test(`${cause} ${effect}`)) return null; // "is widest when …" stops too early
-  return { joint: joint.toLowerCase(), cause, effect, past: PAST.test(effect) && !/\b(is|are|has|have|can|will|may)\b/i.test(effect) };
+  cause = alone(cause); effect = alone(effect); return { joint: joint.toLowerCase(), cause, effect, past: PAST.test(effect) && !/\b(is|are|has|have|can|will|may)\b/i.test(effect) };
 }
 
 // ───────── what something does
 const START = new RegExp('^(you|we|i|he|she|there|here|one|each|every|some|many|most|all|both|when|if|after|before|because|while|although|under|in|on|at|by|for|with|without'
   + '|to|as|from|during|above|below|around|by|until|since|near|through|throughout|within|despite|today|later|recently|soon|finally|about)$', 'i'); // no name of a thing starts like this
-const OTHER_VERB = /^(is|are|was|were|has|have|had|can|could|may|might|must|will|would|should|do|does|did|that|which|who|when|if|because|to|not|never)$/i;
+const OTHER_VERB = /^(is|are|was|were|has|have|had|can|could|may|might|must|will|would|should|do|does|did|that|which|who|when|if|because|to|not|never|cannot)$/i;
 const LATE = /^(usually|often|also|always|generally|mainly|mostly|directly|normally|then|still|only|sometimes)$/i;
 const NO_NAME = /^(a|an|the|of|in|and|or|to|for|by|with|from|on|at|its|their|very|more)$/i;
 /* Is the verb at `parts[i]` the one that says what the words before it do? It must agree with them. */
@@ -64,13 +66,13 @@ function doingIn(text) {
     if (!isDoing(parts, i, verb, many)) continue;
     if (verb.form === 'base' && NOUNISH.has(verb.base) && parts.slice(i + 1, i + 4).some(w => (verbOf(w) || {}).form === 's')) continue; // "the data link layer moves frames"
     if (VAGUE.has(verb.base)) return null;
-    const who = parts.slice(0, i).join(' '); let does = parts.slice(i).join(' '); let named = null;
+    const who = parts.slice(0, i).filter((p, k) => !(k === i - 1 && LATE.test(p))).join(' '); const says = parts.slice(i).join(' '); let does = parts.slice(i).join(' '); let named = null;
     if (Object.hasOwn(NAMED, verb.base)) {
       named = NAMED[verb.base]; const rest = parts.slice(i + 1); if (named && rest.shift() !== named) return null;
       if (rest.some((w, k) => rest[k - 1] === 'and' && verbOf(w))) return null; // "contains … and stores …" is two answers
       does = rest.join(' ');
     }
-    return LEANS.test(who) || short(does, 2) || does.length > 120 || !plain(does) ? null : { who, verb: verb.base, many, does, named, past: verb.form === 'past' };
+    return LEANS.test(who) || short(does, 2) || does.length > 120 || !plain(does) ? null : { who, verb: verb.base, many, does, says, named, past: verb.form === 'past' };
   }
   return null;
 }
@@ -130,17 +132,18 @@ function elseMeant(w, before, after) {
   if (/^(fail|succeed)/.test(w)) return /^\s+to\b/.test(after); // nobody "succeeds to pay"
   return w === 'lower' && /\b(to|can|will)\s$/.test(before) && !/^\s+(the|a|prices?|costs?)\b/.test(after);
 }
-/* The word whose opposite makes the sentence false for sure: { at, text, other, verb }. */
-function oppositeIn(text) {
-  if (UNSURE.test(text)) return null; const all = words(text); const hits = [];
+/* The words whose opposite makes the sentence false for sure, in the order they stand: [{ at, text, other, verb }]. */
+function oppositesIn(text) {
+  if (UNSURE.test(text)) return []; const all = words(text); const hits = [];
   for (const m of text.matchAll(/[\p{L}][\p{L}-]*/gu)) {
     const w = m[0].toLowerCase(); const other = OPPOSITE.get(w); if (!other || all.includes(other) || all.filter(x => x === w).length > 1) continue; // both sides, or twice
     if (m.index === 0 ? !/^(above|below|directly|indirectly)$/.test(w) : m[0] !== w) continue; // the first word names what the sentence is about; a capital is a name
     if (elseMeant(w, text.slice(0, m.index), text.slice(m.index + w.length))) continue;
     hits.push({ at: m.index, text: m[0], other: m[0] === w ? other : cap(other), verb: DIRECTION.has(w) });
   }
-  return hits.length ? mixed(hits, text, h => h.text).sort((a, b) => b.verb - a.verb)[0] : null;
+  return hits;
 }
+const oppositeIn = text => mixed(oppositesIn(text), text, h => h.text).sort((a, b) => b.verb - a.verb)[0] || null;
 /* "a" or "an", whichever the next word asks for. */
 const fixArticle = (before, next) => before.replace(/(^|\s)(an?)(\s+)$/i, (_, a, art, b) => `${a}${art.charAt(0)}${/^[aeiou]/i.test(next) ? 'n' : ''}${b}`);
 const turned = (text, hit) => fixArticle(text.slice(0, hit.at), hit.other) + hit.other + text.slice(hit.at + hit.text.length);
@@ -175,4 +178,4 @@ function phrasesOf(texts) {
   return rows.filter(row => !inLonger(row)).sort((a, b) => b[1].size - a[1].size || b[1].n - a[1].n).slice(0, 60).map(([, r]) => r.text);
 }
 
-module.exports = { ...LEX, LEANS, UNSURE, plain, reasonIn, effectIn, doingIn, claimIn, caseIn, itemsOf, oppositeIn, turned, fixArticle, phrasesOf };
+module.exports = { ...LEX, LEANS, UNSURE, plain, reasonIn, effectIn, doingIn, claimIn, caseIn, itemsOf, oppositeIn, oppositesIn, turned, fixArticle, phrasesOf };

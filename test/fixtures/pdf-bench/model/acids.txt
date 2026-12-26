@@ -1,0 +1,8 @@
+apply | Litmus paper | Blue litmus paper turns red in a liquid. What does this tell you? | *The liquid is an acid | The liquid is a base | The liquid is neutral | The liquid is a buffer
+under | Strong acids conduct | Why does a strong acid conduct electricity better than a weak one? | *It releases more ions | It has a higher pH | It contains more water | It accepts protons
+under | lower pH | Solution A has pH 3 and solution B has pH 5. Which has more hydrogen ions? | *Solution A | Solution B | Both have the same amount
+apply | tenfold | How much more acidic is a solution of pH 4 than one of pH 5? | *Ten times | Twice | Five times | One hundred times
+apply | Farmers add lime | A field is too acidic for corn. What can the farmer do? | *Add lime | Add vinegar | Add hydrochloric acid | Add salt
+under | Neutralization | What forms when an acid reacts with a base? | *A salt and water | A stronger acid | A buffer | Hydrogen ions only
+apply | blood pH falls | A patient's blood pH is 7.2. What is the condition called? | *Acidosis | Neutralization | Heartburn | Ionization
+under | buffer is | A little acid is added to blood, but its pH hardly changes. Why? | *Blood is buffered | Blood is neutral | Acids do not mix with blood | Blood is a strong base

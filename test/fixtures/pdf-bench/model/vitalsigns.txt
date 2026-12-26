@@ -1,0 +1,8 @@
+apply | Tachycardia | An adult at rest has a pulse of 120. What is this called? | *Tachycardia | Bradycardia | Tachypnea | Hypotension
+apply | Respiratory rate | An adult takes 26 breaths per minute at rest. How does that compare with the normal range? | *It is too high | It is normal | It is too low
+apply | cuff that is too small | A nurse uses a child's cuff on an adult. What will the reading be? | *Falsely high | Falsely low | Exact | Impossible to hear
+under | Fever helps the body | How can a fever be useful? | *Many bacteria grow poorly at high temperatures | It lowers the pulse rate | It makes breathing slower | It cools the body
+under | Shivering produces heat | Why does the body shiver when it is cold? | *To produce heat | To cool down | To raise the blood pressure | To slow breathing
+recall | first sound is | What does the first sound you hear stand for? | *The systolic pressure | The diastolic pressure | The pulse rate | The baseline
+under | caffeine raise | Why should a patient not drink coffee right before the pulse is taken? | *Caffeine raises the pulse rate | Caffeine lowers the pulse rate | Caffeine lowers the temperature | Caffeine hides the first sound
+recall | Inflate the cuff | How far do you inflate the cuff? | *Until the pulse disappears | Until the first sound | For five minutes | Until the patient feels pain

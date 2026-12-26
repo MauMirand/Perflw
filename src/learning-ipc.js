@@ -418,7 +418,9 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     try { const analysis = analysisOf(u, row.fileId); const ready = analysis && analysis.status === 'ready'; return { row, sections: ready ? templates.sectionsOf(templates.topicOf(row, rows), analysis) : [], file: ready ? analysis : null }; } catch { return { row, sections: [] }; }
   };
   on('ai:status', [], async u => (coach ? coach.status(u) : { available: false, reason: 'AI is not available in this build.' }));
-  on('questions:generate', ['subjectId', 'topicId', 'types', 'dimensions', 'count'], async (u, a) => {
+  /* Who writes the questions: the model on this computer, or the cloud model of a connection the student chose ('' turns that off). */
+  on('ai:author', ['connectionId'], (u, a) => { needCoach(); return coach.chooseAuthor(u, a.connectionId); });
+  on('questions:generate', ['subjectId', 'topicId', 'types', 'dimensions', 'count', 'counts'], async (u, a) => {
     needCoach(); store().listQuestions(u, { subjectId: a.subjectId }); // ownership
     const { row, sections: fileSections, file } = sectionsFor(u, a.subjectId, a.topicId);
     if (!row) fail('Topic not found.');
@@ -432,7 +434,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     // An application question tells a case and does not use up its fact; its case only must not come again.
     const written = store().listQuestions(u, { subjectId: a.subjectId }).filter(q => String(q.topicId) === String(row.id) && q.status !== 'retired' && !String(q.id).startsWith('mk-')); const quotes = q => (q.source || []).map(x => x && x.quote).filter(Boolean);
     const exclude = written.filter(q => q.dimension !== 'application').flatMap(quotes); const before = written.filter(q => q.dimension === 'application').map(q => ({ prompt: q.prompt, quotes: quotes(q) }));
-    const out = await coach.generateQuestions(u, { subjectId: a.subjectId, topic: { id: row.id, title: row.title }, fileId: row.fileId, file, sections, types, dimensions, count, exclude, before });
+    const out = await coach.generateQuestions(u, { subjectId: a.subjectId, topic: { id: row.id, title: row.title }, fileId: row.fileId, file, sections, types, dimensions, count, exclude, before, asked: written.map(q => q.prompt), counts: isObj(a.counts) ? Object.fromEntries(dimensions.map(d => [d, a.counts[d]]).filter(([, n]) => Number.isInteger(n) && n > 0 && n <= 25)) : null });
     const saved = out.questions.map(q => store().saveQuestion(u, { question: q })); // saved as 'unreviewed': practice only until a person approves (D3)
     return { saved, rejected: out.rejected, requested: count, exhausted: Boolean(out.exhausted), provenance: out.provenance };
   });

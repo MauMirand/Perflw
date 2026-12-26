@@ -392,11 +392,15 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
       adapter, messages, tools, toolbox, signal, onDelta, log, name: agent.name, state: diagnostics, systemTokens, available: contextWindow - responseReserve,
       request: {
         connection, apiKey, model, system: assembled.system, cache, agentName: agent.name,
-        maxTokens: Number.isInteger(args.maxTokens) && args.maxTokens > 0 && connection.type !== 'ollama' ? args.maxTokens : connection.type === 'anthropic' || config.context.responseReserveTokens ? responseReserve : null,
+        // Anthropic counts a model's thinking as part of the reply: a cap meant for a small local model would cut every reply off.
+        maxTokens: Number.isInteger(args.maxTokens) && args.maxTokens > 0 && connection.type !== 'ollama' ? (connection.type === 'anthropic' ? Math.max(4096, args.maxTokens) : args.maxTokens) : connection.type === 'anthropic' || config.context.responseReserveTokens ? responseReserve : null,
         // A caller may cap one reply (the Learning question writer asks for short JSON): Ollama's num_predict.
         numPredict: Number.isInteger(args.maxTokens) && args.maxTokens > 0 ? args.maxTokens : null,
         // Ollama only: a JSON schema for the reply, and thinking off for short structured jobs (the Learning question writer).
         format: connection.type === 'ollama' && args.format && typeof args.format === 'object' ? args.format : null,
+        // Anthropic only: the same for a cloud model (question-author.js), and how long it thinks.
+        schema: connection.type === 'anthropic' && args.schema && typeof args.schema === 'object' ? args.schema : null,
+        effort: connection.type === 'anthropic' && ['low', 'medium', 'high', 'xhigh', 'max'].includes(args.effort) ? args.effort : null,
         // Thinking off unless a caller asks for it: Qwen3-style models otherwise spend minutes on hidden reasoning (slow jobs, lag, slow quit).
         think: connection.type === 'ollama' ? (typeof args.think === 'boolean' ? args.think : false) : null,
         numCtx: connection.type === 'ollama' && config.context.maxContextTokens ? contextWindow : null,
