@@ -416,15 +416,19 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
   const sectionsFor = (u, subjectId, topicId) => {
     const { rows } = workspace.listTopics(u, subjectId); const row = rows.find(r => String(r.id) === String(topicId));
     if (!row || !row.fileId || !analysisOf) return { row, sections: [] };
-    try { const analysis = analysisOf(u, row.fileId); const ready = analysis && analysis.status === 'ready'; return { row, sections: ready ? templates.sectionsOf(templates.topicOf(row, rows), analysis) : [], file: ready ? analysis : null }; } catch { return { row, sections: [] }; }
+    try { const analysis = analysisOf(u, row.fileId); const ready = analysis && analysis.status === 'ready'; return { row, sections: ready ? templates.sectionsOf(templates.topicOf(row, rows), analysis) : [], file: ready ? analysis : null, topic: templates.topicOf(row, rows) }; } catch { return { row, sections: [] }; }
   };
   on('ai:status', [], async u => (coach ? coach.status(u) : { available: false, reason: 'AI is not available in this build.' }));
+  const fruitless = new Map(); // topic and skills → sentences that gave the writer no question since the app started: the next request takes others
+  const writing = new Map(); // account → what stops the writer
+  on('questions:stop', [], u => { const now = writing.get(u); if (now) now.abort(); return { stopped: Boolean(now) }; });
   on('questions:generate', ['subjectId', 'topicId', 'types', 'dimensions', 'count'], async (u, a) => {
     needCoach(); store().listQuestions(u, { subjectId: a.subjectId }); // ownership
-    const { row, sections: fileSections, file } = sectionsFor(u, a.subjectId, a.topicId);
+    const { row, sections: fileSections, file, topic } = sectionsFor(u, a.subjectId, a.topicId);
     if (!row) fail('Topic not found.');
     // Besides the file's sections and key points, the writer reads the student's own notes on the topic (owner, 2026-11-27).
-    const sections = [...(fileSections || []), ...noteSections(u, a.subjectId, row.id)];
+    const notes = noteSections(u, a.subjectId, row.id); const sections = [...(fileSections || []), ...notes];
+    const texts = file && Array.isArray(file.text) && file.text.length ? [...templates.sectionsOf(topic, { sections: file.text }), ...notes] : null; // every sentence, not only the key points
     const types = (Array.isArray(a.types) && a.types.length ? a.types : ['choice', 'truefalse']).filter(x => ['choice', 'truefalse', 'explain'].includes(x));
     const dimensions = (Array.isArray(a.dimensions) && a.dimensions.length ? a.dimensions : ['recognition', 'recall']).filter(x => model.DIMENSIONS.includes(x));
     const count = Math.min(25, Math.max(1, Number.isInteger(a.count) ? a.count : 5));
@@ -432,8 +436,11 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     // The ones question-maker.js wrote do not count: they cover every fact, and the writer asks about them in its own way.
     // An application question tells a case and does not use up its fact; its case only must not come again.
     const written = store().listQuestions(u, { subjectId: a.subjectId }).filter(q => String(q.topicId) === String(row.id) && q.status !== 'retired' && !String(q.id).startsWith('mk-')); const quotes = q => (q.source || []).map(x => x && x.quote).filter(Boolean);
-    const exclude = written.filter(q => q.dimension !== 'application').flatMap(quotes); const before = written.filter(q => q.dimension === 'application').map(q => ({ prompt: q.prompt, quotes: quotes(q) }));
-    const out = await coach.generateQuestions(u, { subjectId: a.subjectId, topic: { id: row.id, title: row.title }, fileId: row.fileId, file, sections, types, dimensions, count, exclude, before });
+    const key = `${u} ${row.id} ${dimensions}`; const exclude = [...written.filter(q => q.dimension !== 'application').flatMap(quotes), ...(fruitless.get(key) || [])]; const before = written.filter(q => q.dimension === 'application').map(q => ({ prompt: q.prompt, quotes: quotes(q) }));
+    const stop = new AbortController(); writing.set(u, stop); let out;
+    try { out = await coach.generateQuestions(u, { subjectId: a.subjectId, topic: { id: row.id, title: row.title }, fileId: row.fileId, file, sections, texts, types, dimensions, count, exclude, before, signal: stop.signal }); }
+    finally { if (writing.get(u) === stop) writing.delete(u); }
+    if (out.tried && out.tried.length) fruitless.set(key, [...(fruitless.get(key) || []), ...out.tried].slice(-200));
     const saved = out.questions.map(q => store().saveQuestion(u, { question: q })); // saved as 'unreviewed': practice only until a person approves (D3)
     return { saved, rejected: out.rejected, requested: count, exhausted: Boolean(out.exhausted), provenance: out.provenance };
   });

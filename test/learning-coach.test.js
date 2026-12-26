@@ -211,3 +211,21 @@ test('the model directs a scene only with what the app has drawn', () => {
   const prompt = coach.buildPlainPrompt({ topicTitle: 'Steam', title: 'Steam', text, talk }); assert.ok(prompt.includes('1. Round: What did steam engines do? Tall: They freed factories from rivers.')); assert.match(prompt, /one entry for each of the 2 lines/); assert.match(prompt, /wonder \(asks something new\)/); assert.doesNotMatch(coach.buildPlainPrompt({ topicTitle: 'Steam', title: 'Steam', text }), /Round/);
   const shape = coach.plainFormat(2); assert.equal(shape.properties.moves.minItems, 2); assert.ok(shape.required.includes('moves')); assert.ok(!coach.plainFormat(0).required.includes('moves'));
 });
+
+test('writeQuestions: with `whole` the model writes understanding and application itself, one sentence at a time; recall stays as it was', async () => {
+  const bond = { 'Ions form when electrons transfer.': 'Why does a sodium atom turn into an ion next to chlorine?' }; const seen = []; let n = 0;
+  const run = async prompt => {
+    seen.push(prompt); const own = [...prompt.matchAll(/^\((\w)\) (.+)$/gm)];
+    if (/^Answer the question with/.test(prompt)) return JSON.stringify({ reason: '', answer: own.find(m => /^One electron/.test(m[2]))[1] });
+    if (/^A student may give/.test(prompt)) return JSON.stringify(Object.fromEntries(own.map(m => [m[1], /^One electron/.test(m[2]) ? 'right' : 'wrong'])));
+    if (/^Write ONE multiple-choice question for a student/.test(prompt)) { n += 1; const line = Object.keys(bond).find(l => prompt.includes(`SENTENCE: "${l}"`)); return JSON.stringify({ idea: 'It gives one away.', question: line ? bond[line] : `Why number ${n} of the many atoms in Lea's kitchen salt holds on so ${['hard', 'softly', 'long', 'rarely'][n % 4]}?`, right: `One electron moves over, case ${n}`, wrong: ['Two atoms share a pair', 'Nothing leaves the atom', 'The atom gains protons'].map(answer => ({ mistake: 'mixes it up', answer })) }); }
+    return '{"statement":"Shared pairs hold atoms together.","correct":true}';
+  };
+  const whole = sections.map(s => ({ ...s, page: 3 })); const wanted = { topicTitle: 'Bonds', excerpts, types: ['choice'], ctx: { ...ctx, fileId: 'f1' }, whole };
+  const out = await coach.writeQuestions(run, { ...wanted, dimensions: ['understanding'], count: 1 }); const [q] = out.questions;
+  assert.equal(out.questions.length, 1); assert.equal(q.dimension, 'understanding'); assert.equal(q.type, 'choice'); assert.equal(q.review, 'unreviewed'); assert.equal(q.origin, 'generated'); assert.equal(q.source[0].page, 3); assert.equal(q.source[0].fileId, 'f1'); assert.ok(q.explanation.includes(q.source[0].quote)); assert.ok(sections.some(s => [s.description, ...s.keyPoints].includes(q.source[0].quote)), 'it quotes the file'); assert.ok(!('idea' in q));
+  const both = await coach.writeQuestions(run, { ...wanted, dimensions: ['understanding', 'application'], count: 2 }); assert.deepEqual(both.questions.map(x => x.dimension), ['understanding', 'application']);
+  // A sentence that has a case already does not get another one.
+  const lines = sections.flatMap(s => [s.description, ...s.keyPoints]); const none = await coach.writeQuestions(run, { ...wanted, dimensions: ['application'], count: 1, before: [{ prompt: 'x', quotes: lines }] }); assert.deepEqual([none.questions.length, none.exhausted], [0, true]);
+  seen.length = 0; await coach.writeQuestions(run, { ...wanted, whole: null, dimensions: ['understanding'], count: 1 }); assert.ok(seen.length && !seen.some(p => /^Write ONE multiple-choice question for a student/.test(p)), 'a small model is asked as before');
+});

@@ -491,7 +491,7 @@
     const select = (name, label, rows) => `<select class="field" name="${name}" aria-label="${label}">${rows.map(([v, l]) => `<option value="${esc(v)}"${String(f[name] || '') === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     const more = `<details class="qp-more"><summary>More ways to add</summary><div class="qp-ways">
       <section><h2>Choose from your files</h2><p>Every question your files can still give. You pick the ones to keep.</p><div class="qz-row">${quiet('templates', 'See the drafts')}</div></section>
-      <section role="group" aria-label="Write questions with AI"><h2>With AI, for one topic</h2><p>${S.ai.available ? 'Each draft quotes your file and waits for your review.' : esc(S.ai.reason)}</p><div class="qz-row"><select class="field" data-qz-ai-topic aria-label="Topic">${S.topics.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('')}</select><input class="field" data-qz-ai-count type="number" min="1" max="25" value="25" aria-label="How many"><button class="btn btn-quiet" type="button" data-qz="ai-generate"${S.ai.available ? ' title="Drafts from your file, each quoting it; they wait for your review"' : ` disabled title="${esc(S.ai.reason)}"`}>Write them</button></div></section></div></details>`;
+      <section role="group" aria-label="Write questions with AI"><h2>With AI, for one topic</h2><p>${!S.ai.available ? esc(S.ai.reason) : S.ai.whole ? 'It reads your file and thinks up one question at a time, each from a sentence it shows you. They wait for your check.' : 'Each draft quotes your file and waits for your review.'}</p><div class="qz-row"><select class="field" data-qz-ai-topic aria-label="Topic">${S.topics.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('')}</select><input class="field" data-qz-ai-count type="number" min="1" max="25" value="${S.ai.whole ? 5 : 25}" aria-label="How many"><button class="btn btn-quiet" type="button" data-qz="ai-generate"${S.ai.available ? ' title="Drafts from your file, each quoting it; they wait for your review"' : ` disabled title="${esc(S.ai.reason)}"`}>Write them</button></div></section></div></details>`;
     return `${head({ kicker: esc(S.name || ''), title: 'Question bank', sub: `${BM.plural(list.length, 'question')}${n && f.show !== 'review' ? `, ${n} waiting for your review` : ''}`, actions: `${quiet('add', 'Add question')}${QF.button(S)}` })}${QF.banner(S)}${QF.panel(S, { topicId: f.topicId || '', skill: f.skill || '', open: S.shelfOpen })}
       <form class="qp-bar" data-qz-form="bank-filter" novalidate>${select('topicId', 'Topic', [['', 'All topics'], ...S.topics.map(t => [t.id, t.title])])}${select('type', 'Type', [['', 'All types'], ...Object.entries(QC.TYPES)])}${select('show', 'Which ones', [['', 'In use'], ['review', `Waiting for review${n ? ` (${n})` : ''}`], ['retired', 'Retired and rejected']])}
         <button class="btn btn-quiet qp-eye" type="button" data-qz="bank-answers" aria-pressed="${hidden}" title="Hide them to test yourself, then press a card">${hidden ? 'Show answers' : 'Hide answers'}</button></form>${more}
@@ -1076,12 +1076,8 @@
         for (const id of ids) await D().questionsReview({ questionId: id, review: 'approved' });
         await load(S); paint(S); H.toast(`${ids.length} question${ids.length === 1 ? '' : 's'} approved: tests can use them now.`);
       }
-      else if (action === 'ai-generate') {
-        const host = hostOf(S); target.disabled = true; H.toast('Writing questions… this can take a minute.');
-        const out = await D().questionsGenerate({ subjectId: S.subjectId, topicId: host.querySelector('[data-qz-ai-topic]').value, types: ['choice', 'explain'], dimensions: ['understanding', 'application', 'recall'], count: Number(host.querySelector('[data-qz-ai-count]').value) || 5 });
-        await load(S); S.mode = 'bank'; S.bankFilter = S.bankFilter || {}; paint(S);
-        H.toast(`${out.saved.length} draft${out.saved.length === 1 ? '' : 's'} saved for your review${out.rejected.length ? `; ${out.rejected.length} rejected (${out.rejected[0].reason})` : ''}.`);
-      }
+      else if (action === 'ai-generate') { const host = hostOf(S); QF.write(S, host.querySelector('[data-qz-ai-topic]').value, Math.min(25, Math.max(1, Math.floor(Number(host.querySelector('[data-qz-ai-count]').value)) || 5))).catch(error => fail(S, error)); }
+      else if (action === 'ai-stop') QF.stop(S);
       else if (action === 'q-approve' || action === 'q-reject') { await D().questionsReview({ questionId: target.dataset.id, review: action === 'q-approve' ? 'approved' : 'rejected' }); await load(S); paint(S); }
       else if (action === 'ai-grade') {
         target.disabled = true; H.toast('The AI is grading your answers…');

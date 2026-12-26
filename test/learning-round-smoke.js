@@ -318,8 +318,18 @@ async function run() {
   await waitFor("!!document.querySelector('.qz-gen-done') && !document.querySelector('.qz-gen.running')", 'the bank is filled', 60000); await still(); await shot('6-bank');
   assert.match(await text('.qz-gen-done'), /^\d+ new questions from your files\./); assert.ok(await ready() > before && (await questions()).own > lot, 'more slots are filled'); assert.equal(await count('.qs-panel[open]'), 1, 'the panel stays open');
   assert.equal(await evaluate("window.learningData.subjects('study').then(s => window.learningData.questionsList({ subjectId: s[0].id })).then(all => all.some(x => x.origin === 'generated' && x.review === 'approved'))"), false, 'what the model wrote waits for the student');
-  await click('.back-btn[data-qz="collapse"]'); await waitFor("!!document.querySelector('.lp-card')", 'back to the path'); await still();
   step('one button fills the question bank by topic and skill');
+
+  // With a larger model on this computer the writer thinks up whole questions, one at a time; Stop ends it and keeps what is there (ADR-032).
+  model.add(fakeOllama.LARGER); model.delay(400); await click('.qz-sections [data-qz="home"]'); await still(); await click('.qz-sections [data-qz="bank"]'); await waitFor("/one question at a time/.test(document.querySelector('.qp-more')?.textContent || '')", 'the card says how it works'); await still();
+  const mine = "window.learningData.subjects('study').then(s => window.learningData.questionsList({ subjectId: s[0].id })).then(all => all.filter(x => x.provenance?.model === 'test-model:4b'))";
+  await evaluate("document.querySelector('.qp-more').open = true"); assert.equal(await evaluate("document.querySelector('[data-qz-ai-count]').value"), '5'); await fill('[data-qz-ai-count]', '3'); await click('[data-qz="ai-generate"]');
+  await waitFor("/^Writing question 2 of 3 about Genetics notes\\. About 1 minute left\\./.test(document.querySelector('[data-qz-gen-status]')?.textContent || '')", 'how far it is'); await shot('7-writing'); await usable('while it writes'); await click('[data-qz="ai-stop"]');
+  await waitFor("!!document.querySelector('.qz-gen-done') && !document.querySelector('.qz-gen.running')", 'stopped', 5000); assert.match(await text('.qz-gen-done'), /^1 written with AI, waiting for your check\./); assert.equal(await count('.qz-gen-done [data-qz="bank-review"]'), 1);
+  const [own] = await evaluate(mine); assert.equal(own.type, 'choice'); assert.ok(['understanding', 'application'].includes(own.dimension)); assert.equal(own.review, 'unreviewed'); assert.ok(own.source[0].quote.length > 20);
+  await sleep(700); assert.equal((await evaluate(mine)).length, 1, 'nothing comes after Stop'); model.delay(30); await click('[data-qz="bank-review"]'); await waitFor("!!document.querySelector('.qp-deck')", 'to check'); await still(); await shot('7-written'); await usable('to check');
+  await click('.back-btn[data-qz="collapse"]'); await waitFor("!!document.querySelector('.lp-card')", 'back to the path'); await still();
+  step('a larger model writes whole questions, one at a time, with a Stop');
 
   assert.deepEqual(pageErrors, [], 'no page errors'); assert.deepEqual(outside, [], 'nothing left the computer');
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.toast.error')].map(t => t.textContent)"), [], 'no error toasts');

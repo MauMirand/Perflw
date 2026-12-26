@@ -148,10 +148,11 @@ async function holds(check, spot, q) {
 }
 
 /* `ask` and `check` send a prompt and return the JSON of the reply, or null. `before`: questions the topic has already; `exclude`: sentences
-   that have one. → { questions: [{ type, dimension, …, line, section }], rejected: [{ reason, text }], calls, exhausted } */
+   that have one, or that gave none before. → { questions: [{ type, dimension, …, line, section }], rejected: [{ reason, text }], calls,
+   exhausted, tried: the sentences that gave no question } */
 const TRIES = 4; // requests for each question that is wanted, so that a hard file does not keep the computer busy
 async function writeDrafts(ask, check, { topicTitle, sections, skill, count, before = [], exclude = [], think = false }) {
-  const done = new Set(exclude.map(t => words(t).join(' '))); const spots = spotsOf(sections, skill).filter(s => !done.has(words(s.text).join(' '))); const questions = []; const rejected = []; let calls = 0; let tries = count * TRIES;
+  const done = new Set(exclude.map(t => words(t).join(' '))); const spots = spotsOf(sections, skill).filter(s => !done.has(words(s.text).join(' '))); const questions = []; const rejected = []; const tried = []; let calls = 0; let tries = count * TRIES;
   for (const spot of spots) {
     let wrongBefore = ''; const title = /^\s*((slide|page|section|part|chapter)\s*#?\s*[\d.]+|untitled.*|[\d.]+)\s*$/i.test(spot.section.title || '') ? '' : squash(spot.section.title);
     for (let turn = 0; turn < 2 && questions.length < count && tries > 0; turn += 1) {
@@ -165,9 +166,14 @@ async function writeDrafts(ask, check, { topicTitle, sections, skill, count, bef
         payload: { options: seen.order.map((text, i) => ({ id: letters[i], text })), correct: [letters[seen.order.indexOf(q.right)]], multiple: false } });
       break;
     }
-    if (questions.length >= count || tries <= 0) break;
+    if (questions.length && questions[questions.length - 1].line === spot.text) { if (questions.length >= count) break; } else tried.push(spot.text);
+    if (tries <= 0) break;
   }
-  return { questions, rejected, calls, exhausted: !spots.length };
+  return { questions, rejected, calls, tried, exhausted: !spots.length };
 }
 
-module.exports = { SKILLS, kindOf, spotsOf, modelsFor, draftPrompt, solvePrompt, judgePrompt, tidy, problemOf, writeDrafts };
+/* Which models can do it: with 3 billion parameters three of four drafts were of no use, with 4 most were (ADR-032). A name without a size
+   is taken for a small one. */
+const able = model => Number((/(\d+(?:\.\d+)?)b\b/i.exec(String(model || '')) || [])[1] || 0) >= 4;
+
+module.exports = { SKILLS, able, kindOf, spotsOf, modelsFor, draftPrompt, solvePrompt, judgePrompt, tidy, problemOf, writeDrafts };

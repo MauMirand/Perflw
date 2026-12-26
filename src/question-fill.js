@@ -20,20 +20,26 @@
       const busy = running(S); const name = text || (planOf(S).toMake ? 'Make questions' : 'Make more questions'); const why = `Makes what is missing from your files${S.ai.available ? ', then writes the rest with AI for you to check' : ''}`;
       return `<button class="btn ${main ? 'qz-go' : 'btn-quiet'} qz-gen${busy ? ' running' : ''}" type="button" data-qz="fill"${topicId ? ` data-id="${esc(topicId)}"` : ''} aria-busy="${busy}"${busy ? ' disabled' : ''} title="${esc(why)}"><span class="qz-gen-spark" aria-hidden="true"></span><span data-qz-gen-label>${busy ? label(S) : esc(name)}</span></button>`;
     }
-    const at = g => `Writing with AI, topic ${g.i} of ${g.total}: ${g.topic}. You can keep working.`;
+    const at = g => {
+      if (!g.count) return `Writing with AI, topic ${g.i} of ${g.total}: ${g.topic}. You can keep working.`;
+      const n = g.saved.length - g.had; const left = n ? Math.max(1, Math.round((Date.now() - g.since) / n * (g.count - n) / 60000)) : 0; // from how long the last ones took on this computer
+      return `Writing question ${Math.min(n + 1, g.count)} of ${g.count} about ${g.topic}. ${left ? `About ${BM.plural(left, 'minute')} left. ` : ''}You can keep working.`;
+    };
     /* What the last press did, on the page it was pressed on. */
     function banner(S) {
       const g = S.gen; if (!g || g.mode !== S.mode) return '';
       const made = g.made ? `<strong>${BM.plural(g.made, 'new question')}</strong> from your files.` : '';
-      if (g.running) return `<p class="qz-gen-status" role="status">${made ? `${made} ` : ''}<span data-qz-gen-status>${g.total ? esc(at(g)) : 'Reading your files…'}</span></p>`;
+      if (g.running) return `<p class="qz-gen-status" role="status">${made ? `${made} ` : ''}<span data-qz-gen-status>${g.total ? esc(at(g)) : 'Reading your files…'}</span>${g.total ? ` ${action('ai-stop', g.stop ? 'Stopping…' : 'Stop', true)}` : ''}</p>`;
       const left = S.allQuestions.filter(q => g.saved.includes(q.id) && q.review === 'unreviewed').length; const lines = [];
       if (g.error) lines.push(esc(g.error));
       if (g.waiting) lines.push(`${g.waiting === 1 ? 'One file is' : `${g.waiting} files are`} still being read. Try again in a moment.`);
       if (g.short && !g.error) lines.push(`${made || left ? 'For' : 'Your files hold no more questions. For'} the ${g.short === 1 ? 'one' : g.short} still missing, ${S.ai.available ? 'add a file or write your own' : `turn on AI in Settings or write your own`}.`);
       if (g.bare.length) lines.push(`${esc(BM.and(g.bare.length > 3 ? [...g.bare.slice(0, 2), `${g.bare.length - 2} more`] : g.bare))} ${g.bare.length === 1 ? 'has' : 'have'} no file yet. Add one and Perflw makes ${g.bare.length === 1 ? 'its' : 'their'} questions.`);
+      if (g.stop && !left) lines.push('Stopped.');
+      if (g.alone && !left && !lines.length) lines.push('No question was good enough this time. Press Write them again, and other parts of your file are tried.');
       if (!made && !left && !lines.length) lines.push('Your files hold no more questions. Add a file, or write your own.');
       const text = [made, left ? `<strong>${left} written with AI</strong>, waiting for your check.` : '', ...lines].filter(Boolean).join(' ');
-      return `<div class="qz-gen-done" role="status"><span>${text}</span>${left ? `<span class="qz-row">${action('ai-approve-all', `Approve all ${left}`)}${action('bank-review', 'Check them', true)}</span>` : ''}</div>`;
+      return `<div class="qz-gen-done" role="status"><span>${text}</span>${left ? `<span class="qz-row">${action('bank-review', left === 1 ? 'Check it' : 'Check them', true)}${left > 1 ? action('ai-approve-all', `Approve all ${left}`, true) : ''}</span>` : ''}</div>`;
     }
     function dots(S) {
       clearInterval(S.genTick);
@@ -41,29 +47,53 @@
     }
     /* How many of a topic's skill are new, for the slots that drop in: 'topic:skill' → n. */
     const freshOf = (S, ids) => { const out = new Map(); const own = new Set(ids); for (const q of S.allQuestions) if (own.has(q.id)) { const k = `${q.topicId}:${q.dimension}`; out.set(k, (out.get(k) || 0) + 1); } return out; };
+    const showAt = (S, g) => { const line = host(S) && host(S).querySelector('[data-qz-gen-status]'); if (line) line.textContent = at(g); };
+    /* The AI's part for one topic. A model that writes whole questions is asked for one at a time, each saved at once, so that Stop loses
+       nothing (ADR-032); a smaller one gets the whole order in one request. → how many it gave */
+    async function ask(S, g, { topicId, skills, count }) {
+      const order = { subjectId: S.subjectId, topicId }; const deep = S.ai.whole && skills.every(name => name === 'understanding' || name === 'application');
+      g.had = g.saved.length; g.count = deep ? count : 0; g.since = Date.now(); showAt(S, g);
+      const take = got => { g.saved.push(...got.saved.map(q => q.id)); return got; };
+      if (!deep) return take(await D().questionsGenerate({ ...order, types: [...new Set(skills.flatMap(name => TYPES[name]))], dimensions: skills, count })).saved.length;
+      const open = [...skills]; const given = () => g.saved.length - g.had;
+      for (let turn = 0; given() < count && open.length && turn < count * 2 && !g.stop; turn += 1) {
+        const skill = open[turn % open.length]; const got = take(await D().questionsGenerate({ ...order, types: ['choice'], dimensions: [skill], count: 1 }));
+        if (!got.saved.length && got.exhausted) open.splice(open.indexOf(skill), 1); // nothing left in the file for this skill
+        showAt(S, g);
+      }
+      return given();
+    }
+    const begin = (S, more = {}) => { S.gen = { running: true, mode: S.mode, dots: 1, made: 0, saved: [], had: 0, count: 0, i: 0, total: 0, topic: '', short: 0, bare: [], waiting: 0, error: '', stop: false, ...more }; S.fresh = new Map(); dots(S); return S.gen; };
+    async function end(S, g) {
+      g.running = false; clearInterval(S.genTick); if (g.saved.length) await refresh(S);
+      if (S.mode === g.mode) paint(S);
+      const n = g.made + g.saved.length; const text = n ? `${BM.plural(n, 'new question')}${g.saved.length ? `, ${g.saved.length} to check` : ''}.` : g.stop ? 'Stopped.' : 'No new questions this time.'; toast(text); say(text);
+    }
+    /* Only the AI, for one topic. A model that can is asked for what the files' own words cannot give: understanding and application. */
+    async function write(S, topicId, count) {
+      if (running(S)) return; const topic = S.topics.find(t => String(t.id) === String(topicId)); if (!topic) return;
+      const g = begin(S, { alone: true, i: 1, total: 1, topic: topic.title, count: S.ai.whole ? count : 0, since: Date.now() }); paint(S); say('Writing questions with AI.');
+      try { await ask(S, g, { topicId: topic.id, skills: S.ai.whole ? ['understanding', 'application'] : ['understanding', 'application', 'recall'], count }); } catch (error) { if (!g.stop) g.error = error.message; }
+      await end(S, g);
+    }
+    function stop(S) { const g = S.gen; if (!running(S) || g.stop) return; g.stop = true; if (S.mode === g.mode) paint(S); D().questionsStop().catch(() => {}); }
     async function run(S, topicId = '') {
       if (running(S)) return;
       if (S.mode === 'bank' && S.shelfOpen == null && planOf(S).missing) S.shelfOpen = true; // stays open, so that the new ones are seen dropping in
-      const g = S.gen = { running: true, mode: S.mode, dots: 1, made: 0, saved: [], i: 0, total: 0, topic: '', short: 0, bare: [], waiting: 0, error: '' }; S.fresh = new Map();
-      dots(S); paint(S); say('Making questions.');
+      const g = begin(S); paint(S); say('Making questions.');
       try {
         const out = await D().questionsFill({ subjectId: S.subjectId, topicId: topicId || undefined }); g.made = out.made.length; g.waiting = out.waiting;
         g.bare = out.left.filter(t => !t.file && !t.notes).map(t => t.title); g.short = out.left.filter(t => t.notes || t.file && t.file !== 'pending').reduce((n, t) => n + t.count, 0);
         const todo = S.ai.available ? out.left.filter(t => t.notes || t.file === 'ready') : []; g.total = todo.length; if (todo.length) { g.i = 1; g.topic = todo[0].title; }
         if (g.made) { await refresh(S); S.fresh = freshOf(S, out.made); if (S.mode === g.mode) paint(S); S.fresh = new Map(); if (window.PerflwSound) window.PerflwSound.play('flow'); }
         for (const [i, t] of todo.entries()) {
-          g.i = i + 1; g.topic = t.title; const line = host(S) && host(S).querySelector('[data-qz-gen-status]'); if (line) line.textContent = at(g);
-          for (const { name, count } of t.skills) { // one skill at a time, so that each gets as many as it lacks
-            const got = await D().questionsGenerate({ subjectId: S.subjectId, topicId: t.topicId, types: TYPES[name], dimensions: [name], count });
-            g.saved.push(...got.saved.map(q => q.id)); g.short -= Math.min(count, got.saved.length);
-          }
+          g.i = i + 1; g.topic = t.title;
+          for (const { name, count } of t.skills) { if (g.stop) break; g.short -= Math.min(count, await ask(S, g, { topicId: t.topicId, skills: [name], count })); } // one skill at a time, so that each gets as many as it lacks
         }
-      } catch (error) { g.error = error.message; }
-      g.running = false; clearInterval(S.genTick); if (g.saved.length) await refresh(S);
-      if (S.mode === g.mode) paint(S);
-      const n = g.made + g.saved.length; const text = n ? `${BM.plural(n, 'new question')}${g.saved.length ? `, ${g.saved.length} to check` : ''}.` : 'No new questions this time.'; toast(text); say(text);
+      } catch (error) { if (!g.stop) g.error = error.message; }
+      await end(S, g);
     }
-    return { planOf, button, banner, run, panel: (S, options) => QS.panel(planOf(S), { ...options, fresh: S.fresh || new Map() }), slots: (S, topicId, name) => { const row = planOf(S).topics.find(t => t.topicId === String(topicId)); const s = row && row.skills.find(x => x.name === name); return s ? { html: QS.slots(s, (S.fresh || new Map()).get(`${row.topicId}:${name}`) || 0), text: QS.said(s) } : null; } };
+    return { planOf, button, banner, run, write, stop, panel: (S, options) => QS.panel(planOf(S), { ...options, fresh: S.fresh || new Map() }), slots: (S, topicId, name) => { const row = planOf(S).topics.find(t => t.topicId === String(topicId)); const s = row && row.skills.find(x => x.name === name); return s ? { html: QS.slots(s, (S.fresh || new Map()).get(`${row.topicId}:${name}`) || 0), text: QS.said(s) } : null; } };
   }
   window.PerflwQuestionFill = { create };
 })();

@@ -92,6 +92,9 @@ test('markdown and plain text structure, similar names, and lookup rules', async
   assert.ok(intel.isOverviewQuestion('Can you summarize this file?'));
   assert.ok(!intel.isOverviewQuestion('What is ATP?'));
   assert.equal(pickModel([{ id: 'nomic-embed-text' }, { id: 'qwen2.5:1.5b' }, { id: 'qwen2.5:7b' }, { id: 'llama3:70b' }]), 'qwen2.5:7b');
+  // The Question Writer may take a model that runs partly on the CPU (ADR-032); the others stay on what fits.
+  const laptop = [{ id: 'qwen2.5:7b', bytes: 4.7e9 }, { id: 'qwen3.5:4b', bytes: 3.3e9 }, { id: 'qwen2.5:3b', bytes: 1.9e9 }];
+  assert.equal(pickModel(laptop, { vram: 4096 }), 'qwen2.5:3b'); assert.equal(pickModel(laptop, { vram: 4096, share: 0.9 }), 'qwen3.5:4b');
 });
 
 test('upload creates the file .md and the information center; a similar name updates it; another file creates a new one', async t => {
