@@ -34,14 +34,15 @@
     book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H16v12H5.5A1.5 1.5 0 0 0 4 16.5z"/><path d="M4 16.5A1.5 1.5 0 0 0 5.5 18H16"/>',
     panel: '<rect x="3" y="4" width="14" height="12" rx="2.5"/><path d="M12.5 4v12"/>'
   };
-  const AG = window.PerflwAgentUI; const SG = window.PerflwStudyGuide; const GD = window.PerflwGuide;
+  const AG = window.PerflwAgentUI; const SG = window.PerflwStudyGuide; const GD = window.PerflwGuide; const ART = window.PerflwArt;
   const worked = turn => (turn.steps && turn.steps.length ? AG.thinking({ running: false, steps: turn.steps, elapsedMs: turn.elapsedMs, failed: turn.status === 'error' || turn.status === 'cancelled' }) : '');
   const icon = name => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG[name]}</svg>`;
 
   const A = new Map();   // fileId → analysis | { status: 'pending' | 'failed' } | { error }
   const N = new Map();   // subjectId → saved notes
   const C = new Map();   // subjectId → [{ id, question, status, answer, sources, notes, warning, stage, live, runs, mode, notice, agent }]
-  const S = { ctx: null, tab: 'points', notesTab: 'points', busy: null, draft: new Map(), prefs: null, about: false };
+  const S = { ctx: null, tab: 'points', notesTab: 'points', busy: null, draft: new Map(), prefs: null, about: false, seen: new Set() }; // seen: the drawings that have come in once
+  const drawn = () => Boolean(ART && S.ctx && (!S.ctx.pictures || S.ctx.pictures()));
 
   // ───────── data
   async function loadAnalysis(fileId, force = false) {
@@ -102,6 +103,12 @@
       ${a.docId ? `<button class="link-btn" type="button" data-ls="open-md" data-doc="${esc(a.docId)}">Open the key points as a text file</button>` : ''}</details>`;
   }
   const pointHtml = (s, text) => { const { name, text: rest } = SG.pointParts(text); return `<li><button class="ls-point" type="button" data-ls="point" data-title="${esc(s.title)}" data-page="${s.page || ''}" data-text="${esc(text)}" title="Show this in the file">${name ? `<b>${esc(name)}</b>` : ''}${esc(rest)}</button></li>`; };
+  /* The drawing of a section (concept-drawings.js), above its key points. A click shows the sentence it was made from in the file. */
+  function artHtml(a, s) {
+    const row = drawn() && (a.art || []).find(x => (s ? x.number === (s.number || '') && x.title === (s.title || '') : x.number === null)); const art = row ? ART.html(row.art) : ''; if (!art) return '';
+    const text = row.said || (s ? s.description || s.keyPoints[0] : row.art.items[0].text); const at = s || a.sections.find(x => [x.description, ...x.keyPoints].includes(text)) || {};
+    return `<button class="ls-art${s ? '' : ' whole'}" type="button" data-ls="point" data-title="${esc(at.title)}" data-page="${at.page || ''}" data-text="${esc(text)}" data-key="${esc(`${S.ctx.fileId} ${row.number} ${row.title}`)}" aria-label="${esc(`Drawing: ${row.said || (s ? s.label || s.title || 'the first part' : 'the years of this file')}`)}" title="Show this in the file">${art}</button>`;
+  }
   /* The part before the first heading has no name of its own: the title of the document names it, unless that is what the bar already says. */
   function introTitle(a) { const own = norm(a.title); return [S.ctx.topicTitle, String(a.sources[a.sources.length - 1] || '').replace(/\.[^.]+$/, '')].some(x => norm(x) === own) ? '' : a.label || a.title; }
   /* While the file is read, or when it could not be, the guide above says so (study-guide.js). */
@@ -113,10 +120,10 @@
     const rows = a.sections.filter(s => s.number || s.description || s.keyPoints.length).map(s => {
       const on = active && s.number === active.number; const title = s.number ? s.label || s.title : introTitle(a);
       return `<li class="ls-sec lvl-${Math.max(1, s.level)}${on ? ' current' : ''}"${on ? ' aria-current="true"' : ''} data-ls-sec="${esc(s.number)}">
-        ${title ? `<button class="ls-sec-head" type="button" data-ls="section" data-title="${esc(s.title)}" data-page="${s.page || ''}" data-text="${esc(s.description || s.title)}" title="Show this part of the file">${s.number && !/^\d+[.)\s]/.test(s.title) ? `<span class="ls-num">${esc(shown.get(s.number) || s.number)}</span>` : ''}<span class="ls-sec-title">${esc(title)}</span></button>` : ''}
+        ${title ? `<button class="ls-sec-head" type="button" data-ls="section" data-title="${esc(s.title)}" data-page="${s.page || ''}" data-text="${esc(s.description || s.title)}" title="Show this part of the file">${s.number && !/^\d+[.)\s]/.test(s.title) ? `<span class="ls-num">${esc(shown.get(s.number) || s.number)}</span>` : ''}<span class="ls-sec-title">${esc(title)}</span></button>` : ''}${artHtml(a, s)}
         ${s.description || s.keyPoints.length ? `<ul class="ls-points">${s.description ? pointHtml(s, s.description).replace('<li>', '<li class="ls-desc">') : ''}${s.keyPoints.map(p => pointHtml(s, p)).join('')}</ul>` : ''}${pictureHtml(s)}</li>`;
     }).join('');
-    return `<ol class="ls-secs">${rows}</ol>${aboutHtml(a)}`;
+    return `${artHtml(a, null)}<ol class="ls-secs">${rows}</ol>${aboutHtml(a)}`;
   }
   function notesListHtml() {
     const ctx = S.ctx; const notes = ctx ? N.get(ctx.subjectId) : null;
@@ -140,7 +147,7 @@
     const body = $('[data-ls-notes-body]'); if (!body || !S.ctx) return; const view = body.parentElement;
     const top = view.scrollTop;
     body.innerHTML = notesBodyHtml(); paintGuide();
-    view.scrollTop = top;
+    view.scrollTop = top; if (ART) ART.watch(pointsShown() ? body : null, S.seen);
     const session = $('[data-qz-session="notes"]', body); if (session && S.ctx.mountNotes) S.ctx.mountNotes(session); // notes of the running study session
   }
   /* The guide stands above the key points only. */

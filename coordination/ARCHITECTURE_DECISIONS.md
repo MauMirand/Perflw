@@ -716,6 +716,28 @@ drawing code. All four were shown inside a lesson of the app, and the owner chos
 
 **Consequences:** drawing both characters takes 0.2 ms per frame in the container. The code for the drawing was written for Perflw after the design; it loads nothing and has no license of its own.
 
+### ADR-026 — A sentence that says how things belong together is drawn that way
+
+**Status:** Proposed, waits for the owner's word on the merge · **Branch:** `feature/concept-drawings` · **Task:** PF-048 · Builds on ADR-019
+
+**What was asked.** The owner: "could we make study have more illustrative elements that relates to the concepts". The key points of a topic had no picture at all, and a lesson showed
+what a sentence is about (a coin, a leaf), not what it says.
+
+**Decision**
+- **Rules read the relation, the app draws it.** `concept-drawings.js` (pure, no model) finds what goes in and comes out, what moves what up or down, a whole and its parts, several things that act on one, a sum, a share,
+  the years of a file, steps, the two sides of a title, and demand and supply. The words in a drawing are the file's own. `concept-art.js` draws it with the small pictures of ADR-019.
+- **No drawing is better than a wrong one.** A reader returns nothing for a sentence it does not clearly understand: names of at most four words, no "it" or "they", no "not". A direction that the file does not tell is not claimed
+  (a curve that "shifts" gets both sides).
+- **One drawing for each section of the key points,** under its heading. Where no sentence can be drawn: the place and up to three pictures of what the section is about. A click shows the sentence in the file. The same drawing is never shown twice in a file.
+- **In a lesson the drawing stands between Rondo and Strata** in place of the single picture, when it has at most four things.
+- **It is made when a file is opened and never stored,** so files that were added before get theirs too, and better rules need no new analysis.
+- 48 new small pictures (124 now). A longer word decides over a shorter one ("chemical energy" over "chemical").
+
+**Alternatives:** pictures by an image model (none installed, slow, not checkable, see ADR-019); the local model picks the kind of drawing (not needed: the rules were right on the sentences of the sample files, and answer at once); one small picture beside
+every key point (more to look at, says less).
+
+**Consequences:** the rules read English sentences. A subject with other words gets scenes until its words are in `picture-words.js`. The setting that switches the characters off switches the drawings off as well.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

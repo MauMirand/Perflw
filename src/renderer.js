@@ -1222,7 +1222,7 @@
           ${row('Banner image', 'Upload a PNG, JPG or WebP up to 5 MB', `<button class="btn btn-sm btn-ghost" type="button" data-action="cover-image">Upload</button>`)}
           ${row('Reduce motion', 'Auto follows your system setting', pills('motion', prefs.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]))}
           ${row('Sounds', 'Quiet clicks for buttons, and a sound for right, wrong and the end of a round', pills('sound', prefs.sound, [['off', 'Off'], ['quiet', 'Quiet'], ['normal', 'Normal']]))}
-          ${row('Characters in Learning', 'Two characters act out your lessons and study with you', pills('pictures', prefs.pictures !== false ? 'on' : 'off', [['on', 'On'], ['off', 'Off']]))}
+          ${row('Characters and drawings', 'Two characters study with you, and drawings show what your files say', pills('pictures', prefs.pictures !== false ? 'on' : 'off', [['on', 'On'], ['off', 'Off']]))}
         </section>
         <section class="settings-section" aria-label="Time"><h2>Time</h2>
           ${row('Week starts on', 'First day in the week and the month', pills('week-start', prefs.weekStart, [[0, 'Sunday'], [1, 'Monday']]))}

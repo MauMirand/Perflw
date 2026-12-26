@@ -96,6 +96,7 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-045 | Study page: the file first, clean key points, mascots as study guides in all of Learning (ADR-023) | P1 | **IMPLEMENTED** (2026-12-26, owner request; HO-069), not reviewed, waits for the owner's word on the merge | PF-044 | Branch `feature/study-page` |
 | PF-046 | A color of its own for every subject, and the student can choose it (ADR-024) | P1 | **IMPLEMENTED** (2026-12-26, owner request; HO-070), not reviewed, waits for the owner's word on the merge | PF-045 | Branch `feature/subject-colors` |
 | PF-047 | Rondo and Strata, designed by Claude Duet and chosen by the owner, as the mascots of Learning (ADR-025) | P1 | **IMPLEMENTED** (2026-12-26, owner request; HO-071), not reviewed, waits for the owner's word on the merge | PF-046 | Branch `feature/duet-mascots` |
+| PF-048 | Drawings that show what a sentence says, in the key points of a topic and in the lessons (ADR-026) | P1 | **IMPLEMENTED** (2026-12-26, owner request; HO-072), not reviewed, waits for the owner's word on the merge | PF-047 | Branch `feature/concept-drawings` |
 | PF-035 | Play right after adding a file waits for the file and does not show an error | P1 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `07cdc15` |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.

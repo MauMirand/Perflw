@@ -164,6 +164,8 @@ instruction.
    ADR-025), `pictograms.js` with `picture-words.js` (which word gets which picture) and `scene-places.js`. With reduced motion only `rest()` is shown. A new movement, picture or place is one entry in its file; `FOR` in `mascot-moves.js` says who may do
    a movement, and `MEANS` which ones a model may choose. What it returns is checked against that list in `learning-coach.js`; a wrong name is dropped
    and the rules' choice stays. Whatever the characters say as a fact is a sentence of the file.
+   What a sentence says is drawn too (ADR-026): `concept-drawings.js` (pure) turns a sentence, a section or the years of a file into a small description such as `{ kind: 'cause', from, to }`,
+   `concept-art.js` draws it. Main adds it to the answer of `learning:analysis` as `art`; it is not stored. A new kind is one reader there, one entry in `DRAW` here, and its line in `WORTH`.
 19. **What moves the window takes every click, whatever lies on top.** `-webkit-app-region: drag` and `no-drag` are added up in the order of
    the document; `z-index` does not count. A bar at the top leaves out the 148 px of the window buttons, and what lies directly in `body` is `no-drag`. A
    test that presses with `el.click()` cannot feel this. `test/page-faults.js` can: `DEAD` lists what cannot be pressed, `BROKEN` lists words

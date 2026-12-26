@@ -1,0 +1,53 @@
+/* The drawings of concept-art.js (ADR-026). They take the subject's color, like the small pictures they are made of. */
+.ca { --ca: 56px; display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; color: var(--text); font-size: 13px; line-height: 1.3; }
+.ca.wait [data-ca] { opacity: 0; }
+
+/* ── One thing: its picture, its name, up or down ── */
+.ca-it { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; }
+.ca-pg { position: relative; flex: none; width: var(--ca); } .ca-it > span { font-weight: 550; overflow-wrap: break-word; text-wrap: balance; }
+.ca-it.bare .ca-pg { width: auto; max-width: 104px; } .ca-pg > b { display: block; padding: 9px 12px; border-radius: 12px; background: color-mix(in srgb, var(--tone) 20%, var(--main)); font-weight: 600; overflow-wrap: break-word; }
+.ca-way { position: absolute; right: -21px; top: 50%; width: 20px; height: 20px; margin-top: -10px; fill: none; stroke: var(--tone-fg); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ca-arrow { flex: none; width: 34px; fill: none; stroke: var(--muted); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ── In and out ── */
+.ca-side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; } .ca.k-turn { gap: 8px; } .ca.k-turn .ca-arrow { width: 24px; }
+.ca-side:not(.n1) { --ca: 32px; } .ca-side:not(.n1) .ca-it { flex-direction: row; gap: 9px; text-align: left; } .ca-side.n1 .ca-it { align-self: center; }
+.ca.has-by .ca-side { flex: 1.15 1 0; } .ca.has-by .ca-it.by { flex: 0 0 74px; --ca: 62px; } .ca.has-by .ca-side.n1 { --ca: 44px; }
+.ca.k-cause { gap: 26px; } .ca.k-cause .ca-it { flex: 0 1 132px; } .ca.k-pair { gap: 34px; } .ca.k-pair .ca-it { flex: 0 1 120px; } .ca.k-pair hr { align-self: stretch; width: 1px; margin: 4px 0; border: 0; background: var(--edge); }
+
+.ca.under { flex-direction: column; gap: 12px; } .ca-flow { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; } .ca-flow .ca-side { flex: 0 1 auto; min-width: 96px; } .ca-flow .ca-side.n1 { --ca: 52px; } .ca.under .ca-arrow { width: 34px; }
+
+/* ── A whole and its parts ── */
+.ca:is(.k-parts, .k-join) { flex-direction: column; gap: 5px; } .ca-row { width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; align-items: start; } .ca-row .ca-it { padding: 0 4px; }
+.ca-row.n5 { grid-auto-flow: row; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-columns: auto; row-gap: 12px; } .ca-row.n5 .ca-it { grid-column: span 2; } .ca-row.n5 .ca-it:nth-child(4) { grid-column: 2 / span 2; }
+.ca-row:is(.n4, .n5) { --ca: 42px; font-size: 12px; } .ca-row .ca-it.bare .ca-pg > b { padding: 8px 7px; font-size: 12px; }
+.ca-it.whole { flex-direction: row; gap: 9px; --ca: 30px; padding: 5px 14px 5px 10px; border-radius: 999px; background: color-mix(in srgb, var(--tone) 20%, var(--main)); font-size: 13.5px; } .ca-it.whole.bare { padding: 0 6px; } .ca-it.whole.bare .ca-pg { max-width: none; } .ca-it.whole.bare b { background: none; padding: 7px 8px; }
+.ca-fork { width: 100%; height: 22px; fill: none; stroke: var(--edge-2); } .ca-fork path { stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+
+/* ── Sums, shares, years, steps ── */
+.ca.k-sum { gap: 9px; flex-wrap: nowrap; } .ca.k-sum em { flex: none; font-style: normal; font-size: 24px; font-weight: 500; color: var(--muted); } .ca.k-sum .ca-it { --ca: 46px; }
+.ca.k-share { gap: 18px; } .ca-pie { width: 96px; } .ca-pie circle { fill: none; stroke-width: 24; stroke: var(--sc-soft); } .ca-pie .part { stroke: var(--tone); } .ca.k-share strong { font-size: 34px; font-weight: 600; letter-spacing: -.03em; }
+.ca ol { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); position: relative; }
+.ca.k-time li { display: flex; flex-direction: column; align-items: center; gap: 9px; } .ca.k-time li .pg { width: 40px; } .ca.k-time li > i { width: 12px; height: 40px; } .ca.k-time li b { position: relative; padding-top: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ca.k-time li b::before { content: ''; position: absolute; left: 50%; top: 0; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: var(--tone); } .ca.k-time ol::before { content: ''; position: absolute; left: 0; right: 0; bottom: 21.5px; height: 2px; background: var(--edge-2); }
+.ca.k-road li { display: flex; flex-direction: column; align-items: center; gap: 6px; } .ca.k-road li > span { position: relative; display: grid; place-items: center; width: 48px; height: 48px; padding: 9px; border-radius: 50%; background: color-mix(in srgb, var(--tone) 20%, var(--main)); } .ca.k-road li b { font-weight: 600; text-align: center; overflow-wrap: anywhere; } .ca.k-road ol::before { content: ''; position: absolute; left: 6%; right: 6%; top: 23px; border-top: 2px dashed var(--edge-2); }
+.ca.k-road ol:is(.n6, .n7) li > span { width: 42px; height: 42px; padding: 8px; } .ca.k-road:has(.ca-ring) { flex-direction: column; gap: 6px; } .ca.k-road p { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; margin: 0; } .ca.k-road p b { color: var(--tone-fg); font-weight: 600; } .ca.k-road li > span > i { width: 10px; height: 10px; border-radius: 50%; background: var(--tone); }
+.ca-ring { width: 100%; max-width: 380px; } .ca-ring .track { fill: none; stroke: var(--edge-2); stroke-width: 2; stroke-dasharray: 5 6; } .ca-ring .head { fill: none; stroke: var(--muted); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; } .ca-ring .node { fill: color-mix(in srgb, var(--tone) 20%, var(--main)); } .ca-ring .no { fill: var(--text); font-size: 17px; font-weight: 600; } .ca-ring [data-ca] { transform-box: fill-box; transform-origin: center; }
+
+/* ── Demand and supply ── */
+.ca-curve { width: 100%; max-width: 320px; overflow: visible; } .ca-curve path { fill: none; stroke-linecap: round; stroke-linejoin: round; } .ca-curve text { fill: var(--text-2); font-size: 12.5px; font-weight: 550; }
+.ca-curve .axis { stroke: var(--edge-2); stroke-width: 2.5; } .ca-curve .line { stroke-width: 5; } .ca-curve .line.demand { stroke: var(--tone); } .ca-curve .line.supply { stroke: var(--text); } .ca-curve text:is(.demand, .supply) { fill: var(--text); font-weight: 600; }
+.ca-curve .ghost { stroke: var(--sc-soft); stroke-width: 4; stroke-dasharray: 2 9; } .ca-curve .push { stroke: var(--text); stroke-width: 3; } .ca-curve .gap { stroke: var(--text); stroke-width: 3; stroke-dasharray: 1 7; } .ca-curve .dot { fill: var(--main); stroke: var(--text); stroke-width: 3; transform-box: fill-box; transform-origin: center; } .ca-curve .mark { fill: var(--text); font-weight: 600; }
+
+/* ── A place, with what it is about standing in it: the first picture is the large one in the middle ── */
+.ca.k-scene { position: relative; align-items: flex-end; height: 128px; overflow: hidden; } .ca.k-scene .sc-place { inset: auto 0 0; height: 100%; opacity: 1; }
+.ca.k-scene .sc-place .a { fill: color-mix(in srgb, var(--tone) 20%, var(--main)); } .ca.k-scene .sc-place .b { fill: color-mix(in srgb, var(--text) 11%, var(--main)); } .ca.k-scene .sc-place .c { fill: color-mix(in srgb, var(--tone) 9%, var(--main)); }
+.ca.k-scene .ca-row { position: relative; display: flex; justify-content: center; align-items: flex-end; gap: 20px; padding-bottom: 9px; } .ca.k-scene .ca-it { padding: 0; --ca: 50px; } .ca.k-scene .ca-it:first-child { order: 2; --ca: 80px; } .ca.k-scene .ca-it:nth-child(2) { order: 1; } .ca.k-scene .ca-it:nth-child(3) { order: 3; }
+
+/* ── Between the two characters of a lesson: on a quiet ground, so that the words can be read before the place ── */
+.sc-mid > .ca { --ca: calc(var(--sc-size) * .34); width: auto; max-width: 100%; padding: calc(var(--sc-size) * .08) calc(var(--sc-size) * .12); border-radius: 22px; background: var(--main); box-shadow: inset 0 0 0 2px var(--line); font-size: clamp(13px, calc(var(--sc-size) * .076), 17px); }
+.sc-mid:has(> .ca) { min-width: 0; padding-bottom: 10px; } .sc-mid > .ca .ca-row { min-width: calc(var(--sc-size) * 1.6); } .sc-mid > .ca .ca-curve { width: calc(var(--sc-size) * 1.5); } .sc-mid .ca-curve text { font-size: 15.5px; }
+
+/* ── On the study page: a card under the heading of a section ── */
+.ls-art { all: unset; box-sizing: border-box; display: grid; align-items: center; width: 100%; min-height: 128px; margin: 10px 0 12px; padding: 16px 14px; border-radius: 16px; overflow: hidden; background: color-mix(in srgb, var(--tone) 7%, var(--main)); cursor: pointer; transition: background 140ms; }
+.ls-art:hover { background: color-mix(in srgb, var(--tone) 11%, var(--main)); } .ls-art:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; } .ls-art:has(.k-scene) { padding: 0; } .ls-art.whole { margin-top: 0; margin-bottom: 20px; }

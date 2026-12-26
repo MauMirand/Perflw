@@ -2399,6 +2399,18 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Checks (Linux container, Node 22):** `npm test` 534 of 534. `test:rounds`, `test:ml1`, `test:learning` and `test:electron` pass. Longest frame 17 ms while both cheer, 33 ms when a lesson opens. Looked at in all five themes.
 - **Known limits:** not tried on Windows yet. In Forest Rondo is gold, close to the top slab of Strata. The directing model was not run again; the movements it may choose have the same names and meanings.
 
+### HO-072 — Claude: drawings of concepts (branch `feature/concept-drawings`, on top of HO-071)
+
+**Date:** 2026-12-26 · **Task:** PF-048 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+
+- **Why:** the owner asked for more illustrative elements in study that relate to the concepts.
+- **What:** ADR-026. New: `concept-drawings.js` (what can be drawn of a sentence, of a section, of a file), `concept-art.js` and `.css` (how it looks and comes in), `scene-choice.js` (the place, moved out of `lesson-scenes.js`).
+  `learning:analysis` answers with `art`, `learning-study.js` puts it under the headings, `lesson-scenes.js` gives a beat its `draw`. 48 new pictures in `pictograms.js` with their words.
+  Some words moved to a picture that fits better (oxygen, carbon dioxide, bank, temperature). The setting is now called *Characters and drawings*.
+- **Checks (Linux container, Node 22):** `npm test` 544 of 544. `test:rounds`, `test:ml1`, `test:learning`, `test:pdf` and `test:electron` pass. The drawings of a file are made in under 5 ms. Longest frame 17 ms while the key points scroll, 50 ms once when a topic opens.
+  Looked at in black, midnight and paper, at 960 × 620, 1280 × 800 and 1440 × 900. The drawings made from the 261 sentences of the sample files were read one by one.
+- **Known limits:** not tried on Windows yet. English sentences only. A drawing for five things is left out of a lesson, where there is no room for it.
+
 ---
 
 ## 5. Review Decision Definitions

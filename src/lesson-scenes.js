@@ -4,7 +4,7 @@
    Rondo asks, Strata answers, and every answer is the file's own sentence. Only the short questions are written here. A
    page becomes a few beats, one thing on the screen at a time:
 
-     { kind, ask, at: [block indexes], pic | pics, act: { ask, tell } }
+     { kind, ask, at: [block indexes], pic | pics, draw, act: { ask, tell } }
 
      talk    a question, a sentence, a picture of what it is about
      sides   two things that are easy to mix up: each of the two holds one
@@ -13,11 +13,15 @@
      amount  a number that is drawn: a share of a circle, a year, a count
      board   a list or several words, one picture each
 
+   `draw` (concept-drawings.js): what the sentence says as a drawing, instead of the one picture, where it can be drawn.
+
    `act` names a movement for each of the two (mascot-moves.js), and the page has a `place` where it all happens (scene-places.js). Rules
    choose them here. A model can choose others from the same lists (learning-coach.js); it directs, it does not write what is said.
 
    learning-scenes.js draws them. The page's blocks stay as they are, so the same page can be read without pictures. */
 const { pictureOf } = require('./picture-words');
+const { drawingOf } = require('./concept-drawings');
+const { placeOf } = require('./scene-choice');
 const { sentences } = require('./question-maker');
 
 const flat = t => (Array.isArray(t) ? t.map(x => (typeof x === 'string' ? x : x.k || x.t)).join('') : String(t || ''));
@@ -66,7 +70,12 @@ function beatsOf(page) {
     if (b.kind === 'watch') { beats.push({ kind: 'talk', mood: 'watch', ask: MIX.test(text) ? 'What do people mix up?' : 'Is there a catch?', at: [i], pic: 'warn' }); return; }
     beats.push({ kind: 'talk', ask: next(), at: [i], pic: pic(text) });
   });
-  return beats.map(({ size, word, ...beat }, i) => ({ ...beat, act: actOf(beat, i) }));
+  return beats.map(({ size, word, ...beat }, i) => { const draw = (beat.kind === 'talk' && !beat.mood) || beat.kind === 'board' ? drawnOf(beat.at.map(n => page.blocks[n]), page.title) : null; return { ...beat, ...(draw ? { draw } : {}), act: actOf(beat, i) }; });
+}
+/* The drawing of a beat: of its first sentence that can be drawn, and small enough to stand between the two. */
+function drawnOf(blocks, title) {
+  for (const b of blocks) for (const text of b.items ? b.items.map(i => (i.word ? `${i.word} is ${low(i.meaning)}` : flat(i))) : sentences(flat(b.text))) { const draw = drawingOf(text, { title }); if (draw && (draw.items || []).length <= 4 && !draw.ring) return draw; }
+  return null;
 }
 /* The movements of a beat. A talk that goes on gets others each time, so that the two do not repeat themselves. */
 const TALK = Object.freeze({ ask: ['nod', 'lean', 'look'], tell: ['point', 'explain', 'count'] });
@@ -76,16 +85,6 @@ function actOf(beat, i) {
   return i ? { ask: TALK.ask[(i - 1) % 3], tell: TALK.tell[(i - 1) % 3] } : { ask: 'wonder', tell: 'explain' };
 }
 
-/* Where a page plays: the place that most of its pictures belong to, a classroom when none does. */
-const PLACES = Object.freeze({
-  shop: 'money price market up down level', lab: 'atom bond flask bolt metal cell dna germ upper lower same pair divide health search', state: 'law veto vote house leader judge sign', city: 'factory work train place crowd machine computer net',
-  farm: 'plant leaf tree sun water sky farm animal stone fire', home: 'home food person eye heart music lock clock', world: 'ship world war flag crown deal star',
-});
-const PLACE_OF = new Map(Object.entries(PLACES).flatMap(([place, pics]) => pics.split(' ').map(p => [p, place])));
-function placeOf(beats) {
-  const count = new Map(); for (const n of beats.flatMap(b => [b.pic, ...(b.pics || [])])) { const place = PLACE_OF.get(n); if (place) count.set(place, (count.get(place) || 0) + 1); }
-  return [...count.keys()].sort((a, b) => count.get(b) - count.get(a))[0] || 'class';
-}
 /* What is said in each beat, for the model that directs. */
 const linesOf = page => page.beats.map(b => ({ ask: b.ask, tell: b.at.map(i => { const x = page.blocks[i]; return x.items ? x.items.map(t => (t.word ? `${t.word}: ${t.meaning}` : flat(t))).join('; ') : x.kind === 'why' ? `Because ${x.because}.` : flat(x.text); }).join(' ') }));
 /* One picture for each thing of a list, never the same one twice: a picture that stands for two things explains neither. */

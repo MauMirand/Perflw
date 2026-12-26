@@ -9,6 +9,7 @@ const { createWorkspace } = require('./workspace');
 const { startupMessage } = require('./startup-error');
 const { describeError } = require('./ipc-errors');
 const { registerLearningIpc } = require('./learning-ipc');
+const { drawingsFor } = require('./concept-drawings');
 const { registerStudySessionIpc, closeOpenSessions } = require('./learning-session-ipc');
 const { createLearningCoach } = require('./learning-coach');
 const learningImport = require('./learning-import');
@@ -534,7 +535,8 @@ if ($Kind -eq 'docx') {
     return clean;
   });
   /* Learning document workflow: notes panel data, saved notes, the information center files, and questions. */
-  handle('learning:analysis', fileId => learningFlow.fileAnalysis(requireUser().id, fileId));
+  /* `art`: a drawing for each section that has something to show (concept-drawings.js). Made anew each time, never stored. */
+  handle('learning:analysis', fileId => { const analysis = learningFlow.fileAnalysis(requireUser().id, fileId); return analysis && analysis.sections ? { ...analysis, art: drawingsFor(analysis.sections) } : analysis; });
   handle('learning:reanalyze', fileId => { const user = requireUser(); workspace.topicFile(user.id, fileId); return learningFlow.reanalyze(user.id, fileId); });
   handle('learning:notes', subjectId => learningFlow.notes(requireUser().id, subjectId));
   handle('learning:deleteNote', (subjectId, noteId) => learningFlow.deleteNote(requireUser().id, subjectId, noteId));

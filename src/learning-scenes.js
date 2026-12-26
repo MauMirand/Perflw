@@ -6,7 +6,7 @@
    a glance, a breath. With reduced motion each beat simply stands there as it would after its movement. */
 (function () {
   'use strict';
-  const MO = window.PerflwMotion; const MC = window.PerflwMascots; const MV = window.PerflwMoves; const ST = window.PerflwStage; const PG = window.PerflwPictograms; const PL = window.PerflwPlaces; const SND = window.PerflwSound; const DR = window.PerflwDrift;
+  const MO = window.PerflwMotion; const MC = window.PerflwMascots; const MV = window.PerflwMoves; const ST = window.PerflwStage; const PG = window.PerflwPictograms; const PL = window.PerflwPlaces; const ART = window.PerflwArt; const SND = window.PerflwSound; const DR = window.PerflwDrift;
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const OUT = 'cubic-bezier(0.16, 1, 0.3, 1)'; const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
   const flat = t => (Array.isArray(t) ? t.map(x => (typeof x === 'string' ? x : x.k || x.t)).join('') : String(t || ''));
@@ -58,7 +58,7 @@
     const lines = blocks.map(x => `<p>${x.kind === 'words' ? esc(x.items[0].meaning) : rich(x.text)}</p>`);
     return ask + bubble('tell', lines.join(''), ` strong${beat.mood === 'watch' ? ' warn' : ''}${flat(b.text).length > 170 ? ' long' : ''}`);
   }
-  const midOf = (beat, blocks) => (beat.kind === 'amount' ? amountHtml(beat, blocks[0].value) : beat.kind === 'sides' ? `<p class="sc-between">${esc(beat.ask)}</p>` : beat.pic ? PG.svg(beat.pic) : '');
+  const midOf = (beat, blocks) => (beat.kind === 'amount' ? amountHtml(beat, blocks[0].value) : beat.kind === 'sides' ? `<p class="sc-between">${esc(beat.ask)}</p>` : beat.draw && ART ? ART.html(beat.draw, { small: true }) : beat.pic ? PG.svg(beat.pic) : '');
   function roadHtml(beat, b, step) {
     const n = b.items.length; return `<div class="sc-road n${n}" data-sc-road data-at="${step}"><ol>${b.items.map((t, i) => `<li><button type="button" data-ll="step" data-v="${i}" class="${i < step ? 'been' : i === step ? 'here' : ''}" aria-label="Step ${i + 1 + (b.from || 0)}"${i === step ? ' aria-current="step"' : ''}>${PG.svg(beat.pics[i]) || `<b>${i + 1 + (b.from || 0)}</b>`}</button></li>`).join('')}</ol>${actor('ask', actOf(beat).ask)}</div>`;
   }
@@ -81,7 +81,7 @@
      Returns when the answer comes, so that the one who gives it can move with it. */
   function appear(root, way) {
     if (MO.reduced()) return 0; const [ask, tell] = ['ask', 'tell'].map(w => root.querySelector(`.sc-bubble.${w}`)); const first = way === 0 ? 160 : 0; const answer = first + (way < 0 ? 0 : ask ? 300 : 60);
-    pop(ask, first, 'translateY(16px) scale(.86)'); pop(tell, answer, 'translateY(16px) scale(.86)'); const mid = root.querySelector('[data-sc-mid]'); const thing = mid && mid.firstElementChild; if (thing) { if (thing.matches('svg') && way >= 0) toss(thing, answer); else pop(thing, answer, 'translateY(20px) scale(.5)'); }
+    pop(ask, first, 'translateY(16px) scale(.86)'); pop(tell, answer, 'translateY(16px) scale(.86)'); const mid = root.querySelector('[data-sc-mid]'); const thing = mid && mid.firstElementChild; if (thing) { if (thing.matches('[data-art]')) ART.play(thing, answer); else if (thing.matches('svg') && way >= 0) toss(thing, answer); else pop(thing, answer, 'translateY(20px) scale(.5)'); }
     const part = root.querySelector('.sc-amount .part'); if (part) part.animate([{ strokeDashoffset: parseFloat(part.getAttribute('stroke-dasharray')) }, { strokeDashoffset: 0 }], { duration: 620, delay: answer, easing: OUT, fill: 'backwards' });
     root.querySelectorAll('.sc-bubble.board li').forEach((li, i) => pop(li, answer + 40 + i * 70, 'translateY(10px)')); return answer;
   }
