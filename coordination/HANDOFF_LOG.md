@@ -2491,6 +2491,23 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Checks (Linux container, Node 22), all run where no network exists except the computer itself:** `npm test` 588 of 588 (25 of them failed in the first run, 24 because that run had closed off the computer's own address too and 1 because of an old stand-in in `offline.test.js`; they pass since). `test:electron`, `test:learning`, `test:rounds`, `test:ml1`, `test:pdf`, `test:projects`, `test:calendar` and `test:startup` pass. `test:offline` needs a network to prove that it is watching (corrected on 2026-12-26, see HO-077); with one it passes and reads: main process 127.0.0.1, browser half 127.0.0.1, nothing else. The version before fails that test. The Agents page was looked at at 1366×860 and 960×620, with a saved online service and an agent that used it.
 - **Known limits:** `test:automation` was changed to the new texts but not run: it needs Ollama. Not looked at on Windows yet. Ollama is a program of its own: whether it looks for updates is its own setting. A skill script that the student approves could open a connection. The spelling is no longer underlined.
 
+### HO-077 — Claude: a larger local model as question writer, only with free memory (branch `feature/local-question-writer`)
+
+**Date:** 2026-12-26 · **Task:** PF-054 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent · starts from `feature/fully-offline` (`7ff234e`), so merging it merges that branch, `feature/question-quality` and `feature/pdf-question-bench` too
+
+- **Why:** the owner asked for an alternative to Opus that works offline, chose qwen3.5:4b with examples by Opus, and after the measurements chose to use it only with free memory.
+- **What:** ADR-032. New: `src/question-models.js`, `src/question-draft.js`, `test/question-draft.test.js`, `test/question-writer-bench.js` (`npm run bench:writer`), `test/free-memory.js`. Changed: `learning-coach.js` (which model writes, the stop when memory runs low), `learning-agents.js` (what fits, the second skill), `question-fill.js` and `learning-quiz.js` (one at a time, time left, Stop, what the larger model waits for), a model and its stay in memory per request in `ecosystem.js`.
+- **Measured on the owner's laptop with qwen3.5:4b (Ollama 0.40.26), four files of the benchmark, read by the author of the code, not blind:**
+  - 16 of 16 questions written, 39 s each: about 8 good, 4 bad, the rest in between.
+  - With one more check and one more field: 12 of 16, 57 s each, about 5 good. Both taken out again.
+  - Last form, memory given back after each question: 8 of 8, 79 to 95 s each, about 6 usable. Both bad ones were cases that do not fit the sentence.
+  - Least free memory: 14 to 98 MB in every run. Processor 85 to 92% (whole computer).
+- **Wrong guesses, corrected:** the memory peak was first put down to old prompts that the engine of Ollama keeps. Unloading the model after each question did not lower it; it is the size of the model. Fewer threads did not help either.
+- **The laptop was restarted by its user during one long run,** probably because it had become slow. No more runs of this model were made there.
+- **Correction to HO-076:** `test:offline` failed where no network exists at all, also at `7ff234e`: it proves that it is watching with a WebRTC call that the browser does not start without a network. It now says so and passes in both cases.
+- **Checks (Linux container, Node 22) at `8edc11a`:** `npm test` 596 of 596. `test:rounds` (with a stand-in model: waits for memory, writes, Stop, ends when memory runs low), `test:learning`, `test:ml1`, `test:offline`, `test:pdf`, `test:projects`, `test:calendar`, `test:startup` and `test:electron` pass.
+- **Not done:** the switch itself was not run with a real model on Windows; the limits of 4.0 GB and 600 MB come from the runs above. No blind grading and no run on the files that were kept apart (`--set fresh`): both need long runs on the laptop. `test:automation` needs Ollama and was not run.
+
 ---
 
 ## 5. Review Decision Definitions

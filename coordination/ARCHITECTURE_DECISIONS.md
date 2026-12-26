@@ -827,6 +827,23 @@ every key point (more to look at, says less).
 
 **Consequences:** Spelling is no longer underlined in red. Questions at the level of Opus 5.6 are not possible any more: 14% of the offline questions had all five marks, 88% of those by Opus (ADR-029); a larger local model is the next thing to try. Installing Ollama and pulling a model need the internet once. A script inside a skill that the student wrote or imported and approves for each run is a program of its own and could open a connection.
 
+### ADR-032 — A larger local model writes whole questions, only while the computer has room for it
+
+**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/local-question-writer` · **Task:** PF-054 · Builds on ADR-022, ADR-031
+
+**Context:** Without the internet the questions are far from those of Claude Opus 5.6 (ADR-029, ADR-031). The owner chose "Newer local AI plus Opus examples": qwen3.5:4b (3.3 GB), with example questions written by Opus 5.6 built into Perflw. Measured on the owner's laptop (4 GB of graphics memory with about 2 GB free, 15 GB of normal memory with 1.8 to 4 GB free), the model writes usable questions but takes about 2.9 GB of normal memory until almost nothing is left. The owner then chose "New local AI, only with free memory".
+
+**Decision:**
+1. Understanding: the model writes the whole question about one sentence, with the part of the file around it and two of 24 examples by Opus 5.6 (`question-models.js`). It names the idea first, then the question, the right answer, and three mistakes with their answers. A question has to pass the checks of its form, then the model answers it twice without knowing the key (`question-draft.js`).
+2. Application: the model writes only the case, as in ADR-022. Whole application questions were good about half the time.
+3. Only a model with 4 billion parameters or more in its name does this. A smaller one keeps the old way and the old rules (skill `learning-question-writing`); the larger one has its own (`learning-whole-questions`).
+4. A model that the graphics card cannot take whole is never an agent's own model. The Question Writer borrows it while enough memory is free: 1.15 times its size plus 500 MB, about 4.0 GB for qwen3.5:4b. Otherwise the small model writes, and the page says what the larger one waits for. A model that a person picked for the writer is kept.
+5. While it writes, the free memory is read every other second. Below 600 MB the request ends, the model leaves the memory at once and the student is told. Stop does the same. Otherwise it leaves after 30 seconds.
+6. One question per request, saved at once, with the time left on the page.
+
+**Not chosen:** the larger model as the writer's own model (it made the laptop slow), an update of Ollama (needs its own yes), letting the model think first (not needed for usable questions), whole questions by a 3B model (three of four were of no use), and question packs written by Opus outside the app (offered, the owner chose this one).
+
+**Consequences:** Better questions come only when programs are closed: on the owner's laptop 1.8 to 4 GB were free during the measurements, so there the larger model will rarely start by itself. The quality is below that of Opus. macOS does not say how much memory it can give back, so the larger model is not borrowed there.
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

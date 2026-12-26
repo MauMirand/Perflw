@@ -33,6 +33,7 @@
     "bench:learning": "node test/learning-bench.js",
     "bench:lesson": "node test/learning-lesson-bench.js",
     "bench:quality": "node test/question-quality-bench.js",
+    "bench:writer": "node test/question-writer-bench.js",
     "bench:director": "node test/director-bench.js",
     "bench:speed": "node test/speed-bench.js",
     "bench:pictures": "node test/picture-bench.js",

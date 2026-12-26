@@ -193,6 +193,9 @@ instruction.
 22. **What the AI writer may do (ADR-022).** For recognition, recall and understanding `learning-coach.js` asks for a whole question and checks it. For
    application `question-cases.js` asks for a case only; what is asked and all answers come from the file. After a change to a prompt or a check run
    `npm run bench:questions -- --ai qwen2.5:3b` where Ollama is, and read the questions: the count of accepted ones says nothing about their quality.
+   A model of 4B or more writes understanding questions whole (`question-draft.js`, examples in `question-models.js`, ADR-032; `npm run bench:writer`).
+   `writerModel` in `learning-agents.js` decides which model writes: one that the graphics card cannot take whole only while enough memory is free, and
+   `withLarger` in `learning-coach.js` ends it when memory runs low. A check sets the free memory with `test/free-memory.js`.
 23. **The study page and its guide (ADR-023).** `viewerView` in `learning.js` draws the page: the file, one row under it (`[data-ann-bar]`, `[data-pdfv-page]`,
    `[data-pdfv-zoom]`, filled by `learning-annotate.js` and `learning-pdf.js`), and the panel of `learning-study.js`. `study-guide.js` (pure) decides what the
    guide says, `learning-guide.js` draws it. `figure(ctx, who, move)` there puts a character on any page of Learning and gives nothing when the pictures are off, so a
