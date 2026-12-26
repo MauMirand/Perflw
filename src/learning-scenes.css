@@ -106,7 +106,11 @@
   .ll { --sc-size: 244px; } .ll-page.sc-on.k-idea h1 { font-size: 40px; } .sc { margin-top: 30px; } .sc-bubble { font-size: 22px; padding: 20px 28px 22px; } .sc-bubble.long { font-size: 20px; } .sc-say { min-height: 176px; } .ll-start:has(.sc-cover) { grid-template-columns: minmax(0, 1fr) 320px; } .sc-cards { height: 150px; } .sc-cards > div { width: 122px; height: 138px; padding: 20px; }
   .sc-bubble.side p { font-size: 18.5px; } .sc-bubble.side strong { font-size: 27px; } .sc-bubble.side .pg { width: 76px; } .sc-road button { width: 70px; height: 70px; } .sc-road ol::before { top: 32px; } .sc-bubble.board .pg { width: 52px; } .sc-bubble.board ul.two { font-size: 18.5px; }
 }
-@media (min-width: 1240px) and (min-height: 800px) and (max-height: 860px) { .ll { --sc-size: 206px; } }
+/* A whole scene fits without scrolling: a low window gets smaller characters. */
+.lr-stage:has(.sc-on.k-idea) { padding-bottom: 10px; }
+@media (max-height: 760px) { .ll { --sc-size: 162px; } }
+@media (min-width: 1240px) and (min-height: 800px) and (max-height: 920px) { .ll { --sc-size: 236px; } }
+@media (min-width: 1240px) and (min-height: 800px) and (max-height: 860px) { .ll { --sc-size: 184px; } }
 @media (max-width: 1080px), (max-height: 700px) {
   .ll { --sc-size: 132px; } .ll-page.sc-on.k-idea h1 { font-size: 26px; } .sc { margin-top: 14px; } .sc-say { min-height: 104px; gap: 16px; } .sc-floor { margin-top: 14px; } .sc-bubble { padding: 13px 18px 15px; border-radius: 20px; font-size: 17px; } .sc-bubble.long { font-size: 15.5px; } .sc-bubble::after { left: 34px; } .sc-bubble.tell::after { right: 34px; }
   .sc-bubble.side p { font-size: 15.5px; } .sc-bubble.side strong { font-size: 20px; } .sc-bubble.side .pg { width: 50px; } .sc-bubble.board ul { gap: 9px 20px; } .sc-bubble.board .pg { width: 36px; } .sc-bubble.board ul.two { font-size: 15px; } .sc-bubble.wait { padding: 14px 20px; font-size: 15.5px; }
