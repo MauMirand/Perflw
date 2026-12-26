@@ -36,7 +36,7 @@ function effectIn(text) {
 
 // ───────── what something does
 const START = new RegExp('^(you|we|i|he|she|there|here|one|each|every|some|many|most|all|both|when|if|after|before|because|while|although|under|in|on|at|by|for|with|without'
-  + '|to|as|from|during|above|below)$', 'i'); // no name of a thing starts like this
+  + '|to|as|from|during|above|below|around|by|until|since|near|through|throughout|within|despite|today|later|recently|soon|finally|about)$', 'i'); // no name of a thing starts like this
 const OTHER_VERB = /^(is|are|was|were|has|have|had|can|could|may|might|must|will|would|should|do|does|did|that|which|who|when|if|because|to|not|never)$/i;
 const LATE = /^(usually|often|also|always|generally|mainly|mostly|directly|normally|then|still|only|sometimes)$/i;
 const NO_NAME = /^(a|an|the|of|in|and|or|to|for|by|with|from|on|at|its|their|very|more)$/i;
@@ -58,9 +58,11 @@ function doingIn(text) {
   for (let i = 1; i < Math.min(parts.length - 1, 11); i += 1) {
     if (OTHER_VERB.test(parts[i])) return null;
     const verb = /^\p{Ll}+$/u.test(parts[i]) ? verbOf(parts[i]) : null; const own = parts.slice(0, i).filter(p => !LATE.test(p)); if (!verb) continue; if (!own.length) return null;
-    const joined = own.includes('and') && !/^(a|an|the)\b/i.test(own[0]); const last = own[own.length - 1];
+    const joined = own.includes('and') && !/^(a|an|the)\b/i.test(own[0]);
+    const inside = own.findIndex((w, k) => k > 0 && /^(of|in|for|with|from|on|at|by|near|between|to)$/i.test(w)); const last = own[(inside > 0 ? inside : own.length) - 1]; // "the amount of money customers pay": the amount pays nothing
     const many = plural(last) || joined || /^(people|children|men|women|bacteria|data|police)$/i.test(last);
     if (!isDoing(parts, i, verb, many)) continue;
+    if (verb.form === 'base' && NOUNISH.has(verb.base) && parts.slice(i + 1, i + 4).some(w => (verbOf(w) || {}).form === 's')) continue; // "the data link layer moves frames"
     if (VAGUE.has(verb.base)) return null;
     const who = parts.slice(0, i).join(' '); let does = parts.slice(i).join(' '); let named = null;
     if (Object.hasOwn(NAMED, verb.base)) {
@@ -122,8 +124,10 @@ function elseMeant(w, before, after) {
   if (w === 'rise') return /\b(the|a|give|gives|gave)\s$/i.test(before);
   if (w === 'fell' || w === 'late') return /\b(and|in)\s$/i.test(before);
   if (w === 'demand' || w === 'supply') return !/^\s+(curves?|for|of)\b/.test(after);
+  if (w === 'lost') return !/^\s+(the|an?|its|their|his|her|\d)\b/.test(after); // "sends lost segments again"
   if (w === 'current') return !/^\s+(assets?|liabilit)/.test(after);
   if (w === 'high') return /^\s+school/i.test(after);
+  if (/^(fail|succeed)/.test(w)) return /^\s+to\b/.test(after); // nobody "succeeds to pay"
   return w === 'lower' && /\b(to|can|will)\s$/.test(before) && !/^\s+(the|a|prices?|costs?)\b/.test(after);
 }
 /* The word whose opposite makes the sentence false for sure: { at, text, other, verb }. */

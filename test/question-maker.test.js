@@ -93,16 +93,16 @@ test('a file whose first slide has the name of the topic still gives all its que
   assert.ok(alone.length > 30 && shared.length < 10, `${alone.length}, ${shared.length}`);
 });
 
-test('ids: the same question of the first version is known, so what was thrown away stays away', () => {
-  const [q] = make(genetics); assert.match(q.id, /^mk-t1-[a-z]+2-[0-9a-z]+$/); assert.ok(!maker.isOld(q));
-  assert.equal(maker.oldId(q.id), q.id.replace(/^(mk-t1-[a-z]+)2-/, '$1-')); assert.ok(maker.isOld({ id: 'mk-t1-gap-abc' })); assert.ok(!maker.isOld({ id: 'q-1' })); assert.equal(maker.oldId('q-1'), 'q-1');
+test('ids: the same question of an earlier version is known, so what was thrown away stays away', () => {
+  const [q] = make(genetics); assert.match(q.id, /^mk-t1-[a-z]+3-[0-9a-z]+$/); assert.ok(!maker.isOld(q));
+  assert.deepEqual(maker.oldIds(q.id), [q.id.replace(/^(mk-t1-[a-z]+)3-/, '$12-'), q.id.replace(/^(mk-t1-[a-z]+)3-/, '$1-')]); assert.ok(maker.isOld({ id: 'mk-t1-gap-abc' })); assert.ok(maker.isOld({ id: 'mk-t1-gap2-abc' })); assert.ok(!maker.isOld({ id: 'q-1' })); assert.deepEqual(maker.oldIds('q-1'), []);
 });
 
 test('bullet points of slides work, and a file without sentences gives nothing', async () => {
   const text = '# The Katipunan\n\n## Founding\n- Founded on July 7, 1892 in Tondo, Manila\n- Andres Bonifacio was one of the founders\n- Secret society that wanted independence from Spain\n\n## Discovery\n- The Spanish friars discovered the Katipunan in August 1896\n- Bonifacio and his men tore their cedulas in Pugad Lawin\n';
   const file = intel.analyze(await intel.extractBlocks(Buffer.from(text), 'md'), { fileName: 'Katipunan.md', fileType: 'md' });
   const made = make(file, 'Katipunan'); assert.ok(made.filter(q => kind(q) === 'gap').length >= 2 && made.some(q => kind(q) === 'teach'), made.map(kind).join(' '));
-  assert.ok(made.some(q => q.type === 'choice' && answer(q) === 'Bonifacio'), 'a name keeps its capital');
+  assert.ok(made.some(q => q.type === 'choice' && answer(q) === 'Andres Bonifacio'), 'a name keeps its capitals and stays whole');
   assert.deepEqual(make({ sections: [{ title: 'Slide 1', description: '', keyPoints: ['Intro', 'Q&A'] }] }), []);
   assert.deepEqual(maker.questionsFor({ subjectId: 's', topic: { id: 't', title: 'x' }, file: genetics }), [], 'no file, no questions');
 });
@@ -115,7 +115,7 @@ test('half a sentence and a heading are no questions; a heading in capitals is c
   assert.deepEqual(said, ['Assets are resources that the company controls.', 'The statement shows how equity moved during one period.', 'Equity is what remains after the debts are paid.', 'Owners add cash to the company when they invest in it.', 'mRNA carries the message to the ribosome in the cell.']);
   const made = make(file, 'Accounting'); assert.ok(made.length); assert.ok(!/are reports that|CHANGES IN EQUITY|Shows the balance/.test(JSON.stringify(made)));
   assert.ok(made.every(q => !maker.isBroken(q)), 'what is made today is whole');
-  const old = quote => ({ ...made[0], source: [{ ...made[0].source[0], quote }] });
+  const old = quote => ({ ...made[0], id: 'mk-t1-gap2-abc', source: [{ ...made[0].source[0], quote }] });
   assert.ok(maker.isBroken(old('are reports that summarize the financial performance and position of a company.'))); assert.ok(maker.isBroken(old('STATEMENT OF CHANGES IN EQUITY')));
   assert.ok(!maker.isBroken({ ...old('STATEMENT OF CHANGES IN EQUITY'), id: 'written-by-the-student' }));
 });
@@ -126,6 +126,6 @@ test('for every test file: a question made today is never called broken', () => 
 test('what something brings about: its wrong answers are the other way and no change, never another true effect', () => {
   const [money] = samples.find(([, title]) => title === 'Financial statements'); const made = make(money, 'Financial statements'); const loss = made.find(q => q.prompt === 'What does a net loss do?');
   assert.equal(kind(loss), 'brings'); assert.equal(answer(loss), 'Lowers retained earnings'); assert.deepEqual(loss.payload.options.map(o => o.text).sort(), ['Does not change retained earnings', 'Lowers retained earnings', 'Raises retained earnings']);
-  const before = { ...loss, id: loss.id.replace('-brings2-', '-does2-') }; assert.ok(maker.isOld(before), 'the kind it replaces makes room'); assert.ok(!made.some(maker.isOld), 'nothing that is made today does');
+  const before = { ...loss, id: loss.id.replace('-brings3-', '-does2-') }; assert.ok(maker.isOld(before), 'the kind it replaces makes room'); assert.ok(!made.some(maker.isOld), 'nothing that is made today does');
   for (const [file, title] of samples) assert.ok(!make(file, title).some(maker.isOld), title);
 });

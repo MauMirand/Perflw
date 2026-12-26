@@ -10,19 +10,13 @@
    Main process only, pure. */
 const TPL = require('./question-templates');
 const LANG = require('./question-language');
-const { clip, cleanTitle, definitionOf, finder, numberIn, gapIn } = require('./question-facts');
+const { clip, cleanTitle, definitionOf, meaningOf, finder, numberIn, gapIn } = require('./question-facts');
+const { OF_A_LINE } = require('./question-lists');
 const { standIns, likeness, plural, proper } = require('./question-reading');
+const { GAP, choice, ask } = require('./question-frame');
 const { squash, safe, cap, hash, mixed, stem, words, stems, shares, COMMON } = LANG;
 
-const GAP = '_____';
 const NEITHER = 'Neither of them';
-
-/* The options in an order that the seed decides, so the same file always gives the same question. */
-function choice(answer, others, seed) {
-  const texts = mixed([answer, ...others], seed);
-  return { options: texts.map((text, i) => ({ id: 'abcdef'[i], text })), correct: ['abcdef'[texts.indexOf(answer)]], multiple: false };
-}
-const ask = (dimension, difficulty, prompt, payload, explanation = '') => (payload ? { type: 'choice', dimension, difficulty, prompt, explanation, payload } : null);
 const put = (text, spot, word) => `${text.slice(0, spot.at)}${word}${text.slice(spot.at + spot.text.length)}`;
 const opposite = text => { const hit = LANG.oppositeIn(text); return hit ? LANG.turned(text, hit) : ''; };
 
@@ -44,7 +38,7 @@ function elsewhere(R, fact, about) {
 // ───────── understanding
 /* "Dividends decrease equity. Why?" */
 function why(fact, R) {
-  const r = R.read.get(fact.text).why; if (!r || definitionOf(r.why)) return null;
+  const r = R.read.get(fact.text).why; if (!r || definitionOf(r.why) || /^so that/i.test(r.why) && definitionOf(r.what)) return null;
   const aim = /^so that /i; const reason = r.why.replace(aim, ''); const as = t => (t && aim.test(r.why) ? `So that ${R.lower(t)}` : t);
   const others = [...R.reasons.filter(x => x.f !== fact && !shares(x.why, r.what)).map(x => x.why.replace(aim, '')), ...elsewhere(R, fact, `${r.what} ${reason}`)];
   return ask('understanding', 3, `${cap(r.what)}. Why?`, among(as(reason), as(opposite(reason)), others.map(as), fact.text));
@@ -84,6 +78,7 @@ function brings(fact, R) {
 /* Two words told apart. A pair is two meanings that belong together: "operating activities" and "investing activities", or two words of
    one part that are built alike. → [{ a, b, c }], c = a third meaning for a wrong answer. */
 function meaningsOf(fact) { // "A price ceiling is a legal maximum price; a price floor is a legal minimum price."
+  if (fact.kind === 'term') { const d = definitionOf(fact.text); return d && d.meaning.length <= 110 ? [{ ...d, head: d.word, verb: ':', f: fact }] : []; }
   return fact.text.split(/;\s+/).map(cap).flatMap(t => {
     const d = definitionOf(t); const m = d && new RegExp(`^(.*?${safe(d.word)})\\s+(is|are|means|refers to)\\s`, 'iu').exec(t);
     return m && d.meaning.length <= 95 ? [{ ...d, head: m[1], verb: m[2], f: fact }] : [];
@@ -100,8 +95,8 @@ function pairsOf(own, all) {
   }
   return out.slice(0, 5);
 }
-const line = (x, m) => `${cap(x.head)} ${x.verb} ${m.meaning.charAt(0).toLowerCase()}${m.meaning.slice(1)}.`;
-const between = ({ a, b }, R) => `What is the difference between ${R.lower(a.head)} and ${R.lower(b.head)}?`;
+const line = (x, m) => `${cap(x.head)}${x.verb === ':' ? ':' : ` ${x.verb}`} ${m.meaning.charAt(0).toLowerCase()}${m.meaning.slice(1)}.`;
+const between = ({ a, b }, R) => { const say = x => (x.verb === ':' ? `“${R.lower(x.head)}”` : R.lower(x.head)); return `What is the difference between ${say(a)} and ${say(b)}?`; };
 const factsIn = ({ a, b }) => [...new Set([a.f, b.f])];
 function differ(pair, R) {
   const { a, b, c } = pair;
@@ -138,17 +133,31 @@ function unarticled(before, answers) {
 }
 /* The sentence with one word or number missing. */
 function gap(fact, R) {
-  const { text } = fact; const number = numberIn(text); const spot = number || gapIn(text, R.terms); if (!spot) return null; const before = text.slice(0, spot.at);
+  if (fact.kind && fact.kind !== 'sentence') return null; const { text } = fact; const number = numberIn(text); const spot = number || gapIn(text, R.terms); if (!spot) return null; const before = text.slice(0, spot.at);
   const others = number ? number.others : standIns(spot.text, text, R, text, 3, { plain: spot.plain, before }); if (others.length < 2) return null;
   return ask('recall', 2, `${unarticled(before, [spot.text, ...others])}${GAP}${text.slice(spot.at + spot.text.length)}`, choice(spot.text, others, text));
 }
-/* "What does “gene” mean?" or the other way round. */
+/* A word and what it means, asked both ways. The other meanings are of the same shape where the file has enough of them: "collects numbers …"
+   stands out beside "the degree to which …". */
+const kindOf = (word, wide) => { const a = words(word); const b = words(wide); return a.length > b.length && b.every((w, i) => stem(w) === stem(a[a.length - b.length + i])); }; // an "independent variable" is a "variable" too
+function meanings(fact, defined) {
+  const own = meaningOf(fact); if (!own) return null; defined = defined.filter(d => !kindOf(own.word, d.word)); const shape = d => (d.line ? 1 : 0) + (/^\p{L}+(s|ing)\s/iu.test(d.meaning) && !/^(this|its)\s/i.test(d.meaning) ? 2 : 0);
+  const free = mixed(defined.filter(d => !shares(d.word, own.word) && d.meaning !== own.meaning && !shares(d.meaning, own.word)), fact.text, d => d.word); const near = d => (d.at === fact.at ? 0 : 1) + (shape(d) === shape(own) ? 0 : 2);
+  const kin = defined.filter(d => d.word !== own.word && d.meaning !== own.meaning && d.line && own.line && d.at === fact.at); // "independent variable" beside "dependent variable"
+  const seen = new Set([own.word.toLowerCase()]); const fresh = d => { const k = d.word.toLowerCase(); return !seen.has(k) && seen.add(k); };
+  const all = [...mixed(kin, fact.text, d => d.word), ...free.filter(d => !kin.includes(d)).sort((x, y) => near(x) - near(y))].filter(fresh); return all.length < 2 ? null : { own, rest: all.slice(0, 3) };
+}
+/* "What is a gene?" */
 function meaning(fact, R, { defined }) {
-  const own = definitionOf(fact.text); if (!own) return null;
-  const rest = mixed(defined.filter(d => !shares(d.word, own.word) && d.meaning !== own.meaning), fact.text, d => d.word).slice(0, 3); if (rest.length < 2) return null;
-  if (hash(`${fact.text}=`) % 2) return ask('recall', 2, `Which word has this meaning? ${own.meaning}.`, choice(cap(own.word), rest.map(d => cap(d.word)), fact.text), fact.text);
-  const name = R.terms.find(t => t.toLowerCase() === own.word.toLowerCase()) || own.word; const short = d => clip(d.meaning, 200);
-  return ask('recognition', 2, `What ${own.plural ? 'do' : 'does'} “${name}” mean?`, choice(short(own), rest.map(short), fact.text), fact.text);
+  const m = meanings(fact, defined); if (!m) return null; const { own } = m; const name = R.terms.find(t => t.toLowerCase() === own.word.toLowerCase()) || own.word; const short = d => clip(d.meaning, 200);
+  const said = !own.line && /^((?:an?|the)\s+)?(.+?)\s+(is|are)\s(?!(?:defined|known|called)\b)/iu.exec(fact.text); const is = said && squash(said[2]).toLowerCase() === own.word.toLowerCase();
+  return ask('recognition', 2, is ? `What ${said[3]} ${(said[1] || '').toLowerCase()}${name}?` : `What ${own.plural ? 'do' : 'does'} “${name}” mean?`, choice(short(own), m.rest.map(short), fact.text), fact.text);
+}
+/* "Which word has this meaning? One version of a gene." */
+function word(fact, R, { defined }) {
+  const name = d => cap(R.terms.find(t => t.toLowerCase() === d.word.toLowerCase()) || d.word); // "Marketing Mix" of a title would stand out
+  const m = meanings(fact, defined); if (!m || shares(m.own.word, m.own.meaning)) return null;
+  return ask('recall', 2, `Which word has this meaning? ${m.own.meaning}.`, choice(name(m.own), m.rest.map(name), `${fact.text}=`), fact.text);
 }
 
 // ───────── application: a case, and the idea it belongs to
@@ -171,15 +180,22 @@ function kase(fact, R, { which = 0 } = {}) {
 
 // ───────── recognition
 /* True or false: the sentence with one word turned into its opposite, another number or another word of the file; else as it is (`copy`). */
-function truth(fact, R) {
+function truth(fact, R, { defined }) {
+  /* Another word makes a sentence false for sure only where the file says what the word means, or where it is a name: "you carry two copies of
+     each gene" and "two alleles of each gene" are both true. */
+  const known = t => proper(t) || defined.some(d => sameWord(d.word, t));
   const { text } = fact; const base = { type: 'truefalse', dimension: 'recognition', difficulty: 1, prompt: 'True or false, going by your file?' };
-  const no = statement => ({ ...base, difficulty: 2, explanation: `Your file says: ${text}`, payload: { statement, correct: false, requireJustification: false } });
-  const turn = opposite(text); if (turn) return no(turn);
+  const no = statement => (R.told(statement) ? null : { ...base, difficulty: 2, explanation: `Your file says: ${text}`, payload: { statement, correct: false, requireJustification: false } });
+  if (fact.kind === 'list' || fact.kind === 'row') return null;
+  if (fact.kind === 'term' && hash(`${text}#`) % 3) { // the meaning of another word of this part
+    const kin = R.said.filter(f => f.word !== fact.word && !kindOf(fact.word, f.word) && f.at === fact.at && !shares(f.meaning, fact.word) && (f.meaning.length < fact.meaning.length * 2.5)); const [other] = mixed(kin, text, f => f.text); if (other) return no(`${cap(fact.word)}: ${other.meaning}.`);
+  }
+  const turn = opposite(text); if (turn) return no(turn); if (fact.kind === 'term') return { ...base, copy: true, explanation: '', payload: { statement: text, correct: true, requireJustification: false } };
   if (!LANG.UNSURE.test(text)) {
     const number = numberIn(text); if (number) return no(put(text, number, number.others[0]));
-    const spot = /\b(and|or)\b/i.test(text) ? null : gapIn(text, R.terms); const before = spot ? text.slice(0, spot.at) : ''; // "A or B" could still hold with another word in it
+    const spot = /\b(and|or)\b/i.test(text) ? null : gapIn(text, R.terms.filter(known)); const before = spot ? text.slice(0, spot.at) : ''; // "A or B" could still hold with another word in it
     const [, w = ''] = /([\p{L}'’-]+)\s$/u.exec(before) || []; const whole = !w || COMMON.has(w.toLowerCase()) || LANG.verbOf(w) || /ly$/.test(w); // "the accounting revenue" is no word
-    const [other] = spot && whole ? standIns(spot.text, text, R, `${text}?`, 1, { plain: spot.plain, before, same: true }) : [];
+    const [other] = spot && whole ? standIns(spot.text, text, R, `${text}?`, 1, { plain: spot.plain, before, same: true, only: known }) : [];
     if (other && hash(`${text}#`) % 2) return no(`${LANG.fixArticle(before, other)}${other}${text.slice(spot.at + spot.text.length)}`);
   }
   return { ...base, copy: true, explanation: '', payload: { statement: text, correct: true, requireJustification: false } };
@@ -197,15 +213,15 @@ const FRAME = /^(overview|introduction|summary|conclusion)$/i;
 const CLAUSE = /^(what|how|why|when|where|who)\b/i; // "What a stakeholder is" does not say what its sentences share
 const JOINED = /\s(and|or|&|vs\.?|versus)\s/i; // "Genotype and phenotype" is two words, not one
 const GENERAL = new RegExp('^(advantages|background|benefits|causes|challenges|characteristics|conflicts|consequences|definitions?|disadvantages|effects|examples|features|functions'
-  + '|history|importance|influences|key .*|principles|problems|process|properties|purposes?|reasons|results|roles?|solutions|stages|steps|structure|types|uses|.{41,})$', 'i');
-const quoted = title => GENERAL.test(title) || JOINED.test(title);
+  + '|history|importance|influences|key .*|principles|problems|process|properties|purposes?|reasons|results|roles?|solutions|stages|steps|structure|tasks|tools|goals|methods|elements|parts|kinds.*|types|uses|.{41,})$', 'i');
+const quoted = title => words(title).slice(1).some(w => (LANG.verbOf(w) || {}).form === 's') || /\b(ang|ng|mga|bago)\b/i.test(title) || GENERAL.test(title) || JOINED.test(title) || CLAUSE.test(title) || /\s\p{Lu}\p{Ll}/u.test(title) && title.split(' ').filter(w => w.length > 3).every(w => /^\p{Lu}/u.test(w)); // “Product Life Cycle”
 function partName(title, R) {
   if (quoted(title)) return `the part “${title}”`; const name = R.lower(title);
   return /^(an?|the)\s/i.test(name) || !R.withThe(title) ? name : `the ${name}`;
 }
 /* "Which of these is about support services?" with sentences of four parts. */
 function about(fact, R, { firm }) {
-  const title = cleanTitle(fact.section.title); if (TPL.isGeneric(fact.section.title) || FRAME.test(title) || CLAUSE.test(title) || shares(title, fact.text)) return null;
+  if (fact.kind === 'list' || fact.kind === 'row' || fact.half) return null; const title = cleanTitle(fact.section.title); if (TPL.isGeneric(fact.section.title) || FRAME.test(title) || CLAUSE.test(title) || shares(title, fact.text)) return null;
   const seen = new Set([fact.at]); const free = firm.filter(f => !shares(title, f.text) && !shares(title, f.section.title));
   const others = mixed(free, fact.text, f => f.text).filter(f => !seen.has(f.at) && seen.add(f.at)).slice(0, 3); if (others.length < 2) return null;
   const where = quoted(title) ? `from the part “${title}”` : `about ${partName(title, R)}`;
@@ -213,15 +229,16 @@ function about(fact, R, { firm }) {
 }
 /* "A Punnett square shows every pair" beside "Punnett squares" needs no thought, so the part's own name leaves its text. */
 function nameless(title, text) {
-  const m = new RegExp(`^(?:(?:an?|the)\\s+)?${finder(title).source}\\s+(?=\\p{L})`, 'iu').exec(text); const rest = m ? cap(text.slice(m[0].length)) : text;
+  const m = new RegExp(`^(?:(?:an?|the)\\s+)?${finder(title).source}\\s+(?=\\p{L})`, 'iu').exec(text); const rest = m ? cap(text.slice(m[0].length)) : ''; // a sentence that is not about the part itself is no match
   return shares(title, rest) ? '' : rest;
 }
 /* Words and their meanings, or parts and what they say. */
 function match(own) {
   const pairs = [];
   const add = (left, right, fact) => { if (right && pairs.length < 5 && !pairs.some(p => shares(p.left, left) || p.right === right)) pairs.push({ left: cap(left), right: clip(right.replace(/[.]$/, ''), 160), fact }); };
-  for (const f of own) { const d = definitionOf(f.text); if (d) add(d.word, d.meaning, f); }
-  for (const f of own) { const t = cleanTitle(f.section.title); if (!TPL.isGeneric(f.section.title) && !FRAME.test(t) && !JOINED.test(t) && !pairs.some(p => p.fact === f)) add(t, nameless(t, f.text), f); }
+  for (const f of own) { const d = meaningOf(f); if (d && !shares(d.word, d.meaning)) add(d.word, d.meaning, f); }
+  if (pairs.length < 4) for (const f of own) if (f.kind === 'term' && !pairs.some(p => p.fact === f) && !shares(f.word, f.meaning)) add(f.word, f.meaning, f);
+  if (pairs.length < 4) for (const f of own) { const t = cleanTitle(f.section.title); if (f.kind === 'sentence' && !TPL.isGeneric(f.section.title) && !FRAME.test(t) && !JOINED.test(t) && !CLAUSE.test(t) && !pairs.some(p => p.fact === f)) add(t, nameless(t, f.text), f); }
   if (pairs.length < 3) return null; const side = (key, letter) => pairs.map((p, i) => ({ id: `${letter}${i}`, text: p[key] }));
   return { type: 'matching', dimension: 'recognition', difficulty: 2, prompt: 'Match each word with what your file says about it.', explanation: '', facts: pairs.map(p => p.fact),
     payload: { left: side('left', 'l'), right: side('right', 'r'), pairs: pairs.map((_, i) => [`l${i}`, `r${i}`]) } };
@@ -233,7 +250,8 @@ const written = (prompt, facts, criteria) => ({ type: 'explain', dimension: 'und
 const tell = (pair, R) => written(`${between(pair, R)} Explain it in your own words.`, factsIn(pair), [line(pair.a, pair.a), line(pair.b, pair.b)]);
 /* "Teach it": one per part with two points or more, and the topic as a whole when it has few such parts. */
 function teach(topic, own, R) {
-  const out = []; const task = (title, facts) => out.push(written(`Explain ${partName(title, R)} as if you teach it to a friend.`, facts.slice(0, 3), facts.slice(0, 4).map(f => f.text)));
+  const out = []; const ordered = title => (/\?$/.test(title) ? `${title} Explain it` : `Explain ${partName(title, R)}`);
+  const task = (title, facts) => out.push(written(`${ordered(title)} as if you teach it to a friend.`, facts.slice(0, 3), facts.slice(0, 4).map(f => (f.kind === 'row' ? `${f.name}: ${f.cells.map(c => `${c.text} (${c.head})`).join(', ')}` : f.text))));
   const parts = new Map(); for (const f of own) parts.set(f.at, [...(parts.get(f.at) || []), f]);
   for (const facts of parts.values()) { const s = facts[0].section; const title = cleanTitle(s.title); if (facts.length >= 2 && !TPL.isGeneric(s.title) && !FRAME.test(title)) task(title, facts); }
   if (out.length < 2 && own.length >= 2 && !TPL.isGeneric(topic.title)) { const firsts = [...parts.values()].map(f => f[0]); task(cleanTitle(topic.title), firsts.length >= 2 ? firsts : own); }
@@ -241,6 +259,6 @@ function teach(topic, own, R) {
 }
 
 /* For one sentence. The name becomes part of the question's id. */
-const OF_A_SENTENCE = { why, effect, does, brings, way, case: kase, more: (fact, R) => kase(fact, R, { which: 1 }), member, says, meaning, gap, truth, about };
+const OF_A_SENTENCE = { why, effect, does, brings, way, case: kase, more: (fact, R) => kase(fact, R, { which: 1 }), member, says, meaning, word, gap, truth, about, ...OF_A_LINE };
 
 module.exports = { GAP, OF_A_SENTENCE, causes, untrue, pairsOf, differ, tell, match, teach };

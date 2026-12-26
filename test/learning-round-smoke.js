@@ -227,7 +227,7 @@ async function run() {
   step('Brick by brick: it falls, lands and closes');
 
   // Again, by keys only. Esc on the last page goes back to the path.
-  await click('.lr-foot [data-lr="close"]'); await waitFor("!document.querySelector('.lr') && document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Play'", 'back on the path, where Play leads now'); await still();
+  await click('.lr-foot [data-lr="close"]'); await waitFor("!document.querySelector('.lr') && /^(Play|Teach it)$/.test(document.querySelector('.lp-card .lp-play')?.textContent.trim())", 'back on the path, where Play or Teach it leads now'); await still();
   assert.ok(await evaluate("!document.body.classList.contains('focus-study')"), 'the sidebar is back');
   await click('.lp-card [data-ln="play"]'); await waitFor("!!document.querySelector('[data-lr-prompt]')", 'the next round'); await still();
   await play(known, { keys: true }); await waitFor("!!document.querySelector('.lr-end')", 'played by keys'); await still(); await sleep(2300); assert.equal(await count('.bricks'), 0, 'one brick a day'); await key('Escape');

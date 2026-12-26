@@ -67,7 +67,7 @@ const totals = assessment => assessment.items.reduce((t, i) => ({
 
 function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, analysisOf = null, textOf = null, coach = null, now = () => Date.now() }) {
   const store = () => workspace.learningStore();
-  const supply = createSupply({ store, workspace, analysisOf });
+  const supply = createSupply({ store, workspace, analysisOf: textOf || analysisOf }); // the questions come from the whole text
   const on = (channel, keys, work) => handle(channel, arg => {
     const user = requireUser();
     return work(user.id, pick(arg, keys, channel));

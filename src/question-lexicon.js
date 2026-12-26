@@ -2,7 +2,8 @@
 /* Words for the question maker (ADR-021): small text helpers, the word lists, verbs with their forms, and pairs of opposites.
    question-language.js reads sentences with them. Main process only, pure. */
 const list = v => (Array.isArray(v) ? v : []);
-const squash = text => String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+const UNEVEN = /\s\s|[^\S ]|^ | $/; // most texts are even already, and looking is quicker than replacing
+const squash = text => { const t = String(text == null ? '' : text); return UNEVEN.test(t) ? t.replace(/\s+/g, ' ').trim() : t; };
 const safe = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const cap = text => text.charAt(0).toUpperCase() + text.slice(1);
 const bare = text => squash(text).replace(/[.!;,:]+$/, '');
@@ -18,20 +19,28 @@ const mixed = (rows, seed, of = String) => rows.map(row => ({ row, k: hash(`${se
 
 // ───────── words
 /* Words that say nothing about the subject. */
-const COMMON = setOf('a an the this that these those it its they them their there here he she we you i one two three four five some any each every both many more most much few',
+const COMMON = setOf('six seven eight nine ten a an the this that these those it its they them their there here he she we you i one two three four five some any each every both many more most much few',
   'other another same such own no not only very also just than then so and or but nor if as at by for from in into of off on onto out over to under up with without',
   'about after before between during through is are was were be been being am do does did done has have had having can could may might must shall should will would',
   'what when where which who whom whose why how page slide section chapter part figure table example examples note notes unit lesson topic subject file document',
   'thing things way ways kind kinds type types number numbers people time use used using make makes made get gets give gives given take takes show shows shown',
-  'called mean means include includes including first second third new old good different important');
+  'ang ng mga sa ay si sina ni nina kay nang noong isang isa ito iyon niya nila kanyang kaniyang ating kanilang upang para dahil kapag kung mayroon hindi din rin lamang bawat samantalang',
+  'because while although since whereas until unless however therefore thus hence called mean means include includes including first second third new old good different important');
+/* There are no two of these: "moneys" is no word to choose. */
+const UNCOUNTED = /^(money|cash|information|food|water|air|energy|heat|research|equipment|evidence|knowledge|behaviou?r|oxygen|blood|growth|trade|labou?r|inflation|output|equity|software|hardware|bile|saliva|dna|rna)$/i;
 /* Too general to be asked for on their own. */
 const PALE = setOf('right left large small long short main high low great certain several various general common whole single own full half other person place result',
+  'hot cold warm cool thin thick dense light heavy young big tiny deep wide fast slow strong weak equal real legal social political economic major minor',
+  'work body surface process form word name known day days hour hours minute minutes second seconds week weeks month months year years century centuries',
   'difference amount level rate fair safe fact idea order point case part side set group');
+
+/* "German" and "Germans": said of people and things, no word to ask for. */
+const PEOPLE = /^(american|british|chinese|christian|dutch|european|filipino|french|german|greek|indian|islamic|italian|japanese|jewish|muslim|roman|russian|spanish)s?$/i;
 
 /* "alleles" and "allele" are one word here; so are "Punnett square" and "Punnett squares". */
 function stem(word) {
   const w = word.toLowerCase(); if (w.length <= 4) return w;
-  return w.replace(/(ies)$/, 'y').replace(/(sses|shes|ches|xes)$/, m => m.slice(0, -2)).replace(/([^s])s$/, '$1');
+  return w.replace(/(ies)$/, 'y').replace(/(sses|shes|ches|xes|[^aeiou]oes)$/, m => m.slice(0, -2)).replace(/([^s])s$/, '$1');
 }
 const words = text => String(text).toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || [];
 const known = new Map(); // a text → its words, since the same sentences are compared many times
@@ -52,7 +61,9 @@ const DOING = setOf('absorb accept act add affect allow anger apply attract bala
   'prepare present preserve prevent produce promote protect provide pull pump push raise react read receive recognize record recycle reduce reflect regulate reject release',
   'remain remove repair repel replace report represent require resist respond return reveal rise run save sell send separate serve set settle share shift show sign sink',
   'slide slope slow solve speed spend split spread start stimulate stop store strengthen suffer summarize supply support take teach test tend tie track trade train transfer',
-  'transform transmit transport travel trigger turn unite vary want waste weaken win work write');
+  'transform transmit transport travel trigger turn unite vary want waste weaken win work write',
+  'adapt bind collapse colonize communicate condense decompose detect dissolve dominate emit encode exert extract freeze fuse infect inhibit interact invade melt multiply neutralize penetrate permit persuade predict',
+  'publish purify replicate restore secrete stabilize supervise surround survive tolerate translate undergo unify');
 /* Verbs that say one thing brings another about: understanding, not only remembering. */
 const CAUSING = setOf('affect allow attract cause change convert create damage decrease destroy determine drive enable encourage ensure force generate help improve increase',
   'influence lead let limit lower prevent produce promote protect pull push raise reduce regulate release repel require shift stimulate stop strengthen transform trigger weaken');
@@ -99,4 +110,4 @@ const pair = (x, y) => { OPPOSITE.set(x, y); OPPOSITE.set(y, x); };
 for (const row of VERB_PAIRS) { const [a, b] = row.split(' / ').map(x => x.split(' ')); a.forEach((w, i) => { pair(w, b[i]); DIRECTION.add(w); DIRECTION.add(b[i]); }); }
 for (const row of WORD_PAIRS) pair(...row.split(' '));
 
-module.exports = { list, squash, safe, cap, bare, hash, mixed, stem, words, stems, shares, COMMON, PALE, DOING, CAUSING, NOUNISH, NAMED, VAGUE, verbOf, third, PAST, OPPOSITE, DIRECTION };
+module.exports = { list, squash, safe, cap, bare, hash, mixed, stem, words, stems, shares, COMMON, PALE, PEOPLE, UNCOUNTED, DOING, CAUSING, NOUNISH, NAMED, VAGUE, verbOf, third, PAST, OPPOSITE, DIRECTION };

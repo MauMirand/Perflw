@@ -13,7 +13,8 @@ const LOW = 8;            // fewer new ones than this left in a topic: make more
 function createSupply({ store, workspace, analysisOf }) {
   /* A subject's topics; `topic` is each as the question maker takes it. */
   const topicsOf = (u, subjectId) => workspace.listTopics(u, subjectId).rows.filter(r => r.kind === 'topic').map((r, _, all) => ({ ...r, topic: TPL.topicOf(r, all) }));
-  const readFile = (u, fileId) => { try { return (fileId && analysisOf && analysisOf(u, fileId)) || null; } catch { return null; } };
+  /* A file an older version read is being read again: questions wait for that, or they would come from the poorer reading. */
+  const readFile = (u, fileId) => { try { const file = (fileId && analysisOf && analysisOf(u, fileId)) || null; return file && file.stale ? { ...file, status: 'pending' } : file; } catch { return null; } };
   const held = file => (file ? `${file.status} ${(file.sections || []).length} ${(file.images && file.images.read) || 0}` : '');
   /* Topics whose file was read and gives no questions (a scan without text): not offered as the next round until the file has something
      new, for example once the Image Reader has read its pictures. topicId → what the file held then. */
@@ -27,10 +28,10 @@ function createSupply({ store, workspace, analysisOf }) {
     for (const q of store().listQuestions(u, { subjectId, status: 'active' })) if (untouched(q) && maker.isBroken(q)) store().retireQuestion(u, { questionId: q.id });
   }
   /* What a topic's file can still give. A question that was thrown away stays away, also as the same question of a newer version. */
-  const draftsOf = (subjectId, row, file, known) => maker.questionsFor({ subjectId, topic: row.topic, file }).filter(q => !known.has(String(q.id)) && !known.has(maker.oldId(q.id)));
+  const draftsOf = (subjectId, row, file, known) => maker.questionsFor({ subjectId, topic: row.topic, file }).filter(q => ![q.id, ...maker.oldIds(q.id)].some(id => known.has(String(id))));
   const idsOf = questions => new Set(questions.map(q => String(q.id)));
 
-  /* Questions of the first version that nobody has met make room for better ones: as many again, first what the skills lack. */
+  /* Questions of an earlier version that nobody has met make room for better ones: as many again, first what the skills lack. */
   const stale = q => maker.isOld(q) && q.status === 'active' && !q.used && untouched(q);
   const tried = new Map(); // topicId → what the file held when it could not give enough
   function renew(u, subjectId) {
