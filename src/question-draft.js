@@ -21,15 +21,18 @@ const alike = (a, b) => Math.min(part(a, b), part(b, a));
 // ───────── what a sentence gives
 const COMPARES = /\b(whereas|while|unlike|instead of|rather than|in contrast|on the other hand|differs?|compared (?:to|with)|than|but)\b/i;
 const REASON = /\b(because|so that|therefore|due to|thanks to|in order to|since)\b|,\s+so\s/i;
-const FOLLOWS = /\b(when|if|causes?|leads? to|results? in|increases?|decreases?|reduces?|raises?|lowers?|makes?|prevents?|allows?|helps?|protects?|creates?)\b/i;
-const LIMITS = /\d|\b(must|only|cannot|never|at least|at most|up to|within|required?|may not|no more than)\b/i;
+const FOLLOWS = /\b(when|if|causes?|caused|leads? to|results? in|increases?|decreases?|reduces?|raises?|lowers?|makes?|prevents?|allows?|helps?|protects?|creates?)\b/i;
+const LIMITS = /\d\s?%|\b(percent|per|times|twice|half|double|must|only|cannot|never|at least|at most|up to|within \d+|required|may not|no more than)\b/i;
 function kindOf(text) {
   if (REASON.test(text)) return 'cause'; if (/^(when|if|once|after)\b/i.test(text)) return 'effect'; if (COMPARES.test(text)) return 'compare'; if (FOLLOWS.test(text)) return 'effect';
   if (LIMITS.test(text)) return 'rule'; return definitionOf(text, { told: true }) ? 'meaning' : 'part';
 }
 /* Which sentences a skill takes first. */
-const FIRST = { understanding: ['cause', 'compare', 'effect', 'part', 'rule', 'meaning'], application: ['effect', 'rule', 'cause', 'compare', 'meaning', 'part'] };
+const FIRST = { understanding: ['cause', 'compare', 'effect', 'rule', 'part', 'meaning'], application: ['effect', 'rule', 'cause', 'compare', 'meaning', 'part'] };
 const SKILLS = Object.keys(FIRST);
+
+/* Says what the file is about, not how something is: "The legal form decides who gets the profit and who pays". */
+const THIN = /\b(who|what|which|how|where) \w+.*\b(and|,) (who|what|which|how|where)\b|\b(there are|consists? of|includes?|is called|are called|the following)\b/i;
 
 const WINDOW = 1100; // characters of the file around the sentence
 /* What happened once ("Rizal was shot in Manila on 30 December 1896") cannot happen again in a new case. */
@@ -43,8 +46,10 @@ function spotsOf(sections, skill) {
     return { text: f.text, kind: kindOf(f.text), section: f.section, key: f.key, part: f.at, around: facts.slice(from, to + 1).map(x => x.text) };
   });
   const fits = s => skill !== 'application' || !ONCE(s.text);
-  const rank = s => FIRST[skill].indexOf(s.kind) + (s.key ? 0 : 2); const lanes = [...new Set(at.map(s => s.part))].map(p => at.filter(s => s.part === p && fits(s)).sort((a, b) => rank(a) - rank(b)));
-  const out = []; for (let i = 0; lanes.some(l => l[i]); i += 1) out.push(...lanes.map(l => l[i]).filter(Boolean)); return out;
+  /* The best kinds of the whole topic first; within a kind the parts of the file take turns. */
+  const rank = s => Math.floor(FIRST[skill].indexOf(s.kind) / 2) + (s.key ? 0 : 1) + (THIN.test(s.text) ? 3 : 0); const seen = new Map();
+  return at.filter(fits).map((s, i) => ({ s, i, rank: rank(s) })).sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map(x => { const k = `${x.rank} ${x.s.part}`; const turn = seen.get(k) || 0; seen.set(k, turn + 1); return { ...x, turn }; }).sort((a, b) => a.rank - b.rank || a.turn - b.turn || a.i - b.i).map(x => x.s);
 }
 
 // ───────── the request
@@ -95,7 +100,7 @@ ${spot.around.map(t => `- ${t}`).join('\n')}
 QUESTION: ${prompt}
 ${options.map((o, i) => `(${letters[i]}) ${o}`).join('\n')}
 
-Reply with ONE JSON object: {"reason":"<at most 15 words>","answer":"<the letter of the one right answer, or none if no answer is right or two are>"}`;
+Reply with ONE JSON object: {"reason":"<at most 15 words>","answer":"<the letter of the one right answer, or none if two are right, no answer is right, or the question contradicts itself>"}`;
 }
 
 // ───────── from a reply to a question

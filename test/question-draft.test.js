@@ -27,7 +27,8 @@ test('the model questions: both skills and every kind of sentence, one right ans
 test('what a sentence gives, and which ones a skill takes: reasons first for understanding, no single past event for a new case', () => {
   assert.equal(D.kindOf('Prices rise because demand grows.'), 'cause'); assert.equal(D.kindOf('When costs are higher than income, the shop loses money.'), 'effect'); assert.equal(D.kindOf('Weight changes, whereas mass stays the same.'), 'compare');
   assert.equal(D.kindOf('A partner must sign within 30 days.'), 'rule'); assert.equal(D.kindOf('Osmosis is the movement of water through a membrane.'), 'meaning');
-  assert.match(spot.text, /^A layer of mucus/); assert.deepEqual(D.spotsOf(sections, 'understanding').slice(0, 2).map(s => s.section.number), ['1', '2'], 'the parts of the file take turns');
+  assert.match(spot.text, /^A layer of mucus/); const order = [{ number: '1', title: 'A', description: 'The body decides who gets water, who gets sugar and who gets salt.', keyPoints: ['Prices rise because demand grows fast.', 'Wages rise because workers are scarce.'] }, { number: '2', title: 'B', description: 'Ships float because they push water away.', keyPoints: [] }];
+  assert.deepEqual(D.spotsOf(order, 'understanding').map(s => s.text.split(' ')[0]), ['Prices', 'Ships', 'Wages', 'The'], 'the best sentences of all parts first, in turn, one that only says what the file is about last');
   const cases = D.spotsOf(sections, 'application').map(s => s.text); assert.ok(!cases.some(t => /1882/.test(t))); assert.ok(D.spotsOf(sections, 'understanding').some(s => /1882/.test(s.text)));
   assert.ok(spot.around.length === 3 && spot.around.includes(spot.text), 'the part of the file around it');
 });
