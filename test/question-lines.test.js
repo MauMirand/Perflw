@@ -53,8 +53,8 @@ test('rows of a table, and three short pairs as a table with one column', () => 
 
 test('questions about a table: a wrong answer stands in the same table, and what fits two is not asked', () => {
   const made = ask('The main forms', li('Sole proprietorship: Owners = One person; Liability = Unlimited', 'Partnership: Owners = Two or more persons; Liability = Unlimited', 'Corporation: Owners = Shareholders; Liability = Limited to their shares', 'Cooperative: Owners = Members; Liability = Limited to their contributions'));
-  const which = made.filter(q => /Which one is it\?$/.test(q.prompt)); assert.ok(which.length >= 3); assert.ok(!which.some(q => q.prompt.startsWith('Liability: unlimited.')), 'two forms are unlimited');
-  const owner = which.find(q => q.prompt === 'Owners: shareholders. Which one is it?'); if (owner) assert.equal(right(owner), 'Corporation');
+  const which = made.filter(q => /^Which one fits “.*”\?$/.test(q.prompt)); assert.ok(which.length >= 3); assert.ok(!which.some(q => q.prompt.includes('“Liability: unlimited.')), 'two forms are unlimited');
+  const owner = which.find(q => q.prompt === 'Which one fits “Owners: shareholders”?'); if (owner) assert.equal(right(owner), 'Corporation');
   for (const q of which) for (const t of others(q)) assert.ok(['Sole proprietorship', 'Partnership', 'Corporation', 'Cooperative'].includes(t), t);
 });
 

@@ -73,11 +73,11 @@ function cell(fact, R) {
 }
 /* "Unlimited for general partners" holds "unlimited" and would be right as well. */
 const holds = (long, part) => { const have = words(long); return words(part).every(w => have.includes(w)); };
-/* "Number of daughter cells: four. Which one is it?" */
+/* "Which one fits “Number of daughter cells: four”?" */
 function whose(fact, R) {
   if (fact.kind !== 'row') return null; const { all, own } = cellsOf(fact, R); const alone = own.filter(c => !all.some(x => x !== c && x.side === c.side && same(x.value, c.value))); if (!alone.length) return null; const it = pick(alone, `${fact.text}?`);
   const others = once(mixed(all.filter(c => c.side === it.side && c.thing !== it.thing && !holds(c.value, it.value)).map(c => c.thing), fact.text)).slice(0, 3); if (others.length === 1 && new Set(all.map(c => c.thing)).size === 2) others.push('Both of them');
-  return others.length < 2 ? null : ask('understanding', 2, `${cap(it.side)}: ${calm(bare(it.value))}. Which one is it?`, choice(cap(it.thing), others.map(cap), `${fact.text}?`));
+  return others.length < 2 ? null : ask('understanding', 2, `Which one fits “${cap(it.side)}: ${calm(bare(it.value))}”?`, choice(cap(it.thing), others.map(cap), `${fact.text}?`));
 }
 
 // ───────── words before a colon that say what happens, not what the word means: "Growth: sales rise quickly"

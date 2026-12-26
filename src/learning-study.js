@@ -71,10 +71,12 @@
      a deeper section keeps its place under the nearest numbered parent (2.1 → 2.1.1). Otherwise the file's own. */
   function displayNumbers(a) {
     const map = new Map(((S.ctx && S.ctx.topicNumbers) || []).map(([title, n]) => [norm(title), n])); const out = new Map(); const used = new Set();
-    for (const s of a.sections) {
+    const sections = SG.worth(a.sections); const listed = sections.some(s => s.number && map.has(norm(s.title))); let nth = 0;
+    for (const s of sections) {
       if (!s.number) continue;
       const own = map.get(norm(s.title));
       if (own && !used.has(own)) { out.set(s.number, String(own)); used.add(own); continue; }
+      if (!listed && !s.number.includes('.')) { out.set(s.number, String(++nth)); continue; } // the outline and a bare title page are left out
       const parts = s.number.split('.');
       let shown = null;
       for (let i = parts.length - 1; i > 0 && !shown; i--) { const parent = out.get(parts.slice(0, i).join('.')); if (parent && parent !== parts.slice(0, i).join('.')) shown = `${parent}.${parts.slice(i).join('.')}`; }
@@ -117,7 +119,7 @@
     // Little or no text: the headings (bookmarks, slide titles) still navigate the file.
     if (a.empty && !a.sections.some(s => s.number)) return aboutHtml(a);
     const active = currentSection(a); const shown = displayNumbers(a);
-    const rows = a.sections.filter(s => s.number || s.description || s.keyPoints.length).map(s => {
+    const rows = SG.worth(a.sections).filter(s => s.number || s.description || s.keyPoints.length).map(s => {
       const on = active && s.number === active.number; const title = s.number ? s.label || s.title : introTitle(a);
       return `<li class="ls-sec lvl-${Math.max(1, s.level)}${on ? ' current' : ''}"${on ? ' aria-current="true"' : ''} data-ls-sec="${esc(s.number)}">
         ${title ? `<button class="ls-sec-head" type="button" data-ls="section" data-title="${esc(s.title)}" data-page="${s.page || ''}" data-text="${esc(s.description || s.title)}" title="Show this part of the file">${s.number && !/^\d+[.)\s]/.test(s.title) ? `<span class="ls-num">${esc(shown.get(s.number) || s.number)}</span>` : ''}<span class="ls-sec-title">${esc(title)}</span></button>` : ''}${artHtml(a, s)}

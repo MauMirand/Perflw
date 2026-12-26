@@ -40,8 +40,21 @@
 
   /* "Commonwealth Period: The Rice Share Tenancy Act …" → a short name and the point itself. A sentence with a colon later on stays whole. */
   function pointParts(text) {
-    const m = /^([\p{Lu}\p{N}][^:.!?]{1,48}): (?=\S)(.{12,})$/su.exec(String(text || ''));
-    return m && m[1].split(/\s+/).length <= 7 ? { name: m[1], text: m[2] } : { name: '', text: String(text || '') };
+    const m = /^([\p{Lu}\p{N}][^:.!?]{0,48}): (?=\S)(.{12,})$/su.exec(String(text || ''));
+    return m && m[1].split(/\s+/).length <= 7 ? { name: m[1], text: cells(m[2]) } : { name: '', text: String(text || '') };
   }
-  return { pick, answers, pointParts };
+  /* A row of a table is kept as "Partnership: Owners = Two or more persons; Liability = Unlimited" (pdf-layout.js). For reading it is
+     "Partnership. Owners: Two or more persons. Liability: Unlimited". */
+  const CELLS = /^[^=;]{3,60} = [^;=]+(; [^=;]{3,60} = [^;=]+)*$/; // "F = ma" is a formula
+  const cells = text => (CELLS.test(text) ? text.split('; ').map(c => c.replace(' = ', ': ')).join('. ') : text);
+  function said(text) { const m = /^([^:]{1,80}): (.+)$/s.exec(one(text)); return m && CELLS.test(m[2]) ? `${m[1]}. ${cells(m[2])}` : one(text); }
+  /* The sections worth a place in the list: not the outline of a presentation, its last "Questions?" or the references, and not a title page
+     with nothing on it. */
+  const ASIDE = /^((table of )?contents|agenda|outline|references?( list)?|bibliography|works cited|sources|(any )?questions( and answers)?\??|thank you.*|acknowledge?ments?)$/i;
+  function worth(sections) {
+    const bare = s => !s.description && !(s.keyPoints || []).length && !(s.picture || []).length; const inside = (s, x) => s.number && String(x.number || '').startsWith(`${s.number}.`);
+    const out = sections.filter((s, i) => (s.number || !bare(s)) && !ASIDE.test(one(s.title).replace(/^[\dIVX]+[.)]\s+/, '')) && !(i === 0 && bare(s) && sections.length > 1 && !sections.some(x => inside(s, x))));
+    return out.length ? out : sections;
+  }
+  return { pick, answers, pointParts, said, worth };
 });

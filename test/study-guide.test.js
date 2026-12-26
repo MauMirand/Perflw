@@ -41,6 +41,10 @@ test('an answer card has no empty half', () => {
 
 test('a point with a short name in front is shown in two parts', () => {
   assert.deepEqual(SG.pointParts('Marcos Era: Presidential Decree No. 27 freed tenants.'), { name: 'Marcos Era', text: 'Presidential Decree No. 27 freed tenants.' });
+  assert.deepEqual(SG.pointParts('S: The DNA is copied'), { name: 'S', text: 'The DNA is copied' });
+  assert.deepEqual(SG.pointParts('Partnership: Owners = Two or more persons; Liability = Unlimited'), { name: 'Partnership', text: 'Owners: Two or more persons. Liability: Unlimited' }, 'a row of a table');
+  assert.equal(SG.said('Partnership: Owners = Two or more persons; Liability = Unlimited'), 'Partnership. Owners: Two or more persons. Liability: Unlimited');
+  for (const same of ['Newton found that force: F = m a.', 'Cells divide.', 'Port 80: HTTP']) assert.equal(SG.said(same), same);
   for (const whole of ['Cells divide.', 'The cell has three parts, and each of them does one job for it: energy, walls and a plan.', 'At 10:30 the class begins with a test.']) assert.equal(SG.pointParts(whole).name, '', whole);
 });
 
@@ -58,4 +62,11 @@ test('a heading in capitals is shown calmly, short names keep theirs', () => {
   assert.equal(calmTitle('AMERICAN ERA'), 'American Era');
   assert.equal(calmTitle('Cell Biology'), 'Cell Biology');
   assert.match(calmTitle('HISTORY OF CARP', new Set(['CARP'])), /CARP$/);
+});
+
+test('the outline, a bare title page and the references are no key points', () => {
+  const part = (number, title, ...keyPoints) => ({ number, title, keyPoints, description: '' }); const titles = list => SG.worth(list).map(s => s.title);
+  assert.deepEqual(titles([part('1', 'The OSI Model'), part('2', 'Outline', 'Why layers?'), part('3', 'What is a Network?', 'Devices that share data'), part('4', 'Questions?')]), ['What is a Network?']);
+  assert.deepEqual(titles([part('1', 'The cell'), part('1.1', 'The nucleus', 'It holds the DNA'), part('2', 'VI. References', 'Reyes, 2018')]), ['The cell', 'The nucleus'], 'a heading over other headings stays');
+  assert.deepEqual(titles([part('1', 'Outline', 'Read this')]), ['Outline'], 'a file with nothing else keeps it');
 });
