@@ -756,6 +756,25 @@ every key point (more to look at, says less).
 
 **Consequences:** A new subject is explained mostly by words in boxes. Pictures for a subject the owner studies often can still be added, each with its words, and they are used at once.
 
+### ADR-028 — A PDF is read by its layout, and every line of it can be asked about
+
+**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/pdf-question-bench` · **Task:** PF-050 · Builds on ADR-021
+
+**Context:** The owner asked for a full benchmark of the way from an uploaded PDF to its questions, and for a better way. There was none: `bench:questions` starts from clean text. On eight new PDFs with marked facts the app asked about 56% of the facts, 8% of the questions were broken or did not match the file, and 9% were about headers, captions or references. Two causes. A PDF only says where each piece of text stands, so tables, two columns, running heads and words cut at the end of a line arrived as wrong sentences. And the maker only asked about whole sentences with a verb, while slides and reviewers mostly have half sentences, lists and "word: meaning".
+
+**Decision:**
+1. The PDF part leaves `learning-intel.js`. `pdf-reader.js` talks to pdf.js, `pdf-layout.js` is pure: columns, tables, running heads and feet, footnotes, cut words, headings by size, weight, number or bookmark.
+2. A row of a table is kept as one line with the head of each column: `Partnership: Owners = Two or more persons; Liability = Unlimited`. `said` in `study-guide.js` writes it for reading.
+3. `question-lines.js` (pure) turns lines into statements: a word and its meaning, a member of a list, a step, a row, a half sentence that gets its subject from the heading. The text of the source stays the file's own line.
+4. `question-lists.js` holds the kinds for them: what belongs to a list and what does not, what comes next, what a table says for a thing. Two things that fit are never offered next to each other.
+5. Wrong answers are words of the same kind from the file. A false statement only swaps a word the file explains, a name, a number or a word with a clear opposite, and is dropped when the file says it elsewhere.
+6. Files read before are read again (`ANALYSIS_VERSION` 4), and unused questions of earlier versions make room (`VERSION` 3). Answered, edited and thrown-away ones stay.
+7. `npm run bench:pdf` measures the whole way on 16 PDFs. Eight are for tuning, eight are held back. `test/pdf-questions.test.js` keeps the numbers from falling.
+
+**Not chosen:** letting the local model read or structure the PDF (minutes per file, and it changes words), another PDF library (pdf.js gives all that is needed), and more questions per fact instead of more facts.
+
+**Consequences:** About twice as many questions from the same file. The first start after the update reads the uploaded files once more, and the short version by AI is written again for files whose text changed. Application questions still come almost only from the AI writer (ADR-022). A scan without text is still read by the Image Reader and is not part of this benchmark.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

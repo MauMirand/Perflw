@@ -179,9 +179,13 @@ instruction.
    `question-reading.js` (a whole file, read once), `question-kinds.js` (one function per kind of question), `question-maker.js` (which of them,
    in which order). A new kind is one function in `question-kinds.js` and one line in `SHARE`/`WORTH`. `question-plan.js` says what a bank
    lacks per topic and skill (`WANT`), in the page and in the main process. `question-supply.js` is the only place that saves what the
-   maker made. When a rule changes the questions so much that old ones should go, raise `VERSION` in `question-maker.js`: unused questions of
+   maker made. `question-lines.js` turns a line of a file into statements (word and meaning, list, step, row of a table, half sentence), `question-lists.js` has
+   the kinds of question for them (ADR-028). When a rule changes the questions so much that old ones should go, raise `VERSION` in `question-maker.js`: unused questions of
    an older version are replaced, used, edited and thrown-away ones are left alone. Which sections belong to a topic is asked with
    `topicOf(row, rows)` and `sectionsOf`: the only topic of a file has all of it.
+   A PDF is read in `pdf-reader.js` (pdf.js) and `pdf-layout.js` (pure: columns, tables, running heads, cut words, headings). After a change to any of these
+   run `npm run bench:pdf`; `-- --why` lists what was missed, `-- --list` every question. Read the questions, not only the numbers. For a fair number on a new
+   file add one to `test/fixtures/pdf-bench` that the change was not made for.
 22. **What the AI writer may do (ADR-022).** For recognition, recall and understanding `learning-coach.js` asks for a whole question and checks it. For
    application `question-cases.js` asks for a case only; what is asked and all answers come from the file. After a change to a prompt or a check run
    `npm run bench:questions -- --ai qwen2.5:3b` where Ollama is, and read the questions: the count of accepted ones says nothing about their quality.

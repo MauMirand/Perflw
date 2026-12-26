@@ -98,6 +98,7 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-047 | Rondo and Strata, designed by Claude Duet and chosen by the owner, as the mascots of Learning (ADR-025) | P1 | **INTEGRATED** (`47ba93e`, 2026-12-26, owner request; HO-071), not reviewed | PF-046 | Branch `feature/duet-mascots` |
 | PF-048 | Drawings that show what a sentence says, in the key points of a topic and in the lessons (ADR-026) | P1 | **INTEGRATED** (`47ba93e`, 2026-12-26, owner request; HO-072), not reviewed | PF-047 | Branch `feature/concept-drawings` |
 | PF-049 | Drawings for any topic: no wrong pictures in a new subject, and drawings that need no picture (ADR-027) | P1 | **INTEGRATED** (`47ba93e`, 2026-12-26, owner question; HO-073), not reviewed | PF-048 | Branch `feature/drawings-any-topic` |
+| PF-050 | Benchmark from PDF to questions, and a better way: layout of the PDF, lists, tables and half sentences (ADR-028) | P1 | **SUBMITTED** (2026-12-26, owner request; HO-074), not reviewed, not merged | PF-049 | Branch `feature/pdf-question-bench` |
 | PF-035 | Play right after adding a file waits for the file and does not show an error | P1 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `07cdc15` |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.

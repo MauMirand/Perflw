@@ -2424,6 +2424,27 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
   Four new topics were uploaded in the app; key points looked at in black, lessons in black and paper at 1280 × 800 and 960 × 620.
 - **Known limits:** not looked at on Windows yet (unit tests pass there at `f338d78`). Real files have longer sentences than the test sets, so more sections can stay without a drawing.
 
+### HO-074 — Claude: from a PDF to its questions, measured and made better (branch `feature/pdf-question-bench`)
+
+**Date:** 2026-12-26 · **Task:** PF-050 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent
+
+- **Why:** the owner asked for a full benchmark of how questions are made from an uploaded PDF, and to make it better.
+- **What:** ADR-028. New: `pdf-reader.js`, `pdf-layout.js`, `question-lines.js`, `question-lists.js`, `question-frame.js`, `bench:pdf` with 16 PDFs and 344 marked facts (`test/fixtures/pdf-bench/`, written for this test, no real file of anyone). A table row is a card in a lesson. The key points show rows of tables readably and leave out the outline of a presentation, a bare title page and the references.
+- **Numbers** (`npm run bench:pdf`; "before" is `main` at `3ab7e6e` measured with the final benchmark):
+
+  | | Facts | Headings found | Facts asked about | Questions | Broken | Not from the lesson |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Tuned files, before | 179 | 36 of 44 | 56% | 220 | 8% | 9% |
+  | Tuned files, after | 179 | 44 of 44 | 97% | 447 | 0% | 0% |
+  | Held files, before | 165 | 28 of 39 | 55% | 180 | 5% | 3% |
+  | Held files, first run after the change | 165 | 39 of 39 | **88%** | 337 | 1% | 0% |
+  | Held files, after fixing what that run showed | 165 | 39 of 39 | 98% | 335 | 0% | 0% |
+
+  The first run on the held files is the fair number for a new file. The last row is not: those files have been looked at since.
+- **Checks (Linux container, Node 22):** `npm test` 569 of 569. `test:learning`, `test:rounds`, `test:ml1`, `test:pdf` and `test:electron` pass (the last three before the changes to the key points and the words of one question). In `test/learning-round-smoke.js` the button after the first round may be Play or Teach it: with the new mix of questions a topic can reach that step sooner. Four of the PDFs were uploaded in the app and a round from a table was played in the black theme.
+  Speed: questions for a file of 115,000 characters 829 ms (577 before), for 12 ordinary topics 160 ms (291 before), a lesson from the long file 1,388 ms (899 before).
+- **Known limits:** the 16 PDFs come from Word and slides made for the test, so real files can hold layouts nobody thought of. What counts as broken is checked by the program against the marked text; whether a question is a good one was read by the author. Only one held question asks to apply something: that skill needs the AI writer. Scans were not measured. Not looked at on Windows yet.
+
 ---
 
 ## 5. Review Decision Definitions

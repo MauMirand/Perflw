@@ -225,6 +225,7 @@ large libraries, packaging and installer, the behavior of the Office PDF-convers
 | 2026-12-25 | Floating shapes, sounds and Brick by brick in Learning, submitted on a branch, not merged | HANDOFF_LOG HO-061; ADR-016, ADR-017 |
 | 2026-12-25 | Lessons: a file becomes short pages to learn from, submitted on a branch, not merged | HANDOFF_LOG HO-062; ADR-018 |
 | 2026-12-25 | Scenes: two characters act a lesson out, submitted on a branch, not merged | HANDOFF_LOG HO-063; ADR-019 |
+| 2026-12-26 | Benchmark from PDF to questions, new PDF reader and questions from lists and tables, submitted on a branch, not merged (HO-064 to HO-073 have no row here, see the log) | HANDOFF_LOG HO-074; ADR-028 |
 
 ---
 
