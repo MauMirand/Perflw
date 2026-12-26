@@ -17,6 +17,7 @@ const templates = require('./question-templates');
 const { definitionOf } = require('./question-facts');
 const { registerRounds } = require('./learning-round-ipc');
 const { createSupply } = require('./question-supply');
+const { createReviews } = require('./review-queue');
 const { registerLessons } = require('./lesson-ipc');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -169,7 +170,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     let questions = pool; let due; let weakTopics;
     if (Array.isArray(c.only) && c.only.length) questions = pool.filter(q => c.only.includes(q.id));
     if (kind === 'practice') {
-      due = s.dueReviews(u, { subjectId: a.subjectId, today: today() }).map(r => r.questionId);
+      due = reviews.dueOf(u, a.subjectId).all;
       if (a.journeyId != null) weakTopics = topicLevels(u, s.getJourney(u, { journeyId: a.journeyId })).filter(t => insight.WEAK_LEVELS.includes(t.level)).map(t => t.topicId);
     }
     const base = { questions, topics, types: c.types, dimensions, seed, kind, due, weakTopics };
@@ -497,6 +498,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
 
   // ───────── review queue (Leitner): practice results move questions between boxes; mistakes anywhere enter box 1
   const today = () => new Date(now()).toISOString().slice(0, 10);
+  const reviews = createReviews({ store, today }); // review-queue.js
   function updateReviews(u, assessment) {
     const s = store();
     for (const item of assessment.items) {
@@ -510,7 +512,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
       } catch { /* a deleted question has no review row */ }
     }
   }
-  on('review:due', ['subjectId'], (u, a) => { const ids = store().dueReviews(u, { subjectId: a.subjectId, today: today() }); return { count: ids.length, items: ids }; });
+  on('review:due', ['subjectId'], (u, a) => { const own = new Set(reviews.dueOf(u, a.subjectId).all); const items = store().dueReviews(u, { subjectId: a.subjectId, today: today() }).filter(r => own.has(r.questionId)); return { count: items.length, items }; });
 
   // ───────── analysis of a submitted assessment: mistake categories, weak topics (spec §5.2, §5.3)
   const answerLine = (q, r) => {
@@ -629,7 +631,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     });
   }
   const lessons = dataDir && textOf ? registerLessons({ on, workspace, textOf, coach, dataDir, now }) : null;
-  registerRounds({ on, store, workspace, sectionsFor, supply, lessons, coach, topicLevels, updateReviews, moveTo, present, now, today, lines: { prompt: promptLine, answer: answerLine, correct: correctLine } });
+  registerRounds({ on, store, workspace, sectionsFor, supply, lessons, coach, topicLevels, reviews, updateReviews, moveTo, present, now, lines: { prompt: promptLine, answer: answerLine, correct: correctLine } });
   on('mastery:journey', ['journeyId'], (u, a) => {
     const journey = store().getJourney(u, a);
     return { journeyId: journey.id, cycle: journey.cycle, topics: topicLevels(u, journey) };
@@ -652,7 +654,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
       if (!journeys.length) continue;
       const journey = journeys[journeys.length - 1];
       const next = s.listSchedule(u, { subjectId }).find(x => Date.parse(x.startsAt) >= now() - 3600e3) || null;
-      rows.push({ subjectId, journeyId: journey.id, stage: journey.stage, cycle: journey.cycle, due: s.dueReviews(u, { subjectId, today: today() }).length, next: next ? { kind: next.kind, startsAt: next.startsAt } : null });
+      rows.push({ subjectId, journeyId: journey.id, stage: journey.stage, cycle: journey.cycle, due: reviews.dueOf(u, subjectId).all.length, next: next ? { kind: next.kind, startsAt: next.startsAt } : null });
     }
     return rows;
   });

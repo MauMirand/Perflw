@@ -124,4 +124,4 @@ async function main() {
 }
 if (require.main === module) main().catch(error => { console.error(`FAIL: ${error.stack}`); process.exit(1); });
 
-module.exports = { measure };
+module.exports = { measure, truthOf, placeOf, covers, tokens, missing, DIR };

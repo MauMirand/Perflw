@@ -60,13 +60,13 @@ function createSupply({ store, workspace, analysisOf }) {
     const made = []; const files = new Map(); let waiting = 0; let failed = 0;
     for (const row of rows) {
       const own = known.filter(q => String(q.topicId) === String(row.id) && q.status === 'active' && q.review !== 'rejected' && (!about || about(q)));
-      const fresh = own.filter(q => rounds.playable(q) && !seen.has(q.id)).length; const written = own.filter(rounds.written).length;
+      const asked = new Set(own.filter(q => seen.has(q.id)).map(rounds.factOf)); const fresh = own.filter(q => rounds.playable(q) && !seen.has(q.id) && !asked.has(rounds.factOf(q))).length; const written = own.filter(rounds.written).length;
       if (fresh >= LOW && written >= 2) continue;
       if (row.fileId && !files.has(row.fileId)) files.set(row.fileId, readFile(u, row.fileId));
       const file = files.get(row.fileId); if (!file) continue;
       if (file.status === 'pending') { waiting += 1; continue; }
       if (file.status !== 'ready') { failed += 1; continue; }
-      const draft = draftsOf(subjectId, row, file, ids).filter(q => !about || about(q));
+      const met = new Set(own.map(rounds.factOf)); const draft = draftsOf(subjectId, row, file, ids).filter(q => !about || about(q)).map((q, i) => ({ q, i, again: met.has(rounds.factOf(q)) ? 1 : 0 })).sort((a, b) => a.again - b.again || a.i - b.i).map(x => x.q); // what nobody was asked about yet comes first
       if (fresh < LOW) made.push(...draft.filter(rounds.playable).slice(0, all ? NEW_QUESTIONS * 2 : NEW_QUESTIONS));
       if (written < 2) made.push(...draft.filter(rounds.written));
       if (about) continue;
