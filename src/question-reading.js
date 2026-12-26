@@ -4,11 +4,11 @@
    Also how the file writes a word: with "the" or without, in the plural, with a capital. Main process only, pure. */
 const LANG = require('./question-language');
 const { UNTOLD, TIME, definitionOf } = require('./question-facts');
-const { safe, cap, bare, stem, words, stems, shares, mixed, COMMON } = LANG;
+const { safe, cap, bare, stem, words, stems, shares, mixed, COMMON, remembered } = LANG;
 
 const PLAINLY = /(ing|tion|sion|ment|ity|ness|ism|sis|ous|ic|ive|ogy|hood|ship|hold)$/; // endings a person's or a place's name does not have
 const MANY = /^(villi|nuclei|bacteria|alveoli|fungi|stimuli|algae|larvae|vertebrae|criteria|phenomena|mitochondria|strata|ova|children|people|men|women|teeth|feet|mice|cacti|bronchi)$/i; // plurals without an s
-const plural = word => /[^s]s$/i.test(word) && !/(ics|sis|us)$/i.test(word) || MANY.test(word.split(' ').pop());
+const plural = remembered(word => /[^s]s$/i.test(word) && !/(ics|sis|us)$/i.test(word) || MANY.test(word.split(' ').pop()));
 const proper = text => /^\p{Lu}/u.test(text);
 
 /* facts: every sentence of the file; terms: its words (question-facts.js); keywords: as the analysis lists them. */

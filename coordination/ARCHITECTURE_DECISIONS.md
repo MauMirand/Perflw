@@ -775,6 +775,40 @@ every key point (more to look at, says less).
 
 **Consequences:** About twice as many questions from the same file. The first start after the update reads the uploaded files once more, and the short version by AI is written again for files whose text changed. Application questions still come almost only from the AI writer (ADR-022). A scan without text is still read by the Image Reader and is not part of this benchmark.
 
+### ADR-029 — Better wrong answers offline, and Claude Opus 5.6 as a writer the student turns on
+
+**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/question-quality` · **Task:** PF-051 · Builds on ADR-021, ADR-022, ADR-028
+
+**Context:** The owner asked for questions at the level of Claude Opus 5.6. The bar was set first: Opus 5.6 wrote eight questions for each of ten files (`test/fixtures/pdf-bench/model/`). Then 108 questions (42 old, 42 new, 24 of Opus) were mixed and graded without their origin on five marks: true by the file, worth asking, clear, wrong answers a student could believe, needs thinking. The rules without a model reach the level of a careful worksheet, not that of Opus: they can turn a sentence, not think of a new situation.
+
+**Decision:**
+1. Wrong answers come from rivals: words of the same group, part or head in the file (`question-rivals.js`). A sentence can be asked from its other side ("Which one loses value when prices rise?", `question-turns.js`).
+2. Opus 5.6 writes only when the student chooses it on the Question bank. Two ways: their own Anthropic key ("Written by"), or a chat of their own by copy and paste, which needs no key and sends nothing by itself (`question-author.js`, `question-writer.js`).
+3. It gets every line of the topic with a number and must name the line that proves each answer. What it returns is checked: a line that exists, four different answers, none much longer, not a repeated line, not a question the bank has. With a key a second request answers the questions without the key and drops those where it disagrees.
+4. Everything it writes waits for the student. One press approves a set.
+5. Unused questions of earlier versions make room (`VERSION` 4).
+6. `npm run bench:quality` counts what a program can count: how many ask for more than recall, how many repeat the file word for word, how many wrong answers are rivals.
+
+**Not chosen:** Opus as the default (it costs money and sends the text of a file to Anthropic, who keeps requests for up to 30 days), a larger local model (A1's computer writes whole questions badly already, ADR-022), and an automatic grade shown to the student.
+
+**Consequences:** Without Opus the questions are a little better than before, with it much better. A set for a whole file costs roughly 10 to 30 US cents with a key; that is an estimate from the length of the files, no paid request was made. The request and the reading of the answer were tested against a stand-in server and with a real answer of Opus 5.6 pasted by hand.
+
+### ADR-030 — Learning is measured: lessons against marked facts, practice with a made-up student
+
+**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/question-quality` · **Task:** PF-052 · Builds on ADR-015, ADR-018, ADR-023
+
+**Context:** The owner asked for a benchmark on learning. Nothing measured whether a lesson teaches what a file says, or whether the path makes it stay.
+
+**Decision:**
+1. `npm run bench:lesson` has two parts. Lessons: 22 PDFs with 462 marked facts and key words written down before the lessons were looked at (`words.json`). Is each fact in the lesson, is each line a lesson and not a footnote, does each key word get its meaning, is a word used before it is explained, is each goal a goal, is each fact asked about.
+2. Practice: a made-up student (`test/learning-student.js`) learns seven files for two weeks, ten minutes a day, through the app's own handlers. What it remembers follows a forgetting curve fitted to two published experiments (Roediger and Karpicke 2006; Larsen, Butler and Roediger 2009); `test/learning-student.test.js` keeps it near their numbers. It is compared with rereading for the same minutes and with asking every fact at the best moment.
+3. What it showed and what changed. (a) The path offered reviews that no round can play and stopped there: due written answers now lead to "Teach it", and only playable ones count (`review-queue.js`). (b) A mixed round never made new questions and a topic was called done with half of its facts unasked: new facts come first, and a topic with four or more of them is asked before its last steps. (c) Of two questions about one sentence, one known answer is enough. (d) Half of the key words had no meaning in the lesson: `lesson-words.js` finds the sentence that explains a word also where it does not say "X is a …". (e) Footnotes, sources, captions, tasks and notices stay out of a lesson (`lesson-lines.js`). (f) What Rondo asks and the goals are whole sentences.
+4. `test/learning-lesson-bench.test.js` holds the limits.
+
+**Not chosen:** showing the student a predicted memory score (a made-up student is no proof about a real one), and changing the review intervals to please the model.
+
+**Consequences:** More of each file is asked and reviewed, so two weeks take the full ten minutes a day; before, the path often had nothing left. For short, dense one-page files rereading them many times is about as good in the model; it takes the same time and nobody measured whether a student would do it. Real students have not been measured.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

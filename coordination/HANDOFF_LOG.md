@@ -2445,6 +2445,42 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
   Speed: questions for a file of 115,000 characters 829 ms (577 before), for 12 ordinary topics 160 ms (291 before), a lesson from the long file 1,388 ms (899 before).
 - **Known limits:** the 16 PDFs come from Word and slides made for the test, so real files can hold layouts nobody thought of. What counts as broken is checked by the program against the marked text; whether a question is a good one was read by the author. Only one held question asks to apply something: that skill needs the AI writer. Scans were not measured. Not looked at on Windows yet.
 
+### HO-075 — Claude: questions nearer to Opus 5.6, and a benchmark on learning (branch `feature/question-quality`)
+
+**Date:** 2026-12-26 · **Task:** PF-051, PF-052 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent · starts from `feature/pdf-question-bench` (`5baf4d2`), so merging it merges both
+
+- **Why:** the owner asked for more benchmarking with questions at the level of Opus 5.6, and for a benchmark on learning.
+- **What:** ADR-029 and ADR-030. New: `question-rivals.js`, `question-turns.js`, `question-author.js`, `question-writer.js`, `review-queue.js`, `lesson-words.js`, `lesson-lines.js`, six more PDFs with marked facts, `bench:quality`, `bench:lesson`.
+- **Questions, graded mixed and without their origin (42 before, 42 now, 24 of Opus). Claude graded them, the same model that wrote the last group, so take that row as a direction:**
+
+  | | All five marks | Points of 5 |
+  | --- | --- | --- |
+  | Before (`5baf4d2`) | 7% | 3.43 |
+  | Now, without a model | 14% | 3.50 |
+  | Written by Opus 5.6 | 88% | 4.88 |
+
+  On the six files nothing was tuned for, 98% of the facts are asked about (98% before), 31% of the questions ask for more than recall (21%), 39% repeat the file's words (45%).
+- **Lessons** (before is `5baf4d2` with the final benchmark; the held files and the words missing on the six fresh files were looked at while improving, so the last numbers are no strict first look):
+
+  | | Facts taught | Key words with a meaning | Lines that are no lesson | Poor goals | Facts asked |
+  | --- | --- | --- | --- | --- | --- |
+  | Tuned, before / now | 100% / 100% | 51% / 99% | 4% / 2% | 3 of 31 / 0 of 30 | 97% / 98% |
+  | Held, before / now | 100% / 100% | 40% / 96% | 9% / 0% | 3 of 27 / 0 of 27 | 98% / 98% |
+  | Fresh, before / now | 100% / 100% | 45% / 82% | 4% / 2% | 1 of 18 / 0 of 18 | 95% / 96% |
+
+- **Practice, a made-up student, two weeks, ten minutes a day, three subjects of seven files:**
+
+  | | Facts asked | Minutes used of 140 | Remembered after a week | After a month | Rereading as long, after a week / a month |
+  | --- | --- | --- | --- | --- | --- |
+  | Before | 57, 50, 67% | 122, 86, 120 | 61, 62, 68% | 51, 52, 57% | 78, 75, 79% / 61, 58, 62% |
+  | Now | 87, 95, 94% | 147, 146, 145 | 71, 79, 78% | 58, 67, 65% | 80, 81, 81% / 62, 63, 63% |
+
+  The forgetting curve was fitted to one experiment first; with it rereading looked better than people do, so a second one was added before Perflw's result under it was read.
+- **Found on the way:** Opus through the chat first got only the key points of a topic, not its lines (fixed, `learning-ipc.js`). At `5baf4d2` `test:electron` stopped at "bookmarks are sections in the key points": the first section of a PDF of bare headings was taken for a title page (fixed, `study-guide.js`); HO-074 had run that suite before the change. "Art. 1157" showed a painter's palette and "can demand" a demand curve (fixed).
+- **Checks (Linux container, Node 22):** `npm test` 592 of 592. `test:electron`, `test:learning`, `test:rounds`, `test:ml1` and `test:pdf` pass. The copy and paste way was tried in the app with 15 questions written by Opus 5.6 for the contracts file; all 15 were taken. Lessons of three files were looked at page by page at 1440×900 and 1100×680.
+  Speed: a lesson from a file of 153,000 characters 2.2 s (2.1 before), its questions 1.4 s (1.4), the path 5 ms for 22 topics and 611 questions (2 ms).
+- **Known limits:** no request was sent to Anthropic, so the key way was only tested against a stand-in server. Without Opus the offline questions are only a little better. Real students were not measured. Scans were not measured. Not looked at on Windows yet.
+
 ---
 
 ## 5. Review Decision Definitions

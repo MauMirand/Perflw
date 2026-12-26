@@ -193,17 +193,26 @@ function partTitle(ideas, corpus) {
   const [a, b] = [names[0], names[names.length - 1]]; if (names.length === 2 && a.length + b.length <= 40) return `${a} and ${low2(b, corpus)}`;
   return a.length + b.length <= 56 ? `${a} to ${/\s\p{Lu}/u.test(a) ? inside(b) : low2(b, corpus)}` : a;
 }
+/* What the title rules ask of the text of the file, read once: every word as written, the words with a capital in the middle of a sentence,
+   and how often one, two or ("the …") three words stand together. */
+let lastSeen = null;
+function seenIn(corpus) {
+  if (lastSeen && lastSeen.corpus === corpus) return lastSeen;
+  const written = new Set(corpus.match(/\p{L}+/gu) || []); const inside = new Set([...corpus.matchAll(/[\p{Ll},;] (\p{Lu}[\p{L}\p{N}’'-]*)/gu)].map(m => m[1])); const times = new Map(); const all = corpus.toLowerCase().split(/[^\p{L}-]+/u).filter(Boolean);
+  const add = key => times.set(key, (times.get(key) || 0) + 1); all.forEach((w, i) => { add(w); if (i + 1 < all.length) add(`${w} ${all[i + 1]}`); if (w === 'the' && i + 2 < all.length) add(`the ${all[i + 1]} ${all[i + 2]}`); });
+  return (lastSeen = { corpus, written, inside, times: text => times.get(text) || 0 });
+}
 /* A title inside a sentence, the way the file writes it there: "Dominant and recessive" → "dominant and recessive". */
 function low2(title, corpus) {
-  const own = title.split(' ').filter(w => /^\p{Lu}\p{Ll}/u.test(w)); const known = w => /^(the|an?|of|in|and|across)$/i.test(w) || new RegExp(`(?<![\\p{L}])${w.toLowerCase().replace(/s$/, '')}(e?s)?(?![\\p{L}])`, 'u').test(corpus);
-  if (own.length === 1 && title.startsWith(own[0]) && !/['’]s$/.test(own[0]) && !new RegExp(`[\\p{Ll},;] ${own[0]}`, 'u').test(corpus)) return title.charAt(0).toLowerCase() + title.slice(1); // "Mouth and esophagus": the capital is there because the title begins
+  const own = title.split(' ').filter(w => /^\p{Lu}\p{Ll}/u.test(w)); const seen = seenIn(corpus); const known = w => /^(the|an?|of|in|and|across)$/i.test(w) || ['', 's', 'es'].some(end => seen.written.has(w.toLowerCase().replace(/s$/, '') + end));
+  if (own.length === 1 && title.startsWith(own[0]) && !/['’]s$/.test(own[0]) && !seen.inside.has(own[0])) return title.charAt(0).toLowerCase() + title.slice(1); // "Mouth and esophagus": the capital is there because the title begins
   return own.every(known) ? title.replace(/(?<![\p{L}])\p{Lu}(?=\p{Ll})/gu, c => c.toLowerCase()) : inside(title);
 }
 
 /* The same as something one can talk about, with "the" where the file nearly always says it: "Stomach" → "the stomach", "Acids defined" → "acids", "The war spreads" → "how the war spreads". */
 function named(title, corpus) {
   const said = low2(title.replace(/\s(defined|explained|compared|at a glance)$/i, ''), corpus); if (/^the \p{Ll}+ (begins|breaks|changes|ends|expands|fails|falls|grows|moves|rises|spreads|starts|works)$/u.test(said)) return `how ${said}`; if (!/^\p{Ll}[\p{L}-]*( \p{Ll}[\p{L}-]*)?$/u.test(said) || /^(an?|the|how|why|what|when|where|who)\b/.test(said)) return said;
-  const all = corpus.toLowerCase().split(/[^\p{L}-]+/u).join(' '); const times = text => all.split(new RegExp(`(?<=^| )${text}(?= |$)`)).length - 1; const the = times(`the ${said}`); return the > 0 && the * 2 > times(said) ? `the ${said}` : said;
+  const { times } = seenIn(corpus); const the = times(`the ${said}`); return the > 0 && the * 2 > times(said) ? `the ${said}` : said;
 }
 
 /* What the student can do after a part: one thing per idea, then up to three that differ in kind, in the order of the pages. */

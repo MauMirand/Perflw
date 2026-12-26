@@ -135,8 +135,10 @@ The renderer is sandboxed with Node integration disabled and a strict Content-Se
 **Benchmarks** for the Learning notes:
 - `npm run bench:speed` fills an empty app with a lot of data (12 projects, 164 schedules, large photos, a 30-page PDF), opens every page and prints how long each click takes. Your own data is not touched. Close other heavy programs first.
 - `npm run bench:director` lets the local Ollama model direct a few lesson scenes and prints what it chose, what the app kept and how long it took.
-- `npm run bench:pdf` measures the whole way from a PDF to its questions on 16 files with 344 marked facts: what is read right, which facts are asked about, which questions are broken. `-- --why` lists what was missed, `-- --list` prints every question, `-- --set held` takes the files nothing was tuned for.
+- `npm run bench:pdf` measures the whole way from a PDF to its questions on 22 files with 462 marked facts: what is read right, which facts are asked about, which questions are broken. `-- --why` lists what was missed, `-- --list` prints every question, `-- --set held` takes the files nothing was tuned for.
 - `npm run bench:questions` counts what the question maker makes from seven sample files, by skill; `-- --list` prints every question, `-- --ai <model>` lets a local model write some too.
+- `npm run bench:quality` counts how good the questions are as far as a program can: how many ask for more than recall, how many repeat the file, how many wrong answers are real rivals; next to questions Claude Opus 5.6 wrote for the same files.
+- `npm run bench:lesson` measures lessons (does each fact, each key word and its meaning come up, what does not belong there) and two weeks of practice with a made-up student. `-- --why` lists what is missing, `-- --no-practice` takes the lessons only.
 - `npm run bench:learning` scores rule-based key points against a reference set; add `-- --ai` to include the AI overview.
 - `npm run bench:pictures` runs the Image Reader on generated infographics with exact answer keys: steps, a table, Title Case columns, small text, low contrast, a chart, plus three held-out scenes never used for tuning. It scores text, numbers, headings, table rows, key facts in the notes (as an upload and as a picture on a slide), lookup by questions, and time per picture.
   - `-- --model <name>` tries another OCR model.

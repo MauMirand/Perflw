@@ -37,11 +37,13 @@ const PALE = setOf('right left large small long short main high low great certai
 /* "German" and "Germans": said of people and things, no word to ask for. */
 const PEOPLE = /^(american|british|chinese|christian|dutch|european|filipino|french|german|greek|indian|islamic|italian|japanese|jewish|muslim|roman|russian|spanish)s?$/i;
 
+/* The same small words are asked about thousands of times in a long file. */
+const remembered = (fn, most = 20000) => { const kept = new Map(); return key => { let v = kept.get(key); if (v === undefined) { if (kept.size >= most) kept.clear(); kept.set(key, v = fn(key)); } return v; }; };
 /* "alleles" and "allele" are one word here; so are "Punnett square" and "Punnett squares". */
-function stem(word) {
+const stem = remembered(word => {
   const w = word.toLowerCase(); if (w.length <= 4) return w;
   return w.replace(/(ies)$/, 'y').replace(/(sses|shes|ches|xes|[^aeiou]oes)$/, m => m.slice(0, -2)).replace(/([^s])s$/, '$1');
-}
+});
 const words = text => String(text).toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || [];
 const known = new Map(); // a text → its words, since the same sentences are compared many times
 function stems(text) {
@@ -111,4 +113,4 @@ for (const row of VERB_PAIRS) { const [a, b] = row.split(' / ').map(x => x.split
 for (const row of WORD_PAIRS) pair(...row.split(' '));
 'reduce reduces reduced reducing'.split(' ').forEach((w, i) => { OPPOSITE.set(w, 'increase increases increased increasing'.split(' ')[i]); DIRECTION.add(w); }); // one way only: the opposite of "increase" stays "decrease"
 
-module.exports = { list, squash, safe, cap, bare, hash, mixed, stem, words, stems, shares, COMMON, PALE, PEOPLE, UNCOUNTED, DOING, CAUSING, NOUNISH, NAMED, VAGUE, verbOf, third, PAST, OPPOSITE, DIRECTION };
+module.exports = { list, remembered, squash, safe, cap, bare, hash, mixed, stem, words, stems, shares, COMMON, PALE, PEOPLE, UNCOUNTED, DOING, CAUSING, NOUNISH, NAMED, VAGUE, verbOf, third, PAST, OPPOSITE, DIRECTION };

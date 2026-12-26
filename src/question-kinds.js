@@ -16,7 +16,7 @@ const { OF_A_TURN, asks } = require('./question-turns');
 const { near, isRival } = require('./question-rivals');
 const { standIns, likeness, plural, proper } = require('./question-reading');
 const { GAP, choice, ask } = require('./question-frame');
-const { squash, safe, cap, bare, hash, mixed, stem, words, stems, shares, COMMON } = LANG;
+const { squash, safe, cap, bare, hash, mixed, stem, words, stems, shares, COMMON, remembered } = LANG;
 
 const NEITHER = 'Neither of them';
 const put = (text, spot, word) => `${text.slice(0, spot.at)}${word}${text.slice(spot.at + spot.text.length)}`;
@@ -179,8 +179,8 @@ function word(fact, R, { defined }) {
 }
 
 // ───────── application: a case, and the idea it belongs to
-const single = t => (plural(t) ? t.replace(/ies$/, 'y').replace(/s$/, '') : t);
-const sameWord = (a, b) => single(a).toLowerCase() === single(b).toLowerCase();
+const single = t => (plural(t) ? t.replace(/ies$/, 'y').replace(/s$/, '') : t); const bareWord = remembered(t => single(t).toLowerCase());
+const sameWord = (a, b) => bareWord(a) === bareWord(b);
 const lead = t => (/^(\S{1,2}|[^aeiouy\s]+)(\s|$)/i.test(t) ? t : cap(t)); // "bb" is not "Bb"
 /* "Taking a bank loan. What is this an example of?" `which`: another case of the same idea makes a second question. */
 function kase(fact, R, { which = 0 } = {}) {

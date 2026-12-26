@@ -186,6 +186,10 @@ instruction.
    A PDF is read in `pdf-reader.js` (pdf.js) and `pdf-layout.js` (pure: columns, tables, running heads, cut words, headings). After a change to any of these
    run `npm run bench:pdf`; `-- --why` lists what was missed, `-- --list` every question. Read the questions, not only the numbers. For a fair number on a new
    file add one to `test/fixtures/pdf-bench` that the change was not made for.
+   Wrong answers come from `question-rivals.js`, sentences asked from their other side from `question-turns.js` (ADR-029).
+   What makes a question good is written once, in `CRAFT` of `question-author.js`: the instructions of the Opus writer, by key or by copy and paste.
+   Which reviews are needed and which sentences nobody asked about is `review-queue.js` (ADR-030). A lesson reads a section through `lesson-lines.js`
+   and gets its words from `lesson-words.js`. After a change to any of these run `npm run bench:lesson` and `npm run bench:quality`.
 22. **What the AI writer may do (ADR-022).** For recognition, recall and understanding `learning-coach.js` asks for a whole question and checks it. For
    application `question-cases.js` asks for a case only; what is asked and all answers come from the file. After a change to a prompt or a check run
    `npm run bench:questions -- --ai qwen2.5:3b` where Ollama is, and read the questions: the count of accepted ones says nothing about their quality.
