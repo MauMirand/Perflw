@@ -82,18 +82,20 @@ body > .sr-only { top: 0; left: 0; }
 
 /* ── Subject and project colors ──
    tones.js gives every subject and project one tone; data-tone turns it into these colors everywhere. Tone 0 is "no subject".
-   They differ in lightness and strength too, not only in hue, so they stay apart for people who see fewer colors (ADR-024). */
+   All ten have the same lightness and the same strength and differ in hue only, so none is louder than another (ADR-024). The soft shade
+   (--tone-bg) is the card of the theme with a little of the color in it, and its text is the text of the theme with some of it. */
 [data-tone] { --tone-ink: #17130F; --tone: var(--dim); --tone-bg: var(--chip); --tone-fg: var(--text); --tone-live: #45454F; }
-[data-tone="1"] { --tone: #EF7C11; --tone-bg: #3E220F; --tone-fg: #FFCBAB; --tone-live: #8C4400; }
-[data-tone="2"] { --tone: #4F8CFE; --tone-bg: #1B2A44; --tone-fg: #C3D8FE; --tone-live: #2F57A3; }
-[data-tone="3"] { --tone: #09CBA8; --tone-bg: #033228; --tone-fg: #9AEAD3; --tone-live: #0C6A57; }
-[data-tone="4"] { --tone: #F0517B; --tone-bg: #401E25; --tone-fg: #FFC6CF; --tone-live: #94344C; }
-[data-tone="5"] { --tone: #FDDB64; --tone-bg: #332906; --tone-fg: #EAD797; --tone-live: #6D5906; }
-[data-tone="6"] { --tone: #9ACF09; --tone-bg: #242F10; --tone-fg: #C9E2A5; --tone-live: #4A6604; }
-[data-tone="7"] { --tone: #8ADEFC; --tone-bg: #162E36; --tone-fg: #B0E0F2; --tone-live: #09657D; }
-[data-tone="8"] { --tone: #CE5BD9; --tone-bg: #372139; --tone-fg: #F4C5F8; --tone-live: #7D3D83; }
-[data-tone="9"] { --tone: #9C6A46; --tone-bg: #36261B; --tone-fg: #F2D0B9; --tone-live: #7B4F2E; }
-[data-tone="10"] { --tone: #8598A9; --tone-bg: #252B30; --tone-fg: #CDD9E4; --tone-live: #4D5D6B; }
+[data-tone]:not([data-tone="0"]) { --tone-bg: color-mix(in oklab, var(--card) 87%, var(--tone)); --tone-fg: color-mix(in oklab, var(--text) 55%, var(--tone)); }
+[data-tone="1"] { --tone: #DF9E82; --tone-live: #794D3A; }
+[data-tone="2"] { --tone: #91B0E8; --tone-live: #45597F; }
+[data-tone="3"] { --tone: #68C2B9; --tone-live: #246560; }
+[data-tone="4"] { --tone: #DF98AB; --tone-live: #784956; }
+[data-tone="5"] { --tone: #CAAB6D; --tone-live: #6B562B; }
+[data-tone="6"] { --tone: #99BC83; --tone-live: #4A623B; }
+[data-tone="7"] { --tone: #6DBCD9; --tone-live: #2A6175; }
+[data-tone="8"] { --tone: #CD9CCE; --tone-live: #6D4C6D; }
+[data-tone="9"] { --tone: #B4B472; --tone-live: #5C5C2F; }
+[data-tone="10"] { --tone: #ABB0B7; --tone-live: #565A60; }
 .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tone); }
 /* A subject is a small tile with its letter, a project is a dot. */
 .tile { flex: none; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 6px; background: var(--tone); color: var(--tone-ink); font-size: 11.5px; font-weight: 700; line-height: 1; }

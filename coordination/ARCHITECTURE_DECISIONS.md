@@ -682,8 +682,10 @@ seven subjects two of them often had the same one. All eight had the same lightn
 its color only as a dot or a pale letter.
 
 **Decision**
-- **Ten colors, further apart.** They differ in lightness and strength too, not only in hue: the closest two are 15 apart in the dark themes and 11 in the light ones
-  (8 and 3 for people who see fewer colors; there the letter helps). The hues of the first eight stay, so a subject keeps its kind of color.
+- **Ten colors of equal weight.** The same lightness and the same strength, only the hue differs (the tenth is gray), so none stands out. The first version had strong colors
+  that also differed in lightness; the owner saw it and asked for colors that are "neutral to one another". The seven given first are at least 5 apart (OKLab x 100), the last
+  ones 4: calm colors are closer to each other, and the letter on the tile tells the rest, also for people who see fewer colors.
+- **The soft shade belongs to the theme:** the card of the theme with 13 to 15 % of the color, mixed by the browser, so the cards sit together in all five themes.
 - **No two subjects share one** while there are ten or fewer (`settle` in `tones.js`). The older subject keeps its color, once. What was deleted no longer counts.
 - **The student can choose** (Edit subject, Color). A color that another subject has is exchanged, so the rule holds without a refusal.
 - **A subject is a tile with its letter, a project stays a dot.** The tile stands in the sidebar, on Today, on the subject's page and on the study page. The card of a

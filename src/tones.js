@@ -7,7 +7,7 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.PerflwTones = factory();
 })(globalThis, function () {
-  const NAMES = ['Orange', 'Blue', 'Teal', 'Pink', 'Yellow', 'Lime', 'Sky', 'Purple', 'Brown', 'Gray'];
+  const NAMES = ['Clay', 'Blue', 'Teal', 'Rose', 'Sand', 'Sage', 'Sky', 'Mauve', 'Olive', 'Stone'];
   const COUNT = NAMES.length;
   const ORDER = [1, 2, 3, 8, 5, 4, 7, 6, 9, 10]; // the first ones given are the ones furthest apart
   const PICK = new RegExp(`^tone-([1-9]|${COUNT})$`);

@@ -2379,11 +2379,12 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 **Date:** 2026-12-26 · **Task:** PF-046 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
 
 - **Why:** the owner: "We need better color characteristic each subject".
+- **Changed after the owner saw it:** "I want the colors to be neutral to one another". The colors now have one lightness and one strength; the soft shades are mixed from the card of the theme.
 - **What:** ADR-024. `tones.js` (10 tones, `settle`, `choose`, `holder`, `picked`), new values in `styles.css` and `themes.css` with `--tone-ink` for what stands on the full
   color, `tile()` in `renderer.js`, the color row in the subject dialog (`learning.js`), all ten colors in the menu of a schedule.
 - **For existing data:** two subjects with the same color: the older one keeps it, the other gets a free one at the next start. Nothing in the database changes, but a schedule
   can now store `tone-9` and `tone-10`, which an older version shows in its default color.
-- **Checks (Linux container, Node 22):** `npm test` 532 of 532, contrast of all ten colors in all five themes included. `test:rounds`, `test:ml1`, `test:calendar`,
+- **Checks (Linux container, Node 22):** `npm test` 533 of 533, contrast of all ten colors in all five themes and their equal weight included. `test:rounds`, `test:ml1`, `test:calendar`,
   `test:projects`, `test:learning` and `test:electron` pass (new there: choose a color, see it on the card and in the sidebar).
 - **Known limits:** not tried on Windows yet. Projects given a color earlier may have the color of a subject; new ones take a free one.
 
