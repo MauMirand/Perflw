@@ -50,6 +50,10 @@ test('a topic of any subject gets drawings, and never a word that is not in the 
   assert.ok(rows.every(r => !JSON.stringify(r.art).match(/"pic":"[a-z]/)), 'no picture knows this subject');
 });
 
-test('a lesson shows the words themselves only where it has no picture', () => {
+test('a lesson shows the words themselves only where it has no picture that tells something', () => {
+  const { scenesFor } = require('../src/lesson-scenes'); const beat = (title, text) => scenesFor([{ kind: 'idea', title, more: false, blocks: [{ kind: 'text', text }] }])[0].beats[0];
+  assert.equal(beat('Tragedy', 'A tragic hero falls because of a flaw.').draw.kind, 'link', 'no arrow down for a hero who falls'); assert.equal(beat('Arrays', 'Reading an item by its index takes constant time.').draw.kind, 'link', 'no book for reading an item');
+  const heart = beat('The Heart', 'The left ventricle pumps blood to the body.'); assert.deepEqual([heart.pic, heart.draw], ['heart', undefined], 'a picture that fits stays');
+  assert.equal(pictureOf('Insulin lowers blood sugar.'), 'sugar'); assert.equal(pictureOf('A melody is a row of notes.'), 'music'); assert.equal(pictureOf('A protagonist is the main character.'), '');
   assert.equal(D.linkFor('An array stores items in memory.').kind, 'link'); assert.equal(D.linkFor('An array stores items next to each other in memory and more.'), null, 'too long to stand between the two');
 });

@@ -19,7 +19,7 @@
    choose them here. A model can choose others from the same lists (learning-coach.js); it directs, it does not write what is said.
 
    learning-scenes.js draws them. The page's blocks stay as they are, so the same page can be read without pictures. */
-const { pictureOf, fieldsOf } = require('./picture-words');
+const { pictureOf, fieldsOf, WEAK } = require('./picture-words');
 const { drawingOf, linkFor } = require('./concept-drawings');
 const { placeOf } = require('./scene-choice');
 const { sentences } = require('./question-maker');
@@ -70,9 +70,10 @@ function beatsOf(page, fields = null) {
     if (b.kind === 'watch') { beats.push({ kind: 'talk', mood: 'watch', ask: MIX.test(text) ? 'What do people mix up?' : 'Is there a catch?', at: [i], pic: 'warn' }); return; }
     beats.push({ kind: 'talk', ask: next(), at: [i], pic: pic(text) });
   });
-  return beats.map(({ size, word, ...beat }, i) => { const draw = (beat.kind === 'talk' && !beat.mood) || beat.kind === 'board' ? drawnOf(beat.at.map(n => page.blocks[n]), page.title, fields, beat.kind === 'talk' && !beat.pic) : null; return { ...beat, ...(draw ? { draw } : {}), act: actOf(beat, i) }; });
+  const own = pictureOf('', { title: page.title, fields }); const tells = name => name && (!WEAK.has(name) || name === own); // a picture that says little is only as good as the title it stands for
+  return beats.map(({ size, word, ...beat }, i) => { const draw = (beat.kind === 'talk' && !beat.mood) || beat.kind === 'board' ? drawnOf(beat.at.map(n => page.blocks[n]), page.title, fields, beat.kind === 'talk' && !tells(beat.pic)) : null; return { ...beat, ...(draw ? { draw } : {}), act: actOf(beat, i) }; });
 }
-/* The drawing of a beat: of its first sentence that can be drawn, and small enough to stand between the two. `empty`: there is no picture either, so the words themselves are drawn. */
+/* The drawing of a beat: of its first sentence that can be drawn, and small enough to stand between the two. `empty`: there is no picture that tells something either, so the words themselves are drawn. */
 function drawnOf(blocks, title, fields, empty) {
   for (const b of blocks) for (const text of b.items ? b.items.map(i => (i.word ? `${i.word} is ${low(i.meaning)}` : flat(i))) : sentences(flat(b.text))) { const draw = drawingOf(text, { title, fields }) || (empty ? linkFor(text, { fields }) : null); if (draw && (draw.items || []).length <= 4 && !draw.ring) return draw; }
   return null;

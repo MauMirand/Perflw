@@ -2420,8 +2420,9 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
   Also: the place in a lesson was drawn over the lower edge of the speech bubble; the bubble lies on top now.
 - **Checks (Linux container, Node 22):** `npm test` 550 of 550. `test:learning`, `test:rounds`, `test:ml1`, `test:pdf` and `test:electron` pass. The drawings of a file take 2 to 5 ms, 40 ms for 60 sections; the first file after a start about 120 ms (103 before).
   A second set of 48 sections in 12 other new subjects was written before the change and run once after it: all drawn, 42 fit, 4 say little, 2 were wrong ("more weight to recent data" got a weight, "building blocks" got houses; both fixed since). About half of them are words in boxes. What fits was judged by the author.
+  The single pictures of lessons were looked through afterwards on all 101 English sections: a picture that says little (a clock for "constant time", an arrow for a hero who "falls") now gives way to the sentence in boxes, unless the title itself is about it.
   Four new topics were uploaded in the app; key points looked at in black, lessons in black and paper at 1280 × 800 and 960 × 620.
-- **Known limits:** not tried on Windows yet. Real files have longer sentences than the test sets, so more sections can stay without a drawing.
+- **Known limits:** not looked at on Windows yet (unit tests pass there at `f338d78`). Real files have longer sentences than the test sets, so more sections can stay without a drawing.
 
 ---
 
