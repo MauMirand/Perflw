@@ -1,0 +1,66 @@
+'use strict';
+/* Whole questions by a model on this computer (ADR-032): what they are about, what the request shows, what is thrown away. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const D = require('../src/question-draft');
+const { MODELS } = require('../src/question-models');
+
+const sections = [
+  { number: '1', title: 'Digestion', description: 'A layer of mucus protects the stomach wall because hydrochloric acid would otherwise digest it.', keyPoints: ['Mechanical digestion breaks food into smaller pieces, while chemical digestion changes its molecules.', 'When the large intestine absorbs too little water, diarrhea happens.'] },
+  { number: '2', title: 'Slide 7', description: 'Villi are tiny folds that increase the surface of the small intestine.', keyPoints: ['The gallbladder was first removed in Berlin in 1882.', 'An adult should drink at least two liters of water a day.'] },
+];
+const good = { idea: 'The mucus keeps the acid away from the wall.', question: 'What would happen to a stomach that made acid but no mucus?', right: 'The acid would damage the stomach wall', wrong: [{ mistake: 'thinks mucus makes the acid', answer: 'The acid would become much weaker' }, { mistake: 'mixes up two organs', answer: 'The food would stay in the mouth' }, { mistake: 'turns it around', answer: 'The stomach wall would get thicker' }] };
+const spot = D.spotsOf(sections, 'understanding')[0];
+const problem = (over, more = {}) => D.problemOf(D.tidy({ ...good, ...over }), { spot, skill: 'understanding', ...more });
+const answers = (key, seen = []) => async prompt => { seen.push(prompt); const hit = [...prompt.matchAll(/^\((\w)\) (.+)$/gm)].find(m => key(m[2])); return { reason: '', answer: hit ? hit[1] : 'none' }; };
+
+test('the model questions: both skills and every kind of sentence, one right answer, three wrong ones of the same length, nothing about the file', () => {
+  for (const skill of D.SKILLS) for (const kind of ['cause', 'effect', 'compare', 'meaning', 'rule', 'part']) assert.equal(MODELS.filter(m => m.skill === skill && m.kind === kind).length, 2, `${skill} ${kind}`);
+  for (const m of MODELS) {
+    assert.equal(m.wrong.length, 3); assert.equal(new Set([m.right, ...m.wrong.map(w => w.answer)]).size, 4, m.question); assert.ok(m.wrong.every(w => w.mistake.length > 8), m.question); assert.match(m.question, /\?$/);
+    const lengths = m.wrong.map(w => w.answer.length); assert.ok(m.right.length <= Math.max(...lengths) * 1.5, `the right answer stands out: ${m.question}`);
+    const own = { text: m.line, around: [m.line], section: {} }; const q = { idea: m.idea, prompt: m.question, right: m.right, wrong: m.wrong.map(w => w.answer), mistakes: [] };
+    assert.equal(D.problemOf(q, { spot: own, skill: m.skill }), 'It copies an example.', m.question);
+  }
+});
+
+test('what a sentence gives, and which ones a skill takes: reasons first for understanding, no single past event for a new case', () => {
+  assert.equal(D.kindOf('Prices rise because demand grows.'), 'cause'); assert.equal(D.kindOf('When costs are higher than income, the shop loses money.'), 'effect'); assert.equal(D.kindOf('Weight changes, whereas mass stays the same.'), 'compare');
+  assert.equal(D.kindOf('A partner must sign within 30 days.'), 'rule'); assert.equal(D.kindOf('Osmosis is the movement of water through a membrane.'), 'meaning');
+  assert.match(spot.text, /^A layer of mucus/); assert.deepEqual(D.spotsOf(sections, 'understanding').slice(0, 2).map(s => s.section.number), ['1', '2'], 'the parts of the file take turns');
+  const cases = D.spotsOf(sections, 'application').map(s => s.text); assert.ok(!cases.some(t => /1882/.test(t))); assert.ok(D.spotsOf(sections, 'understanding').some(s => /1882/.test(s.text)));
+  assert.ok(spot.around.length === 3 && spot.around.includes(spot.text), 'the part of the file around it');
+});
+
+test('the request: the part of the file, the sentence, two fitting model questions of the same skill, what went wrong before', () => {
+  const shown = D.modelsFor(spot, 'understanding'); assert.equal(shown.length, 2); assert.ok(shown.every(m => m.skill === 'understanding' && m.kind === 'cause'));
+  const bread = { text: 'Bread dough rises because yeast makes gas in it.', kind: 'cause', around: ['Bread dough rises because yeast makes gas in it.'] }; assert.ok(D.modelsFor(bread, 'application').every(m => !/dough/.test(m.line)), 'never one about the same subject');
+  const prompt = D.draftPrompt({ topicTitle: 'Biology', title: 'Digestion', spot, skill: 'understanding', before: ['Why does food move?'], wrongBefore: 'It is too long.' });
+  for (const part of [spot.text, 'chemical digestion changes its molecules', shown[0].question, shown[1].question, '- Why does food move?', 'was not used: It is too long.', 'part "Digestion"']) assert.ok(prompt.includes(part), part);
+  assert.ok(!D.solvePrompt({ spot, prompt: 'Why?', options: ['A', 'B'] }).includes('idea'), 'the check does not see what the writer had in mind');
+});
+
+test('what is thrown away before anybody answers it', () => {
+  assert.equal(problem({}), '');
+  assert.match(problem({ wrong: good.wrong.slice(0, 2) }), /missing/); assert.match(problem({ wrong: [good.wrong[0], good.wrong[0], good.wrong[1]] }), /the same/); assert.match(problem({ question: 'The stomach needs mucus against its acid.' }), /does not ask/);
+  assert.match(problem({ question: 'According to the file, why does the stomach have mucus?' }), /talks about the file/); assert.match(problem({ right: 'All of the above' }), /all of the above/);
+  assert.match(problem({ right: 'The acid would slowly eat into the wall of the stomach until it hurts and bleeds', wrong: ['Nothing', 'More food', 'Less water'].map(answer => ({ mistake: 'x', answer })) }), /much longer/);
+  assert.match(problem({ question: 'Would the acid damage the wall of the stomach without mucus, and why?', right: 'The acid would damage the stomach wall' }), /already says/); assert.match(problem({ question: 'Name the thing that protects a stomach?' }), /asks for a fact/);
+  assert.match(problem({}, { before: ['What would happen to a stomach with acid but no mucus?'] }), /repeats/);
+  assert.match(D.problemOf(D.tidy({ ...good, question: 'Which layer of mucus protects the stomach wall?' }), { spot, skill: 'application' }), /no new situation/);
+  assert.equal(D.tidy({ ...good, right: 'b) the acid eats the wall.' }).right, 'The acid eats the wall'); assert.equal(D.tidy('no'), null);
+});
+
+test('a question stays when it is answered right from the file twice, with the answers turned around; else it is written once more', async () => {
+  const asked = []; const read = []; const write = async p => { asked.push(p); return good; }; const right = answers(t => t === good.right, read);
+  const out = await D.writeDrafts(write, right, { topicTitle: 'Biology', sections, skill: 'understanding', count: 1 }); const [q] = out.questions;
+  assert.equal(out.questions.length, 1); assert.equal(out.calls, 3); assert.equal(q.line, spot.text); assert.equal(q.dimension, 'understanding'); assert.equal(q.payload.options.find(o => o.id === q.payload.correct[0]).text, good.right); assert.equal(q.payload.options.length, 4);
+  const order = p => [...p.matchAll(/^\(\w\) (.+)$/gm)].map(m => m[1]); assert.deepEqual(order(read[0]), [...order(read[1])].reverse());
+  let n = 0; const lucky = async () => ({ answer: 'abcd'[n++ % 4] }); const none = await D.writeDrafts(write, lucky, { topicTitle: 'Biology', sections, skill: 'understanding', count: 1 });
+  assert.equal(none.questions.length, 0); assert.ok(none.rejected.length > 1 && none.calls < 20, 'it gives up'); assert.ok(asked.some(p => /was not used: Read again/.test(p)), 'and says what was wrong');
+});
+
+test('sentences that have a question are left out; nothing left is said', async () => {
+  const all = D.spotsOf(sections, 'understanding').map(s => s.text); const out = await D.writeDrafts(async () => good, answers(() => true), { topicTitle: 'Biology', sections, skill: 'understanding', count: 3, exclude: all });
+  assert.deepEqual([out.questions.length, out.calls, out.exhausted], [0, 0, true]);
+});
