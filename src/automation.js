@@ -641,7 +641,7 @@
     return `<details class="af-details af-diag"><summary>Context and provider</summary><div class="af-diag-body">
       <p><strong>${esc(d.agent.name)}</strong> · ${esc(d.provider.label)} · ${esc(d.model)}${d.skillSource === 'node override' ? ' · skills chosen on this step' : ''}</p>
       <p>Estimated context: ~${d.estimatedTokens.toLocaleString()} of ${d.available.toLocaleString()} tokens (window ${d.contextWindow.toLocaleString()} from ${esc(d.contextSource)}, ${d.responseReserve.toLocaleString()} reserved for the reply). ${esc(usage)}</p>
-      <p>Tools: ${d.tools.length ? esc(d.tools.join(', ')) : 'none'}. Caching: ${esc(d.caching)}${d.rounds > 1 ? ` · ${d.rounds} model rounds` : ''}</p>
+      <p>Tools: ${d.tools.length ? esc(d.tools.join(', ')) : 'none'}.${d.rounds > 1 ? ` · ${d.rounds} model rounds` : ''}</p>
       ${d.reused ? '<p>Reused the result of an identical earlier step in this run; the model was not called again.</p>' : ''}${d.retried ? '<p>One request was retried after a temporary provider problem or an empty reply.</p>' : ''}${d.truncated ? '<p class="af-step-error">The reply reached the output limit and may be cut off.</p>' : ''}
       ${(d.loadedOnDemand || []).length ? `<p>Skills the model loaded itself: ${d.loadedOnDemand.map(esc).join(', ')}</p>` : ''}${(d.delegations || []).length ? `<p>Delegated to: ${d.delegations.map(item => `${esc(item.agent)} (${(item.durationMs / 1000).toFixed(1)}s)`).join(', ')}</p>` : ''}
       ${d.notes.length ? `<p class="af-help">${d.notes.map(esc).join('<br>')}</p>` : ''}
@@ -1015,7 +1015,7 @@
   }
 
   // ───────────────────────── agents & skills pages (src/ecosystem-ui.js)
-  // The Agents, LLM APIs and Skills screens live in ecosystem-ui.js; they share A.agents / A.skills with the editor.
+  // The Agents, AI on this computer and Skills screens live in ecosystem-ui.js; they share A.agents / A.skills with the editor.
   let eco = null;
 
   // ───────────────────────── mounting

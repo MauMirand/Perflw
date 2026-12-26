@@ -1,11 +1,13 @@
 'use strict';
-/* Provider connections ("Add LLM API"), account-scoped, in the workspace database.
-   API keys are encrypted with the injected `secrets` codec (Electron safeStorage → Windows DPAPI /
+/* The AI apps on this computer that agents may use, account-scoped, in the workspace database. Ollama is built in (id
+   'ollama-local'); others are local servers with an OpenAI-compatible address. Connections to online services, which older versions
+   could save, are kept in the database but never used or resolved (ADR-031): `retired` lists them, `remove` deletes them.
+   Keys (some local servers ask for one) are encrypted with the injected `secrets` codec (Electron safeStorage → Windows DPAPI /
    macOS Keychain / libsecret) and stored only as ciphertext. They are never returned by list(),
-   never written to agent or skill files, and never included in exports.
-   The local Ollama connection is built in (id 'ollama-local') so existing agents keep working unchanged. */
+   never written to agent or skill files, and never included in exports. */
 const { randomUUID } = require('node:crypto');
-const { PROVIDER_TYPES } = require('./providers');
+const { PROVIDER_TYPES, LOCAL_URL } = require('./providers');
+const { isLocal } = require('../offline');
 
 const OLLAMA_ID = 'ollama-local';
 const fail = message => { throw new Error(message); };
@@ -24,20 +26,25 @@ function createConnectionSchema(db) {
 function createConnectionStore(db, secrets) {
 
   const builtIn = () => ({ id: OLLAMA_ID, type: 'ollama', label: PROVIDER_TYPES.ollama.label, baseUrl: PROVIDER_TYPES.ollama.fixedBase, model: '', contextWindow: null, supportsTools: false, hasKey: false, builtIn: true });
-  const publicRow = row => ({ id: row.id, type: row.type, label: row.label, baseUrl: row.base_url || PROVIDER_TYPES[row.type]?.fixedBase || '', model: row.model, contextWindow: row.context_window || null, supportsTools: Boolean(row.supports_tools), hasKey: Boolean(row.secret && row.secret.length), builtIn: false, updatedAt: row.updated_at });
+  const publicRow = row => ({ id: row.id, type: row.type, label: row.label, baseUrl: row.base_url, model: row.model, contextWindow: row.context_window || null, supportsTools: Boolean(row.supports_tools), hasKey: Boolean(row.secret && row.secret.length), builtIn: false, updatedAt: row.updated_at });
 
-  function list(userId) {
-    return [builtIn(), ...db.prepare('SELECT * FROM provider_connections WHERE user_id=? ORDER BY label COLLATE NOCASE').all(userId).map(publicRow)];
-  }
+  const usable = row => Boolean(row) && Object.hasOwn(PROVIDER_TYPES, row.type) && isLocal(row.base_url);
+  const rows = userId => db.prepare('SELECT * FROM provider_connections WHERE user_id=? ORDER BY label COLLATE NOCASE').all(userId);
+  const rowOf = (userId, id) => { const row = db.prepare('SELECT * FROM provider_connections WHERE id=? AND user_id=?').get(id, userId); return usable(row) ? row : null; };
+
+  function list(userId) { return [builtIn(), ...rows(userId).filter(usable).map(publicRow)]; }
+  const retired = userId => rows(userId).filter(row => !usable(row)).map(row => ({ id: row.id, label: row.label, hasKey: Boolean(row.secret && row.secret.length) }));
+  /* Why `get` has nothing for an id an agent or a conversation still names. */
+  const isRetired = (userId, id) => retired(userId).some(c => c.id === id);
   function get(userId, id) {
     if (id === OLLAMA_ID) return builtIn();
-    const row = db.prepare('SELECT * FROM provider_connections WHERE id=? AND user_id=?').get(id, userId);
+    const row = rowOf(userId, id);
     return row ? publicRow(row) : null;
   }
   /* Main-process only: the connection plus its decrypted key. */
   function resolve(userId, id) {
     if (id === OLLAMA_ID) return { connection: builtIn(), apiKey: null };
-    const row = db.prepare('SELECT * FROM provider_connections WHERE id=? AND user_id=?').get(id, userId);
+    const row = rowOf(userId, id);
     if (!row) return null;
     let apiKey = null;
     if (row.secret && row.secret.length) {
@@ -48,22 +55,21 @@ function createConnectionStore(db, secrets) {
   }
   function validBaseUrl(value) {
     let url;
-    try { url = new URL(value); } catch { fail('Enter a valid base URL, for example http://localhost:1234/v1.'); }
-    if (!/^https?:$/.test(url.protocol)) fail('The base URL must start with http:// or https://.');
+    try { url = new URL(value); } catch { fail(LOCAL_URL); }
     if (url.username || url.password) fail('Do not put credentials in the base URL. Use the API key field.');
-    if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) fail('Use https:// for remote endpoints. Plain http:// is allowed only for this computer (localhost).');
+    if (!isLocal(url.href)) fail(LOCAL_URL);
     return url.href.replace(/\/+$/, '');
   }
   /* changes.apiKey: undefined keeps the saved key, '' removes it, a string replaces it. */
   function save(userId, changes = {}) {
     if (!changes || typeof changes !== 'object') fail('Invalid provider.');
-    if (changes.id === OLLAMA_ID) fail('The local Ollama connection is built in and needs no settings.');
-    const existing = changes.id ? db.prepare('SELECT * FROM provider_connections WHERE id=? AND user_id=?').get(changes.id, userId) : null;
+    if (changes.id === OLLAMA_ID) fail('The Ollama connection is built in and needs no settings.');
+    const existing = changes.id ? rowOf(userId, changes.id) : null;
     if (changes.id && !existing) fail('Provider not found.');
     const type = existing ? existing.type : changes.type;
     if (!Object.hasOwn(PROVIDER_TYPES, type) || type === 'ollama') fail('Choose a provider type.');
     const label = typeof changes.label === 'string' && changes.label.trim() ? changes.label.trim().slice(0, 60) : (existing ? existing.label : PROVIDER_TYPES[type].label);
-    const baseUrl = type === 'openai-compatible' ? validBaseUrl(changes.baseUrl ?? existing?.base_url ?? '') : '';
+    const baseUrl = validBaseUrl(changes.baseUrl ?? existing?.base_url ?? '');
     const model = changes.model === undefined ? (existing?.model || '') : String(changes.model || '').trim();
     if (model && !/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,159}$/.test(model)) fail('The model name contains characters that are not allowed.');
     const rawWindow = changes.contextWindow === undefined ? existing?.context_window : changes.contextWindow;
@@ -80,7 +86,6 @@ function createConnectionStore(db, secrets) {
         secret = secrets.encrypt(key);
       }
     }
-    if (PROVIDER_TYPES[type].needsKey && !secret) fail(`${PROVIDER_TYPES[type].label} needs an API key.`);
     const timestamp = now();
     if (existing) {
       db.prepare('UPDATE provider_connections SET label=?,base_url=?,model=?,context_window=?,supports_tools=?,secret=?,updated_at=? WHERE id=? AND user_id=?')
@@ -94,11 +99,11 @@ function createConnectionStore(db, secrets) {
     return get(userId, id);
   }
   function remove(userId, id) {
-    if (id === OLLAMA_ID) fail('The local Ollama connection is built in and cannot be removed.');
+    if (id === OLLAMA_ID) fail('The Ollama connection is built in and cannot be removed.');
     const result = db.prepare('DELETE FROM provider_connections WHERE id=? AND user_id=?').run(id, userId);
     if (!result.changes) fail('Provider not found.');
   }
-  return { list, get, resolve, save, remove };
+  return { list, retired, isRetired, get, resolve, save, remove };
 }
 
 module.exports = { createConnectionStore, createConnectionSchema, OLLAMA_ID };

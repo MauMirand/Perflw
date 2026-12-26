@@ -347,18 +347,17 @@ async function run() {
   await waitFor("!document.querySelector('[data-eco-form=\"agent-settings\"] [type=submit]').disabled", 'settings marked unsaved');
   await submit('[data-eco-form="agent-settings"]');
   await waitFor("document.querySelector('[data-eco-form=\"agent-settings\"] .eco-save-state')?.textContent === 'All changes saved'", 'skill assignment saved');
-  // LLM APIs: the built-in Ollama connection tests OK; a bad custom endpoint fails with a clear message (no crash).
+  // AI on this computer: the built-in Ollama connection tests OK; a bad custom endpoint fails with a clear message (no crash).
   await click('[data-eco="providers"]');
-  await waitFor("document.querySelector('.eco-pane .chat-title')?.textContent === 'LLM APIs'");
+  await waitFor("document.querySelector('.eco-pane .chat-title')?.textContent === 'AI on this computer'");
   await click('[data-eco="test-provider"]');
   await waitFor("/Connected to Ollama/.test(document.querySelector('.eco-section .af-note')?.textContent || '')", 'Ollama connection test', 15000);
   await click('[data-eco="new-provider"]');
-  await choose('[data-eco-form="provider"] [name=type]', 'openai-compatible');
   await fill('[data-eco-form="provider"] [name=baseUrl]', 'http://127.0.0.1:9/v1');
   await click('[data-eco="test-provider"]');
   await waitFor("document.querySelector('.eco-section .af-note.error')?.textContent.length > 10", 'failed test explained', 15000);
   console.log(`Bad endpoint test message: ${await text('.eco-section .af-note.error')}`);
-  await screenshot('07-llm-apis');
+  await screenshot('07-ai-here');
   await go('automation', "document.querySelector('.af-head h1')?.textContent === 'Haiku pipeline'");
   await fill('#af-input', 'write a haiku about autumn rain');
   await submit('[data-af-form="prompt"]');
@@ -367,7 +366,7 @@ async function run() {
   const diag = await evaluate("[...document.querySelectorAll('.af-run')].at(-1).querySelector('[data-step] .af-diag')?.textContent || ''");
   const writerDiag = await evaluate("(() => { const step = [...[...document.querySelectorAll('.af-run')].at(-1).querySelectorAll('.af-step')].find(s => s.querySelector('.af-step-name').textContent === 'Haiku Writer'); return step?.querySelector('.af-diag')?.textContent || ''; })()");
   assert.ok(diag.length > 0, 'diagnostics are shown for agent steps');
-  assert.match(writerDiag, /Haiku Writer · Ollama \(local\)/, 'diagnostics name the agent and provider');
+  assert.match(writerDiag, /Haiku Writer · Ollama/, 'diagnostics name the agent and provider');
   assert.match(writerDiag, /Haiku form — loaded/, 'the assigned, relevant skill was loaded');
   assert.match(writerDiag, /Estimated context: ~\d/, 'estimated context usage is shown');
   assert.match(writerDiag, /Provider-reported: \d+ in/, 'Ollama-reported token usage is shown separately');
@@ -386,17 +385,16 @@ async function run() {
   const fake = await fakeEndpoint();
   const secret = 'sk-e2e-secret-0123456789abcdef';
   await go('agents', "document.querySelector('.page-head h1')?.textContent === 'Agents'");
-  // The LLM APIs button is a toggle and the Agents page remembers the open pane: open it only when it is closed.
+  // The AI on this computer button is a toggle and the Agents page remembers the open pane: open it only when it is closed.
   if (await evaluate("document.querySelector('.btn[data-eco=\"providers\"]')?.getAttribute('aria-pressed') !== 'true'")) await click('.btn[data-eco="providers"]');
-  await waitFor("document.querySelector('.eco-pane .chat-title')?.textContent === 'LLM APIs'");
+  await waitFor("document.querySelector('.eco-pane .chat-title')?.textContent === 'AI on this computer'");
   await click('[data-eco="new-provider"]');
-  await choose('[data-eco-form="provider"] [name=type]', 'openai-compatible');
   await fill('[data-eco-form="provider"] [name=label]', 'Test endpoint');
   await fill('[data-eco-form="provider"] [name=baseUrl]', fake.baseUrl);
   await fill('[data-eco-form="provider"] [name=apiKey]', secret);
   await fill('[data-eco-form="provider"] [name=model]', 'fake-model');
   await click('[data-eco="test-provider"]');
-  await waitFor("/Connected to Custom/.test(document.querySelector('.eco-section .af-note')?.textContent || '')", 'custom endpoint test', 15000);
+  await waitFor("/Connected to Another AI app/.test(document.querySelector('.eco-section .af-note')?.textContent || '')", 'custom endpoint test', 15000);
   assert.equal(await evaluate("document.querySelector('[data-eco-form=\"provider\"] [name=apiKey]').value"), secret, 'the typed key survives the test so it can be saved');
   await submit('[data-eco-form="provider"]');
   await waitFor("[...document.querySelectorAll('.eco-provider')].some(b => /Test endpoint/.test(b.textContent) && /key saved/.test(b.textContent))", 'provider saved with a key');
@@ -405,7 +403,7 @@ async function run() {
   await waitFor("document.querySelector('.eco-pane .chat-title')?.textContent === 'Critic' && !!document.querySelector('[data-eco-form=\"agent-settings\"]')", 'critic overview');
   const connectionId = await evaluate("[...document.querySelector('[data-eco-form=\"agent-settings\"] [name=connectionId]').options].find(o => o.textContent.includes('Test endpoint')).value");
   await choose('[data-eco-form="agent-settings"] [name=connectionId]', connectionId);
-  await waitFor("/Prompts are sent to this online service/.test(document.querySelector('[data-eco-form=\"agent-settings\"]').textContent)", 'provider capabilities shown');
+  await waitFor("/Runs on this computer/.test(document.querySelector('[data-eco-form=\"agent-settings\"]').textContent)", 'provider capabilities shown');
   await fill('[data-eco-form="agent-settings"] [name=model]', 'fake-model');
   await submit('[data-eco-form="agent-settings"]');
   await waitFor("document.querySelector('[data-eco-form=\"agent-settings\"] .eco-save-state')?.textContent === 'All changes saved'", 'critic provider saved');

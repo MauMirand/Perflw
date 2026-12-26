@@ -2481,6 +2481,16 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
   Speed: a lesson from a file of 153,000 characters 2.2 s (2.1 before), its questions 1.4 s (1.4), the path 5 ms for 22 topics and 611 questions (2 ms).
 - **Known limits:** no request was sent to Anthropic, so the key way was only tested against a stand-in server. Without Opus the offline questions are only a little better. Real students were not measured. Scans were not measured. Not looked at on Windows yet.
 
+### HO-076 — Claude: Perflw works without the internet (branch `feature/fully-offline`)
+
+**Date:** 2026-12-26 · **Task:** PF-053 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent · starts from `feature/question-quality` (`618c787`), so merging it merges that branch and `feature/pdf-question-bench` too
+
+- **Why:** the owner wants the app "0% reliant" on online sources for its own functions.
+- **What:** ADR-031. New: `src/offline.js`, `test/offline.test.js`, `test/offline-smoke.js` (`npm run test:offline`), `test/watch-net.js`. Deleted: `question-author.js`, `question-writer.js` and their test. The Question bank, the writer and the learning agents are back to their state before the Opus option.
+- **Found by watching the app (`618c787`):** during `test:rounds` it asked for one outside address, `redirector.gvt1.com` (Google), for a spelling dictionary. `spellcheck: false` alone did not stop that; an empty list of languages does. A visual made by a model could reach an outside address with WebRTC; it cannot any more.
+- **Checks (Linux container, Node 22), all run where no network exists except the computer itself:** `npm test` 588 of 588 (25 of them failed in the first run, 24 because that run had closed off the computer's own address too and 1 because of an old stand-in in `offline.test.js`; they pass since). `test:electron`, `test:learning`, `test:rounds`, `test:ml1`, `test:pdf`, `test:projects`, `test:calendar`, `test:startup` and `test:offline` pass. With a network present `test:offline` reads: main process 127.0.0.1, browser half 127.0.0.1, nothing else. The version before fails that test. The Agents page was looked at at 1366×860 and 960×620, with a saved online service and an agent that used it.
+- **Known limits:** `test:automation` was changed to the new texts but not run: it needs Ollama. Not looked at on Windows yet. Ollama is a program of its own: whether it looks for updates is its own setting. A skill script that the student approves could open a connection. The spelling is no longer underlined.
+
 ---
 
 ## 5. Review Decision Definitions

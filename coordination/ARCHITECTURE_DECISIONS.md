@@ -777,7 +777,7 @@ every key point (more to look at, says less).
 
 ### ADR-029 — Better wrong answers offline, and Claude Opus 5.6 as a writer the student turns on
 
-**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/question-quality` · **Task:** PF-051 · Builds on ADR-021, ADR-022, ADR-028
+**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word; parts 2 to 4 (the Opus writer) superseded by ADR-031 · **Branch:** `feature/question-quality` · **Task:** PF-051 · Builds on ADR-021, ADR-022, ADR-028
 
 **Context:** The owner asked for questions at the level of Claude Opus 5.6. The bar was set first: Opus 5.6 wrote eight questions for each of ten files (`test/fixtures/pdf-bench/model/`). Then 108 questions (42 old, 42 new, 24 of Opus) were mixed and graded without their origin on five marks: true by the file, worth asking, clear, wrong answers a student could believe, needs thinking. The rules without a model reach the level of a careful worksheet, not that of Opus: they can turn a sentence, not think of a new situation.
 
@@ -808,6 +808,24 @@ every key point (more to look at, says less).
 **Not chosen:** showing the student a predicted memory score (a made-up student is no proof about a real one), and changing the review intervals to please the model.
 
 **Consequences:** More of each file is asked and reviewed, so two weeks take the full ten minutes a day; before, the path often had nothing left. For short, dense one-page files rereading them many times is about as good in the model; it takes the same time and nobody measured whether a student would do it. Real students have not been measured.
+
+### ADR-031 — Perflw works without the internet, through one door that knows only this computer
+
+**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/fully-offline` · **Task:** PF-053 · Supersedes parts 2 to 4 of ADR-029 and the online providers of the agent system
+
+**Context:** The owner wants the app to rely on online sources for none of its own functions. A list of everything that could leave the computer was made by reading the code and by watching the running app. Found: the online AI services with their keys, two agent tools (`fetch_url`, `call_api`), cloud models that Ollama itself passes on to its online service, the Opus writer of ADR-029, a spelling dictionary that Electron fetched from a Google server without being asked, and calls between browsers (WebRTC), which a generated visual could have used to get out.
+
+**Decision:**
+1. `src/offline.js` is the only file that may open a connection. `localFetch` accepts `localhost`, `127.0.0.1` and `[::1]` and treats a redirect as an error.
+2. The browser half of Electron gets no web at all: names are not looked up, a proxy that does not exist takes whatever still wants to leave, web requests are cancelled, the spell check has no language to download, WebRTC may only use the proxy.
+3. Removed: Anthropic, OpenAI, Gemini and every address outside this computer; the web and external API permissions and tools; the Opus option with both of its ways. Cloud models of Ollama are not offered and are refused.
+4. Kept: Ollama and other AI apps on this computer (LM Studio, llama.cpp). A link the student clicks still opens in their browser after a question, because that is the student going online, not the app.
+5. Data of an older version is not touched: a saved online service stays in the database, is listed under "Not used any more" and is never contacted. Only the student removes it. An agent that used one says so and asks for another model. An old web permission is ignored and leaves the agent's file when the settings are saved.
+6. Two guards. `test/offline.test.js` reads all files of `src` and fails when another one uses the network or a page loads something from a website. `npm run test:offline` starts the app, uses it, and reads what it tried to reach in Electron's own network log and at every connection of the main process.
+
+**Not chosen:** a switch "offline / online" (then the app would still rely on a setting being right), only hiding the online services, and blocking the app in the firewall of Windows (needs administrator rights and does not travel with the app).
+
+**Consequences:** Spelling is no longer underlined in red. Questions at the level of Opus 5.6 are not possible any more: 14% of the offline questions had all five marks, 88% of those by Opus (ADR-029); a larger local model is the next thing to try. Installing Ollama and pulling a model need the internet once. A script inside a skill that the student wrote or imported and approves for each run is a program of its own and could open a connection.
 
 ## 8. Deprecated and Superseded Decisions
 

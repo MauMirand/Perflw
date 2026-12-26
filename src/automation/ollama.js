@@ -1,8 +1,8 @@
 'use strict';
 /* Agent runtime adapter: local Ollama.
-   This is the only file that talks to a model. It is deliberately fixed to the loopback address, so the
-   app's only network traffic is to the Ollama service on this computer. To add another runtime later,
-   implement the same two functions ({ listModels, runAgent }) and pass it to the IPC layer in main.js. */
+   It is deliberately fixed to the loopback address and asks through offline.js, so nothing leaves this computer. To add
+   another runtime later, implement the same two functions ({ listModels, runAgent }) and pass it to the IPC layer in main.js. */
+const { localFetch } = require('../offline');
 
 // Tests can point the app at another (or no) Ollama: only in a test run (PERFLW_TEST_USER_DATA), never in normal use.
 const BASE = process.env.PERFLW_TEST_USER_DATA && process.env.PERFLW_TEST_OLLAMA_URL ? process.env.PERFLW_TEST_OLLAMA_URL : 'http://127.0.0.1:11434';
@@ -18,25 +18,34 @@ function friendly(error) {
     return new Error('Ollama is not running on this computer. Start Ollama and try again.');
   return error instanceof Error ? error : new Error('The agent runtime failed.');
 }
+/* Ollama can also list "cloud" models: it passes what they are asked on to its online service. Perflw neither lists nor runs them. */
 function isCloudModel(model) {
   return Boolean(model.remote_host || model.remote_model) || /[:-]cloud$/i.test(model.name || '');
 }
 
 function createOllamaRuntime({ fetchImpl = fetch, base = BASE } = {}) {
+  const request = localFetch(fetchImpl); const known = new Map(); // model name → is it a cloud model
   async function listModels() {
     try {
-      const response = await fetchImpl(`${base}/api/tags`, { signal: AbortSignal.timeout(4000) });
+      const response = await request(`${base}/api/tags`, { signal: AbortSignal.timeout(4000) });
       if (!response.ok) throw new Error(`Ollama answered with status ${response.status}.`);
       const body = await response.json();
-      const models = (Array.isArray(body.models) ? body.models : [])
-        .filter(model => model && typeof model.name === 'string')
-        .map(model => ({ name: model.name, size: model.details?.parameter_size || '', bytes: Number(model.size) || 0, cloud: isCloudModel(model) }))
+      const listed = (Array.isArray(body.models) ? body.models : []).filter(model => model && typeof model.name === 'string');
+      for (const model of listed) known.set(model.name, isCloudModel(model));
+      const models = listed.filter(model => !isCloudModel(model))
+        .map(model => ({ name: model.name, size: model.details?.parameter_size || '', bytes: Number(model.size) || 0 }))
         .sort((a, b) => a.name.localeCompare(b.name));
       return { available: true, models, error: null };
     } catch (error) {
       const message = error.name === 'TimeoutError' ? 'Ollama did not respond.' : friendly(error).message;
       return { available: false, models: [], error: message };
     }
+  }
+
+  async function isOnline(model) {
+    if (isCloudModel({ name: model })) return true;
+    if (!known.has(model)) await listModels(); // a name that was typed: Ollama says what it is
+    return known.get(model) === true;
   }
 
   /* One chat turn with a full message list. Streams text through onDelta when no tools are offered;
@@ -50,13 +59,14 @@ function createOllamaRuntime({ fetchImpl = fetch, base = BASE } = {}) {
     const arm = () => { clearTimeout(idle); idle = setTimeout(() => { timedOut = true; controller.abort(); }, IDLE_TIMEOUT_MS); };
     const stream = !(tools && tools.length);
     try {
+      if (await isOnline(model)) { const error = new Error(`“${model}” runs on Ollama’s online service, and Perflw works offline. Choose a model that is installed on this computer for ${name}.`); error.kind = 'unsupported'; throw error; }
       arm();
       const body = { model, messages, stream, keep_alive: keepAlive };
       if (!stream) body.tools = tools;
       if (options) body.options = options;
       if (format) body.format = format; // a JSON schema: Ollama constrains the reply to it
       if (typeof think === 'boolean') body.think = think; // false: no hidden reasoning tokens (Qwen3 and other thinking models)
-      const response = await fetchImpl(`${base}/api/chat`, {
+      const response = await request(`${base}/api/chat`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, signal: controller.signal,
         body: JSON.stringify(body)
       });
@@ -111,7 +121,7 @@ function createOllamaRuntime({ fetchImpl = fetch, base = BASE } = {}) {
   /* Model details from /api/show (context length), or null when Ollama does not report it. */
   async function modelInfo(model) {
     try {
-      const response = await fetchImpl(`${base}/api/show`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model }), signal: AbortSignal.timeout(4000) });
+      const response = await request(`${base}/api/show`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model }), signal: AbortSignal.timeout(4000) });
       if (!response.ok) return null;
       const body = await response.json();
       const info = body.model_info || {};
@@ -129,7 +139,7 @@ function createOllamaRuntime({ fetchImpl = fetch, base = BASE } = {}) {
     return (await chat({ model: agent.model, name: agent.name, messages, signal, onDelta })).text;
   }
 
-  return { name: 'Ollama (local)', base, listModels, runAgent, chat, modelInfo };
+  return { name: 'Ollama', base, listModels, runAgent, chat, modelInfo };
 }
 
 module.exports = { createOllamaRuntime };

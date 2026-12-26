@@ -49,7 +49,7 @@ prototype stage. In the code, package, README, data folder and GitHub repo it is
 | Task management | Implemented | Projects block editor, tasks, milestones, goals (backend only), Routine (resets daily), Activities (code) |
 | Learning | **Built:** document workflow, Ask, notes. **Not built:** assessment, weakness analysis, mastery, journey, final exam | Built (code; `test:learning` smoke PASS on `main` 2026-11-23): subjects, topics, file import (PDF/DOCX/PPTX/MD/TXT), in-app PDF viewer, annotations, document analysis pipeline, image reading through Ollama, grounded Ask (Q&A), saved notes. Not built: pre-test/quizzes, mistake and weakness analysis, computed mastery, journeys, study sessions, final exam: placeholders (`learning.js:5,156-160`). Mastery is **only a manual %** the student types (`learning.js:830`). PF-007 (safe file I/O for learning state) integrated (`5664f56`). Spec: `docs/LEARNING_SYSTEM_SPEC.md` (ADR-004/005/008 accepted; owner diagram questions open, HO-011) |
 | Focus timer | Implemented | Start and stop from the schedule panel; `focus_entries` and `active_timers` (code) |
-| Chat and AI automation | Implemented | Chat sessions, agents, skills, workflows; Ollama by default, optional OpenAI/Anthropic/Gemini (code) |
+| Chat and AI automation | Implemented | Chat sessions, agents, skills, workflows; Ollama or another AI app on this computer; online services removed on `feature/fully-offline`, not merged (code, ADR-031) |
 | Analytics | Basic | One view of routine and plan counts for the month (code) |
 | Expense tracking | **Not implemented (schema only)** | `finance_*` and `ledger_entries` tables exist, with zero reads or writes, no IPC and no UI (code) |
 | Data persistence | Implemented, has risks | SQLite (`node:sqlite`) in two DBs plus files under `%APPDATA%\Perflw`; ad hoc migrations (code) |
@@ -227,6 +227,7 @@ large libraries, packaging and installer, the behavior of the Office PDF-convers
 | 2026-12-25 | Scenes: two characters act a lesson out, submitted on a branch, not merged | HANDOFF_LOG HO-063; ADR-019 |
 | 2026-12-26 | Benchmark from PDF to questions, new PDF reader and questions from lists and tables, submitted on a branch, not merged (HO-064 to HO-073 have no row here, see the log) | HANDOFF_LOG HO-074; ADR-028 |
 | 2026-12-26 | Better wrong answers, Claude Opus 5.6 as an optional question writer, a benchmark on learning with the faults it showed fixed; submitted on a branch, not merged | HANDOFF_LOG HO-075; ADR-029, ADR-030 |
+| 2026-12-26 | Perflw works without the internet: online AI, the agents' web tools and the Opus option removed, the app locked to this computer; submitted on a branch, not merged | HANDOFF_LOG HO-076; ADR-031 |
 
 ---
 

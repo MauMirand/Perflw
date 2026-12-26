@@ -178,7 +178,7 @@ function cleanPlan(raw, agentNames = []) {
 }
 
 function createChatEngine({ workspace, ecosystem }) {
-  const { agents: agentStore, skills: skillStore, connections, provider, fetchImpl, resolveModel, toolLoop, callModel } = ecosystem.internals;
+  const { agents: agentStore, skills: skillStore, connections, provider, resolveModel, toolLoop, callModel } = ecosystem.internals;
   const active = new Map(); // chatId → AbortController (one turn per conversation)
 
   // ───────────────────────── what the session points at, as it is right now
@@ -193,7 +193,7 @@ function createChatEngine({ workspace, ecosystem }) {
     if (choice) {
       const connection = connections.get(userId, choice.connectionId);
       out.provider = connection
-        ? { connectionId: connection.id, label: connection.label, type: connection.type, model: choice.model, inherited: Boolean(choice.inherited), capabilities: PROVIDER_TYPES[connection.type], keyMissing: Boolean(PROVIDER_TYPES[connection.type].needsKey && !connection.hasKey) }
+        ? { connectionId: connection.id, label: connection.label, type: connection.type, model: choice.model, inherited: Boolean(choice.inherited), capabilities: PROVIDER_TYPES[connection.type] }
         : { connectionId: choice.connectionId, label: 'Removed provider', type: null, model: choice.model, missing: true };
     }
     if (settings.workflowId) {
@@ -278,7 +278,7 @@ function createChatEngine({ workspace, ecosystem }) {
         for (const model of listed) matches.push({ connectionId: connection.id, label: connection.label, model: model.id });
       }
       const found = resolveByName(command.args, matches, ['model']);
-      if (!found.match) return reply(matches.length ? `No available model matches “${command.args}”${found.candidates.length ? `. Close matches: ${found.candidates.map(item => `${item.model} (${item.label})`).join(', ')}` : ''}. Use the model selector to see every model.` : 'No provider answered with a model list. Check your providers under Agents → LLM APIs.');
+      if (!found.match) return reply(matches.length ? `No available model matches “${command.args}”${found.candidates.length ? `. Close matches: ${found.candidates.map(item => `${item.model} (${item.label})`).join(', ')}` : ''}. Use the model selector to see every model.` : 'No provider answered with a model list. Check them under Agents, AI on this computer.');
       workspace.updateChatSettings(userId, chatId, { provider: { connectionId: found.match.connectionId, model: found.match.model } });
       return reply(`Switched to **${found.match.model}** on ${found.match.label}. The conversation so far is kept.`, { settingsChanged: true });
     }
@@ -295,7 +295,7 @@ function createChatEngine({ workspace, ecosystem }) {
     const { userId, chatId } = ctx; const session = describe(userId, chatId); const { settings } = session;
     const notes = [];
     if (!session.provider) { const error = new Error('Choose a model for this conversation with the model selector under the message box.'); error.kind = 'setup'; throw error; }
-    if (session.provider.missing) { const error = new Error('The provider selected for this conversation was removed. Choose another model.'); error.kind = 'setup'; throw error; }
+    if (session.provider.missing) { const error = new Error('The model of this conversation is no longer available. Choose another one.'); error.kind = 'setup'; throw error; }
     const resolved = await resolveModel(userId, session.provider.connectionId, session.provider.model);
     const { connection, model } = resolved;
     let window = resolved.window;
@@ -341,7 +341,7 @@ function createChatEngine({ workspace, ecosystem }) {
     const roster = settings.prefs.delegation ? workspace.listAgents(userId).filter(row => row.id !== (agentRow && agentRow.id) && (!pack || !config.delegates.length || config.delegates.includes(row.id))).slice(0, 8) : [];
     const toolLog = []; const delegations = [];
     const toolbox = createToolbox({
-      agentName: agentRow ? agentRow.name : 'Chat', config, userId, signal: ctx.signal, fetchImpl, providerTools: true,
+      agentName: agentRow ? agentRow.name : 'Chat', config, userId, signal: ctx.signal, providerTools: true,
       skills: { assigned: loaded.map(item => item.meta), catalog: [] },
       loadSkill: null,
       delegates: roster.map(row => ({ id: row.id, name: row.name, description: row.description })),
@@ -430,14 +430,13 @@ function createChatEngine({ workspace, ecosystem }) {
         history: { included: picked.messages.length, omitted: picked.omitted, excerpts: picked.excerpts.length },
         parts: parts.map(item => ({ section: item.section, tokens: item.tokens, status: item.status }))
       },
-      capabilities: { tools: resolved.supportsTools, streaming: !tools.length, caching: resolved.type.caching },
+      capabilities: { tools: resolved.supportsTools, streaming: !tools.length },
       tools: toolNames, toolCalls: toolLog, delegations, notes, usage: null
     };
     const systemTokens = estimateTokens(system);
     const request = {
       connection, apiKey: resolved.apiKey, model, system, agentName: agentRow ? agentRow.name : 'the model',
-      cache: resolved.type.caching === 'explicit' && systemTokens >= 1024,
-      maxTokens: connection.type === 'anthropic' ? responseReserve : null,
+      maxTokens: null,
       numCtx: connection.type === 'ollama' ? window.tokens : null,
       think: connection.type === 'ollama' ? false : null // no hidden reasoning on local models: faster replies, no lag (2026-11-28)
     };
@@ -446,13 +445,13 @@ function createChatEngine({ workspace, ecosystem }) {
 
   const addUsage = (meta, usage) => {
     if (!usage) return;
-    const total = meta.usage || { inputTokens: 0, outputTokens: 0, cachedTokens: 0, source: 'provider-reported' };
-    total.inputTokens += usage.inputTokens || 0; total.outputTokens += usage.outputTokens || 0; total.cachedTokens += usage.cachedTokens || 0;
+    const total = meta.usage || { inputTokens: 0, outputTokens: 0, source: 'provider-reported' };
+    total.inputTokens += usage.inputTokens || 0; total.outputTokens += usage.outputTokens || 0;
     meta.usage = total;
   };
   /* One model call without tools or streaming to the person (planning, a plan step, the final check). */
   async function quietCall(ctx, prepared, { system, user, name, onDelta = () => {} }) {
-    const result = await callModel(prepared.resolved.adapter, { ...prepared.request, system, cache: false, messages: [{ role: 'user', content: user }], tools: [], signal: ctx.signal, onDelta }, { log: () => {}, signal: ctx.signal, name });
+    const result = await callModel(prepared.resolved.adapter, { ...prepared.request, system, messages: [{ role: 'user', content: user }], tools: [], signal: ctx.signal, onDelta }, { log: () => {}, signal: ctx.signal, name });
     addUsage(prepared.meta, result.usage);
     return result.text;
   }

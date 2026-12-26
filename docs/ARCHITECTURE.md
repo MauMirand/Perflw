@@ -72,6 +72,7 @@ strict CSP in `index.html`, external links only via `shell.openExternal` after U
 | `npm run test:calendar` | The calendar with a real mouse and real keys: dragging, repeating, undo, a restart | ~15 s |
 | `npm run test:rounds` | Learning with a real mouse and keys: first file, rounds, second try, sprint, Teach it, the AI helpers with a stand-in model | ~20 s |
 | `npm run test:learning`, `test:pdf`, `test:automation` | Feature smoke runs. `test:learning` and `test:pdf` use the same port, so run them one after the other | varies |
+| `npm run test:offline` | Starts the app, uses it with a stand-in model and reads in Electron's own network log and at the main process that nothing but this computer was reached (ADR-031) | ~15 s |
 | `bench:*`, `diag:*` | Quality benchmarks, not pass/fail gates | varies |
 
 Do not pipe a test command into `tail`/`head` when you need its result; the pipe hides the exit code. Use
@@ -187,7 +188,6 @@ instruction.
    run `npm run bench:pdf`; `-- --why` lists what was missed, `-- --list` every question. Read the questions, not only the numbers. For a fair number on a new
    file add one to `test/fixtures/pdf-bench` that the change was not made for.
    Wrong answers come from `question-rivals.js`, sentences asked from their other side from `question-turns.js` (ADR-029).
-   What makes a question good is written once, in `CRAFT` of `question-author.js`: the instructions of the Opus writer, by key or by copy and paste.
    Which reviews are needed and which sentences nobody asked about is `review-queue.js` (ADR-030). A lesson reads a section through `lesson-lines.js`
    and gets its words from `lesson-words.js`. After a change to any of these run `npm run bench:lesson` and `npm run bench:quality`.
 22. **What the AI writer may do (ADR-022).** For recognition, recall and understanding `learning-coach.js` asks for a whole question and checks it. For

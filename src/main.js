@@ -21,6 +21,7 @@ const { createLearningWorkflow } = require('./learning-workflow');
 const { writeFileAtomic, readJsonFile } = require('./safe-file');
 const { SCHEME: IMAGE_SCHEME, createPictures } = require('./pictures');
 const { imageInfo } = require('./learning-images');
+const offline = require('./offline');
 
 // Local Ollama model listing for the Agents page; agent execution goes through the ecosystem's provider layer.
 const agentRuntime = createOllamaRuntime();
@@ -44,6 +45,8 @@ protocol.registerSchemesAsPrivileged([
   { scheme: DOC_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
   { scheme: IMAGE_SCHEME, privileges: { standard: true, secure: true } }
 ]);
+
+offline.lockApp(app);
 
 let window;
 let auth;
@@ -178,11 +181,12 @@ function createWindow() {
     show: false, // shown on ready-to-show, so the window never appears blank while the interface loads
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
-      nodeIntegration: false, contextIsolation: true, sandbox: true,
+      nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false,
       plugins: true // Chromium's PDF viewer (the only plugin Electron ships), used by the Learning viewer
     }
   });
   if (!app.isPackaged && process.env.PERFLW_TEST_USER_DATA) window.webContents.setAudioMuted(true); // checks run while somebody works
+  offline.lockPage(window.webContents);
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   // No frame may navigate anywhere except to the sandbox page itself (a generated visual cannot leave its frame)
@@ -211,9 +215,7 @@ app.whenReady().then(() => {
   if (!app.isPackaged && process.env.PERFLW_TEST_USER_DATA && process.platform === 'linux' && typeof safeStorage.setUsePlainTextEncryption === 'function')
     safeStorage.setUsePlainTextEncryption(true);
   protocol.handle(SANDBOX_SCHEME, () => new Response(SANDBOX_PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': SANDBOX_CSP, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } }));
-  // The interface never needs the network (model calls are made by the main process), so every web request
-  // from page content is refused. This is what keeps generated visuals from sending anything out.
-  session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'ftp://*/*'] }, (_details, callback) => callback({ cancel: true }));
+  offline.lockSession(session.defaultSession); // also what keeps generated visuals from sending anything out
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   const root = app.getPath('userData');
   pictures = createPictures({ root, nativeImage });
@@ -240,7 +242,7 @@ app.whenReady().then(() => {
     app.exit(1);
     return;
   }
-  // API keys are encrypted with the OS credential protection behind safeStorage (DPAPI on Windows).
+  // Keys of local AI apps are encrypted with the OS credential protection behind safeStorage (DPAPI on Windows).
   ecosystem = createEcosystem({
     root, workspace,
     secrets: { available: () => safeStorage.isEncryptionAvailable(), encrypt: text => safeStorage.encryptString(text), decrypt: bytes => safeStorage.decryptString(bytes) }
@@ -648,6 +650,7 @@ if ($Kind -eq 'docx') {
   handle('skills:import', async () => { const user = requireUser(); const dir = await pickFolder({ title: 'Choose a skill folder (containing SKILL.md)', envVar: 'PERFLW_TEST_IMPORT_DIR' }); return dir ? ecosystem.importSkill(user.id, dir) : null; });
   handle('skills:runScript', request => { const user = requireUser(); return ecosystem.runSkillScript(user.id, request || {}, { requestApproval, log: entry => actionLog('skills-page', entry) }); });
   handle('providers:list', () => ecosystem.listConnections(requireUser().id));
+  handle('providers:retired', () => ecosystem.retiredConnections(requireUser().id));
   handle('providers:save', changes => ecosystem.saveConnection(requireUser().id, changes));
   handle('providers:remove', id => ecosystem.removeConnection(requireUser().id, id));
   handle('providers:test', draft => ecosystem.testConnection(requireUser().id, draft || {}));
@@ -710,8 +713,8 @@ if ($Kind -eq 'docx') {
   handle('chat:resources', () => {
     const user = requireUser();
     return {
-      // Connections are the public rows: labels, types and capability flags. Keys never leave the main process.
-      providers: ecosystem.listConnections(user.id).map(item => ({ id: item.id, label: item.label, type: item.type, model: item.model, hasKey: item.hasKey, needsKey: item.capabilities.needsKey, local: item.capabilities.local, tools: item.type === 'openai-compatible' ? item.supportsTools : item.capabilities.tools, contextWindow: item.contextWindow || null })),
+      // Connections are the public rows: labels, types and what they can do. Keys never leave the main process.
+      providers: ecosystem.listConnections(user.id).map(item => ({ id: item.id, label: item.label, type: item.type, model: item.model, tools: item.type === 'openai-compatible' ? item.supportsTools : item.capabilities.tools, contextWindow: item.contextWindow || null })),
       agents: ecosystem.listAgents(user.id).map(item => ({ id: item.id, name: item.name, description: item.description, model: item.model, provider: item.provider ? item.provider.label : '' })),
       workflows: workspace.listWorkflows(user.id),
       skills: ecosystem.listSkills(user.id).map(item => ({ id: item.id, name: item.name, description: item.description, enabled: item.enabled, valid: item.valid, triggers: item.triggers })),

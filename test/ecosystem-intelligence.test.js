@@ -7,7 +7,6 @@ const path = require('node:path');
 const http = require('node:http');
 const { createWorkspace } = require('../src/workspace');
 const { createEcosystem } = require('../src/automation/ecosystem');
-const { createProviders } = require('../src/automation/providers');
 const { runWorkflow } = require('../src/automation/engine');
 const { selectSkills, similar } = require('../src/automation/context');
 
@@ -210,7 +209,7 @@ test('recovery: one retry for transient failures and empty replies; no retry for
   assert.equal(server.requests.length, start + 3);
 });
 
-test('workflow: same-named steps keep separate outputs; tool loops resend provider-native content', async t => {
+test('workflow: same-named steps keep separate outputs', async t => {
   // Engine: two nodes with one title must both be readable by a later step.
   const seen = [];
   const node = (id, type, config = {}, title = '') => ({ id, type, x: 0, y: 0, title, config });
@@ -222,11 +221,4 @@ test('workflow: same-named steps keep separate outputs; tool loops resend provid
   assert.deepEqual([...merge.outputs.keys()], ['Input', 'Draft', 'Draft (2)']);
   assert.deepEqual(merge.upstream, ['Draft', 'Draft']); assert.deepEqual(merge.downstream, ['Output']); assert.equal(merge.step, 'Merge');
 
-  // Anthropic: the assistant turn that asked for a tool goes back with its thinking block untouched.
-  const bodies = [];
-  const providers = createProviders({ fetchImpl: async (url, init) => { bodies.push(JSON.parse(init.body)); return Response.json({ content: [{ type: 'text', text: 'done' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }); } });
-  const native = [{ type: 'thinking', thinking: '', signature: 'sig-1' }, { type: 'tool_use', id: 't1', name: 'read_file', input: {} }];
-  await providers.adapterFor('anthropic').chat({ connection: { type: 'anthropic' }, apiKey: 'k', model: 'm', system: '', maxTokens: 100, tools: [{ name: 'read_file', description: 'd', parameters: { type: 'object', properties: {} } }],
-    messages: [{ role: 'user', content: 'go' }, { role: 'assistant', content: '', toolCalls: [{ id: 't1', name: 'read_file', arguments: {} }], native }, { role: 'tool', toolCallId: 't1', content: 'data' }] });
-  assert.deepEqual(bodies[0].messages[1].content, native);
 });

@@ -491,7 +491,7 @@
     const select = (name, label, rows) => `<select class="field" name="${name}" aria-label="${label}">${rows.map(([v, l]) => `<option value="${esc(v)}"${String(f[name] || '') === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     const more = `<details class="qp-more"><summary>More ways to add</summary><div class="qp-ways">
       <section><h2>Choose from your files</h2><p>Every question your files can still give. You pick the ones to keep.</p><div class="qz-row">${quiet('templates', 'See the drafts')}</div></section>
-      ${window.PerflwQuestionWriter.section(S.ai, S.topics)}${window.PerflwQuestionWriter.own(S.topics)}</div></details>`;
+      <section role="group" aria-label="Write questions with AI"><h2>With AI, for one topic</h2><p>${S.ai.available ? 'Each draft quotes your file and waits for your review.' : esc(S.ai.reason)}</p><div class="qz-row"><select class="field" data-qz-ai-topic aria-label="Topic">${S.topics.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('')}</select><input class="field" data-qz-ai-count type="number" min="1" max="25" value="25" aria-label="How many"><button class="btn btn-quiet" type="button" data-qz="ai-generate"${S.ai.available ? ' title="Drafts from your file, each quoting it; they wait for your review"' : ` disabled title="${esc(S.ai.reason)}"`}>Write them</button></div></section></div></details>`;
     return `${head({ kicker: esc(S.name || ''), title: 'Question bank', sub: `${BM.plural(list.length, 'question')}${n && f.show !== 'review' ? `, ${n} waiting for your review` : ''}`, actions: `${quiet('add', 'Add question')}${QF.button(S)}` })}${QF.banner(S)}${QF.panel(S, { topicId: f.topicId || '', skill: f.skill || '', open: S.shelfOpen })}
       <form class="qp-bar" data-qz-form="bank-filter" novalidate>${select('topicId', 'Topic', [['', 'All topics'], ...S.topics.map(t => [t.id, t.title])])}${select('type', 'Type', [['', 'All types'], ...Object.entries(QC.TYPES)])}${select('show', 'Which ones', [['', 'In use'], ['review', `Waiting for review${n ? ` (${n})` : ''}`], ['retired', 'Retired and rejected']])}
         <button class="btn btn-quiet qp-eye" type="button" data-qz="bank-answers" aria-pressed="${hidden}" title="Hide them to test yourself, then press a card">${hidden ? 'Show answers' : 'Hide answers'}</button></form>${more}
@@ -1082,13 +1082,6 @@
         await load(S); S.mode = 'bank'; S.bankFilter = S.bankFilter || {}; paint(S);
         H.toast(`${out.saved.length} draft${out.saved.length === 1 ? '' : 's'} saved for your review${out.rejected.length ? `; ${out.rejected.length} rejected (${out.rejected[0].reason})` : ''}.`);
       }
-      else if (action === 'own-copy' || action === 'own-add') { // Claude in a chat of the student's own (question-writer.js)
-        const host = hostOf(S); const topicId = host.querySelector('[data-qz-own-topic]').value; const box = host.querySelector('[data-qz-own]');
-        if (action === 'own-copy') { const { text } = await D().questionsRequest({ subjectId: S.subjectId, topicId, count: 15 }); await window.chatData.copyText(text); H.toast('Copied. Paste it into a Claude chat.'); box.focus(); return; }
-        if (!box.value.trim()) { H.toast('Paste Claude’s answer first.'); box.focus(); return; }
-        const out = await D().questionsPaste({ subjectId: S.subjectId, topicId, text: box.value }); const n = out.saved.length; if (!n) { H.toast(out.rejected[0] ? out.rejected[0].reason : 'This holds no questions.', { error: true }); return; }
-        await load(S); S.mode = 'bank'; S.bankFilter = { topicId, show: 'review' }; if (!S.gen || !S.gen.running) QF.wrote(S, out.saved.map(q => q.id)); paint(S); H.toast(`${BM.plural(n, 'question')} to check${out.rejected.length ? `; ${out.rejected.length} left out (${out.rejected[0].reason})` : ''}.`);
-      }
       else if (action === 'q-approve' || action === 'q-reject') { await D().questionsReview({ questionId: target.dataset.id, review: action === 'q-approve' ? 'approved' : 'rejected' }); await load(S); paint(S); }
       else if (action === 'ai-grade') {
         target.disabled = true; H.toast('The AI is grading your answers…');
@@ -1276,10 +1269,6 @@
           const f = event.target.form.elements; S.bankFilter = { topicId: f.topicId.value, type: f.type.value, show: f.show.value }; paint(S); return;
         }
         if (event.target.matches('[data-qz-scope-topic]')) { const id = event.target.dataset.qzScopeTopic; if (event.target.checked) S.scopeSel.add(id); else S.scopeSel.delete(id); scopeChanged(S, `[data-qz-scope-topic="${CSS.escape(id)}"]`); return; }
-        if (event.target.matches('[data-qz-author]')) { // who writes the questions; only this section is drawn again, so that the fold stays open
-          const box = event.target.closest('section'); const redraw = () => { if (!box.isConnected) return; box.outerHTML = window.PerflwQuestionWriter.section(S.ai, S.topics); const next = host.querySelector('[data-qz-author]'); if (next) next.focus(); };
-          D().aiAuthor({ connectionId: event.target.value }).then(author => { S.ai = { ...S.ai, author }; redraw(); H.toast(author.on ? `${window.PerflwQuestionWriter.nameOf(S.ai)} writes your questions from now on.` : 'The model on this computer writes your questions again.'); }).catch(error => { redraw(); H.toast(error.message); }); return;
-        }
         if (event.target.matches('[data-qz-type]')) { const form = event.target.form; S.form = { type: event.target.value, topicId: form.elements.topicId.value, prompt: form.elements.prompt.value }; paint(S); return; }
         if (S.mode === 'examSetup' && event.target.form && event.target.form.dataset.qzForm === 'exam') {
           const f = event.target.form.elements; Object.assign(S.exam, { count: f.count.value, test: f.test.checked, multiplier: Number(f.multiplier.value) }); refreshPreview(S); return;

@@ -184,7 +184,7 @@ test('Ollama adapter: streams a response, lists models, and reports clear errors
     let body = '';
     request.on('data', chunk => { body += chunk; });
     request.on('end', () => {
-      if (request.url === '/api/tags') { response.end(JSON.stringify({ models: [{ name: 'b-model', details: { parameter_size: '7B' } }, { name: 'a-model:cloud', remote_host: 'https://example.invalid' }] })); return; }
+      if (request.url === '/api/tags') { response.end(JSON.stringify({ models: [{ name: 'b-model', details: { parameter_size: '7B' } }, { name: 'a-model:cloud', remote_host: 'https://example.invalid' }, { name: 'nickname', remote_model: 'a-model' }] })); return; }
       const payload = JSON.parse(body); requests.push(payload);
       if (payload.model === 'missing') { response.statusCode = 404; response.end(JSON.stringify({ error: 'model "missing" not found' })); return; }
       if (payload.model === 'slow') { response.write(`${JSON.stringify({ message: { content: 'start' } })}\n`); return; } // never finishes
@@ -197,7 +197,7 @@ test('Ollama adapter: streams a response, lists models, and reports clear errors
   const runtime = createOllamaRuntime({ base: `http://127.0.0.1:${server.address().port}` });
 
   const listed = await runtime.listModels();
-  assert.deepEqual(listed, { available: true, error: null, models: [{ name: 'a-model:cloud', size: '', bytes: 0, cloud: true }, { name: 'b-model', size: '7B', bytes: 0, cloud: false }] });
+  assert.deepEqual(listed, { available: true, error: null, models: [{ name: 'b-model', size: '7B', bytes: 0 }] }, 'models of Ollama’s online service are left out');
 
   const deltas = [];
   const text = await runtime.runAgent({ agent: { name: 'A', model: 'ok' }, system: 'sys', prompt: 'hi', onDelta: piece => deltas.push(piece) });
@@ -206,6 +206,10 @@ test('Ollama adapter: streams a response, lists models, and reports clear errors
   assert.deepEqual(requests[0].messages, [{ role: 'system', content: 'sys' }, { role: 'user', content: 'hi' }]);
   assert.equal(requests[0].stream, true);
 
+  // A typed name does not get around it, also not one that hides what it is, on a runtime that has not listed anything yet.
+  const before = requests.length; const fresh = createOllamaRuntime({ base: `http://127.0.0.1:${server.address().port}` });
+  for (const model of ['a-model:cloud', 'gpt-oss:120b-cloud', 'nickname']) await assert.rejects(fresh.runAgent({ agent: { name: 'A', model }, system: '', prompt: 'hi' }), /online service, and Perflw works offline/, model);
+  assert.equal(requests.length, before, 'nothing was asked');
   await assert.rejects(runtime.runAgent({ agent: { name: 'A', model: 'missing' }, system: '', prompt: 'hi' }), /not installed in Ollama/);
   const controller = new AbortController();
   const pending = runtime.runAgent({ agent: { name: 'A', model: 'slow' }, system: '', prompt: 'hi', signal: controller.signal, onDelta: () => controller.abort() });

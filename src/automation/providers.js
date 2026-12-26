@@ -1,27 +1,28 @@
 'use strict';
-/* Provider adapter layer. Extends the original runtime boundary (ollama.js) to several LLM services.
+/* Provider adapter layer: the AI apps on this computer (ADR-031). Ollama (ollama.js), and any other local app that speaks the
+   OpenAI-compatible protocol, such as LM Studio or llama.cpp. Requests go through offline.js, which refuses every other address.
    Every adapter exposes the same two calls:
      listModels({ connection, apiKey, signal })  → [{ id, contextWindow }]
-     chat({ connection, apiKey, model, system, messages, tools, maxTokens, cache, signal, onDelta })
-       → { text, toolCalls: [{ id, name, arguments }], usage: { inputTokens, outputTokens, cachedTokens } | null }
+     chat({ connection, apiKey, model, system, messages, tools, maxTokens, signal, onDelta })
+       → { text, toolCalls: [{ id, name, arguments }], usage: { inputTokens, outputTokens } | null }
    Messages use one neutral shape: { role: 'user' | 'assistant' | 'tool', content, toolCalls?, toolCallId?, name?, images? }.
    images (user messages only): [{ mime: 'image/png' | 'image/jpeg' | 'image/webp', data: <base64> }] for vision models.
    Provider-specific wire formats stay inside this file. API keys are passed in per call, never stored here,
    and are scrubbed from every error message. */
 
 const { createOllamaRuntime } = require('./ollama');
+const { isLocal, localFetch } = require('../offline');
 
 const TIMEOUT_MS = 180000;
 
-/* What each provider type supports. `tools` and `caching` describe the API, not every model:
-   adapters still report a clear error when a particular model refuses a feature. */
+/* What each provider type supports. `tools` describes the API, not every model: adapters still report a clear error when a
+   particular model refuses a feature. */
 const PROVIDER_TYPES = Object.freeze({
-  ollama: { label: 'Ollama (local)', needsKey: false, fixedBase: 'http://127.0.0.1:11434', discovery: true, streaming: true, tools: 'model', caching: 'none', defaultContext: 4096, local: true },
-  openai: { label: 'OpenAI', needsKey: true, fixedBase: 'https://api.openai.com/v1', discovery: true, streaming: true, tools: true, caching: 'automatic', defaultContext: 128000, local: false },
-  anthropic: { label: 'Anthropic', needsKey: true, fixedBase: 'https://api.anthropic.com/v1', discovery: true, streaming: true, tools: true, caching: 'explicit', defaultContext: 200000, local: false },
-  gemini: { label: 'Google Gemini', needsKey: true, fixedBase: 'https://generativelanguage.googleapis.com/v1beta', discovery: true, streaming: true, tools: true, caching: 'none', defaultContext: 1000000, local: false },
-  'openai-compatible': { label: 'Custom (OpenAI-compatible)', needsKey: false, fixedBase: null, discovery: 'optional', streaming: true, tools: 'configured', caching: 'none', defaultContext: 8192, local: false }
+  ollama: { label: 'Ollama', fixedBase: 'http://127.0.0.1:11434', discovery: true, streaming: true, tools: 'model', defaultContext: 4096 },
+  'openai-compatible': { label: 'Another AI app', fixedBase: null, discovery: 'optional', streaming: true, tools: 'configured', defaultContext: 8192 }
 });
+
+const LOCAL_URL = 'Perflw talks only to this computer. Enter the address of an AI app that runs here, for example http://localhost:1234/v1.';
 
 class ProviderError extends Error {
   constructor(kind, message, status = null) { super(message); this.name = 'ProviderError'; this.kind = kind; this.status = status; }
@@ -56,7 +57,7 @@ async function send(fetchImpl, url, init, { signal, apiKey, label, timeoutMs = T
     if (timedOut) throw new ProviderError('timeout', `${label} did not respond in time.`);
     // Node/Electron fetch may wrap the socket error (or several, one per address) inside `cause`.
     const code = error?.cause?.code || error?.cause?.errors?.[0]?.code || error?.code || '';
-    if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') throw new ProviderError('network', `${label}: the endpoint address could not be found. Check the base URL and your internet connection.`);
+    if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') throw new ProviderError('network', `${label}: the address could not be found. Check the base URL.`);
     if (code === 'ECONNREFUSED') throw new ProviderError('network', `${label}: the endpoint refused the connection. Check that the service is running and the base URL is right.`);
     if (/invalid url|failed to parse url/i.test(error?.message || '')) throw new ProviderError('invalid_request', `${label}: the base URL is not valid.`);
     throw new ProviderError('network', `${label} could not be reached (${redact(error?.message || 'network error', apiKey)}).`);
@@ -111,12 +112,11 @@ const parseArgs = value => {
   return parsed && typeof parsed === 'object' ? parsed : { __invalid: String(value) };
 };
 
-// ───────────────────────── OpenAI and OpenAI-compatible (Chat Completions)
-function openAiAdapter(fetchImpl, { compatible }) {
-  const base = connection => (compatible ? String(connection.baseUrl || '').replace(/\/+$/, '') : PROVIDER_TYPES.openai.fixedBase);
+// ───────────────────────── OpenAI-compatible (Chat Completions)
+function compatibleAdapter(fetchImpl) {
+  const base = connection => String(connection.baseUrl || '').replace(/\/+$/, '');
   const headers = apiKey => ({ 'content-type': 'application/json', ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) });
-  const label = connection => connection.label || (compatible ? 'The custom endpoint' : 'OpenAI');
-  const NON_CHAT = /embedding|whisper|tts|dall-e|davinci|babbage|moderation|image|audio|realtime|transcribe|search|computer-use/i;
+  const label = connection => connection.label || 'The AI app';
 
   async function listModels({ connection, apiKey, signal }) {
     const response = await send(fetchImpl, `${base(connection)}/models`, { headers: headers(apiKey) }, { signal, apiKey, label: label(connection), timeoutMs: 15000 });
@@ -124,7 +124,7 @@ function openAiAdapter(fetchImpl, { compatible }) {
     const body = await response.json().catch(() => null);
     const items = Array.isArray(body?.data) ? body.data : Array.isArray(body?.models) ? body.models : [];
     return items.map(item => ({ id: String(item.id || item.name || ''), contextWindow: Number(item.context_length || item.context_window || 0) || null }))
-      .filter(item => item.id && (compatible || !NON_CHAT.test(item.id))).sort((a, b) => a.id.localeCompare(b.id));
+      .filter(item => item.id).sort((a, b) => a.id.localeCompare(b.id));
   }
   function wireMessages(system, messages) {
     const out = system ? [{ role: 'system', content: system }] : [];
@@ -140,11 +140,10 @@ function openAiAdapter(fetchImpl, { compatible }) {
     const stream = !(tools && tools.length);
     const body = { model, messages: wireMessages(system, messages), stream, ...(temperature != null ? { temperature } : {}) };
     if (!stream) body.tools = tools.map(tool => ({ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.parameters } }));
-    if (maxTokens) body[compatible ? 'max_tokens' : 'max_completion_tokens'] = maxTokens;
-    if (stream && !compatible) body.stream_options = { include_usage: true };
+    if (maxTokens) body.max_tokens = maxTokens;
     const response = await send(fetchImpl, `${base(connection)}/chat/completions`, { method: 'POST', headers: headers(apiKey), body: JSON.stringify(body) }, { signal, apiKey, label: label(connection) });
     if (!response.ok) throw await failure(response, { label: label(connection), apiKey, model });
-    const usageOf = usage => (usage ? { inputTokens: usage.prompt_tokens ?? null, outputTokens: usage.completion_tokens ?? null, cachedTokens: usage.prompt_tokens_details?.cached_tokens ?? null } : null);
+    const usageOf = usage => (usage ? { inputTokens: usage.prompt_tokens ?? null, outputTokens: usage.completion_tokens ?? null } : null);
     if (!stream) {
       const data = await response.json();
       const message = data?.choices?.[0]?.message || {};
@@ -170,149 +169,13 @@ function openAiAdapter(fetchImpl, { compatible }) {
   return { listModels, chat };
 }
 
-// ───────────────────────── Anthropic (Messages API)
-function anthropicAdapter(fetchImpl) {
-  const BASE = PROVIDER_TYPES.anthropic.fixedBase;
-  const headers = apiKey => ({ 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2026-10-21' });
-  const label = connection => connection.label || 'Anthropic';
-  async function listModels({ connection, apiKey, signal }) {
-    const response = await send(fetchImpl, `${BASE}/models?limit=100`, { headers: headers(apiKey) }, { signal, apiKey, label: label(connection), timeoutMs: 15000 });
-    if (!response.ok) throw await failure(response, { label: label(connection), apiKey });
-    const body = await response.json().catch(() => null);
-    return (Array.isArray(body?.data) ? body.data : []).map(item => ({ id: String(item.id), contextWindow: Number(item.max_input_tokens) || null })).filter(item => item.id);
-  }
-  /* Neutral messages → alternating user/assistant turns; consecutive tool results share one user turn. */
-  function wireMessages(messages) {
-    const out = [];
-    const push = (role, blocks) => { const last = out[out.length - 1]; if (last && last.role === role) last.content.push(...blocks); else out.push({ role, content: blocks }); };
-    for (const message of messages) {
-      if (message.role === 'tool') push('user', [{ type: 'tool_result', tool_use_id: message.toolCallId, content: message.content, ...(message.isError ? { is_error: true } : {}) }]);
-      // Replaying the provider's own blocks keeps thinking blocks intact, which tool use on current models requires.
-      else if (message.role === 'assistant' && Array.isArray(message.native)) push('assistant', message.native);
-      else if (message.role === 'assistant') push('assistant', [...(message.content ? [{ type: 'text', text: message.content }] : []), ...(message.toolCalls || []).map(call => ({ type: 'tool_use', id: call.id, name: call.name, input: call.arguments || {} }))]);
-      else push('user', [...(message.images || []).map(image => ({ type: 'image', source: { type: 'base64', media_type: image.mime, data: image.data } })), { type: 'text', text: message.content }]);
-    }
-    return out;
-  }
-  /* `temperature` is not sent: since API version 2026-10-21 a request with it is refused, whatever the model.
-     schema: the reply is JSON of that shape. effort: how long the model thinks. */
-  async function chat({ connection, apiKey, model, system, messages, tools, maxTokens, cache, schema = null, effort = null, signal, onDelta = () => {} }) {
-    const stream = !(tools && tools.length);
-    const body = { model, max_tokens: maxTokens || 4096, messages: wireMessages(messages), stream };
-    if (schema || effort) body.output_config = { ...(effort ? { effort } : {}), ...(schema ? { format: { type: 'json_schema', schema } } : {}) };
-    // Explicit prompt caching marks the stable system prefix; the API ignores prefixes below its minimum size.
-    if (system) body.system = cache ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : system;
-    if (!stream) body.tools = tools.map(tool => ({ name: tool.name, description: tool.description, input_schema: tool.parameters }));
-    const response = await send(fetchImpl, `${BASE}/messages`, { method: 'POST', headers: headers(apiKey), body: JSON.stringify(body) }, { signal, apiKey, label: label(connection) });
-    if (!response.ok) throw await failure(response, { label: label(connection), apiKey, model });
-    const usageOf = usage => (usage ? { inputTokens: (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0), outputTokens: usage.output_tokens ?? null, cachedTokens: usage.cache_read_input_tokens ?? null } : null);
-    const refusal = stopReason => {
-      if (stopReason === 'refusal') throw new ProviderError('refusal', `${label(connection)} declined this request.`);
-      if (stopReason === 'schema_enforcement_failed') throw new ProviderError('provider', `${label(connection)}: the reply did not have the form that was asked for. Try again.`);
-    };
-    if (!stream) {
-      const data = await response.json();
-      refusal(data.stop_reason);
-      const blocks = Array.isArray(data.content) ? data.content : [];
-      const text = blocks.filter(block => block.type === 'text').map(block => block.text).join('');
-      if (text) onDelta(text);
-      const toolCalls = blocks.filter(block => block.type === 'tool_use').map(block => ({ id: block.id, name: block.name, arguments: block.input || {} }));
-      return { text, toolCalls, usage: usageOf(data.usage), native: blocks, truncated: data.stop_reason === 'max_tokens' };
-    }
-    let text = ''; let usage = null; let truncated = false;
-    try {
-      for await (const { data } of sse(response.body)) {
-        const part = json(data); if (!part) continue;
-        if (part.type === 'error') throw new ProviderError('provider', `${label(connection)}: ${redact(part.error?.message || 'stream error', apiKey)}`);
-        if (part.type === 'message_start') usage = usageOf(part.message?.usage);
-        if (part.type === 'content_block_delta' && part.delta?.type === 'text_delta') { text += part.delta.text; onDelta(part.delta.text); }
-        if (part.type === 'message_delta') {
-          refusal(part.delta?.stop_reason); if (part.delta?.stop_reason === 'max_tokens') truncated = true;
-          if (part.usage?.output_tokens !== undefined) usage = { ...(usage || { inputTokens: null, cachedTokens: null }), outputTokens: part.usage.output_tokens };
-        }
-      }
-    } catch (error) { if (signal?.aborted) throw abortError(); throw error; }
-    return { text, toolCalls: [], usage, truncated };
-  }
-  return { listModels, chat };
-}
-
-// ───────────────────────── Google Gemini (generateContent)
-function geminiAdapter(fetchImpl) {
-  const BASE = PROVIDER_TYPES.gemini.fixedBase;
-  const headers = apiKey => ({ 'content-type': 'application/json', 'x-goog-api-key': apiKey });
-  const label = connection => connection.label || 'Google Gemini';
-  async function listModels({ connection, apiKey, signal }) {
-    const response = await send(fetchImpl, `${BASE}/models?pageSize=200`, { headers: headers(apiKey) }, { signal, apiKey, label: label(connection), timeoutMs: 15000 });
-    if (!response.ok) throw await failure(response, { label: label(connection), apiKey });
-    const body = await response.json().catch(() => null);
-    return (Array.isArray(body?.models) ? body.models : [])
-      .filter(item => (item.supportedGenerationMethods || []).includes('generateContent'))
-      .map(item => ({ id: String(item.name || '').replace(/^models\//, ''), contextWindow: Number(item.inputTokenLimit) || null })).filter(item => item.id);
-  }
-  // Gemini accepts an OpenAPI subset: drop JSON-Schema keywords it rejects.
-  const schema = value => {
-    if (Array.isArray(value)) return value.map(schema);
-    if (!value || typeof value !== 'object') return value;
-    const out = {};
-    for (const [key, item] of Object.entries(value)) if (key !== 'additionalProperties' && key !== '$schema') out[key] = schema(item);
-    return out;
-  };
-  function wireContents(messages) {
-    const out = []; const names = new Map();
-    const push = (role, parts) => { const last = out[out.length - 1]; if (last && last.role === role) last.parts.push(...parts); else out.push({ role, parts }); };
-    for (const message of messages) {
-      if (message.role === 'assistant') {
-        for (const call of message.toolCalls || []) names.set(call.id, call.name);
-        if (Array.isArray(message.native)) { push('model', message.native); continue; } // keeps thought signatures
-        push('model', [...(message.content ? [{ text: message.content }] : []), ...(message.toolCalls || []).map(call => ({ functionCall: { name: call.name, args: call.arguments || {} } }))]);
-      } else if (message.role === 'tool') push('user', [{ functionResponse: { name: message.name || names.get(message.toolCallId) || 'tool', response: { content: message.content } } }]);
-      else push('user', [{ text: message.content }, ...(message.images || []).map(image => ({ inline_data: { mime_type: image.mime, data: image.data } }))]);
-    }
-    return out;
-  }
-  async function chat({ connection, apiKey, model, system, messages, tools, maxTokens, temperature = null, signal, onDelta = () => {} }) {
-    const stream = !(tools && tools.length);
-    const body = { contents: wireContents(messages), ...(temperature != null ? { generationConfig: { temperature } } : {}) };
-    if (system) body.systemInstruction = { parts: [{ text: system }] };
-    if (maxTokens) body.generationConfig = { maxOutputTokens: maxTokens };
-    if (!stream) body.tools = [{ functionDeclarations: tools.map(tool => ({ name: tool.name, description: tool.description, ...(Object.keys(tool.parameters?.properties || {}).length ? { parameters: schema(tool.parameters) } : {}) })) }];
-    const path = `${BASE}/models/${encodeURIComponent(model)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
-    const response = await send(fetchImpl, path, { method: 'POST', headers: headers(apiKey), body: JSON.stringify(body) }, { signal, apiKey, label: label(connection) });
-    if (!response.ok) throw await failure(response, { label: label(connection), apiKey, model });
-    const usageOf = meta => (meta ? { inputTokens: meta.promptTokenCount ?? null, outputTokens: meta.candidatesTokenCount ?? null, cachedTokens: meta.cachedContentTokenCount ?? null } : null);
-    const blocked = data => { const reason = data?.promptFeedback?.blockReason; if (reason) throw new ProviderError('refusal', `${label(connection)} blocked this request (${reason}).`); };
-    if (!stream) {
-      const data = await response.json();
-      blocked(data);
-      const parts = data?.candidates?.[0]?.content?.parts || [];
-      const text = parts.filter(part => typeof part.text === 'string').map(part => part.text).join('');
-      if (text) onDelta(text);
-      const toolCalls = parts.filter(part => part.functionCall).map((part, index) => ({ id: `call_${index}`, name: part.functionCall.name, arguments: part.functionCall.args || {} }));
-      return { text, toolCalls, usage: usageOf(data.usageMetadata), native: parts, truncated: data?.candidates?.[0]?.finishReason === 'MAX_TOKENS' };
-    }
-    let text = ''; let usage = null;
-    try {
-      for await (const { data } of sse(response.body)) {
-        const part = json(data); if (!part) continue;
-        if (part.error) throw new ProviderError('provider', `${label(connection)}: ${redact(part.error.message || 'stream error', apiKey)}`);
-        blocked(part);
-        for (const piece of part.candidates?.[0]?.content?.parts || []) if (typeof piece.text === 'string' && piece.text) { text += piece.text; onDelta(piece.text); }
-        if (part.usageMetadata) usage = usageOf(part.usageMetadata);
-      }
-    } catch (error) { if (signal?.aborted) throw abortError(); throw error; }
-    return { text, toolCalls: [], usage };
-  }
-  return { listModels, chat };
-}
-
 // ───────────────────────── Ollama (wraps the original runtime)
 function ollamaAdapter(fetchImpl, base) {
   const runtime = createOllamaRuntime({ fetchImpl, ...(base ? { base } : {}) });
   async function listModels() {
     const listed = await runtime.listModels();
     if (!listed.available) throw new ProviderError('network', listed.error || 'Ollama is not available.');
-    return listed.models.map(model => ({ id: model.name, contextWindow: null, size: model.size, bytes: model.bytes, cloud: model.cloud }));
+    return listed.models.map(model => ({ id: model.name, contextWindow: null, size: model.size, bytes: model.bytes }));
   }
   function wireMessages(system, messages) {
     const out = system ? [{ role: 'system', content: system }] : [];
@@ -330,7 +193,7 @@ function ollamaAdapter(fetchImpl, base) {
         tools: tools && tools.length ? tools.map(tool => ({ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.parameters } })) : null,
         options: numCtx || temperature != null || numPredict ? { ...(numCtx ? { num_ctx: numCtx } : {}), ...(temperature != null ? { temperature } : {}), ...(numPredict ? { num_predict: numPredict } : {}) } : null
       });
-      return { ...result, usage: result.usage ? { ...result.usage, cachedTokens: null } : null };
+      return result;
     } catch (error) {
       if (error.name === 'AbortError' || error instanceof ProviderError) throw error;
       throw new ProviderError(error.kind || (/not running/i.test(error.message) ? 'network' : /not installed/i.test(error.message) ? 'not_found' : 'provider'), error.message);
@@ -340,12 +203,10 @@ function ollamaAdapter(fetchImpl, base) {
 }
 
 function createProviders({ fetchImpl = fetch, ollamaBase = null } = {}) {
+  const request = localFetch(fetchImpl);
   const adapters = {
-    ollama: ollamaAdapter(fetchImpl, ollamaBase),
-    openai: openAiAdapter(fetchImpl, { compatible: false }),
-    'openai-compatible': openAiAdapter(fetchImpl, { compatible: true }),
-    anthropic: anthropicAdapter(fetchImpl),
-    gemini: geminiAdapter(fetchImpl)
+    ollama: ollamaAdapter(fetchImpl, ollamaBase), // ollama.js guards its own requests
+    'openai-compatible': compatibleAdapter(request)
   };
   const adapterFor = type => adapters[type] || (() => { throw new ProviderError('invalid_request', 'Unknown provider type.'); })();
 
@@ -353,7 +214,6 @@ function createProviders({ fetchImpl = fetch, ollamaBase = null } = {}) {
   async function supportsTools(connection, model) {
     const type = PROVIDER_TYPES[connection.type];
     if (!type) return false;
-    if (type.tools === true) return true;
     if (type.tools === 'configured') return Boolean(connection.supportsTools);
     if (connection.type === 'ollama') { const info = await adapters.ollama.modelInfo(model); return Boolean(info && info.tools); }
     return false;
@@ -376,8 +236,7 @@ function createProviders({ fetchImpl = fetch, ollamaBase = null } = {}) {
   async function testConnection(connection, apiKey) {
     const type = PROVIDER_TYPES[connection.type];
     if (!type) return { ok: false, message: 'Unknown provider type.' };
-    if (type.needsKey && !apiKey) return { ok: false, message: `${type.label} needs an API key. Add one and test again.` };
-    if (connection.type === 'openai-compatible' && !/^https?:\/\//i.test(connection.baseUrl || '')) return { ok: false, message: 'Enter the endpoint base URL, for example http://localhost:1234/v1.' };
+    if (connection.type === 'openai-compatible' && !isLocal(connection.baseUrl || '')) return { ok: false, message: LOCAL_URL };
     try {
       const models = await adapterFor(connection.type).listModels({ connection, apiKey });
       const model = connection.model;
@@ -394,4 +253,4 @@ function createProviders({ fetchImpl = fetch, ollamaBase = null } = {}) {
   return { types: PROVIDER_TYPES, adapterFor, supportsTools, contextWindow, testConnection };
 }
 
-module.exports = { createProviders, PROVIDER_TYPES, ProviderError, redact, sse };
+module.exports = { createProviders, PROVIDER_TYPES, LOCAL_URL, ProviderError, redact, sse };

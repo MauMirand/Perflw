@@ -4,12 +4,10 @@
    (b) the provider/model accepts tool definitions. Every call is checked again at execution time
    (permissions are never trusted from the model or the UI), high-impact calls ask for approval through the
    injected `requestApproval`, and every call — allowed, denied or failed — is recorded through `log`.
-   Skills cannot raise permissions: skill scripts run only when the agent itself holds both
+   There is no tool that reaches the internet (ADR-031). Skills cannot raise permissions: skill scripts run only when the agent itself holds both
    `skillScripts` and `codeExecution`. */
 const fs = require('node:fs');
 const path = require('node:path');
-const dns = require('node:dns').promises;
-const net = require('node:net');
 const zlib = require('node:zlib');
 const { execFile } = require('node:child_process');
 
@@ -17,7 +15,7 @@ const MAX_RESULT = 20000;
 const clip = (text, max = MAX_RESULT) => (text.length > max ? `${text.slice(0, max)}\n[…truncated at ${max} characters]` : text);
 const fail = message => { throw new Error(message); };
 
-// ───────────────────────── path and network guards
+// ───────────────────────── path guard
 function insideFolders(target, folders) {
   if (typeof target !== 'string' || !path.isAbsolute(target)) fail('Give an absolute file path.');
   const resolved = path.resolve(target);
@@ -29,24 +27,6 @@ function insideFolders(target, folders) {
     if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) return real;
   }
   fail('That path is outside the folders this agent may access.');
-}
-function privateAddress(address) {
-  if (net.isIPv4(address)) {
-    const [a, b] = address.split('.').map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  }
-  const lower = address.toLowerCase();
-  return lower === '::1' || lower === '::' || lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe80') || lower.startsWith('::ffff:') && privateAddress(lower.slice(7));
-}
-async function publicUrl(raw, { httpsOnly = false } = {}) {
-  let url;
-  try { url = new URL(raw); } catch { fail('That is not a valid URL.'); }
-  if (!(url.protocol === 'https:' || (!httpsOnly && url.protocol === 'http:'))) fail(httpsOnly ? 'API calls must use https://.' : 'Only http:// and https:// URLs can be fetched.');
-  if (url.username || url.password) fail('URLs with embedded credentials are not allowed.');
-  const host = url.hostname.replace(/^\[|\]$/g, '');
-  const addresses = net.isIP(host) ? [host] : (await dns.lookup(host, { all: true }).catch(() => fail(`The address ${host} could not be found.`))).map(item => item.address);
-  if (!addresses.length || addresses.some(privateAddress)) fail('Requests to this computer or the local network are not allowed.');
-  return url;
 }
 function htmlToText(html) {
   return html.replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|h[1-6]|li|tr)>/gi, '\n').replace(/<[^>]+>/g, ' ')
@@ -95,7 +75,7 @@ function runScriptProcess({ file, dir, input = '', signal, nodePath = process.ex
 
 /* Builds the tool set for one agent step.
    ctx: { agentName, config, providerTools (bool), skills: { selected: [ids], assigned: [meta] }, workflow: { prompt, outputs: Map<name,text> } | null,
-          skillStore: { readFile, scriptPath }, userId, requestApproval({ title, detail, risk }), log({ tool, outcome, detail }), fetchImpl, signal } */
+          skillStore: { readFile, scriptPath }, userId, requestApproval({ title, detail, risk }), log({ tool, outcome, detail }), signal } */
 function createToolbox(ctx) {
   const { config } = ctx; const granted = key => config.permissions[key] === true;
   const folders = config.fileAccess.folders;
@@ -166,27 +146,6 @@ function createToolbox(ctx) {
     fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, content);
     return `${exists ? 'Overwrote' : 'Created'} ${file}.`;
   });
-  if (granted('web')) define({ name: 'fetch_url', description: 'Fetch a public web page (GET) and return its text.', parameters: obj({ url: { type: 'string' } }, ['url']) }, 'web', async ({ url }) => {
-    let target = await publicUrl(url);
-    for (let hop = 0; hop < 4; hop++) {
-      const response = await ctx.fetchImpl(target.href, { redirect: 'manual', signal: AbortSignal.any([AbortSignal.timeout(15000), ...(ctx.signal ? [ctx.signal] : [])]), headers: { 'user-agent': 'PerflwIntelligence-Agent/0.1' } });
-      if (response.status >= 300 && response.status < 400 && response.headers.get('location')) { target = await publicUrl(new URL(response.headers.get('location'), target).href); continue; }
-      if (!response.ok) fail(`The page answered with status ${response.status}.`);
-      const type = response.headers.get('content-type') || '';
-      if (!/text|json|xml|html/i.test(type)) fail(`The page is not text (${type || 'unknown type'}).`);
-      const text = (await response.text()).slice(0, 2 * 1024 * 1024);
-      return clip(/html/i.test(type) ? htmlToText(text) : text);
-    }
-    fail('Too many redirects.');
-  });
-  if (granted('externalApi')) define({ name: 'call_api', description: 'Send an HTTPS request to an external API. Non-GET requests need the person’s approval. Do not include secrets you were not given.', parameters: obj({ url: { type: 'string' }, method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] }, body: { type: 'string', description: 'Request body (JSON text), optional' } }, ['url', 'method']) }, 'externalApi', async ({ url, method = 'GET', body }) => {
-    const target = await publicUrl(url, { httpsOnly: true });
-    const verb = String(method).toUpperCase();
-    if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(verb)) fail('Unsupported method.');
-    if (verb !== 'GET') await approve(`Allow a ${verb} request to an external API?`, `${verb} ${target.href}${body ? `\n${String(body).slice(0, 400)}` : ''}`);
-    const response = await ctx.fetchImpl(target.href, { method: verb, redirect: 'error', headers: { 'content-type': 'application/json' }, body: verb === 'GET' ? undefined : String(body || ''), signal: AbortSignal.any([AbortSignal.timeout(20000), ...(ctx.signal ? [ctx.signal] : [])]) });
-    return clip(`Status ${response.status}\n${(await response.text()).slice(0, 200000)}`);
-  });
   if (granted('workflow') && ctx.workflow) {
     define({ name: 'get_workflow_input', description: 'Return the original message that started this workflow run.', parameters: obj({}, []) }, 'workflow', async () => ctx.workflow.prompt);
     define({ name: 'read_step_output', description: `Read the output of an earlier step in this run. Finished steps: ${[...ctx.workflow.outputs.keys()].join(', ') || 'none yet'}.`, parameters: obj({ step: { type: 'string' } }, ['step']) }, 'workflow', async ({ step }) => {
@@ -223,7 +182,7 @@ function createToolbox(ctx) {
     if (entry.permission && !granted(entry.permission)) { ctx.log({ tool: call.name, outcome: 'denied', detail: `Permission ${entry.permission} not granted.` }); return { ok: false, content: 'Error: permission denied.' }; }
     if (call.arguments && call.arguments.__invalid !== undefined) { ctx.log({ tool: call.name, outcome: 'failed', detail: 'Invalid arguments.' }); return { ok: false, content: 'Error: the tool arguments were not valid JSON.' }; }
     // An identical call that already succeeded in this step is answered from its earlier result: no second
-    // file write, script run, delegation or fetch, and a looping model gets told to move on.
+    // file write, script run or delegation, and a looping model gets told to move on.
     const key = `${call.name}:${JSON.stringify(call.arguments || {})}`;
     if (done.has(key)) { ctx.log({ tool: call.name, outcome: 'reused', detail: `${summarize(call)} — identical call already made in this step` }); return { ok: true, content: `You already made this exact call in this step. Its result was:\n${done.get(key)}\nDo not call it again; continue with the task.`, keep: keepResults.has(call.name) }; }
     try {
@@ -242,8 +201,8 @@ function createToolbox(ctx) {
 }
 function summarize(call) {
   const args = call.arguments || {};
-  const value = args.path || args.url || args.folder || (args.skill ? `${args.skill}${args.script ? `/${args.script}` : ''}` : '') || args.step || args.agent || '';
+  const value = args.path || args.folder || (args.skill ? `${args.skill}${args.script ? `/${args.script}` : ''}` : '') || args.step || args.agent || '';
   return `${call.name}${value ? ` ${String(value).slice(0, 160)}` : ''}`;
 }
 
-module.exports = { createToolbox, runScriptProcess, docxText, htmlToText, privateAddress, insideFolders };
+module.exports = { createToolbox, runScriptProcess, docxText, htmlToText, insideFolders };

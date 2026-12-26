@@ -2,8 +2,8 @@
 /* Agent Ecosystem service (main process). Joins the existing pieces:
      • workspace store  — agent registry rows (id, name, description) and workflows, unchanged
      • packages         — editable agent files and skill packages on disk
-     • connections      — provider connections with encrypted keys
-     • providers        — provider adapters (Ollama, OpenAI, Anthropic, Gemini, OpenAI-compatible)
+     • connections      — the AI apps on this computer agents may use
+     • providers        — provider adapters (Ollama, other local apps with an OpenAI-compatible address)
      • context / tools  — context assembly, budgeting, permissions and tool execution
    runAgent() is what the workflow engine calls for an Agent node: it reads the agent's current saved files
    on every call, so edits apply to the next run without a separate snapshot of the agent in the workflow. */
@@ -28,9 +28,11 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
   const windowCache = new Map();
 
   // ───────────────────────── agents
+  /* An agent or a conversation of an older version can still name an online service. It is not used any more, and it says so. */
+  const gone = (userId, id) => (connections.isRetired(userId, id) ? 'uses an online service, and Perflw works offline' : 'uses a provider connection that no longer exists');
   function connectionSummary(userId, connectionId) {
     const connection = connections.get(userId, connectionId);
-    return connection ? { id: connection.id, label: connection.label, type: connection.type, local: PROVIDER_TYPES[connection.type].local } : { id: connectionId, label: 'Missing provider', type: null, missing: true };
+    return connection ? { id: connection.id, label: connection.label, type: connection.type } : { id: connectionId, label: 'Missing provider', type: null, missing: true };
   }
   function summary(userId, row) {
     agents.ensure(userId, row); // migrates agents created before packages existed
@@ -48,7 +50,7 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
     for (const id of pack.config.skills) if (!known.has(id)) problems.push({ file: 'configuration.json', message: `Assigned skill “${id}” does not exist.` });
     const others = new Set(workspace.listAgents(userId).map(item => item.id));
     for (const id of pack.config.delegates) if (!others.has(id)) problems.push({ file: 'configuration.json', message: 'A delegate agent no longer exists. Save the settings to remove it.' });
-    if (!connections.get(userId, pack.config.provider.connectionId)) problems.push({ file: 'configuration.json', message: 'The selected provider connection no longer exists. Choose another provider.' });
+    if (!connections.get(userId, pack.config.provider.connectionId)) problems.push({ file: 'configuration.json', message: `This agent ${gone(userId, pack.config.provider.connectionId)}. Choose a model on this computer.` });
     return { ...summary(userId, row), tree: pack.tree, config: pack.config, files, problems };
   }
   function createAgent(userId, { name, description = '', connectionId = OLLAMA_ID, model } = {}) {
@@ -191,7 +193,7 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
     if (draft.id) {
       const resolved = connections.resolve(userId, draft.id);
       if (!resolved) fail('Provider not found.');
-      connection = { ...resolved.connection, ...(draft.baseUrl !== undefined && resolved.connection.type === 'openai-compatible' ? { baseUrl: draft.baseUrl } : {}), ...(draft.model !== undefined ? { model: draft.model } : {}) };
+      connection = { ...resolved.connection, ...(draft.baseUrl !== undefined && !resolved.connection.builtIn ? { baseUrl: draft.baseUrl } : {}), ...(draft.model !== undefined ? { model: draft.model } : {}) };
       apiKey = typeof draft.apiKey === 'string' && draft.apiKey.trim() ? draft.apiKey.trim() : resolved.apiKey;
     } else {
       if (!Object.hasOwn(PROVIDER_TYPES, draft.type)) fail('Choose a provider type.');
@@ -248,7 +250,7 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
   /* The model ↔ tool conversation shared by agent steps and chat turns. Mutates `messages` and the
      `state` counters (rounds, retried, truncated) so callers can report progress even when it throws. */
   async function toolLoop({ adapter, request, messages, tools, toolbox, signal, onDelta = () => {}, log = () => {}, name, state = {}, systemTokens, available, maxRounds = MAX_TOOL_ROUNDS, onTruncated = () => {}, overflow }) {
-    const usage = { inputTokens: 0, outputTokens: 0, cachedTokens: 0, reported: false };
+    const usage = { inputTokens: 0, outputTokens: 0, reported: false };
     let text = '';
     for (let round = 1; round <= maxRounds + 1; round++) {
       const offer = round <= maxRounds ? tools : [];
@@ -256,13 +258,13 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
       state.rounds = round; state.retried = state.retried || result.retried;
       if (result.usage) {
         usage.reported = true;
-        usage.inputTokens += result.usage.inputTokens || 0; usage.outputTokens += result.usage.outputTokens || 0; usage.cachedTokens += result.usage.cachedTokens || 0;
+        usage.inputTokens += result.usage.inputTokens || 0; usage.outputTokens += result.usage.outputTokens || 0;
       }
       text = result.text;
       if (result.truncated && !result.toolCalls.length) { state.truncated = true; onTruncated(); }
       if (!result.toolCalls.length) break;
       if (round > maxRounds) break;
-      messages.push({ role: 'assistant', content: result.text, toolCalls: result.toolCalls, native: result.native });
+      messages.push({ role: 'assistant', content: result.text, toolCalls: result.toolCalls, });
       for (const call of result.toolCalls) {
         if (signal?.aborted) { const error = new Error('Run cancelled.'); error.name = 'AbortError'; throw error; }
         const outcome = await toolbox.execute(call);
@@ -273,19 +275,18 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
       if (compaction.compacted) log(`Shortened ${compaction.compacted} older tool result${compaction.compacted === 1 ? '' : 's'} to stay within the context budget.`);
       if (!compaction.fits) throw overflow(compaction);
     }
-    return { text, usage: usage.reported ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, cachedTokens: usage.cachedTokens, source: 'provider-reported' } : null };
+    return { text, usage: usage.reported ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, source: 'provider-reported' } : null };
   }
 
   /* Resolves a provider connection + model into everything needed to call it, with messages a person can act on.
      Used by chat sessions, where the model is chosen per conversation instead of per agent. */
   async function resolveModel(userId, connectionId, model) {
     const resolved = connections.resolve(userId, connectionId);
-    if (!resolved) fail('The provider selected for this conversation no longer exists. Choose another model.');
-    const { connection, apiKey } = resolved; const type = PROVIDER_TYPES[connection.type];
+    if (!resolved) fail(`This conversation ${gone(userId, connectionId)}. Choose another model.`);
+    const { connection, apiKey } = resolved;
     if (!model) fail('Choose a model for this conversation.');
-    if (type.needsKey && !apiKey) fail(`${connection.label} has no API key. Add one in the provider settings (Agents → LLM APIs).`);
     const window = await contextWindowFor(userId, connection, model, apiKey);
-    return { connection, apiKey, type, model, window, adapter: provider.adapterFor(connection.type), supportsTools: await provider.supportsTools(connection, model) };
+    return { connection, apiKey, model, window, adapter: provider.adapterFor(connection.type), supportsTools: await provider.supportsTools(connection, model) };
   }
 
   /* Runs one Agent node. args (from engine.js): { agent, prompt, system (legacy, unused), signal, onDelta,
@@ -300,9 +301,8 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
     const { config } = pack;
     if (!config.provider.model) fail(`Choose a model for ${agent.name} on the Agents page.`);
     const resolved = connections.resolve(userId, config.provider.connectionId);
-    if (!resolved) fail(`The provider connection for ${agent.name} was removed. Choose another provider on the Agents page.`);
-    const { connection, apiKey } = resolved; const type = PROVIDER_TYPES[connection.type];
-    if (type.needsKey && !apiKey) fail(`${connection.label} has no API key. Add one in the provider settings (Agents → LLM APIs).`);
+    if (!resolved) fail(`${agent.name} ${gone(userId, config.provider.connectionId)}. Choose a model on this computer on the Agents page.`);
+    const { connection, apiKey } = resolved;
     const model = config.provider.model;
 
     // The objective a step serves: the request that started the run, the step's own instructions, and its input.
@@ -322,7 +322,7 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
     const roster = depth === 0 && config.delegates.length ? workspace.listAgents(userId).filter(row => row.id !== agent.id && config.delegates.includes(row.id)) : [];
     const toolLog = []; const loadedOnDemand = []; const delegations = [];
     const toolbox = createToolbox({
-      agentName: agent.name, config, userId, signal, fetchImpl, providerTools: true,
+      agentName: agent.name, config, userId, signal, providerTools: true,
       skills: { assigned: skillMeta.filter(skill => !skill.missing), catalog: skillMeta.filter(skill => !skill.missing && !preselected.has(skill.id)) },
       loadSkill: meta => {
         const body = skills.loadBody(userId, meta.id);
@@ -361,12 +361,10 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
       budget: { contextWindow, contextSource: config.context.maxContextTokens && config.context.maxContextTokens < window.tokens ? 'agent setting' : window.source, responseReserve, maxSkills: config.context.maxSkills }
     });
     const systemTokens = estimateTokens(assembled.system);
-    const cache = type.caching === 'explicit' && systemTokens >= 1024;
     const diagnostics = {
       agent: { id: agent.id, name: agent.name }, provider: { id: connection.id, label: connection.label, type: connection.type }, model,
       skillSource: Array.isArray(args.skills) ? 'node override' : 'agent', ...assembled.diagnostics,
       tools: tools.map(tool => tool.name), notes: notes.filter(note => !/^Folders/.test(note)),
-      caching: cache ? 'Prompt caching requested for the system prompt (Anthropic).' : type.caching === 'automatic' ? 'Provider-managed automatic caching may apply (OpenAI).' : 'Not used for this provider.',
       usage: null, toolCalls: toolLog, rounds: 0, loadedOnDemand, delegations, retried: false, reused: false, truncated: false
     };
 
@@ -391,16 +389,12 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
     const { text, usage } = await toolLoop({
       adapter, messages, tools, toolbox, signal, onDelta, log, name: agent.name, state: diagnostics, systemTokens, available: contextWindow - responseReserve,
       request: {
-        connection, apiKey, model, system: assembled.system, cache, agentName: agent.name,
-        // Anthropic counts a model's thinking as part of the reply: a cap meant for a small local model would cut every reply off.
-        maxTokens: Number.isInteger(args.maxTokens) && args.maxTokens > 0 && connection.type !== 'ollama' ? (connection.type === 'anthropic' ? Math.max(4096, args.maxTokens) : args.maxTokens) : connection.type === 'anthropic' || config.context.responseReserveTokens ? responseReserve : null,
+        connection, apiKey, model, system: assembled.system, agentName: agent.name,
+        maxTokens: Number.isInteger(args.maxTokens) && args.maxTokens > 0 && connection.type !== 'ollama' ? args.maxTokens : config.context.responseReserveTokens ? responseReserve : null,
         // A caller may cap one reply (the Learning question writer asks for short JSON): Ollama's num_predict.
         numPredict: Number.isInteger(args.maxTokens) && args.maxTokens > 0 ? args.maxTokens : null,
         // Ollama only: a JSON schema for the reply, and thinking off for short structured jobs (the Learning question writer).
         format: connection.type === 'ollama' && args.format && typeof args.format === 'object' ? args.format : null,
-        // Anthropic only: the same for a cloud model (question-author.js), and how long it thinks.
-        schema: connection.type === 'anthropic' && args.schema && typeof args.schema === 'object' ? args.schema : null,
-        effort: connection.type === 'anthropic' && ['low', 'medium', 'high', 'xhigh', 'max'].includes(args.effort) ? args.effort : null,
         // Thinking off unless a caller asks for it: Qwen3-style models otherwise spend minutes on hidden reasoning (slow jobs, lag, slow quit).
         think: connection.type === 'ollama' ? (typeof args.think === 'boolean' ? args.think : false) : null,
         numCtx: connection.type === 'ollama' && config.context.maxContextTokens ? contextWindow : null,
@@ -429,10 +423,10 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
     duplicateSkill: (userId, skillId) => skills.duplicate(userId, skillId),
     exportSkill: (userId, skillId, dir) => skills.exportTo(userId, skillId, dir),
     importSkill: (userId, dir) => skills.importFrom(userId, dir),
-    listConnections, saveConnection, removeConnection, testConnection, listModels,
+    listConnections, retiredConnections: userId => connections.retired(userId), saveConnection, removeConnection, testConnection, listModels,
     runAgent,
     // For the chat engine (automation/chat.js): the same stores, provider layer and tool loop agents use.
-    internals: { agents, skills, connections, provider, fetchImpl, resolveModel, toolLoop, callModel }
+    internals: { agents, skills, connections, provider, resolveModel, toolLoop, callModel }
   };
 }
 

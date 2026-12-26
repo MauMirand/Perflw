@@ -12,7 +12,6 @@ const model = require('./assessment-model');
 const TPL = require('./question-templates');
 const LANG = require('./question-language'); // reads what a sentence says, as question-maker.js does
 const CASES = require('./question-cases'); // application: the model writes a case, the file gives the rest (ADR-022)
-const AUTHOR = require('./question-author'); // a strong cloud model writes the whole set (ADR-029)
 
 const MOVES = require('./mascot-moves').MEANS;
 const PROMPT_VERSION = 'coach-18';
@@ -438,40 +437,23 @@ function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
   }
   /* { available, reason } for the buttons: AI buttons stay visible but disabled with the reason (spec §3.6). */
   async function status(userId) {
-    const author = authors(userId); // who may write questions besides the model on this computer
-    try { const writer = await agents.ready(userId, 'writer'); return writer.missing ? { available: false, reason: writer.missing, author } : { available: true, reason: '', model: writer.model, author }; }
-    catch (error) { return { available: false, reason: error.message, author }; }
+    try { const writer = await agents.ready(userId, 'writer'); return writer.missing ? { available: false, reason: writer.missing } : { available: true, reason: '', model: writer.model }; }
+    catch (error) { return { available: false, reason: error.message }; }
   }
-  const NOBODY = { on: '', model: '', choices: [] };
-  const authors = userId => { try { return agents.authorChoices ? agents.authorChoices(userId) : NOBODY; } catch { return NOBODY; } };
-  const chooseAuthor = (userId, connectionId) => agents.chooseAuthor(userId, String(connectionId || ''));
-  async function provenanceFor(userId, role, agent, promptVersion = PROMPT_VERSION) {
+  async function provenanceFor(userId, role, agent) {
     let provider = 'unknown';
     try { provider = ecosystem.getAgent(userId, agent.id).config.provider.connectionId || 'unknown'; } catch { /* keep unknown */ }
-    return { provider, model: agent.model || 'unknown', agentId: agent.id, promptVersion, generatedAt: new Date(now()).toISOString() };
+    return { provider, model: agent.model || 'unknown', agentId: agent.id, promptVersion: PROMPT_VERSION, generatedAt: new Date(now()).toISOString() };
   }
 
-  async function generateQuestions(userId, { subjectId, topic, fileId, file, whole = file, sections, types, dimensions, count, signal, exclude = [], before = [], asked = [], counts = null }) {
+  async function generateQuestions(userId, { subjectId, topic, fileId, file, sections, types, dimensions, count, signal, exclude = [], before = [] }) {
     const excerpts = excerptsOf(sections);
     if (!excerpts.length) fail('This topic has no analysed text to write questions from. Write your own, or wait until its file is analysed.');
-    const author = agents.authorOf ? agents.authorOf(userId) : null;
-    if (author) {
-      const provenance = await provenanceFor(userId, 'author', author, AUTHOR.VERSION); const run = (prompt, options) => ecosystem.runAgent(userId, { agent: { id: author.id, name: author.name }, prompt, signal, workflow: null, ...options });
-      const known = [...before.map(b => b.prompt), ...asked]; const made = await AUTHOR.write(run, { topicTitle: topic.title, sections, file: whole, dimensions, count, counts, before: known, ctx: { subjectId, topicId: topic.id, fileId, provenance }, problem: q => sanityProblem(q) || contextProblem(q) });
-      return { questions: made.questions, rejected: made.rejected, exhausted: made.exhausted, provenance };
-    }
     const agent = await ready(userId, 'writer');
     const provenance = await provenanceFor(userId, 'writer', agent);
     const run = (prompt, { temperature = 0.4, maxTokens, format, think } = {}) => ecosystem.runAgent(userId, { agent: { id: agent.id, name: agent.name }, prompt, signal, workflow: null, temperature, maxTokens, format, think });
     const { questions, rejected, exhausted } = await writeQuestions(run, { topicTitle: topic.title, excerpts, file, types, dimensions, count, exclude, before, ctx: { subjectId, topicId: topic.id, fileId, provenance } });
     return { questions, rejected, exhausted, provenance };
-  }
-
-  /* Without a key or a model: the request as text for the student's own Claude chat, and what comes back from there. */
-  const requestText = ({ topic, file, sections, count, before }) => AUTHOR.request({ topicTitle: topic.title, sections, file, count, before }) || fail('This topic has no analysed text to write questions from.');
-  function takeAnswer({ subjectId, topic, fileId, file, sections, text, before }) {
-    const provenance = { provider: 'pasted', model: 'your own chat', promptVersion: AUTHOR.VERSION, generatedAt: new Date(now()).toISOString() };
-    return AUTHOR.take(text, { sections, file, before, ctx: { subjectId, topicId: topic.id, fileId, provenance }, problem: q => sanityProblem(q) || contextProblem(q) });
   }
 
   async function gradeOpenAnswer(userId, { question, answerText, sections, signal }) {
@@ -515,7 +497,7 @@ function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
     const reply = await ecosystem.runAgent(userId, { agent: { id: agent.id, name: agent.name }, prompt: buildPlainPrompt({ topicTitle, title, text, talk }), signal, workflow: null, temperature: 0.3, maxTokens: 220 + 30 * talk.length, format: plainFormat(talk.length), think: false });
     const own = parsePlain(reply, text, talk.length); return own ? { ...own, provenance } : null;
   }
-  return { status, authors, chooseAuthor, requestText, takeAnswer, generateQuestions, gradeOpenAnswer, checkNote, explainMistakes, plainWords };
+  return { status, generateQuestions, gradeOpenAnswer, checkNote, explainMistakes, plainWords };
 }
 
 module.exports = { parsePlain, plainFormat, buildPlainPrompt, writeQuestions, createLearningCoach, cleanProse, buildNoteHelpPrompt, buildExplainPrompt, extractJson, excerptsOf, parseQuestions, buildGradingPrompt, parseVerdicts, PROMPT_VERSION, sanityProblem, whyProblem };

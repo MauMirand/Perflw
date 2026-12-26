@@ -205,7 +205,7 @@
     if (!session) return '<div class="chat-bar"><span class="chat-bar-note">Loading session…</span></div>';
     const p = session.provider; const busy = C.live.has(chatId);
     const modelText = !p ? 'Model Switch' : p.missing ? 'Provider removed' : p.model;
-    const modelWarn = !p || p.missing || p.keyMissing;
+    const modelWarn = !p || p.missing;
     const wf = session.workflow; const skills = session.skills;
     const chip = (pop, label, text, warn, iconName, title) => `<button class="chat-chip${warn ? ' is-warn' : ''}${C.pop === pop ? ' is-open' : ''}" type="button" data-chat="pop" data-pop="${pop}" aria-haspopup="dialog" aria-expanded="${C.pop === pop}" title="${esc(title)}"${busy ? ' disabled' : ''}>${ic(iconName)}<span class="chat-chip-text"><span class="sr-only">${esc(label)}: </span>${esc(text)}</span>${ic('down')}</button>`;
     const active = skills.length ? `<div class="chat-skills" aria-label="Active skills">${skills.map(skill => `<span class="chat-skill${skill.missing || skill.enabled === false || skill.valid === false ? ' is-warn' : ''}" title="${esc(skill.missing ? 'This skill no longer exists.' : skill.enabled === false ? 'Disabled on the Skills page, so it is not loaded.' : skill.valid === false ? 'This skill has a problem and is not loaded.' : skill.description || '')}">${esc(skill.name)}<button class="chat-skill-x" type="button" data-chat="remove-skill" data-id="${esc(skill.id)}" aria-label="Remove skill ${esc(skill.name)}"${busy ? ' disabled' : ''}>${ic('x')}</button></span>`).join('')}</div>` : '';
@@ -217,7 +217,7 @@
         ${skills.length ? chip('skills', 'Skills', `Skills · ${skills.length}`, false, 'skill', `Active: ${skills.map(skill => skill.name).join(', ')}`) : ''}
         <span class="chat-bar-space"></span>
         ${chip('workflow', 'Workflow', wf ? wf.title : 'Set Workflow', Boolean(wf && wf.missing), 'flow', wf ? (wf.missing ? 'This workflow was deleted. Choose another or remove it.' : `Every message runs through ${wf.title}`) : 'Run every message through one of your workflows')}
-        ${chip('model', 'Model', modelText, modelWarn, 'model', !p ? 'Choose the model for this conversation' : p.missing ? 'The provider was removed. Choose another model.' : `${p.model} · ${p.label}${p.inherited ? ' (from the agent)' : ''}${p.keyMissing ? ' — no API key saved' : ''}`)}
+        ${chip('model', 'Model', modelText, modelWarn, 'model', !p ? 'Choose the model for this conversation' : p.missing ? 'This model is no longer available. Choose another one.' : `${p.model} · ${p.label}${p.inherited ? ' (from the agent)' : ''}`)}
         ${sendBtn}
       </div>${active}`;
   }
@@ -295,7 +295,7 @@
     if (!session || !C.resources) return '';
     if (C.pop === 'model') {
       const provider = C.resources.providers.find(item => item.id === C.popProvider);
-      if (!provider) return '<p class="pop-empty">Add a provider under Agents → LLM APIs.</p>';
+      if (!provider) return '<p class="pop-empty">Add an AI app under Agents, AI on this computer.</p>';
       const entry = C.models.get(provider.id) || { loading: true, models: [] };
       const current = session.provider && session.provider.connectionId === provider.id && !session.provider.inherited ? session.provider.model : null;
       const names = entry.models.map(model => model.id);
@@ -306,7 +306,7 @@
       const rows = shown.map(name => { const info = entry.models.find(model => model.id === name); return `<button class="pop-row" type="button" role="option" aria-selected="${name === current}" data-chat="pick-model" data-id="${esc(name)}"><span class="pop-row-main">${esc(name)}</span><span class="pop-row-meta">${info && info.contextWindow ? `${count(info.contextWindow)} tokens` : ''}</span>${name === current ? ic('check') : ''}</button>`; }).join('');
       const custom = typed && /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,159}$/.test(typed) && !names.includes(typed) ? `<button class="pop-row" type="button" role="option" aria-selected="false" data-chat="pick-model" data-id="${esc(typed)}"><span class="pop-row-main">Use “${esc(typed)}”</span><span class="pop-row-meta">typed name</span></button>` : '';
       const state = entry.loading ? '<p class="pop-empty"><span class="af-spin" aria-hidden="true"></span> Loading models…</p>' : entry.error ? `<p class="pop-empty is-error">${esc(entry.error)}</p>` : !rows && !custom ? `<p class="pop-empty">${names.length ? 'No model matches.' : 'This provider lists no models. Type a model name above.'}</p>` : '';
-      const note = provider.needsKey && !provider.hasKey ? 'No API key is saved for this provider. Add one under Agents → LLM APIs.' : `Tool calls: ${provider.tools === true ? 'supported' : provider.tools === 'model' ? 'depends on the model' : provider.tools ? 'enabled' : 'not available'}${provider.local ? ' · runs on this computer' : ''}`;
+      const note = `Runs on this computer. Tool calls: ${provider.tools === 'model' ? 'depends on the model' : provider.tools ? 'enabled' : 'not available'}.`;
       return `${rows}${custom}${state}<p class="pop-hint pop-foot">${esc(note)}</p>`;
     }
     if (C.pop === 'workflow') {

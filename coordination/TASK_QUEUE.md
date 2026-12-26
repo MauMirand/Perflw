@@ -101,6 +101,7 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-050 | Benchmark from PDF to questions, and a better way: layout of the PDF, lists, tables and half sentences (ADR-028) | P1 | **SUBMITTED** (2026-12-26, owner request; HO-074), not reviewed, not merged | PF-049 | Branch `feature/pdf-question-bench` |
 | PF-051 | Questions at the level of Opus 5.6: better wrong answers offline, Opus as a writer the student turns on, a quality benchmark (ADR-029) | P1 | **SUBMITTED** (2026-12-26, owner request; HO-075), not reviewed, not merged | PF-050 | Branch `feature/question-quality` |
 | PF-052 | Benchmark on learning, a path that asks the whole file, lessons that explain their words (ADR-030) | P1 | **SUBMITTED** (2026-12-26, owner request; HO-075), not reviewed, not merged | PF-050 | Branch `feature/question-quality` |
+| PF-053 | Perflw works fully offline: remove everything online, lock the app to this computer, prove it with a test (ADR-031) | P1 | **SUBMITTED** (2026-12-26, owner request; HO-076), not reviewed, not merged | PF-051, PF-052 | Branch `feature/fully-offline` |
 | PF-035 | Play right after adding a file waits for the file and does not show an error | P1 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `07cdc15` |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.
