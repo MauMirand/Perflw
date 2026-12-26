@@ -14,6 +14,7 @@
           … --from <other version's folder>                        the same for the questions that version makes
           … --sheet <out.json> --from <folder> [--seed 1]          old, new and model questions of the fresh files mixed, without their origin,
                                                                    and <out>.key.json to tell them apart after grading
+              --also <result.json>                                 and the questions of question-writer-bench.js --out among them
           … --json */
 const fs = require('node:fs'); const path = require('node:path'); const plans = require('../src/question-plan'); const { hash } = require('../src/question-lexicon');
 const DIR = path.join(__dirname, 'fixtures', 'pdf-bench'); const DEPTH = ['recognition', 'recall', 'understanding', 'application']; const SKILL = { recall: 'recall', under: 'understanding', apply: 'application' };
@@ -46,10 +47,11 @@ const sheetRow = q => (q.type === 'truefalse' ? { prompt: `True or false? ${q.pa
 async function main() {
   const args = process.argv.slice(2); const opt = name => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : ''; }; const here = path.join(__dirname, '..'); const from = opt('from') ? path.resolve(opt('from')) : ''; const seed = opt('seed') || '1';
   if (opt('sheet')) {
-    const rows = [];
+    const rows = []; const also = opt('also') ? JSON.parse(fs.readFileSync(opt('also'), 'utf8')).rows : [];
     for (const name of names.filter(n => setOf(n) === 'fresh')) {
       const add = (origin, skill, row) => rows.push({ origin, skill, file: name, ...row }); for (const [origin, root] of [['new', here], ...(from ? [['old', from]] : [])]) for (const q of sample(await bankOf(name, root), 7, seed)) add(origin, q.dimension, sheetRow(q));
       for (const m of modelOf(name).sort((a, b) => hash(seed + a.prompt) - hash(seed + b.prompt)).slice(0, 4)) add('model', m.skill, { prompt: m.prompt, options: m.options.sort((a, b) => hash(a) - hash(b)), right: m.right });
+      for (const got of also.filter(x => x.file === name)) for (const q of got.questions) add('ai', got.skill, { prompt: q.prompt, options: [...q.options].sort((a, b) => hash(a) - hash(b)), right: q.right });
     }
     rows.sort((a, b) => a.file.localeCompare(b.file) || hash(seed + a.prompt + a.right) - hash(seed + b.prompt + b.right)); const key = rows.map((r, i) => ({ n: i + 1, origin: r.origin, skill: r.skill })); const out = opt('sheet');
     fs.writeFileSync(out, JSON.stringify(rows.map(({ origin: _o, skill: _s, ...r }, i) => ({ n: i + 1, ...r })), null, 1)); fs.writeFileSync(out.replace(/\.json$/, '.key.json'), JSON.stringify(key)); console.log(`${rows.length} questions in ${out}`); return;
