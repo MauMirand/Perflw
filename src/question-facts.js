@@ -73,7 +73,7 @@ function definitionOf(text, { told = false } = {}) { // told: for reading, where
   const line = termIn(text); if (line) return isMeaning(line.meaning) && (told || !shares(line.word, line.meaning) || /\s/.test(line.word)) ? { word: line.word, meaning: cap(line.meaning), plural: false, line: true } : null;
   const ay = AY.exec(bareEnd(text)); if (ay) return words(ay[1]).length <= 3 && (told || !shares(ay[1], ay[2])) ? { word: squash(ay[1]), meaning: cap(squash(ay[2])), plural: false } : null;
   const m = IS.exec(bareEnd(text)); if (!m) return null;
-  const word = squash(m[1]); const meaning = squash(m[3]).replace(/^that (?=\S+ \S+ \S+)/i, '').replace(/,\s+(whereas|while|but)\s.*$/i, ''); if (/\s(between|with|in|on|at|from|when|than)\s/i.test(word)) return null; // "disagreements between partners"
+  const word = squash(m[1]); const meaning = squash(m[3]).replace(/^that (?=\S+ \S+ \S+)/i, '').replace(/,\s+(whereas|while|but)\s.*$/i, '').replace(/,\s+and\s+(?:the|an?|its)\s[^,]{3,80}?\s(?:is|are|was|were)\s.*$/i, ''); if (/\s(between|with|in|on|at|from|when|than)\s/i.test(word)) return null; // "disagreements between partners"
   if (NOT_A_WORD.test(word) || words(word).length > 4 || words(word).every(w => COMMON.has(w)) || words(meaning).length < 3) return null;
   if (/^(an?|one|some) (good |common )?examples?\b/i.test(meaning)) return null;
   if (/^(not|also|very|often|usually|always|never|only|called|used|found|made|known|enough|important)\b/i.test(meaning)) return null;

@@ -67,7 +67,9 @@
       if (S.mode === g.mode) paint(S);
       const n = g.made + g.saved.length; const text = n ? `${BM.plural(n, 'new question')}${g.saved.length ? `, ${g.saved.length} to check` : ''}.` : 'No new questions this time.'; toast(text); say(text);
     }
-    return { planOf, button, banner, run, panel: (S, options) => QS.panel(planOf(S), { ...options, fresh: S.fresh || new Map() }), slots: (S, topicId, name) => { const row = planOf(S).topics.find(t => t.topicId === String(topicId)); const s = row && row.skills.find(x => x.name === name); return s ? { html: QS.slots(s, (S.fresh || new Map()).get(`${row.topicId}:${name}`) || 0), text: QS.said(s) } : null; } };
+    /* Questions that came another way (pasted from a chat): the same banner, with one press to approve them all. */
+    const wrote = (S, ids) => { S.gen = { running: false, mode: 'bank', dots: 1, made: 0, saved: ids, i: 0, total: 0, topic: '', short: 0, bare: [], waiting: 0, error: '' }; };
+    return { planOf, button, banner, run, wrote, panel: (S, options) => QS.panel(planOf(S), { ...options, fresh: S.fresh || new Map() }), slots: (S, topicId, name) => { const row = planOf(S).topics.find(t => t.topicId === String(topicId)); const s = row && row.skills.find(x => x.name === name); return s ? { html: QS.slots(s, (S.fresh || new Map()).get(`${row.topicId}:${name}`) || 0), text: QS.said(s) } : null; } };
   }
   window.PerflwQuestionFill = { create };
 })();

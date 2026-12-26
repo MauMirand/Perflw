@@ -25,6 +25,7 @@
 .ll-text { margin-top: 16px; color: var(--text-2); font-size: 17.5px; line-height: 1.6; text-wrap: pretty; overflow-wrap: anywhere; }
 .ll-key { color: var(--tone-fg); font-weight: 600; }
 .ll-word { all: unset; cursor: pointer; text-decoration: underline dotted 1.5px; text-decoration-color: var(--tone); text-underline-offset: 5px; border-radius: 4px; transition: background 120ms ease; }
+.ll-keep { white-space: nowrap; } .ll-keep .ll-word { white-space: normal; }
 .ll-word:is(:hover, [aria-expanded="true"]) { background: var(--tone-bg); color: var(--tone-fg); }
 .ll-word:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .ll-words, .ll-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 24px; }

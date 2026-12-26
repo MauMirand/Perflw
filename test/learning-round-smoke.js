@@ -318,8 +318,14 @@ async function run() {
   await waitFor("!!document.querySelector('.qz-gen-done') && !document.querySelector('.qz-gen.running')", 'the bank is filled', 60000); await still(); await shot('6-bank');
   assert.match(await text('.qz-gen-done'), /^\d+ new questions from your files\./); assert.ok(await ready() > before && (await questions()).own > lot, 'more slots are filled'); assert.equal(await count('.qs-panel[open]'), 1, 'the panel stays open');
   assert.equal(await evaluate("window.learningData.subjects('study').then(s => window.learningData.questionsList({ subjectId: s[0].id })).then(all => all.some(x => x.origin === 'generated' && x.review === 'approved'))"), false, 'what the model wrote waits for the student');
+  // Claude in the student's own chat: the request is copied with every line of the topic, the pasted answer waits for one press.
+  await evaluate("document.querySelector('.qp-more').open = true"); await click('[data-qz="own-copy"]'); await waitFor("/Copied/.test(document.body.textContent)", 'the request is copied');
+  const own = await evaluate("window.learningData.subjects('study').then(s => window.learningData.questionsRequest({ subjectId: s[0].id, topicId: document.querySelector('[data-qz-own-topic]').value, count: 15 })).then(r => r.text)"); const line = /^(\d+)\. .{60,}$/m.exec(own.split('<file>')[1]); assert.ok(line, 'the lines of the file are in it');
+  const reply = JSON.stringify({ questions: [{ line: Number(line[1]), skill: 'understanding', question: 'Why can two parents with brown eyes have a child with blue eyes?', right: 'Both carry a hidden allele for blue', wrong: ['The child makes a new allele itself', 'One parent has only brown alleles', 'Eye colour is not passed on'], because: 'A recessive allele shows only when both parents pass it on.' }] });
+  await evaluate(`document.querySelector('[data-qz-own]').value = ${JSON.stringify(reply)}`); await click('[data-qz="own-add"]'); await waitFor("/1 written with AI/.test(document.querySelector('.qz-gen-done')?.textContent || '')", 'the pasted question waits'); await still(); await shot('6-own');
+  await click('[data-qz="ai-approve-all"]'); await waitFor("window.learningData.subjects('study').then(s => window.learningData.questionsList({ subjectId: s[0].id })).then(all => all.some(x => /blue eyes/.test(x.prompt) && x.review === 'approved'))", 'one press approves it');
   await click('.back-btn[data-qz="collapse"]'); await waitFor("!!document.querySelector('.lp-card')", 'back to the path'); await still();
-  step('one button fills the question bank by topic and skill');
+  step('one button fills the question bank by topic and skill, and Claude writes for it through a chat');
 
   assert.deepEqual(pageErrors, [], 'no page errors'); assert.deepEqual(outside, [], 'nothing left the computer');
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.toast.error')].map(t => t.textContent)"), [], 'no error toasts');

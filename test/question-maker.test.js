@@ -94,8 +94,8 @@ test('a file whose first slide has the name of the topic still gives all its que
 });
 
 test('ids: the same question of an earlier version is known, so what was thrown away stays away', () => {
-  const [q] = make(genetics); assert.match(q.id, /^mk-t1-[a-z]+3-[0-9a-z]+$/); assert.ok(!maker.isOld(q));
-  assert.deepEqual(maker.oldIds(q.id), [q.id.replace(/^(mk-t1-[a-z]+)3-/, '$12-'), q.id.replace(/^(mk-t1-[a-z]+)3-/, '$1-')]); assert.ok(maker.isOld({ id: 'mk-t1-gap-abc' })); assert.ok(maker.isOld({ id: 'mk-t1-gap2-abc' })); assert.ok(!maker.isOld({ id: 'q-1' })); assert.deepEqual(maker.oldIds('q-1'), []);
+  const [q] = make(genetics); assert.match(q.id, /^mk-t1-[a-z]+4-[0-9a-z]+$/); assert.ok(!maker.isOld(q));
+  assert.deepEqual(maker.oldIds(q.id), ['3-', '2-', '-'].map(v => q.id.replace(/(?<=^mk-t1-[a-z]+)4-/, v))); assert.ok(maker.isOld({ id: 'mk-t1-gap3-abc' })); assert.ok(maker.isOld({ id: 'mk-t1-gap-abc' })); assert.ok(maker.isOld({ id: 'mk-t1-gap2-abc' })); assert.ok(!maker.isOld({ id: 'q-1' })); assert.deepEqual(maker.oldIds('q-1'), []);
 });
 
 test('bullet points of slides work, and a file without sentences gives nothing', async () => {
@@ -126,6 +126,6 @@ test('for every test file: a question made today is never called broken', () => 
 test('what something brings about: its wrong answers are the other way and no change, never another true effect', () => {
   const [money] = samples.find(([, title]) => title === 'Financial statements'); const made = make(money, 'Financial statements'); const loss = made.find(q => q.prompt === 'What does a net loss do?');
   assert.equal(kind(loss), 'brings'); assert.equal(answer(loss), 'Lowers retained earnings'); assert.deepEqual(loss.payload.options.map(o => o.text).sort(), ['Does not change retained earnings', 'Lowers retained earnings', 'Raises retained earnings']);
-  const before = { ...loss, id: loss.id.replace('-brings3-', '-does2-') }; assert.ok(maker.isOld(before), 'the kind it replaces makes room'); assert.ok(!made.some(maker.isOld), 'nothing that is made today does');
+  const before = { ...loss, id: loss.id.replace('-brings4-', '-does2-') }; assert.ok(maker.isOld(before), 'the kind it replaces makes room'); assert.ok(!made.some(maker.isOld), 'nothing that is made today does');
   for (const [file, title] of samples) assert.ok(!make(file, title).some(maker.isOld), title);
 });

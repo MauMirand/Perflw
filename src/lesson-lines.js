@@ -13,6 +13,9 @@ const SOURCE = /^\p{Lu}[\p{L}’'. -]{1,60}?(?:,\s(?:\p{Lu}\.[\s-]?)+(?:[,&\s]+\
 const MARK = /^\(?(?:\d{1,2}|[a-z]|[ivx]{1,4})[.)]\s+(?=\S)/;
 const END = /\s*[;,](\s(and|or))?$/i;
 
+/* A sentence of the file as it stands in the lesson: no citation, no list number, no "; and" at its end. */
+const asShown = text => uncited(squash(text)).replace(MARK, '').replace(END, '');
+
 function linesOf(lines) {
   const out = []; let task = false; const rows = Array.isArray(lines) ? lines : [];
   rows.forEach((line, i) => {
@@ -25,4 +28,4 @@ function linesOf(lines) {
   });
   return out;
 }
-module.exports = { linesOf };
+module.exports = { linesOf, asShown };

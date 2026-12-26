@@ -78,3 +78,12 @@ test('plain words are asked for once and kept; a model that is of no use is not 
   reply = { plain: 'Machines took over the work of hands.', direct: { moves: [{ ask: 'lean', tell: '' }] } }; const own = await t.call('lesson:plain', { ...at, idea: ideas[1] }); assert.deepEqual(own.direct, reply.direct); assert.ok(lines.length && lines.every(l => l.ask && l.tell)); assert.deepEqual(t.call('lesson:open', at).plain[ideas[1]].direct, reply.direct);
   await assert.rejects(async () => t.call('lesson:plain', { ...at, idea: 'nothing' }), /no longer in the file/);
 });
+
+test('Claude in the student\'s own chat gets every line of the topic, and its answer comes back as drafts with their place in the file', async () => {
+  const { createLearningCoach } = require('../src/learning-coach'); const t = await setup({ coach: createLearningCoach({ ecosystem: null, agents: null }) });
+  const { text } = t.call('questions:request', { ...at, count: 6 }); const lines = [...text.split('<file>')[1].split('</file>')[0].matchAll(/^(\d+)\. (.+)$/gm)]; const whole = intel.sectionText(intel.analyze(await intel.extractBlocks(fs.readFileSync(path.join(__dirname, 'fixtures', 'learning-bench', NAME)), 'md'), { fileName: NAME, fileType: 'md' })).flatMap(s => s.lines);
+  assert.ok(lines.length >= whole.length * 0.95, `${lines.length} of ${whole.length} lines`); assert.match(text, /How many of each skill/);
+  const line = lines.find(m => m[2].length > 60); const answer = { questions: [{ line: Number(line[1]), skill: 'understanding', question: 'Why did the first factories stand beside rivers?', right: 'The water turned their machines', wrong: ['The rivers carried away the smoke', 'The law asked for clean water', 'The workers lived on boats'], because: 'Water was the first power of the machines.' }] };
+  const out = t.call('questions:paste', { ...at, text: JSON.stringify(answer) }); assert.equal(out.saved.length, 1, JSON.stringify(out.rejected)); assert.deepEqual([out.saved[0].review, out.saved[0].source[0].quote], ['unreviewed', line[2].trim()]);
+  assert.equal(t.call('questions:paste', { ...at, text: JSON.stringify(answer) }).saved.length, 0, 'the same answer pasted twice adds nothing');
+});

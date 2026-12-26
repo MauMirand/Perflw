@@ -79,7 +79,7 @@ test('without a key: the request can be copied, and the pasted answer goes throu
 });
 
 test('the choice on the Question bank says what it costs and sends', () => {
-  const none = W.section({ available: false, reason: 'No AI model.', author: { on: '', choices: [] } }, [{ id: 't', title: 'A <b>' }]); assert.match(none, /your own Claude chat/); assert.ok(!/data-qz-author/.test(none), 'no choice where there is none'); assert.match(none, /disabled title="No AI model\."/); assert.ok(!none.includes('<b>'));
+  const none = W.section({ available: false, reason: 'No AI model.', author: { on: '', choices: [] } }, [{ id: 't', title: 'A <b>' }]); const own = W.own([{ id: 't', title: 'A <b>' }]); assert.match(own, /no key needed/); assert.match(own, /A &lt;b&gt;/); assert.match(own, /own-copy.*[\s\S]*own-add/); assert.ok(!/data-qz-author/.test(none), 'no choice where there is none'); assert.match(none, /disabled title="No AI model\."/); assert.ok(!none.includes('<b>'));
   const ai = { available: false, reason: 'No AI model.', author: { on: 'c1', choices: [{ connectionId: 'c1', name: 'Claude Opus 5.6' }] } }; const on = W.section(ai, []); assert.ok(W.canWrite(ai) && W.isOn(ai)); assert.match(on, /charges your key/); assert.match(on, /30 days/); assert.ok(!/ disabled/.test(on)); assert.equal(W.nameOf(ai), 'Claude Opus 5.6');
   const off = W.section({ ...ai, author: { ...ai.author, on: '' } }, []); assert.match(off, /The model on this computer/); assert.ok(!/charges your key/.test(off)); assert.equal(AGENTS.author.chosen, true);
 });

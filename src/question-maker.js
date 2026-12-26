@@ -99,10 +99,10 @@ function questionsFor({ subjectId, topic, file: given }) {
 }
 
 // ───────── questions of an earlier version (question-supply.js)
-const VERSION = 3; // part of the ids; the first version (ADR-015) had none, the second (ADR-021) only read the notes of a PDF, not its lines
-const isOld = q => /^mk-.*-[a-z]+2?-[0-9a-z]+$/.test(String(q.id));
+const VERSION = 4; // part of the ids; the first version (ADR-015) had none, the second (ADR-021) only read the notes of a PDF, not its lines, the third (ADR-028) had weaker wrong answers
+const isOld = q => { const m = /^mk-.*-[a-z]+(\d?)-[0-9a-z]+$/.exec(String(q.id)); return Boolean(m) && m[1] !== String(VERSION); };
 /* The ids the same question had in the versions before. */
-const oldIds = id => { const m = /^(mk-.*-[a-z]+)3(-[0-9a-z]+)$/.exec(String(id)); return m ? [`${m[1]}2${m[2]}`, m[1] + m[2]] : []; };
+const oldIds = id => { const m = /^(mk-.*-[a-z]+)(\d)(-[0-9a-z]+)$/.exec(String(id)); return m && m[2] === String(VERSION) ? [...Array.from({ length: VERSION - 2 }, (_, i) => `${m[1]}${VERSION - 1 - i}${m[3]}`), m[1] + m[3]] : []; };
 /* An old question whose sentence would not be taken today: made before a rule above existed. */
 const isBroken = q => isOld(q) && list(q.source).some(s => s.quote && !s.quote.endsWith('…') && (TPL.tidy(s.quote) !== s.quote || !usable(s.quote)));
 

@@ -53,7 +53,7 @@
   const ASIDE = /^((table of )?contents|(?:(?:lesson|lecture|course|topic|session|class) )?(?:agenda|outline)|references?( list)?|bibliography|works cited|sources|(any )?questions( and answers)?\??|thank you.*|acknowledge?ments?)$/i;
   function worth(sections) {
     const bare = s => !s.description && !(s.keyPoints || []).length && !(s.picture || []).length; const inside = (s, x) => s.number && String(x.number || '').startsWith(`${s.number}.`);
-    const out = sections.filter((s, i) => (s.number || !bare(s)) && !ASIDE.test(one(s.title).replace(/^[\dIVX]+[.)]\s+/, '')) && !(i === 0 && bare(s) && sections.length > 1 && !sections.some(x => inside(s, x))));
+    const out = sections.filter((s, i) => (s.number || !bare(s)) && !ASIDE.test(one(s.title).replace(/^[\dIVX]+[.)]\s+/, '')) && !(i === 0 && bare(s) && !sections.every(bare) && !sections.some(x => inside(s, x))));
     return out.length ? out : sections;
   }
   return { pick, answers, pointParts, said, worth };

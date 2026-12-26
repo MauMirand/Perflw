@@ -6,12 +6,14 @@
 .qp-more { margin-top: 14px; }
 .qp-more > summary { width: max-content; color: var(--muted); font-size: 13.5px; cursor: pointer; }
 .qp-more > summary:hover { color: var(--text); }
-.qp-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; margin-top: 14px; }
+.qp-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
 .qp-ways > section { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px 20px; border-radius: 14px; background: var(--card); }
 .qp-ways h2 { font-size: 15px; } .qp-ways p { color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 .qp-ways .qz-row { margin-top: auto; padding-top: 10px; flex-wrap: nowrap; } .qp-ways input.field { flex: none; width: 76px; }
 .qp-by { display: flex; align-items: center; gap: 12px; margin-top: 6px; color: var(--muted); font-size: 13.5px; } .qp-by span { flex: none; } .qp-by .field { flex: 1; min-width: 0; } .qp-ways .qp-note { font-size: 13px; }
-.qp-own { margin-top: 10px; } .qp-own summary { cursor: pointer; color: var(--muted); font-size: 13.5px; } .qp-own[open] summary { color: var(--ink); } .qp-own p { margin-top: 8px; } .qp-own textarea { width: 100%; margin-top: 10px; resize: vertical; }
+.qp-ways > .qp-own { grid-column: 1 / -1; } .qp-own ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px 40px; margin: 8px 0 0; padding: 0; list-style: none; counter-reset: own; }
+.qp-own li { counter-increment: own; font-size: 14px; } .qp-own li > span::before { content: counter(own); display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 10px; border-radius: 7px; background: var(--chip); font-size: 12.5px; font-weight: 600; }
+.qp-own .field { flex: 1; min-width: 0; } .qp-own textarea { height: 40px; min-height: 40px; max-height: 160px; resize: none; }
 
 .qp-deck { margin-top: 28px; }
 .qp-deck > section + section { margin-top: 40px; }

@@ -21,9 +21,9 @@
 const intel = require('./learning-intel');
 const QM = require('./question-maker');
 const TPL = require('./question-templates');
-const { rowIn } = require('./question-lines');
+const { rowIn, isWord } = require('./question-lines');
 const { meaningsIn, keyOf } = require('./lesson-words');
-const { linesOf } = require('./lesson-lines');
+const { linesOf, asShown } = require('./lesson-lines');
 const { cleanTitle } = TPL;
 const { scenesFor, many } = require('./lesson-scenes');
 
@@ -66,7 +66,7 @@ function wordIn(text) {
 }
 /* "Metals are malleable because layers of ions can slide" → what happens, and the reason. */
 function reasonIn(text) {
-  const m = /^(.{12,150}?),?\s+because\s+(?!of\b)(.{12,170})$/i.exec(bare(text)); if (!m || /\bbecause\b/i.test(m[2]) || count(m[1]) < 3) return null;
+  const m = /^(.{12,150}?),?\s+because\s+(?!of\b)(.{12,170})$/i.exec(bare(text)); if (!m || /\b(only|just|not|simply|mainly|mostly|partly|largely|precisely)$/i.test(m[1]) || /\bbecause\b/i.test(m[2]) || count(m[1]) < 3) return null;
   return { what: squash(m[1]), because: squash(m[2]) };
 }
 function numberOf(text) {
@@ -94,7 +94,7 @@ function unitsOf(lines) {
       if (prev && prev.type === 'list' && !caption) prev.items.push(text); else out.push({ type: 'list', caption, items: [text] });
       caption = ''; continue;
     }
-    if (caption) { const words = squash(text); if (count(words) <= 40 && words.length <= 220) { out.push({ type: 'word', word: caption, meaning: words }); caption = ''; continue; } caption = ''; }
+    if (caption) { const words = squash(text); if (count(words) <= 40 && words.length <= 220 && isWord(caption)) { out.push({ type: 'word', word: caption, meaning: words }); caption = ''; continue; } caption = ''; }
     QM.sentences(text).forEach(say);
   }
   return out.flatMap(u => {
@@ -188,26 +188,33 @@ function partsOf(ideas) {
   return out;
 }
 const inside = title => title.replace(/^(The|An?|What|How|Why|When|Where|Who)(?=\s)/, w => w.toLowerCase()); // a title behind other words
-function partTitle(ideas) {
-  const names = [...new Set(ideas.map(i => i.of || i.title))]; if (names.length === 1) return names[0];
-  const [a, b] = [names[0], names[names.length - 1]]; if (names.length === 2 && a.length + b.length <= 40) return `${a} and ${inside(b)}`;
-  return a.length + b.length <= 56 ? `${a} to ${inside(b)}` : a;
+function partTitle(ideas, corpus) {
+  const all = [...new Set(ideas.map(i => i.of || i.title))]; const telling = all.filter(t => !/^(introduction|overview|background|summary)$|\?$/i.test(t)); const names = telling.length ? telling : all; if (names.length === 1) return names[0];
+  const [a, b] = [names[0], names[names.length - 1]]; if (names.length === 2 && a.length + b.length <= 40) return `${a} and ${low2(b, corpus)}`;
+  return a.length + b.length <= 56 ? `${a} to ${/\s\p{Lu}/u.test(a) ? inside(b) : low2(b, corpus)}` : a;
 }
 /* A title inside a sentence, the way the file writes it there: "Dominant and recessive" → "dominant and recessive". */
 function low2(title, corpus) {
-  const own = title.split(' ').filter(w => /^\p{Lu}\p{Ll}/u.test(w)); const known = w => /^(the|an?|of|in|and|across)$/i.test(w) || corpus.includes(` ${w.toLowerCase().replace(/s$/, '')}`);
+  const own = title.split(' ').filter(w => /^\p{Lu}\p{Ll}/u.test(w)); const known = w => /^(the|an?|of|in|and|across)$/i.test(w) || new RegExp(`(?<![\\p{L}])${w.toLowerCase().replace(/s$/, '')}(e?s)?(?![\\p{L}])`, 'u').test(corpus);
   if (own.length === 1 && title.startsWith(own[0]) && !/['’]s$/.test(own[0]) && !new RegExp(`[\\p{Ll},;] ${own[0]}`, 'u').test(corpus)) return title.charAt(0).toLowerCase() + title.slice(1); // "Mouth and esophagus": the capital is there because the title begins
   return own.every(known) ? title.replace(/(?<![\p{L}])\p{Lu}(?=\p{Ll})/gu, c => c.toLowerCase()) : inside(title);
 }
 
+/* The same as something one can talk about, with "the" where the file nearly always says it: "Stomach" → "the stomach", "Acids defined" → "acids", "The war spreads" → "how the war spreads". */
+function named(title, corpus) {
+  const said = low2(title.replace(/\s(defined|explained|compared|at a glance)$/i, ''), corpus); if (/^the \p{Ll}+ (begins|breaks|changes|ends|expands|fails|falls|grows|moves|rises|spreads|starts|works)$/u.test(said)) return `how ${said}`; if (!/^\p{Ll}[\p{L}-]*( \p{Ll}[\p{L}-]*)?$/u.test(said) || /^(an?|the|how|why|what|when|where|who)\b/.test(said)) return said;
+  const all = corpus.toLowerCase().split(/[^\p{L}-]+/u).join(' '); const times = text => all.split(new RegExp(`(?<=^| )${text}(?= |$)`)).length - 1; const the = times(`the ${said}`); return the > 0 && the * 2 > times(said) ? `the ${said}` : said;
+}
+
 /* What the student can do after a part: one thing per idea, then up to three that differ in kind, in the order of the pages. */
+const answer = title => { const m = /^what (is|are) (.+)\?$/i.exec(title); return m ? `Say what ${m[2]} ${m[1].toLowerCase()}` : `Answer “${cap(title)}”`; }; // a title that asks
 const LEANING = /\b(it|they|them|he|she|his|her|him|its|their|this|these|those)\b/i; // "rejected his idea" says too little on its own
 function goalsOf(ideas, given, corpus) {
   if (given.length) return given; const all = [];
   ideas.forEach((idea, at) => {
-    if (idea.more) return; const own = wordsOf(idea).filter(w => !/^(introduction|growth|maturity|decline|beginning|middle|end|start)$/i.test(w.word)); const names = own.map(w => low2(w.word, corpus)); const title = low2(idea.title, corpus); const has = kind => idea.blocks.find(b => b.kind === kind); const because = has('why'); const why = because && !LEANING.test(because.what) ? because : null; const single = names.length && own[0].plural === false; const steps = has('steps'); const two = has('compare');
-    const [kind, text] = two ? ['apart', `Tell ${two.items.map(i => low2(i.word, corpus)).join(' and ')} apart`] : steps ? ['steps', `Put the steps of ${title} in order`] : why && why.what.length <= 70 ? ['why', `Say why ${low2(low(why.what), corpus)}`]
-      : names.length === 2 ? ['words', `Say what ${names[0]} and ${names[1]} mean`] : names.length ? ['word', `Say what ${own[0].art || ''}${names[0]} ${!single && many(names[0]) ? 'are' : 'is'}`] : /^(introduction|overview|background|basics|tools|tasks|examples?|definitions?|general provisions|basic principles)$/i.test(title) || TPL.isGeneric(idea.title) ? ['', ''] : ['explain', /^(what|how|why|when|where|who)\s/i.test(title) ? `Say ${title.replace(/^\p{Lu}/u, c => c.toLowerCase()).replace(/\?$/, '')}` : `Explain ${title}`];
+    if (idea.more) return; const own = wordsOf(idea).filter(w => !/^(introduction|growth|maturity|decline|beginning|middle|end|start)$/i.test(w.word)); const names = own.map(w => low2(w.word, corpus)); const title = named(idea.title, corpus); const has = kind => idea.blocks.find(b => b.kind === kind); const because = has('why'); const why = because && !LEANING.test(because.what) ? because : null; const single = names.length && own[0].plural === false; const steps = has('steps'); const two = has('compare');
+    const [kind, text] = two ? ['apart', `Tell ${two.items.map(i => low2(i.word, corpus)).join(' and ')} apart`] : steps ? ['steps', /^(the )?steps\b/i.test(title) ? `Put the ${title.replace(/^the /i, '')} in order` : `Put the steps of ${title} in order`] : why && why.what.length <= 70 ? ['why', `Say why ${low2(low(why.what), corpus)}`]
+      : names.length === 2 ? ['words', `Say what ${names[0]} and ${names[1]} mean`] : names.length && own[0].art == null && own[0].plural == null ? ['word', `Say what ${names[0]} ${many(names[0]) ? 'mean' : 'means'}`] : names.length ? ['word', `Say what ${own[0].art || ''}${names[0]} ${!single && many(names[0]) ? 'are' : 'is'}`] : /^(introduction|overview|background|basics|tools|tasks|examples?|definitions?|general provisions|basic principles)$/i.test(title) || TPL.isGeneric(idea.title) ? ['', ''] : ['explain', /\?$/.test(title) ? answer(title) : /^(what|how|why|when|where|who)\s/i.test(title) ? `Say ${title.replace(/^\p{Lu}/u, c => c.toLowerCase()).replace(/\?$/, '')}` : `Explain ${title}`];
     if (text && !all.some(x => norm(x.text) === norm(text))) all.push({ kind, text, at });
   });
   const out = []; const used = new Set(); for (const once of [true, false]) for (const g of all) { if (out.length >= 3 || out.includes(g) || (once && used.has(g.kind))) continue; used.add(g.kind); out.push(g); }
@@ -263,16 +270,16 @@ function richer(words) {
 
 /* The whole lesson. `topic` = { id, title, fileId }, `file` = the analysis (for the questions the games come from). */
 function lessonFor({ topic, sections, file }) {
-  const corpus = ` ${list(sections).flatMap(s => list(s.lines).map(l => l.text)).join(' ')}`; const title = cleanTitle(topic.title); const { ideas, goals, recap, line } = ideasOf(list(sections), title, corpus); if (!ideas.length) return { title, words: [], parts: [] };
+  const corpus = ` ${list(sections).flatMap(s => list(s.lines).map(l => l.text)).join(' \n ')}`; const title = cleanTitle(topic.title); const { ideas, goals, recap, line } = ideasOf(list(sections), title, corpus); if (!ideas.length) return { title, words: [], parts: [] };
   const seenWords = new Set();
   const facts = QM.factsOf(list(sections)); const loose = meaningsIn(facts, QM.termsOf({ sections: list(sections), keywords: file && file.keywords }, facts)); // words a sentence explains without "X is a …"
-  const words = [...ideas.flatMap(wordsOf), ...loose].filter(w => { const k = keyOf(w.word); if (!k || seenWords.has(k)) return false; seenWords.add(k); return true; }).map(w => ({ word: w.word, meaning: brief(w.meaning), said: w.said ? norm(w.said) : '' })).slice(0, 80);
+  const words = [...ideas.flatMap(wordsOf), ...loose].filter(w => { const k = keyOf(w.word); if (!k || seenWords.has(k)) return false; seenWords.add(k); return true; }).map(w => ({ word: w.word, meaning: brief(w.meaning), said: w.said ? norm(asShown(w.said)) : '' })).slice(0, 80);
   const rich = richer(words); const index = new Map(words.map((w, i) => [keyOf(w.word), i]));
   const explainedOn = texts => { const all = ` ${norm(texts.join(' '))} `; return words.flatMap((w, i) => (w.said && all.includes(` ${w.said} `) ? [i] : [])); }; // a sentence does not open the word it explains
   const questions = QM.questionsFor({ subjectId: 's', topic: { id: 'l', title, fileId: topic.fileId || 'f' }, file: file || { sections: [] } }).map(q => ({ ...q, said: norm(((q.source || [])[0] || {}).quote || '').slice(0, 60) }));
   const groups = partsOf(ideas); const whole = groups.length === 1;
   const parts = groups.map((own, n) => {
-    const key = `p${QM.hash(own.map(i => i.raw).join('|') + (textsOf(own[0])[0] || '')).toString(36)}`; const name = whole ? title : partTitle(own);
+    const key = `p${QM.hash(own.map(i => i.raw).join('|') + (textsOf(own[0])[0] || '')).toString(36)}`; const name = whole ? title : partTitle(own, corpus);
     const wins = goalsOf(own, n === 0 && whole ? goals : [], corpus); const strict = own.flatMap(wordsOf); const has = new Set(strict.map(w => keyOf(w.word))); const ownWords = [...strict, ...explainedOn(own.flatMap(textsOf)).map(i => words[i]).filter(w => !has.has(keyOf(w.word)))];
     const told = file && file.enrichment && file.enrichment.overview ? QM.sentences(file.enrichment.overview)[0] : ''; const about = n === 0 ? line || (told && told.length <= 200 ? told : '') : '';
     const firstAt = new Map(); own.forEach((idea, i) => [...wordsOf(idea).map(w => index.get(keyOf(w.word))), ...explainedOn(textsOf(idea))].forEach(w => { if (w != null && !firstAt.has(w)) firstAt.set(w, i); }));
@@ -282,7 +289,7 @@ function lessonFor({ topic, sections, file }) {
     own.forEach((idea, i) => {
       const seen = new Set([...wordsOf(idea).map(w => index.get(keyOf(w.word))).filter(x => x != null), ...explainedOn(textsOf(idea))]);
       const blocks = idea.blocks.map(({ whole: _w, word, ...b }) => ({ ...b, ...(b.text ? { text: rich(b.text, { seen, key: b.kind === 'lead' ? word : '' }) } : {}), ...(b.kind === 'points' || b.kind === 'steps' ? { items: b.items.map(t => rich(t, { seen })) } : {}) }));
-      pages.push({ kind: 'idea', key: `i${QM.hash(textsOf(idea).join('|')).toString(36)}`, n: i + 1, title: idea.title, said: low2(idea.title, corpus), of: idea.of, page: idea.page, more: idea.more > 0, blocks });
+      pages.push({ kind: 'idea', key: `i${QM.hash(textsOf(idea).join('|')).toString(36)}`, n: i + 1, title: idea.title, said: named(idea.title, corpus), of: idea.of, page: idea.page, more: idea.more > 0, blocks });
       since.push(idea); const left = own.length - 1 - i; const due = since.length >= 2 && left !== 1 ? true : left === 0;
       if (!due || games >= 4) return;
       const said = norm(since.flatMap(textsOf).join(' ')); const here = questions.filter(q => q.said.length > 12 && said.includes(q.said) && !asked.has(q.id) && !early(q, i));

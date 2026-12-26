@@ -46,7 +46,7 @@ test('a first round needs nothing set up: questions are made from the file and t
 
 test('questions made from half a sentence leave the bank and the rounds; one the student edits or brings back stays', () => {
   const t = setup(); t.call('round:stock', { subjectId: 's1', topicId: 't1' }); const [a, b, c, whole] = t.store.listQuestions('u', { subjectId: 's1' });
-  for (const q of [a, b, c]) { const id = q.id.replace(/3(-\w+)$/, '2$1'); t.db.prepare('UPDATE question_items SET id=? WHERE id=?').run(id, q.id); q.id = id; } // made by an earlier version
+  for (const q of [a, b, c]) { const id = q.id.replace(/4(-\w+)$/, '2$1'); t.db.prepare('UPDATE question_items SET id=? WHERE id=?').run(id, q.id); q.id = id; } // made by an earlier version
   const half = 'are reports that summarize the position of a company.';
   for (const q of [a, b]) t.db.prepare('UPDATE question_items SET source=? WHERE id=?').run(JSON.stringify([{ ...q.source[0], quote: half }]), q.id);
   t.db.prepare('UPDATE question_items SET source=?, updated_at=? WHERE id=?').run(JSON.stringify([{ ...c.source[0], quote: half }]), '2099-01-01T00:00:00.000Z', c.id); // the student changed this one

@@ -152,4 +152,5 @@ function statementsOf(lines, title) {
   return out;
 }
 
-module.exports = { statementsOf, termIn, rowIn, thingOf, isThing, isHalf, named, uncited };
+const isWord = text => !NO_WORD.test(String(text || '').trim());
+module.exports = { isWord, statementsOf, termIn, rowIn, thingOf, isThing, isHalf, named, uncited };

@@ -30,7 +30,7 @@ const LATER = /^(when|after|before|if|because|although|as|since|once|while|until
 const LEANS = /^(it|they|them|this|these|those|he|she)\b|\b(it|them)$/i;                               // says nothing without the sentence before it
 const EMPTY = /^(include|includes|need|needs|help|helps|become|becomes|remain|remains|vary|varies|come|comes|differ|differs)\b/i;
 const NO_OBJECT = /^(results? from|consists? of)\b/i;                                                    // these two explain although a preposition follows
-const LOOSE = /^(before|after|into|only|from|in|on|to|at|with|by|for|up|down|out|over|under|through|toward|towards|across|around|along|away|back|together|apart|onto|off|upward|downward|forward|backward|between|during|quickly|slowly|mostly|too|very|more|most|less|as|like|when|if|because)\b/i;
+const LOOSE = /^(before|after|into|only|from|in|on|to|at|with|by|for|(?:up|down|out)(?=\s(?:of|to|from|in|into|by|on|at)\b|$)|over|under|through|toward|towards|across|around|along|away|back|together|apart|onto|off|upward|downward|forward|backward|between|during|quickly|slowly|mostly|too|very|more|most|less|as|like|when|if|because)\b/i;
 
 /* Verbs that explain and that question-lexicon.js does not count, and what comes behind a verb that is not on any list. */
 const SAYS = /^(claims?|states?|uses?|results?|forwards?|buys?|sells?|places?|means?|shows?)$/i; const OBJECT = /^(an?|the|that|whether|how|what|only|all|every|no|one|its|their)$/i;
@@ -38,7 +38,8 @@ const SAYS = /^(claims?|states?|uses?|results?|forwards?|buys?|sells?|places?|me
 const keyOf = word => words(word).map(stem).join(' ');
 const tidy = text => squash(text).replace(/\s*\((?:arts?|secs?|pp?)\.?\s[^)]*\)/gi, '').replace(/\.\s+(?:e\.g\.|i\.e\.).*$/i, '');
 /* A name of two words and more ("decay theory", "penetration pricing") or in capitals ("TCP") is a word of the subject wherever a sentence is about it. */
-const isName = word => { const own = words(word); return /^\p{Lu}[\p{Lu}\d-]+$/u.test(word) || own.length >= 2 && !/\d/.test(word) && !PALE.has(own[0]) && !/^(higher|lower|larger|smaller|bigger|greater|heavier|stronger|weaker|fewer)$/.test(own[0]) && own.every((w, i) => !COMMON.has(w) && !/(self|selves)$/.test(w) || i > 0 && i < own.length - 1 && /^(of|or|and|ng|sa|ni)$/.test(w))
+const TECHNICAL = /^\p{L}{4,}(?:osers|ducers|sumers|cation|ation|osis|olysis|genesis|phase|ism)$/iu; // one word that only a subject has: "decomposers", "eutrophication"
+const isName = word => { const own = words(word); return /^\p{Lu}[\p{Lu}\d-]+$/u.test(word) || own.length === 1 && TECHNICAL.test(word) && !COMMON.has(own[0]) && !PALE.has(own[0]) || own.length >= 2 && !/\d/.test(word) && !PALE.has(own[0]) && !/^(higher|lower|larger|smaller|bigger|greater|heavier|stronger|weaker|fewer)$/.test(own[0]) && own.every((w, i) => !COMMON.has(w) && !/(self|selves)$/.test(w) || i > 0 && i < own.length - 1 && /^(of|or|and|ng|sa|ni)$/.test(w))
   && !own.slice(1).some(w => (verbOf(w) || {}).form === 'past' || (verbOf(w) || {}).form === 's' && !LANG.NOUNISH.has(verbOf(w).base)); };
 const isPerson = word => /^\p{Lu}[\p{Ll}’'-]+(?:\s\p{Lu}[\p{L}’'.-]*)+$/u.test(word);
 

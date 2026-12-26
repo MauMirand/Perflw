@@ -17,6 +17,8 @@ test('a word gets its meaning from the sentence that explains it, in the words o
   assert.deepEqual(words('Episodic memory stores personal events, while semantic memory stores general knowledge.'), { 'Episodic memory': 'Stores personal events', 'Semantic memory': 'Stores general knowledge' });
   assert.equal(words('When oceanic crust meets continental crust, the denser oceanic crust sinks into the mantle. This process is called subduction.').Subduction, 'When oceanic crust meets continental crust, the denser oceanic crust sinks into the mantle');
   assert.equal(words('Below the plates lies the asthenosphere, a hot and partly molten layer that flows slowly.').Asthenosphere, 'A hot and partly molten layer that flows slowly');
+  assert.equal(words('Decomposers break down dead matter and return nutrients to the soil.').Decomposers, 'Break down dead matter and return nutrients to the soil'); assert.equal(words('Eutrophication occurs when fertilizer washes into a lake.').Eutrophication, 'When fertilizer washes into a lake');
+  assert.equal(words('The first sound is the systolic pressure, and the point where the sound disappears is the diastolic pressure.')['First sound'], 'The systolic pressure', 'only its own side of the sentence');
   assert.equal(words('Void contracts have no legal effect from the beginning.')['Void contracts'], 'Have no legal effect from the beginning');
   assert.equal(words('Encoding is the process of turning what we see into a memory.', 'Encoding needs attention because the brain filters most of what we see.').Encoding, 'The process of turning what we see into a memory', 'a plain definition wins');
 });
@@ -41,4 +43,19 @@ test('a lesson opens a word everywhere but where it is explained, and says two w
   assert.deepEqual(['Short-term memory', 'Sensory memory'].filter(w => !lesson.words.some(x => x.word === w)), []); assert.ok(lesson.words.every(w => !('said' in w)));
   const first = ideas[0].blocks[0].text; assert.ok(first.every(x => typeof x === 'string'), 'no word opens in the sentence that explains it, nor a part of it');
   assert.deepEqual(ideas.flatMap(x => x.blocks).filter(b => b.kind === 'words').flatMap(b => b.items.map(i => i.word)), ['Mass', 'Weight']);
+});
+
+test('Rondo asks in whole sentences, and a goal reads like one', () => {
+  const { beatsOf } = require('../src/lesson-scenes'); const ask = block => beatsOf({ title: 'Costs', blocks: [block] })[0].ask; const list = caption => ({ kind: 'points', caption, items: ['one thing', 'another thing'] });
+  assert.equal(ask(list('An obligation has four essential elements')), 'An obligation has four essential elements. Which ones?'); assert.equal(ask(list('The central bank controls the money supply with three main tools')), 'The central bank controls the money supply with three main tools. Which ones?');
+  assert.equal(ask(list('Kinds of cost')), 'What about kinds of cost?'); assert.equal(ask(list('Defective Contracts')), 'What about Defective Contracts?'); assert.equal(ask(list('The following are')), 'Which ones?');
+  assert.equal(ask({ kind: 'words', items: [{ word: 'Population', meaning: 'the whole group' }] }), 'What does “population” mean?'); assert.equal(beatsOf({ title: 'Introduction', blocks: [{ kind: 'text', text: 'Food becomes nutrients.' }] })[0].ask, 'Where do we start?');
+  const of = (title, ...lines) => lessonFor({ topic: { id: 't', title: 'Topic', fileId: 'f' }, sections: section(lines.map(p), title), file: null }).parts[0].pages[0].goals[0];
+  assert.equal(of('Stomach', 'Food waits for hours in the stomach.', 'The stomach mixes it with acid.'), 'Explain the stomach'); assert.equal(of('Digestion', 'Every meal needs digestion for several hours.', 'Most of digestion happens in the small intestine.'), 'Explain digestion');
+  assert.equal(of('What is a Network?', 'Two computers share files over a cable.', 'Ten computers need a switch.'), 'Say what a Network is'); assert.equal(of('The war spreads', 'Germany attacked Belgium in August.', 'Britain joined the fight within days.'), 'Say how the war spreads');
+});
+
+test('"Remember:" before a list is no word of the lesson, and "only because" is not cut in two', () => {
+  const lesson = lessonFor({ topic: { id: 't', title: 'Germs', fileId: 'f' }, sections: section([p('Remember:'), p('Antibiotics do not work against viruses.'), p('Fiat money has value only because the government declares it legal tender.')], 'Germs'), file: null });
+  assert.ok(!lesson.words.some(w => w.word === 'Remember')); assert.ok(!lesson.parts[0].pages.flatMap(x => x.blocks || []).some(b => b.kind === 'why'));
 });

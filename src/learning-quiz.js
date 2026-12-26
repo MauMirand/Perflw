@@ -491,7 +491,7 @@
     const select = (name, label, rows) => `<select class="field" name="${name}" aria-label="${label}">${rows.map(([v, l]) => `<option value="${esc(v)}"${String(f[name] || '') === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     const more = `<details class="qp-more"><summary>More ways to add</summary><div class="qp-ways">
       <section><h2>Choose from your files</h2><p>Every question your files can still give. You pick the ones to keep.</p><div class="qz-row">${quiet('templates', 'See the drafts')}</div></section>
-      ${window.PerflwQuestionWriter.section(S.ai, S.topics)}</div></details>`;
+      ${window.PerflwQuestionWriter.section(S.ai, S.topics)}${window.PerflwQuestionWriter.own(S.topics)}</div></details>`;
     return `${head({ kicker: esc(S.name || ''), title: 'Question bank', sub: `${BM.plural(list.length, 'question')}${n && f.show !== 'review' ? `, ${n} waiting for your review` : ''}`, actions: `${quiet('add', 'Add question')}${QF.button(S)}` })}${QF.banner(S)}${QF.panel(S, { topicId: f.topicId || '', skill: f.skill || '', open: S.shelfOpen })}
       <form class="qp-bar" data-qz-form="bank-filter" novalidate>${select('topicId', 'Topic', [['', 'All topics'], ...S.topics.map(t => [t.id, t.title])])}${select('type', 'Type', [['', 'All types'], ...Object.entries(QC.TYPES)])}${select('show', 'Which ones', [['', 'In use'], ['review', `Waiting for review${n ? ` (${n})` : ''}`], ['retired', 'Retired and rejected']])}
         <button class="btn btn-quiet qp-eye" type="button" data-qz="bank-answers" aria-pressed="${hidden}" title="Hide them to test yourself, then press a card">${hidden ? 'Show answers' : 'Hide answers'}</button></form>${more}
@@ -1083,11 +1083,11 @@
         H.toast(`${out.saved.length} draft${out.saved.length === 1 ? '' : 's'} saved for your review${out.rejected.length ? `; ${out.rejected.length} rejected (${out.rejected[0].reason})` : ''}.`);
       }
       else if (action === 'own-copy' || action === 'own-add') { // Claude in a chat of the student's own (question-writer.js)
-        const host = hostOf(S); const topicId = host.querySelector('[data-qz-ai-topic]').value; const box = host.querySelector('[data-qz-own]');
-        if (action === 'own-copy') { const { text } = await D().questionsRequest({ subjectId: S.subjectId, topicId, count: Number(host.querySelector('[data-qz-ai-count]').value) || 12 }); await window.chatData.copyText(text); H.toast('Copied. Paste it into a Claude chat.'); box.focus(); return; }
+        const host = hostOf(S); const topicId = host.querySelector('[data-qz-own-topic]').value; const box = host.querySelector('[data-qz-own]');
+        if (action === 'own-copy') { const { text } = await D().questionsRequest({ subjectId: S.subjectId, topicId, count: 15 }); await window.chatData.copyText(text); H.toast('Copied. Paste it into a Claude chat.'); box.focus(); return; }
         if (!box.value.trim()) { H.toast('Paste Claude’s answer first.'); box.focus(); return; }
         const out = await D().questionsPaste({ subjectId: S.subjectId, topicId, text: box.value }); const n = out.saved.length; if (!n) { H.toast(out.rejected[0] ? out.rejected[0].reason : 'This holds no questions.', { error: true }); return; }
-        await load(S); S.mode = 'bank'; S.bankFilter = { topicId, show: 'review' }; paint(S); H.toast(`${BM.plural(n, 'question')} to check${out.rejected.length ? `; ${out.rejected.length} left out (${out.rejected[0].reason})` : ''}.`);
+        await load(S); S.mode = 'bank'; S.bankFilter = { topicId, show: 'review' }; if (!S.gen || !S.gen.running) QF.wrote(S, out.saved.map(q => q.id)); paint(S); H.toast(`${BM.plural(n, 'question')} to check${out.rejected.length ? `; ${out.rejected.length} left out (${out.rejected[0].reason})` : ''}.`);
       }
       else if (action === 'q-approve' || action === 'q-reject') { await D().questionsReview({ questionId: target.dataset.id, review: action === 'q-approve' ? 'approved' : 'rejected' }); await load(S); paint(S); }
       else if (action === 'ai-grade') {

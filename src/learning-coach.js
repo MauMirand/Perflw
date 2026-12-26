@@ -451,13 +451,13 @@ function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
     return { provider, model: agent.model || 'unknown', agentId: agent.id, promptVersion, generatedAt: new Date(now()).toISOString() };
   }
 
-  async function generateQuestions(userId, { subjectId, topic, fileId, file, sections, types, dimensions, count, signal, exclude = [], before = [], asked = [], counts = null }) {
+  async function generateQuestions(userId, { subjectId, topic, fileId, file, whole = file, sections, types, dimensions, count, signal, exclude = [], before = [], asked = [], counts = null }) {
     const excerpts = excerptsOf(sections);
     if (!excerpts.length) fail('This topic has no analysed text to write questions from. Write your own, or wait until its file is analysed.');
     const author = agents.authorOf ? agents.authorOf(userId) : null;
     if (author) {
       const provenance = await provenanceFor(userId, 'author', author, AUTHOR.VERSION); const run = (prompt, options) => ecosystem.runAgent(userId, { agent: { id: author.id, name: author.name }, prompt, signal, workflow: null, ...options });
-      const known = [...before.map(b => b.prompt), ...asked]; const made = await AUTHOR.write(run, { topicTitle: topic.title, sections, file, dimensions, count, counts, before: known, ctx: { subjectId, topicId: topic.id, fileId, provenance }, problem: q => sanityProblem(q) || contextProblem(q) });
+      const known = [...before.map(b => b.prompt), ...asked]; const made = await AUTHOR.write(run, { topicTitle: topic.title, sections, file: whole, dimensions, count, counts, before: known, ctx: { subjectId, topicId: topic.id, fileId, provenance }, problem: q => sanityProblem(q) || contextProblem(q) });
       return { questions: made.questions, rejected: made.rejected, exhausted: made.exhausted, provenance };
     }
     const agent = await ready(userId, 'writer');

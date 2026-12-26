@@ -65,6 +65,7 @@ test('a heading in capitals is shown calmly, short names keep theirs', () => {
 });
 
 test('the outline, a bare title page and the references are no key points', () => {
+  const only = [{ number: '1', title: 'Unit A' }, { number: '2', title: 'Unit B' }]; assert.equal(SG.worth(only).length, 2, 'where every section is a bare heading, the first is no title page');
   const part = (number, title, ...keyPoints) => ({ number, title, keyPoints, description: '' }); const titles = list => SG.worth(list).map(s => s.title);
   assert.deepEqual(titles([part('1', 'The OSI Model'), part('2', 'Outline', 'Why layers?'), part('3', 'What is a Network?', 'Devices that share data'), part('4', 'Questions?')]), ['What is a Network?']);
   assert.deepEqual(titles([part('1', 'The cell'), part('1.1', 'The nucleus', 'It holds the DNA'), part('2', 'VI. References', 'Reyes, 2018')]), ['The cell', 'The nucleus'], 'a heading over other headings stays');

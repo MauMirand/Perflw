@@ -23,8 +23,8 @@ function setup() {
 }
 const made = (file, id, fileId) => maker.questionsFor({ subjectId: 's1', topic: { id, title: file.title, fileId, whole: true }, file });
 /* A question as the first version of the maker left it: no number in its id. */
-const first = (q, over = {}) => ({ ...q, id: maker.oldIds(q.id)[1], ...over });
-const second = q => ({ ...q, id: maker.oldIds(q.id)[0] });
+const first = (q, over = {}) => ({ ...q, id: maker.oldIds(q.id).at(-1), ...over });
+const second = q => ({ ...q, id: maker.oldIds(q.id)[1] });
 
 test('fill: what the skills and the exam lack, saved ready to use, and what the files could not give', () => {
   const t = setup(); const out = t.supply.fill('u', { subjectId: 's1' }); const bank = t.bank();
@@ -41,7 +41,7 @@ test('fill: a file that is still being read is waited for, one that failed is na
 });
 
 test('a question that was thrown away is not made again, also when the first version made it', () => {
-  const t = setup(); const all = made(stakeholders, 't2', 'f2'); const [a, b, c] = all.filter(q => /-truth3-/.test(q.id));
+  const t = setup(); const all = made(stakeholders, 't2', 'f2'); const [a, b, c] = all.filter(q => /-truth4-/.test(q.id));
   t.store.saveQuestions('u', { questions: [a, first(b), second(c)] }); for (const id of [a.id, first(b).id, second(c).id]) t.store.retireQuestion('u', { questionId: id });
   const left = t.supply.drafts('u', 's1').drafts.map(q => q.id); assert.ok(left.length > 20); assert.ok(![a, b, c].some(q => left.includes(q.id)));
   t.supply.fill('u', { subjectId: 's1', topicId: 't2' }); assert.ok(!t.bank().some(q => q.id === b.id));
