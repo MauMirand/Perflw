@@ -169,7 +169,7 @@ async function writeDrafts(ask, check, { topicTitle, sections, skill, count, bef
     for (let turn = 0; turn < 2 && questions.length < count && tries > 0; turn += 1) {
       tries -= 1; calls += 1; const known = [...before, ...questions.map(x => x.prompt)];
       const near = known.map(p => [p, part(p, spot.text)]).filter(([, n]) => n > 0.2).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([p]) => p);
-      const q = tidy(await ask(draftPrompt({ topicTitle, title, spot, skill, before: near, wrongBefore, turn }), { temperature: turn ? 0.7 : 0.5, maxTokens: think ? 3000 : 360, format: FORMAT[skill], think }));
+      const q = tidy(await ask(draftPrompt({ topicTitle, title, spot, skill, before: near, wrongBefore, turn }), { temperature: turn ? 0.7 : 0.5, maxTokens: think ? 3000 : 420, format: FORMAT[skill], think }));
       let reason = problemOf(q, { spot, skill, before: known, strict: !turn }); let seen = null;
       if (!reason) { seen = await holds(check, spot, q); calls += seen.calls; reason = seen.reason; }
       if (reason) { rejected.push({ reason, text: q ? `${q.prompt} *${q.right} | ${q.wrong.join(' | ')}` : '' }); wrongBefore = reason; continue; }
