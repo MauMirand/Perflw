@@ -52,6 +52,13 @@
     pair: ({ items }) => thing(items[0]) + '<hr data-ca="fade">' + thing(items[1]),
     scene: ({ place, pics }) => `${PL.svg(place)}<div class="ca-row n${pics.length}">${pics.map(p => `<div class="ca-it" data-ca="pop"><div class="ca-pg">${PG.svg(p)}</div></div>`).join('')}</div>`,
   };
+  /* So many of something: the thing itself when there is a picture of it, else as many tiles. */
+  Object.assign(DRAW, {
+    count: ({ n, text, pic, whole }) => `${whole ? thing({ text: whole }, ' whole') : ''}<div class="ca-many m${n}">${Array.from({ length: n }, () => (pic ? `<span data-ca="pop">${PG.svg(pic)}</span>` : '<i data-ca="pop"></i>')).join('')}</div><strong data-ca="fade">${esc(text)}</strong>`,
+    range: ({ from, to, unit, whole }) => `${thing({ text: whole }, ' whole')}<svg class="ca-range" viewBox="0 0 260 74" aria-hidden="true"><path class="axis" d="M8 40h244M8 33v14M252 33v14"/><path class="part" data-ca="draw" d="M78 40h104"/><text x="78" y="22" text-anchor="middle" data-ca="fade">${esc(from)}</text><text x="182" y="22" text-anchor="middle" data-ca="fade">${esc(to)}</text><text class="unit" x="130" y="68" text-anchor="middle" data-ca="fade">${esc(unit)}</text></svg>`,
+    versus: ({ items }) => items.map(t => `<div class="ca-card" data-ca="pop"><b>${esc(t.text)}</b><span>${esc(t.said)}</span></div>`).join(''),
+    link: ({ from, verb, to }) => { const box = (t, cls) => `<div class="ca-box ${cls}" data-ca="pop">${t.pic ? PG.svg(t.pic) : ''}<b>${esc(t.text)}</b></div>`; return `${box(from, 'from')}<div class="ca-verb" data-ca="fade"><svg viewBox="0 0 20 34" aria-hidden="true"><path d="M10 2v28M4 23l6 7 6-7"/></svg><em>${esc(verb)}</em></div>${box(to, 'to')}`; },
+  });
   const html = (art, { small = false } = {}) => (art && Object.hasOwn(DRAW, art.kind) ? `<div class="ca k-${art.kind}${art.by ? (art.from.length + art.to.length === 2 ? ' has-by' : ' under') : ''}${small ? ' small' : ''}" data-art>${DRAW[art.kind](art)}</div>` : '');
 
   // ───────── how it comes in

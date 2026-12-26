@@ -738,6 +738,24 @@ every key point (more to look at, says less).
 
 **Consequences:** the rules read English sentences. A subject with other words gets scenes until its words are in `picture-words.js`. The setting that switches the characters off switches the drawings off as well.
 
+### ADR-027 — A topic the pictures do not know is drawn with its own words
+
+**Date:** 2026-12-26 · **Status:** IMPLEMENTED on `feature/drawings-any-topic`, waits for the owner's word on the merge
+
+**Context:** The owner asked whether the pictures can run out when a new topic is uploaded. They can. On 53 sections of 12 subjects that nobody had drawn for (music, philosophy, data structures, statistics, nursing and others), 21 got a fitting drawing, 3 one that said little, 14 none, and 15 a wrong one, against the rule of ADR-026 that no drawing is better than a wrong one. The cause: one word was enough for a picture, and many words mean something else in another subject ("an array *stores* items" got a market stall).
+
+**Decision:**
+1. The words of a picture are of two kinds (`picture-words.js`). Sure words bring it anywhere. Loose words (`LOOSE`) only count in a file that is about their field, which its sure words tell (`fieldsOf`, two of them in a longer file).
+2. Four drawings need no picture (`word-drawings.js`, pure): `count` (so many of something), `range` (from here to there), `versus` (two sides next to each other), `link` (who does what, as in a mind map). They are boxes, dots and a line with the sentence's own words, so they cannot run out.
+3. A drawing whose things mostly have no picture shows all of them as words, not a mix.
+4. A place with pictures only stands for a section when its title names the picture or two pictures belong there. Otherwise the sentence is drawn.
+5. Nothing is cut from a sentence. One that is too long, or points at something outside of it ("it", "this"), stays without a drawing.
+6. Files in Filipino: the plain words for 42 pictures, and sentences with "ay".
+
+**Not chosen:** pictures made by a model (the local ones cannot, and the app works offline), more and more pictures (never complete), and letting the local model choose a picture (slow, and it was often wrong when it wrote questions, ADR-022).
+
+**Consequences:** A new subject is explained mostly by words in boxes. Pictures for a subject the owner studies often can still be added, each with its words, and they are used at once.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

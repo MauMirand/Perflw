@@ -31,7 +31,7 @@
 /* ── A scene: what is said above, the two and the picture on the floor ── */
 .ll { --sc-size: 172px; }
 .sc { margin-top: 22px; }
-.sc-say { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); gap: 22px; align-items: end; min-height: 150px; }
+.sc-say { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); gap: 22px; align-items: end; min-height: 150px; }
 .sc-say.alone { grid-template-columns: minmax(0, 1fr); }
 .sc-bubble { position: relative; justify-self: start; max-width: 100%; padding: 18px 24px 20px; border-radius: 24px; background: var(--card); font-size: 20px; line-height: 1.45; letter-spacing: -0.008em; transform-origin: 40px 100%; overflow-wrap: anywhere; text-wrap: balance; }
 .sc-bubble.tell { justify-self: end; transform-origin: calc(100% - 40px) 100%; }

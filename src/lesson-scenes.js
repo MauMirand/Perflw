@@ -19,8 +19,8 @@
    choose them here. A model can choose others from the same lists (learning-coach.js); it directs, it does not write what is said.
 
    learning-scenes.js draws them. The page's blocks stay as they are, so the same page can be read without pictures. */
-const { pictureOf } = require('./picture-words');
-const { drawingOf } = require('./concept-drawings');
+const { pictureOf, fieldsOf } = require('./picture-words');
+const { drawingOf, linkFor } = require('./concept-drawings');
 const { placeOf } = require('./scene-choice');
 const { sentences } = require('./question-maker');
 
@@ -45,10 +45,10 @@ function amountOf(value) {
   return /^(1[0-9]|20)\d\d$/.test(value) ? { what: 'year' } : { what: 'count' };
 }
 
-/* The beats of one page of an idea. `page` = { title, said (the title inside a sentence), more, blocks }. */
-function beatsOf(page) {
+/* The beats of one page of an idea. `page` = { title, said (the title inside a sentence), more, blocks }. `fields`: what the whole part is about (picture-words.js). */
+function beatsOf(page, fields = null) {
   const beats = []; const shown = []; const title = page.said || low(page.title); let talked = 0;
-  const pic = (text, own = '') => { const name = pictureOf(text, { title: own, not: shown.slice(-2) }); if (name) shown.push(name); return name; };
+  const pic = (text, own = '') => { const name = pictureOf(text, { title: own, not: shown.slice(-2), fields }); if (name) shown.push(name); return name; };
   const first = () => (page.more ? 'What else is there to know?' : about(title)); const opens = () => !beats.length;
   const next = () => { talked += 1; return GO_ON[(talked - 1) % GO_ON.length]; };
   page.blocks.forEach((b, i) => {
@@ -60,21 +60,21 @@ function beatsOf(page) {
       beats.push({ kind: 'talk', ask: word ? whatIs(saidLow, own ? own[0].toLowerCase() : '') : opens() ? first() : next(), at: [i], pic: pic(text, word ? word.k : opens() ? page.title : ''), size: text.length }); return;
     }
     if (b.kind === 'words' && b.items.length === 1) { const w = b.items[0]; beats.push({ kind: 'talk', word: true, ask: `${opens() ? 'What' : 'And what'} ${many(w.word) ? 'are' : 'is'} ${many(w.word) ? '' : w.art || ''}${low(w.word)}?`, at: [i], pic: pic(w.meaning, w.word) }); return; }
-    if (b.kind === 'words') { beats.push({ kind: 'board', ask: b.caption ? `What about ${low(b.caption)}?` : 'What do these words mean?', at: [i], pics: distinct(b.items.map(w => [w.meaning, w.word])) }); return; }
-    if (b.kind === 'compare') { beats.push({ kind: 'sides', ask: `How are ${b.items.map(w => low(w.word)).join(' and ')} different?`, at: [i], pics: distinct(b.items.map(w => [w.meaning, w.word])) }); return; }
-    if (b.kind === 'points') { beats.push({ kind: 'board', ask: b.caption ? `What about ${low(b.caption)}?` : opens() ? first() : 'What should I remember?', at: [i], pics: distinct(b.items.map(t => [flat(t), ''])) }); return; }
-    if (b.kind === 'steps') { beats.push({ kind: 'path', ask: 'How does it go, step by step?', at: [i], pics: distinct(b.items.map(t => [flat(t), ''])) }); return; }
+    if (b.kind === 'words') { beats.push({ kind: 'board', ask: b.caption ? `What about ${low(b.caption)}?` : 'What do these words mean?', at: [i], pics: distinct(b.items.map(w => [w.meaning, w.word]), fields) }); return; }
+    if (b.kind === 'compare') { beats.push({ kind: 'sides', ask: `How are ${b.items.map(w => low(w.word)).join(' and ')} different?`, at: [i], pics: distinct(b.items.map(w => [w.meaning, w.word]), fields) }); return; }
+    if (b.kind === 'points') { beats.push({ kind: 'board', ask: b.caption ? `What about ${low(b.caption)}?` : opens() ? first() : 'What should I remember?', at: [i], pics: distinct(b.items.map(t => [flat(t), '']), fields) }); return; }
+    if (b.kind === 'steps') { beats.push({ kind: 'path', ask: 'How does it go, step by step?', at: [i], pics: distinct(b.items.map(t => [flat(t), '']), fields) }); return; }
     if (b.kind === 'why') { beats.push({ kind: 'why', ask: `${cap(b.what)}. But why?`, at: [i], pic: pic(b.what) || pic(b.because) }); return; }
     if (b.kind === 'number') { const own = amountOf(b.value); beats.push({ kind: 'amount', ask: own.what === 'year' ? `What happened in ${b.value}?` : `What does ${b.value} mean here?`, at: [i], ...own }); return; }
     if (b.kind === 'example') { beats.push({ kind: 'talk', mood: 'example', ask: 'Can you give me an example?', at: [i], pic: pic(text) || 'idea' }); return; }
     if (b.kind === 'watch') { beats.push({ kind: 'talk', mood: 'watch', ask: MIX.test(text) ? 'What do people mix up?' : 'Is there a catch?', at: [i], pic: 'warn' }); return; }
     beats.push({ kind: 'talk', ask: next(), at: [i], pic: pic(text) });
   });
-  return beats.map(({ size, word, ...beat }, i) => { const draw = (beat.kind === 'talk' && !beat.mood) || beat.kind === 'board' ? drawnOf(beat.at.map(n => page.blocks[n]), page.title) : null; return { ...beat, ...(draw ? { draw } : {}), act: actOf(beat, i) }; });
+  return beats.map(({ size, word, ...beat }, i) => { const draw = (beat.kind === 'talk' && !beat.mood) || beat.kind === 'board' ? drawnOf(beat.at.map(n => page.blocks[n]), page.title, fields, beat.kind === 'talk' && !beat.pic) : null; return { ...beat, ...(draw ? { draw } : {}), act: actOf(beat, i) }; });
 }
-/* The drawing of a beat: of its first sentence that can be drawn, and small enough to stand between the two. */
-function drawnOf(blocks, title) {
-  for (const b of blocks) for (const text of b.items ? b.items.map(i => (i.word ? `${i.word} is ${low(i.meaning)}` : flat(i))) : sentences(flat(b.text))) { const draw = drawingOf(text, { title }); if (draw && (draw.items || []).length <= 4 && !draw.ring) return draw; }
+/* The drawing of a beat: of its first sentence that can be drawn, and small enough to stand between the two. `empty`: there is no picture either, so the words themselves are drawn. */
+function drawnOf(blocks, title, fields, empty) {
+  for (const b of blocks) for (const text of b.items ? b.items.map(i => (i.word ? `${i.word} is ${low(i.meaning)}` : flat(i))) : sentences(flat(b.text))) { const draw = drawingOf(text, { title, fields }) || (empty ? linkFor(text, { fields }) : null); if (draw && (draw.items || []).length <= 4 && !draw.ring) return draw; }
   return null;
 }
 /* The movements of a beat. A talk that goes on gets others each time, so that the two do not repeat themselves. */
@@ -88,7 +88,7 @@ function actOf(beat, i) {
 /* What is said in each beat, for the model that directs. */
 const linesOf = page => page.beats.map(b => ({ ask: b.ask, tell: b.at.map(i => { const x = page.blocks[i]; return x.items ? x.items.map(t => (t.word ? `${t.word}: ${t.meaning}` : flat(t))).join('; ') : x.kind === 'why' ? `Because ${x.because}.` : flat(x.text); }).join(' ') }));
 /* One picture for each thing of a list, never the same one twice: a picture that stands for two things explains neither. */
-function distinct(rows) { const used = []; return rows.map(([text, title]) => { const name = pictureOf(text, { title, not: used }); if (!name || used.includes(name)) return ''; used.push(name); return name; }); }
+function distinct(rows, fields = null) { const used = []; return rows.map(([text, title]) => { const name = pictureOf(text, { title, not: used, fields }); if (!name || used.includes(name)) return ''; used.push(name); return name; }); }
 
 /* The pictures for the first and the last page: what the ideas of the part are about, three at most. */
 const KINDRED = { upper: 'pair', lower: 'pair', same: 'pair', warn: '' }; // pictures that look alike count as one
@@ -97,9 +97,11 @@ function coverOf(pages) {
   return [...count.keys()].sort((a, b) => count.get(b) - count.get(a) || all.indexOf(a) - all.indexOf(b)).slice(0, 3);
 }
 
+const wordsOf = b => (b.items ? b.items.map(i => (i.word ? `${i.word}: ${i.meaning}` : flat(i))).join('. ') : [flat(b.text), b.what, b.because].filter(Boolean).join('. '));
 /* Adds what is drawn to the pages of a part: `beats` and a `place` to an idea, `pics` to the first and the last page. */
 function scenesFor(pages) {
-  for (const p of pages) if (p.kind === 'idea') { p.beats = beatsOf(p); p.place = placeOf(p.beats); }
+  const fields = fieldsOf(pages.filter(p => p.kind === 'idea').flatMap(p => [p.title, ...p.blocks.map(wordsOf)]).join('. '));
+  for (const p of pages) if (p.kind === 'idea') { p.beats = beatsOf(p, fields); p.place = placeOf(p.beats); }
   const pics = coverOf(pages); for (const p of pages) if (p.kind === 'start' || p.kind === 'end') p.pics = pics;
   return pages;
 }

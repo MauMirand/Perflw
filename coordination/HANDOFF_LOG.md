@@ -2409,7 +2409,19 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
   Some words moved to a picture that fits better (oxygen, carbon dioxide, bank, temperature). The setting is now called *Characters and drawings*.
 - **Checks (Linux container, Node 22):** `npm test` 544 of 544. `test:rounds`, `test:ml1`, `test:learning`, `test:pdf` and `test:electron` pass. The drawings of a file are made in under 5 ms. Longest frame 17 ms while the key points scroll, 50 ms once when a topic opens.
   Looked at in black, midnight and paper, at 960 × 620, 1280 × 800 and 1440 × 900. The drawings made from the 261 sentences of the sample files were read one by one.
-- **Known limits:** not tried on Windows yet. English sentences only. A drawing for five things is left out of a lesson, where there is no room for it.
+- **Known limits:** English sentences only. A drawing for five things is left out of a lesson, where there is no room for it. In subjects without pictures of their own it chose wrong ones; see HO-073.
+
+### HO-073 — Claude: drawings for any topic (branch `feature/drawings-any-topic`, on top of HO-072)
+
+**Date:** 2026-12-26 · **Task:** PF-049 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+
+- **Why:** the owner asked whether a new topic can find no fitting pictures. A test with 53 sections of 12 new subjects said yes: 21 fit, 3 said little, 14 had none, 15 were wrong.
+- **What:** ADR-027. New: `word-drawings.js` (reads a sentence in three: who, the verb, the rest; finds counts, ranges and two sides). `picture-words.js` has loose words, `fieldsOf` and Filipino words. `concept-drawings.js` and `lesson-scenes.js` give the fields of the whole file to every choice of a picture. `concept-art.js` and `.css` draw the four new kinds. `verbOf` takes more verbs from outside.
+  Also: the place in a lesson was drawn over the lower edge of the speech bubble; the bubble lies on top now.
+- **Checks (Linux container, Node 22):** `npm test` 550 of 550. `test:learning`, `test:rounds`, `test:ml1`, `test:pdf` and `test:electron` pass. The drawings of a file take 2 to 5 ms, 40 ms for 60 sections; the first file after a start about 120 ms (103 before).
+  A second set of 48 sections in 12 other new subjects was written before the change and run once after it: all drawn, 42 fit, 4 say little, 2 were wrong ("more weight to recent data" got a weight, "building blocks" got houses; both fixed since). About half of them are words in boxes. What fits was judged by the author.
+  Four new topics were uploaded in the app; key points looked at in black, lessons in black and paper at 1280 × 800 and 960 × 620.
+- **Known limits:** not tried on Windows yet. Real files have longer sentences than the test sets, so more sections can stay without a drawing.
 
 ---
 

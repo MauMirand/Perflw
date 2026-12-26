@@ -166,6 +166,7 @@ instruction.
    and the rules' choice stays. Whatever the characters say as a fact is a sentence of the file.
    What a sentence says is drawn too (ADR-026): `concept-drawings.js` (pure) turns a sentence, a section or the years of a file into a small description such as `{ kind: 'cause', from, to }`,
    `concept-art.js` draws it. Main adds it to the answer of `learning:analysis` as `art`; it is not stored. A new kind is one reader there, one entry in `DRAW` here, and its line in `WORTH`.
+   For a subject without pictures of its own (ADR-027), `word-drawings.js` (pure) reads a short sentence as who, verb and rest and draws it in boxes, or counts and ranges as dots and a line. `fieldsOf` in `picture-words.js` tells what a file is about, so that a word with two meanings only brings its picture into the right subject.
 19. **What moves the window takes every click, whatever lies on top.** `-webkit-app-region: drag` and `no-drag` are added up in the order of
    the document; `z-index` does not count. A bar at the top leaves out the 148 px of the window buttons, and what lies directly in `body` is `no-drag`. A
    test that presses with `el.click()` cannot feel this. `test/page-faults.js` can: `DEAD` lists what cannot be pressed, `BROKEN` lists words

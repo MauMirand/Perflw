@@ -58,7 +58,7 @@ test('one drawing for a section, and the years of a file on top', () => {
   assert.deepEqual([years.number, years.art.kind, years.art.items.map(i => i.year)], [null, 'time', ['1872', '1892', '1896', '1898']]);
   assert.deepEqual([first.art.kind, second.art.kind, third.art.kind], ['scene', 'pair', 'road']); assert.ok(PL.NAMES.includes(first.art.place)); assert.equal(new Set(first.art.pics).size, first.art.pics.length);
   const [names] = D.drawingsFor([s('1', 'Limiting factors', 'Light intensity', 'Carbon dioxide', 'Temperature')]); assert.deepEqual([names.art.kind, say(names.art.whole)], ['parts', 'Limiting factors']);
-  assert.equal(D.drawingsFor([s('1', 'Calvin cycle', 'Takes place in the stroma', 'Does not use light', 'Stops in the dark')])[0].art.kind, 'scene', 'facts about a cycle are no steps');
+  assert.equal(D.drawingsFor([s('1', 'Calvin cycle', 'Takes place in the stroma', 'Does not use light', 'Stops in the dark')]).some(d => d.art.kind === 'road'), false, 'facts about a cycle are no steps');
   assert.deepEqual(D.drawingsFor([s('1', 'Nothing', 'Xyz abc.')]), []); assert.deepEqual(D.drawingsFor(undefined), []);
   const same = D.drawingsFor([s('1', 'A', 'Expenses include rent, salaries and electricity.'), s('2', 'B', 'Expenses include rent, salaries and electricity.')]); assert.equal(same.filter(x => x.art.kind === 'parts').length, 1, 'the same drawing is not shown twice');
 });
