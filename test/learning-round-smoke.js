@@ -327,7 +327,7 @@ async function run() {
   await waitFor("/^Writing question 2 of 3 about Genetics notes\\. About 1 minute left\\./.test(document.querySelector('[data-qz-gen-status]')?.textContent || '')", 'how far it is'); await shot('7-writing'); await usable('while it writes'); await click('[data-qz="ai-stop"]');
   await waitFor("!!document.querySelector('.qz-gen-done') && !document.querySelector('.qz-gen.running')", 'stopped', 5000); assert.match(await text('.qz-gen-done'), /^1 written with AI, waiting for your check\./); assert.equal(await count('.qz-gen-done [data-qz="bank-review"]'), 1);
   const [own] = await evaluate(mine); assert.equal(own.type, 'choice'); assert.ok(['understanding', 'application'].includes(own.dimension)); assert.equal(own.review, 'unreviewed'); assert.ok(own.source[0].quote.length > 20);
-  await sleep(700); assert.equal((await evaluate(mine)).length, 1, 'nothing comes after Stop'); model.delay(30); await click('[data-qz="bank-review"]'); await waitFor("!!document.querySelector('.qp-deck')", 'to check'); await still(); await shot('7-written'); await usable('to check');
+  await sleep(700); assert.equal((await evaluate(mine)).length, 1, 'nothing comes after Stop'); assert.ok(model.unloaded.length >= 2 && model.unloaded.every(x => x.model === fakeOllama.LARGER && x.keep_alive === 0), 'the memory is given back after each question'); model.delay(30); await click('[data-qz="bank-review"]'); await waitFor("!!document.querySelector('.qp-deck')", 'to check'); await still(); await shot('7-written'); await usable('to check');
   await click('.back-btn[data-qz="collapse"]'); await waitFor("!!document.querySelector('.lp-card')", 'back to the path'); await still();
   step('a larger model writes whole questions, one at a time, with a Stop');
 

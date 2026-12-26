@@ -48,16 +48,16 @@
     /* How many of a topic's skill are new, for the slots that drop in: 'topic:skill' → n. */
     const freshOf = (S, ids) => { const out = new Map(); const own = new Set(ids); for (const q of S.allQuestions) if (own.has(q.id)) { const k = `${q.topicId}:${q.dimension}`; out.set(k, (out.get(k) || 0) + 1); } return out; };
     const showAt = (S, g) => { const line = host(S) && host(S).querySelector('[data-qz-gen-status]'); if (line) line.textContent = at(g); };
-    /* The AI's part for one topic. A model that writes whole questions is asked for one at a time, each saved at once, so that Stop loses
-       nothing (ADR-032); a smaller one gets the whole order in one request. → how many it gave */
+    /* The AI's part for one topic. A larger model is asked for one at a time, each saved at once, so that Stop loses nothing and the
+       computer has its memory back in between (ADR-032); a smaller one gets the whole order in one request. → how many it gave */
     async function ask(S, g, { topicId, skills, count }) {
-      const order = { subjectId: S.subjectId, topicId }; const deep = S.ai.whole && skills.every(name => name === 'understanding' || name === 'application');
-      g.had = g.saved.length; g.count = deep ? count : 0; g.since = Date.now(); showAt(S, g);
+      const order = { subjectId: S.subjectId, topicId };
+      g.had = g.saved.length; g.count = S.ai.whole ? count : 0; g.since = Date.now(); showAt(S, g);
       const take = got => { g.saved.push(...got.saved.map(q => q.id)); return got; };
-      if (!deep) return take(await D().questionsGenerate({ ...order, types: [...new Set(skills.flatMap(name => TYPES[name]))], dimensions: skills, count })).saved.length;
+      if (!S.ai.whole) return take(await D().questionsGenerate({ ...order, types: [...new Set(skills.flatMap(name => TYPES[name]))], dimensions: skills, count })).saved.length;
       const open = [...skills]; const given = () => g.saved.length - g.had;
       for (let turn = 0; given() < count && open.length && turn < count * 2 && !g.stop; turn += 1) {
-        const skill = open[turn % open.length]; const got = take(await D().questionsGenerate({ ...order, types: ['choice'], dimensions: [skill], count: 1 }));
+        const skill = open[turn % open.length]; const got = take(await D().questionsGenerate({ ...order, types: TYPES[skill].filter(t => t !== 'explain'), dimensions: [skill], count: 1 }));
         if (!got.saved.length && got.exhausted) open.splice(open.indexOf(skill), 1); // nothing left in the file for this skill
         showAt(S, g);
       }

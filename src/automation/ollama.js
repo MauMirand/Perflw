@@ -131,6 +131,12 @@ function createOllamaRuntime({ fetchImpl = fetch, base = BASE } = {}) {
     } catch { return null; }
   }
 
+  /* Takes a model out of the memory now instead of after `KEEP_ALIVE`. Ollama's engine also keeps what it has read for earlier prompts in the
+     normal memory (up to 8 GB), and only this gives it back. → true when Ollama did it */
+  async function unload(model) {
+    try { return (await request(`${base}/api/generate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, keep_alive: 0 }), signal: AbortSignal.timeout(10000) })).ok; } catch { return false; }
+  }
+
   /* Runs one agent turn and resolves to the full response text. Streams partial text through onDelta. */
   async function runAgent({ agent, system, prompt, signal, onDelta = () => {} }) {
     const messages = [];
@@ -139,7 +145,7 @@ function createOllamaRuntime({ fetchImpl = fetch, base = BASE } = {}) {
     return (await chat({ model: agent.model, name: agent.name, messages, signal, onDelta })).text;
   }
 
-  return { name: 'Ollama', base, listModels, runAgent, chat, modelInfo };
+  return { name: 'Ollama', base, listModels, runAgent, chat, modelInfo, unload };
 }
 
 module.exports = { createOllamaRuntime };

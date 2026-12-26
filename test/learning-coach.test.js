@@ -212,7 +212,7 @@ test('the model directs a scene only with what the app has drawn', () => {
   const shape = coach.plainFormat(2); assert.equal(shape.properties.moves.minItems, 2); assert.ok(shape.required.includes('moves')); assert.ok(!coach.plainFormat(0).required.includes('moves'));
 });
 
-test('writeQuestions: with `whole` the model writes understanding and application itself, one sentence at a time; recall stays as it was', async () => {
+test('writeQuestions: with `whole` the model writes understanding questions itself, one sentence at a time; the other skills stay as they were', async () => {
   const bond = { 'Ions form when electrons transfer.': 'Why does a sodium atom turn into an ion next to chlorine?' }; const seen = []; let n = 0;
   const run = async prompt => {
     seen.push(prompt); const own = [...prompt.matchAll(/^\((\w)\) (.+)$/gm)];
@@ -224,19 +224,18 @@ test('writeQuestions: with `whole` the model writes understanding and applicatio
   const whole = sections.map(s => ({ ...s, page: 3 })); const wanted = { topicTitle: 'Bonds', excerpts, types: ['choice'], ctx: { ...ctx, fileId: 'f1' }, whole };
   const out = await coach.writeQuestions(run, { ...wanted, dimensions: ['understanding'], count: 1 }); const [q] = out.questions;
   assert.equal(out.questions.length, 1); assert.equal(q.dimension, 'understanding'); assert.equal(q.type, 'choice'); assert.equal(q.review, 'unreviewed'); assert.equal(q.origin, 'generated'); assert.equal(q.source[0].page, 3); assert.equal(q.source[0].fileId, 'f1'); assert.ok(q.explanation.includes(q.source[0].quote)); assert.ok(sections.some(s => [s.description, ...s.keyPoints].includes(q.source[0].quote)), 'it quotes the file'); assert.ok(!('idea' in q));
-  const both = await coach.writeQuestions(run, { ...wanted, dimensions: ['understanding', 'application'], count: 2 }); assert.deepEqual(both.questions.map(x => x.dimension), ['understanding', 'application']);
-  // A sentence that has a case already does not get another one.
-  const lines = sections.flatMap(s => [s.description, ...s.keyPoints]); const none = await coach.writeQuestions(run, { ...wanted, dimensions: ['application'], count: 1, before: [{ prompt: 'x', quotes: lines }] }); assert.deepEqual([none.questions.length, none.exhausted], [0, true]);
+  const lines = sections.flatMap(s => [s.description, ...s.keyPoints]); const none = await coach.writeQuestions(run, { ...wanted, dimensions: ['understanding'], count: 1, exclude: lines }); assert.deepEqual([none.questions.length, none.exhausted], [0, true]);
+  const asks = prompt => /^Write ONE multiple-choice question for a student/.test(prompt); seen.length = 0; await coach.writeQuestions(run, { ...wanted, types: ['choice', 'truefalse'], dimensions: ['understanding', 'recall'], count: 2 }); assert.ok(seen.some(asks) && seen.some(p => /^Skill \(dimension\): recall/m.test(p)), 'recall is asked for in its own way');
   seen.length = 0; await coach.writeQuestions(run, { ...wanted, whole: null, dimensions: ['understanding'], count: 1 }); assert.ok(seen.length && !seen.some(p => /^Write ONE multiple-choice question for a student/.test(p)), 'a small model is asked as before');
 });
 
-test('a larger model starts only when there is room for it, and is not asked again while it is still in memory', async () => {
-  let clock = 1000000; let asked = 0; let problem = 'The AI model needs about 1.8 GB of free memory, and 0.9 GB is free now.'; const runs = [];
-  const agents = { ready: async () => ({ id: 'w', name: 'Writer', model: 'qwen3.5:4b' }), roomFor: async model => { asked += 1; assert.equal(model, 'qwen3.5:4b'); return problem; } };
-  const ecosystem = { getAgent: () => ({ config: { provider: { connectionId: 'ollama-local' } } }), runAgent: async (u, a) => { runs.push(a.prompt); return 'no'; } };
-  const c = coach.createLearningCoach({ ecosystem, agents, now: () => clock }); const order = { subjectId: 's1', topic: { id: 't1', title: 'Bonds' }, fileId: 'f', sections, types: ['choice'], dimensions: ['understanding'], count: 1 };
-  await assert.rejects(c.generateQuestions('u', order), /needs about 1\.8 GB/); assert.equal(runs.length, 0, 'nothing was loaded');
-  problem = ''; await c.generateQuestions('u', order); assert.ok(runs.length > 0); problem = 'now it takes the memory itself'; clock += 60000; await c.generateQuestions('u', order); assert.equal(asked, 2);
-  clock += 200000; await assert.rejects(c.generateQuestions('u', order), /takes the memory itself/); assert.equal(asked, 3);
-  assert.equal((await c.status('u')).whole, true); const small = coach.createLearningCoach({ ecosystem, agents: { ...agents, ready: async () => ({ id: 'w', name: 'Writer', model: 'qwen2.5:3b' }) }, now: () => clock }); await small.generateQuestions('u', order); assert.equal(asked, 3, 'a small one needs no check'); assert.equal((await small.status('u')).whole, false);
+test('a larger model starts only when there is room for it, and gives the memory back after each request', async () => {
+  let problem = 'The AI model needs about 1.8 GB of free memory, and 0.9 GB is free now.'; const log = [];
+  const agents = { ready: async () => ({ id: 'w', name: 'Writer', model: 'qwen3.5:4b' }), roomFor: async model => { log.push(`room for ${model}`); return problem; } };
+  const ecosystem = { getAgent: () => ({ config: { provider: { connectionId: 'ollama-local' } } }), runAgent: async () => { if (log.at(-1) !== 'asked') log.push('asked'); return 'no'; }, releaseModel: async (u, id) => { log.push(`release ${id}`); return true; } };
+  const c = coach.createLearningCoach({ ecosystem, agents }); const order = { subjectId: 's1', topic: { id: 't1', title: 'Bonds' }, fileId: 'f', sections, types: ['choice'], dimensions: ['understanding'], count: 1 };
+  await assert.rejects(c.generateQuestions('u', order), /needs about 1\.8 GB/); assert.deepEqual(log, ['room for qwen3.5:4b'], 'nothing was loaded');
+  problem = ''; log.length = 0; await c.generateQuestions('u', order); await c.generateQuestions('u', order); assert.deepEqual(log, ['room for qwen3.5:4b', 'asked', 'release w', 'room for qwen3.5:4b', 'asked', 'release w']);
+  log.length = 0; const stopped = coach.createLearningCoach({ ecosystem: { ...ecosystem, runAgent: async () => { throw new Error('Run cancelled.'); } }, agents }); await assert.rejects(stopped.generateQuestions('u', order), /cancelled/); assert.equal(log.at(-1), 'release w', 'also when it is stopped');
+  assert.equal((await c.status('u')).whole, true); log.length = 0; const small = coach.createLearningCoach({ ecosystem, agents: { ...agents, ready: async () => ({ id: 'w', name: 'Writer', model: 'qwen2.5:3b' }) } }); await small.generateQuestions('u', order); assert.deepEqual(log, ['asked'], 'a small one stays for the next request'); assert.equal((await small.status('u')).whole, false);
 });

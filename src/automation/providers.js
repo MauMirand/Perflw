@@ -199,7 +199,7 @@ function ollamaAdapter(fetchImpl, base) {
       throw new ProviderError(error.kind || (/not running/i.test(error.message) ? 'network' : /not installed/i.test(error.message) ? 'not_found' : 'provider'), error.message);
     }
   }
-  return { listModels, chat, modelInfo: runtime.modelInfo };
+  return { listModels, chat, modelInfo: runtime.modelInfo, unload: runtime.unload };
 }
 
 function createProviders({ fetchImpl = fetch, ollamaBase = null } = {}) {

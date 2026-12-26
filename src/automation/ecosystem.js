@@ -415,6 +415,11 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
     listAgents, getAgent, createAgent, updateAgentMeta, writeAgentFile, updateAgentConfig, deleteAgentFile, duplicateAgent, deleteAgent, exportAgent, importAgent,
     readAgentFile: (userId, agentId, rel) => { workspace.getAgent(userId, agentId); return agents.readFile(userId, agentId, rel); },
     listSkills, getSkill, deleteSkill, runSkillScript,
+    /* Gives back the memory an agent's model takes, where the AI app can do that (Ollama). */
+    releaseModel: async (userId, agentId) => {
+      const { config } = getAgent(userId, agentId); const resolved = connections.resolve(userId, config.provider.connectionId); const adapter = resolved && provider.adapterFor(resolved.connection.type);
+      return adapter && adapter.unload && config.provider.model ? adapter.unload(config.provider.model) : false;
+    },
     createSkill: (userId, input) => skills.create(userId, input),
     readSkillFile: (userId, skillId, rel) => skills.readFile(userId, skillId, rel),
     writeSkillFile: (userId, skillId, rel, content) => { skills.writeFile(userId, skillId, rel, content); return getSkill(userId, skillId); },

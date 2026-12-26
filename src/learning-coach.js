@@ -11,8 +11,8 @@
 const model = require('./assessment-model');
 const TPL = require('./question-templates');
 const LANG = require('./question-language'); // reads what a sentence says, as question-maker.js does
-const CASES = require('./question-cases'); // application: a small model writes a case, the file gives the rest (ADR-022)
-const DRAFT = require('./question-draft'); // understanding and application: a model that can writes the whole question (ADR-032)
+const CASES = require('./question-cases'); // application: the model writes a case, the file gives the rest (ADR-022)
+const DRAFT = require('./question-draft'); // understanding: a model that can writes the whole question (ADR-032)
 
 const MOVES = require('./mascot-moves').MEANS;
 const PROMPT_VERSION = 'coach-19';
@@ -266,29 +266,23 @@ async function writeApplication(run, { topicTitle, excerpts, file, count, ctx, c
   return { questions: made.questions, rejected: [...out.rejected, ...made.rejected], calls: out.calls, exhausted: !frames.length };
 }
 /* Whole questions by a model that can (question-draft.js), from the full sentences of the topic. */
-async function writeWhole(run, { topicTitle, sections, skills, count, ctx, check, exclude, before }) {
-  const json = send => async (prompt, options) => extractJson(await send(prompt, options)); const out = { questions: [], rejected: [], calls: 0, tried: [], exhausted: true };
-  for (const [i, skill] of skills.entries()) {
-    const share = Math.floor(count / skills.length) + (i < count % skills.length ? 1 : 0); if (!share) continue;
-    const used = skill === 'application' ? before.flatMap(b => b.quotes || []) : []; // each case shows another sentence of the file
-    const got = await DRAFT.writeDrafts(json(run), json(check || run), { topicTitle, sections, skill, count: share, exclude: [...exclude, ...used], before: [...before.map(b => b.prompt), ...out.questions.map(q => q.prompt)] });
-    out.rejected.push(...got.rejected); out.calls += got.calls; out.tried.push(...got.tried); out.exhausted = out.exhausted && got.exhausted;
-    for (const { line, section, idea: _idea, ...q } of got.questions) {
-      const quote = clip(line, 300); const page = Number.isInteger(section.page) && section.page >= 1 ? { page: section.page } : {};
-      const checked = model.validateQuestion({ ...q, id: `ai-${Date.now().toString(36)}-${out.questions.length}-${Math.random().toString(36).slice(2, 8)}`, subjectId: ctx.subjectId, topicId: ctx.topicId, explanation: `Your file says: "${quote}"`, origin: 'generated', review: 'unreviewed',
-        provenance: ctx.provenance, source: [{ ...(ctx.fileId == null ? {} : { fileId: ctx.fileId }), section: clip(String(section.number || section.title || ''), 200), quote, ...page }] });
-      if (checked.ok) out.questions.push(checked.value); else out.rejected.push({ reason: checked.errors[0] });
-    }
+async function writeWhole(run, { topicTitle, sections, count, ctx, check, exclude, before }) {
+  const json = send => async (prompt, options) => extractJson(await send(prompt, options));
+  const got = await DRAFT.writeDrafts(json(run), json(check || run), { topicTitle, sections, count, exclude, before: before.map(b => b.prompt) }); const questions = []; const rejected = [...got.rejected];
+  for (const { line, section, idea: _idea, ...q } of got.questions) {
+    const quote = clip(line, 300); const page = Number.isInteger(section.page) && section.page >= 1 ? { page: section.page } : {};
+    const checked = model.validateQuestion({ ...q, id: `ai-${Date.now().toString(36)}-${questions.length}-${Math.random().toString(36).slice(2, 8)}`, subjectId: ctx.subjectId, topicId: ctx.topicId, explanation: `Your file says: "${quote}"`, origin: 'generated', review: 'unreviewed',
+      provenance: ctx.provenance, source: [{ ...(ctx.fileId == null ? {} : { fileId: ctx.fileId }), section: clip(String(section.number || section.title || ''), 200), quote, ...page }] });
+    if (checked.ok) questions.push(checked.value); else rejected.push({ reason: checked.errors[0] });
   }
-  return out;
+  return { questions, rejected, calls: got.calls, tried: got.tried, exhausted: got.exhausted };
 }
 /* `whole`: the sections with their full text, for a model that can write whole questions. */
 async function writeQuestions(run, { topicTitle, excerpts, file, types, dimensions: skills, count: wanted, ctx, check, exclude = [], before = [], whole = null }) {
-  const deep = whole && types.includes('choice') ? skills.filter(d => DRAFT.SKILLS.includes(d)) : [];
-  if (deep.length) {
-    const rest = skills.filter(d => !deep.includes(d)); const share = Math.max(1, Math.round((wanted * deep.length) / skills.length));
-    const first = await writeWhole(run, { topicTitle, sections: whole, skills: deep, count: share, ctx, check, exclude, before }); if (!rest.length || wanted <= share) return first;
-    const then = await writeQuestions(run, { topicTitle, excerpts, file, types, dimensions: rest, count: wanted - share, ctx, check, exclude: [...exclude, ...first.questions.flatMap(q => q.source.map(s => s.quote))], before });
+  if (whole && types.includes('choice') && skills.includes('understanding')) {
+    const rest = skills.filter(d => d !== 'understanding'); const first = await writeWhole(run, { topicTitle, sections: whole, count: Math.max(1, Math.round(wanted / skills.length)), ctx, check, exclude, before });
+    const left = wanted - first.questions.length; if (!rest.length || left < 1) return first;
+    const then = await writeQuestions(run, { topicTitle, excerpts, file, types, dimensions: rest, count: left, ctx, check, exclude: [...exclude, ...first.questions.flatMap(q => q.source.map(s => s.quote))], before });
     return { questions: [...first.questions, ...then.questions], rejected: [...first.rejected, ...then.rejected], calls: first.calls + then.calls, tried: first.tried, exhausted: first.exhausted && then.exhausted };
   }
   const verify = check || run; // the blind answer check can use a faster model (owner: faster generation, 2026-11-27)
@@ -456,7 +450,6 @@ function cleanProse(text, max) {
 }
 
 function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
-  let lastWhole = -Infinity; // when a larger model last answered; Ollama keeps it for two minutes (KEEP_ALIVE)
   async function ready(userId, role) {
     const agent = await agents.ready(userId, role);
     if (agent.missing) fail(`${agent.missing} You can still write your own questions and grade your own answers.`);
@@ -478,11 +471,11 @@ function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
     const excerpts = excerptsOf(sections);
     if (!excerpts.length) fail('This topic has no analysed text to write questions from. Write your own, or wait until its file is analysed.');
     const agent = await ready(userId, 'writer');
-    const whole = DRAFT.able(agent.model); // a larger model: it must find room, unless it still is in memory from the question before
-    if (whole && agents.roomFor && now() - lastWhole > 90000) { const problem = await agents.roomFor(agent.model); if (problem) fail(problem); }
+    const whole = DRAFT.able(agent.model); // a larger model: it must find room, and gives it back after each request (ADR-032)
+    if (whole && agents.roomFor) { const problem = await agents.roomFor(agent.model); if (problem) fail(problem); }
     const provenance = await provenanceFor(userId, 'writer', agent);
     const run = (prompt, { temperature = 0.4, maxTokens, format, think } = {}) => ecosystem.runAgent(userId, { agent: { id: agent.id, name: agent.name }, prompt, signal, workflow: null, temperature, maxTokens, format, think });
-    let out; try { out = await writeQuestions(run, { topicTitle: topic.title, excerpts, file, types, dimensions, count, exclude, before, whole: whole ? texts || sections : null, ctx: { subjectId, topicId: topic.id, fileId, provenance } }); } finally { if (whole) lastWhole = now(); }
+    let out; try { out = await writeQuestions(run, { topicTitle: topic.title, excerpts, file, types, dimensions, count, exclude, before, whole: whole ? texts || sections : null, ctx: { subjectId, topicId: topic.id, fileId, provenance } }); } finally { if (whole && ecosystem.releaseModel) await ecosystem.releaseModel(userId, agent.id); }
     const { questions, rejected, exhausted, tried = [] } = out;
     return { questions, rejected, exhausted, tried, provenance };
   }
