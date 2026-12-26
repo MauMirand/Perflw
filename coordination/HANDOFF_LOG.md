@@ -2358,6 +2358,72 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Checks (Linux container, Node 22):** `npm test` 522 of 522 before the last three rules, and all again after them. `test:rounds` 14 of 14.
 - **Known limit:** questions the AI wrote before (`coach-17`) stay in the bank until the student refuses them.
 
+### HO-069 — Claude: the study page and the mascots in Learning (branch `feature/study-page`, from `main` `0c5d943`)
+
+**Date:** 2026-12-26 · **Task:** PF-045 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+
+- **Why:** the owner, with a picture of a scanned file on the study page: "we need a cleaner and better ui/ux when it comes to viewing topics", then "we need to
+  include mascots on the study/learning area feature".
+- **What:** ADR-023. New: `sentence-ends.js`, `study-guide.js`, `learning-guide.js` and `.css`. Rebuilt: the viewer in `learning.js`, the panel in `learning-study.js`,
+  zoom and page number in `learning-pdf.js`. A character on the strip of a round (`learning-round.js`), at the next step on the Learning page and on the card of a topic (`learning-path.js`).
+- **Content:** sentences are no longer cut after "Sec.", "No." or "Pres."; no lead-ins as key points; "Explain Overview" asks about an idea of the file;
+  a missed question without a stored answer shows none instead of an empty line. `ANALYSIS_VERSION` 3 has the files read again once.
+- **Checks (Linux container, Node 22):** `npm test` 529 of 529. `test:rounds` 14 and `test:ml1` 30 steps, `test:learning`, `test:pdf` and `test:electron` pass.
+  Changed on purpose: two texts the tests look for, and `test:pdf` now lets a point of a Word file stand one page after its heading.
+- **Speed (demo data, a PDF open):** longest frame 50 ms when a file opens or the panel slides, 67 ms at a zoom step, 17 ms for scrolling, tabs and the menu.
+- **Looked at:** all five themes; 960×620, 1440×900 and 1919×1016; the pictures switched off; keyboard in the topics menu.
+- **Known limits:** not tried on Windows yet. With the panel open, a window under 1000 px shows it over the right part of the file; the button beside "Quiz me" closes it.
+
+### HO-070 — Claude: a color of its own for every subject (branch `feature/subject-colors`, on top of HO-069)
+
+**Date:** 2026-12-26 · **Task:** PF-046 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+
+- **Why:** the owner: "We need better color characteristic each subject".
+- **Changed after the owner saw it:** "I want the colors to be neutral to one another". The colors now have one lightness and one strength; the soft shades are mixed from the card of the theme.
+- **What:** ADR-024. `tones.js` (10 tones, `settle`, `choose`, `holder`, `picked`), new values in `styles.css` and `themes.css` with `--tone-ink` for what stands on the full
+  color, `tile()` in `renderer.js`, the color row in the subject dialog (`learning.js`), all ten colors in the menu of a schedule.
+- **For existing data:** two subjects with the same color: the older one keeps it, the other gets a free one at the next start. Nothing in the database changes, but a schedule
+  can now store `tone-9` and `tone-10`, which an older version shows in its default color.
+- **Checks (Linux container, Node 22):** `npm test` 533 of 533, contrast of all ten colors in all five themes and their equal weight included. `test:rounds`, `test:ml1`, `test:calendar`,
+  `test:projects`, `test:learning` and `test:electron` pass (new there: choose a color, see it on the card and in the sidebar).
+- **Known limits:** `npm test` passed on Windows (533 of 533), the pages were not looked at there. Projects given a color earlier may have the color of a subject; new ones take a free one.
+
+### HO-071 — Claude: Rondo and Strata (branch `feature/duet-mascots`, on top of HO-070)
+
+**Date:** 2026-12-26 · **Task:** PF-047 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+
+- **Why:** the owner asked for better mascots made with Claude Duet and chose this pair from four.
+- **What:** ADR-025. `mascots.js` and `mascot-moves.js` are new inside with the same names outside (`FOR`, `MEANS`), `mascot-stage.js` is new, `learning-scenes.js` plays through it.
+  Characters face what they talk about (`turned`). The study page: Strata reads while a file is read, Rondo carries the missed question. A round: Rondo brings a question that comes a second time.
+  Benchmarks: Rondo rolls up the stairs. The scene is a little lower in windows under 860 px, so the feet are not cut.
+- **Checks (Linux container, Node 22):** `npm test` 534 of 534. `test:rounds`, `test:ml1`, `test:learning` and `test:electron` pass. Longest frame 17 ms while both cheer, 33 ms when a lesson opens. Looked at in all five themes.
+- **Known limits:** not tried on Windows yet. In Forest Rondo is gold, close to the top slab of Strata. The directing model was not run again; the movements it may choose have the same names and meanings.
+
+### HO-072 — Claude: drawings of concepts (branch `feature/concept-drawings`, on top of HO-071)
+
+**Date:** 2026-12-26 · **Task:** PF-048 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+
+- **Why:** the owner asked for more illustrative elements in study that relate to the concepts.
+- **What:** ADR-026. New: `concept-drawings.js` (what can be drawn of a sentence, of a section, of a file), `concept-art.js` and `.css` (how it looks and comes in), `scene-choice.js` (the place, moved out of `lesson-scenes.js`).
+  `learning:analysis` answers with `art`, `learning-study.js` puts it under the headings, `lesson-scenes.js` gives a beat its `draw`. 48 new pictures in `pictograms.js` with their words.
+  Some words moved to a picture that fits better (oxygen, carbon dioxide, bank, temperature). The setting is now called *Characters and drawings*.
+- **Checks (Linux container, Node 22):** `npm test` 544 of 544. `test:rounds`, `test:ml1`, `test:learning`, `test:pdf` and `test:electron` pass. The drawings of a file are made in under 5 ms. Longest frame 17 ms while the key points scroll, 50 ms once when a topic opens.
+  Looked at in black, midnight and paper, at 960 × 620, 1280 × 800 and 1440 × 900. The drawings made from the 261 sentences of the sample files were read one by one.
+- **Known limits:** English sentences only. A drawing for five things is left out of a lesson, where there is no room for it. In subjects without pictures of their own it chose wrong ones; see HO-073.
+
+### HO-073 — Claude: drawings for any topic (branch `feature/drawings-any-topic`, on top of HO-072)
+
+**Date:** 2026-12-26 · **Task:** PF-049 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+
+- **Why:** the owner asked whether a new topic can find no fitting pictures. A test with 53 sections of 12 new subjects said yes: 21 fit, 3 said little, 14 had none, 15 were wrong.
+- **What:** ADR-027. New: `word-drawings.js` (reads a sentence in three: who, the verb, the rest; finds counts, ranges and two sides). `picture-words.js` has loose words, `fieldsOf` and Filipino words. `concept-drawings.js` and `lesson-scenes.js` give the fields of the whole file to every choice of a picture. `concept-art.js` and `.css` draw the four new kinds. `verbOf` takes more verbs from outside.
+  Also: the place in a lesson was drawn over the lower edge of the speech bubble; the bubble lies on top now.
+- **Checks (Linux container, Node 22):** `npm test` 550 of 550. `test:learning`, `test:rounds`, `test:ml1`, `test:pdf` and `test:electron` pass. The drawings of a file take 2 to 5 ms, 40 ms for 60 sections; the first file after a start about 120 ms (103 before).
+  A second set of 48 sections in 12 other new subjects was written before the change and run once after it: all drawn, 42 fit, 4 say little, 2 were wrong ("more weight to recent data" got a weight, "building blocks" got houses; both fixed since). About half of them are words in boxes. What fits was judged by the author.
+  The single pictures of lessons were looked through afterwards on all 101 English sections: a picture that says little (a clock for "constant time", an arrow for a hero who "falls") now gives way to the sentence in boxes, unless the title itself is about it.
+  Four new topics were uploaded in the app; key points looked at in black, lessons in black and paper at 1280 × 800 and 960 × 620.
+- **Known limits:** not looked at on Windows yet (unit tests pass there at `f338d78`). Real files have longer sentences than the test sets, so more sections can stay without a drawing.
+
 ---
 
 ## 5. Review Decision Definitions

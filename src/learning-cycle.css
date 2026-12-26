@@ -77,6 +77,7 @@ body.focus-quiz [data-qz-host] { background: var(--main); }
 .focus-end { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 12px; }
 .focus-bar :is(button, .btn, input) { -webkit-app-region: no-drag; }
 .focus-clock { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.focus-start { gap: 8px; padding: 0 12px; background: transparent; color: var(--muted); font-weight: 500; } .focus-start:hover { background: var(--raised); color: var(--text); } .focus-start svg { width: 17px; height: 17px; }
 .focus-clock i { width: 8px; height: 8px; border-radius: 50%; background: var(--now); }
 
 /* ── Answering a test ── */

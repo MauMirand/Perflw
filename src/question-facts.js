@@ -4,20 +4,17 @@
    Main process only. Pure: no I/O, no clock, no chance. */
 const TPL = require('./question-templates');
 const LANG = require('./question-language');
+const { goesOn } = require('./sentence-ends');
 const { list, squash, safe, cap, stem, words, shares, COMMON } = LANG;
 
 const clip = (text, max) => { const s = squash(text); return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s; };
 
 // ───────── sentences
-const ABBR = /\b(e\.g|i\.e|etc|vs|fig|no|dr|mr|mrs|ms|st|prof|inc|ltd|approx|ca|cf|al)\.$/i;
 function sentences(text) {
-  const out = []; let cur = '';
+  const out = [];
   for (const piece of squash(text).split(/(?<=[.!?])\s+(?=[\p{Lu}\p{N}"“(])/u)) {
-    cur = cur ? `${cur} ${piece}` : piece;
-    if (ABBR.test(cur)) continue;
-    out.push(cur); cur = '';
+    if (out.length && goesOn(out[out.length - 1], piece)) out[out.length - 1] += ` ${piece}`; else if (piece) out.push(piece);
   }
-  if (cur) out.push(cur);
   return out;
 }
 /* "2.1 Punnett squares" → "Punnett squares". Slides like to shout their headings. */

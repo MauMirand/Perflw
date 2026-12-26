@@ -13,6 +13,7 @@
    Everything here is deterministic, so the notes panel works without any AI model; agents add an overview and
    answer questions on top of it (learning-workflow.js). */
 const { readZip } = require('./learning-import');
+const { goesOn, isWholeThought } = require('./sentence-ends');
 
 const LIMITS = Object.freeze({ blocks: 6000, sectionPoints: 4, listPoints: 8, mainPoints: 6, keywords: 10, chunk: 1400, chunks: 600, heading: 160 });
 const MAX_LEVEL = 2; // numbered levels: topic 1, subtopic 1.1 (the same as the topic list)
@@ -58,8 +59,8 @@ function sentences(text) {
   const out = [];
   const parts = String(text).replace(/\s+/g, ' ').match(/[^.!?]+(?:[.!?]+(?=\s+[A-Z0-9"“(]|\s*$)|$)/g) || [];
   for (const raw of parts) { const s = raw.trim(); if (s) out.push(s); }
-  // Abbreviation splits ("e.g. The") rejoin when the piece is tiny.
-  return out.reduce((acc, s) => { if (acc.length && (acc[acc.length - 1].length < 18 || /\b(e\.g|i\.e|etc|vs|fig|no)\.$/i.test(acc[acc.length - 1]))) acc[acc.length - 1] += ` ${s}`; else acc.push(s); return acc; }, []);
+  // A stop after an abbreviation ("Sec. 21", "e.g. The") does not end a sentence, and a tiny piece belongs to what follows.
+  return out.reduce((acc, s) => { const last = acc[acc.length - 1]; if (acc.length && (last.length < 18 || goesOn(last, s))) acc[acc.length - 1] += ` ${s}`; else acc.push(s); return acc; }, []);
 }
 const firstSentence = text => { const s = sentences(text)[0] || ''; return s.length > 240 ? `${s.slice(0, 237).trimEnd()}…` : s; };
 
@@ -474,6 +475,13 @@ const isAcronym = w => { const letters = w.replace(/[^A-Za-z]/g, ''); return let
 function titleCase(text) {
   return text.split(/\s+/).map((w, i) => (isAcronym(w) ? w : i && /^(AND|OR|OF|THE|TO|IN|ON|FOR|A|AN|AT|BY|WITH|VS\.?|FROM|INTO)$/.test(w) ? w.toLowerCase() : w.charAt(0) + w.slice(1).toLowerCase())).join(' ');
 }
+/* A heading the file shouts, said calmly: "AMERICAN ERA" → "American Era". A word the text itself writes in capitals (CARP) stays. */
+function calmTitle(title, own = new Set()) {
+  const t = clean(title); if (t !== t.toUpperCase() || !/\s/.test(t) || !/[A-Z]{5}/.test(t)) return t;
+  return titleCase(t).split(' ').map((w, i) => { const loud = t.split(' ')[i]; return own.has(loud.replace(/[^A-Z]/g, '')) ? loud : w.replace(/^([^A-Za-z]+)([a-z])/, (all, a, b) => a + b.toUpperCase()); }).join(' ');
+}
+/* The short words in capitals that stand in ordinary sentences of the file: CARP, GDP. */
+const ownCapitals = analysis => new Set(analysis.chunks.flatMap(c => sentences(c.text)).filter(x => /[a-z]{3}/.test(x) && x !== x.toUpperCase()).flatMap(x => (x.replace(/^[A-Z\s.,:]{12,}/, '').match(/\b[A-Z]{2,6}\b/g) || [])));
 /* OCR reads a chart column by column: "42 58 73 91" then "2021 2022 2023 2024". A run of value-only lines next to a
    run of the same number of short labels is paired back into "label: value" lines. */
 function pairChartColumns(lines) {
@@ -735,7 +743,7 @@ function describe(section) {
   const list = sentences(first.text);
   for (let i = 0; i < Math.min(list.length, 3); i++) {
     const s = list[i];
-    if (META.test(s) || PERSON.test(s) || s.length < 25) continue;
+    if (META.test(s) || PERSON.test(s) || s.length < 25 || !isWholeThought(s)) continue;
     return { text: s.length > 240 ? `${s.slice(0, 237).trimEnd()}…` : s, from: i };
   }
   return { text: '', from: null };
@@ -750,7 +758,7 @@ function panelPoints(section) {
   for (const b of section.body) {
     if (b.kind === 'sub' && b.image && (b.depth || 2) === top) { panel = { title: b.text, text: '' }; out.push(panel); continue; }
     if (b.kind === 'sub') continue;
-    if (panel && !panel.text && b.image && (b.kind === 'p' || b.kind === 'li')) panel.text = sentences(b.text)[0] || b.text;
+    if (panel && !panel.text && b.image && (b.kind === 'p' || b.kind === 'li')) panel.text = sentences(b.text).find(isWholeThought) || '';
   }
   const points = out.filter(x => x.text).map(x => { const t = `${x.title}: ${x.text}`; return t.length > 300 ? `${t.slice(0, 297).trimEnd()}…` : t; });
   return points.length >= 2 ? points : [];
@@ -763,7 +771,7 @@ function keyPointsOf(section, max, ctx, skip) {
   section.body.forEach((block, bi) => {
     if (block.kind === 'sub') return; // a sub-heading names its part; it is not itself a point
     const base = { headingTerms, keywords: ctx.keywords, strong: block.strong };
-    if (block.kind === 'li') candidates.push({ text: block.text, score: scoreSentence(block.text, { ...base, listItem: true }) + 0.5, order: bi * 100 });
+    if (block.kind === 'li') { if (isWholeThought(block.text)) candidates.push({ text: block.text, score: scoreSentence(block.text, { ...base, listItem: true }) + 0.5, order: bi * 100 }); }
     // The sentence used as the section's description is shown separately.
     else {
       // A sentence that starts with a pronoun ("They are called the powerhouse …") means nothing alone: it joins the
@@ -775,7 +783,7 @@ function keyPointsOf(section, max, ctx, skip) {
         if (prev && BACK_REF.test(s) && !(bi === 0 && prev.si === skip) && prev.text.length + s.length < 300) prev.text += ` ${s}`;
         else units.push({ text: s, si });
       });
-      for (const u of units) if (!(bi === 0 && u.si === skip)) candidates.push({ text: u.text, score: scoreSentence(u.text, base), order: bi * 100 + u.si });
+      for (const u of units) if (!(bi === 0 && u.si === skip) && isWholeThought(u.text)) candidates.push({ text: u.text, score: scoreSentence(u.text, base), order: bi * 100 + u.si });
     }
   });
   // Short sections keep every real statement; longer ones only the strong ones.
@@ -1127,4 +1135,4 @@ function extractiveAnswer(question, hits, max = 3) {
   return out;
 }
 
-module.exports = { isTalk, sectionText, isQuizRequest, oneEdit, ocrReading, imageBlocks, applyImages, learningIntent, answerStyle, needsStructure, structureWindows, parseStructure, applyStructure, STRUCTURE, isSmallTalk, isFollowUp, assignPages, extractBlocks, analyze, fileMarkdown, subjectMarkdown, similarDoc, baseName, search, isOverviewQuestion, extractiveAnswer, sentences, terms, LIMITS };
+module.exports = { calmTitle, ownCapitals, isTalk, sectionText, isQuizRequest, oneEdit, ocrReading, imageBlocks, applyImages, learningIntent, answerStyle, needsStructure, structureWindows, parseStructure, applyStructure, STRUCTURE, isSmallTalk, isFollowUp, assignPages, extractBlocks, analyze, fileMarkdown, subjectMarkdown, similarDoc, baseName, search, isOverviewQuestion, extractiveAnswer, sentences, terms, LIMITS };

@@ -70,9 +70,13 @@ test('a whole lesson: every block is in exactly one beat, in the order of the pa
   const [start, end] = [pages[0], pages[pages.length - 1]]; assert.deepEqual(start.pics, end.pics); assert.ok(start.pics.length >= 1 && start.pics.length <= 3); assert.equal(new Set(start.pics).size, start.pics.length);
 });
 
-test('both characters are drawn in every pose and mood, from classes only', () => {
-  for (const who of ['ask', 'tell']) for (const pose of MC.POSES) for (const mood of MC.MOODS) { const s = MC.svg(who, { pose, mood }); assert.match(s, new RegExp(`^<svg class="mc ${who}"`)); assert.doesNotMatch(s, /NaN|undefined|style=|#[0-9a-f]{3}/i, `${who} ${pose} ${mood}`); }
-  assert.equal(MC.svg('ask', { pose: 'fly' }), MC.svg('ask'), 'an unknown pose stands'); assert.notEqual(MC.svg('ask', { look: 'up' }), MC.svg('ask', { look: 'down' }));
+const CLEAN = /NaN|undefined|null|style=|#[0-9a-f]{3}/i;
+test('both characters are drawn in every movement, from classes only', () => {
+  for (const who of ['ask', 'tell']) for (const name of MV.NAMES) { const { ms, f } = MV.play(name); for (let t = 0; t <= ms / 1000 + 0.05; t += 0.05) { const s = MC.svg(who, f(t)); assert.match(s, new RegExp(`^<svg class="mc ${who}"`)); assert.doesNotMatch(s, CLEAN, `${who} ${name} ${t}`); } }
+  for (const thing of MC.THINGS) for (const who of ['ask', 'tell']) assert.notEqual(MC.svg(who, { thing, show: 1 }), MC.svg(who), `${who} ${thing}`);
+  for (const who of ['ask', 'tell']) for (const spot of ['chin', 'ear', 'clap']) assert.notEqual(MC.svg(who, { spot, hold: 1 }), MC.svg(who, { spot, hold: 1 }, { turned: true }), `${who} turned, ${spot}`);
+  assert.equal(MC.svg('ask', { thing: 'constructor', show: 1 }), MC.svg('ask'), 'an unknown thing is not drawn'); assert.equal(MC.svg('tell', {}, { hat: 'crown' }), MC.svg('tell')); assert.notEqual(MC.svg('ask', { gx: 1 }), MC.svg('ask', { gx: -1 }));
+  for (const hat of MC.HATS) { const s = MC.svg('tell', {}, { hat, prop: 'star' }); assert.doesNotMatch(s, CLEAN, hat); assert.notEqual(s, MC.svg('tell', {}, { prop: 'star' })); }
 });
 
 test('a page plays where its pictures belong, and the two do not repeat themselves', () => {
@@ -80,15 +84,20 @@ test('a page plays where its pictures belong, and the two do not repeat themselv
   const talk = beats(lead('', 'x '.repeat(130)), ...[1, 2, 3].map(() => ({ kind: 'text', text: ['y '.repeat(130)] }))); assert.equal(talk.length, 4); for (let i = 1; i < talk.length; i += 1) assert.notDeepEqual(talk[i].act, talk[i - 1].act);
 });
 
-test('every movement is a whole one: it starts where the character stands and ends in the pose the page holds', () => {
-  const parts = ['all', 'leg0', 'leg1', 'armFront', 'handFront', 'armBack', 'handBack', 'look', 'eyes', 'glad', 'smile', 'open', 'o', 'flat'];
-  for (const name of MV.NAMES) for (const who of ['ask', 'tell']) {
-    const end = MV.endOf(name); assert.ok(MC.POSES.includes(end.pose) && MC.MOODS.includes(end.mood) && MC.LOOKS.includes(end.look), name); const from = { pose: 'cheer', mood: 'happy', look: 'over' }; const { ms, parts: got } = MV.tracks(who, name, from); assert.ok(ms >= 600 && ms <= 1800, `${name} ${ms}`);
-    for (const [part, frames] of Object.entries(got)) { assert.ok(parts.includes(part), part); assert.equal(frames[0].offset, 0); assert.equal(frames[frames.length - 1].offset, 1); assert.doesNotMatch(JSON.stringify(frames), /NaN|undefined|null/, `${name} ${part}`); for (let i = 1; i < frames.length; i += 1) assert.ok(frames[i].offset > frames[i - 1].offset, `${name} ${part}`); }
-    if (got.armFront && name !== 'enter') assert.ok(got.armFront[0].d.includes(MC.arm(who, 'front', 'cheer')), name); if (got.armFront) assert.ok(got.armFront[got.armFront.length - 1].d.includes(MC.arm(who, 'front', end.pose)), name);
-    if (got.all) assert.match(got.all[got.all.length - 1].transform, /scale\(1, 1\)$/, `${name} ends unsqueezed`);
+test('every movement is a whole one: it starts where the character stands, never jumps, and ends as it rests', () => {
+  const from = MV.rest('clap'); const NUM = Object.keys(MC.STAND).filter(k => typeof MC.STAND[k] === 'number' && !['step', 'k', 'roll'].includes(k)); const most = { x: 30, y: 9, h: 6, r: 6, wob: 5 };
+  for (const name of MV.NAMES) {
+    const { ms, f, end } = MV.play(name, from); assert.ok(ms >= 600 && ms <= 2200, `${name} ${ms}`); assert.deepEqual(end, MV.rest(name)); assert.deepEqual(f(ms / 1000), end); if (name !== 'enter') for (const k of NUM) assert.ok(Math.abs(f(0)[k] - from[k]) < 1e-9, `${name} starts with ${k}`);
+    for (const k of ['y', 's', 'step', 'tuck', 'wob']) assert.equal(end[k] || 0, 0, `${name} rests with ${k} at 0`); assert.ok(!end.thing || ['card', 'book'].includes(end.thing), `${name} keeps ${end.thing}`);
+    for (let t = 1 / 60; t <= ms / 1000 + 0.02; t += 1 / 60) { const [a, b] = [f(t - 1 / 60), f(t)]; for (const k of NUM) assert.ok(Math.abs(b[k] - a[k]) <= (most[k] || 0.5), `${name}: ${k} jumps at ${t.toFixed(2)}`); }
   }
-  for (const who of ['ask', 'tell']) { for (const name of Object.keys(MV.MEANS[who])) assert.ok(MV.has(who, name), `${name} is for ${who}`); for (const name of MV.FOR[who]) assert.ok(MV.NAMES.includes(name)); assert.ok(!MV.has(who, 'explode')); } const steps = MV.stride('ask', 3, -1); assert.equal(steps.leg0.length, 7);
+  for (const who of ['ask', 'tell']) { for (const name of Object.keys(MV.MEANS[who])) assert.ok(MV.has(who, name), `${name} is for ${who}`); for (const name of MV.FOR[who]) assert.ok(MV.NAMES.includes(name)); assert.ok(!MV.has(who, 'explode')); }
+  assert.deepEqual(MV.rest('constructor'), MV.rest('nod'), 'an unknown movement nods');
+});
+
+test('a walk ends upright, and the small things of a character that waits lead back to how it stood', () => {
+  for (const [ms, way] of [[460, 1], [980, -1], [1500, 1]]) { const { f, end } = MV.stride(ms, way); assert.deepEqual(f(ms / 1000), end); assert.equal(end.tuck, 0); const last = f(ms / 1000 - 0.001).roll; assert.ok(Math.abs(last) > 300 && Math.sign(last) === way, `${last}`); assert.ok(Math.abs(last - Math.round(last / 360) * 360) < 2, `whole turns: ${last}`); }
+  const from = MV.rest('point'); for (const kind of MV.IDLES) { const { ms, f, end } = MV.idle(kind, from); assert.equal(end, from); assert.equal(f(ms / 1000), from); assert.notDeepEqual(f(ms / 2000), from, kind); assert.ok(Math.abs(f(0.001).gx - from.gx) < 0.1); }
 });
 
 test('every place is drawn from classes only', () => {

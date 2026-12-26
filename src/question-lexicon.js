@@ -68,12 +68,12 @@ const VAGUE = setOf('act become begin compare compete end enter exist happen liv
 const IRREGULAR = Object.fromEntries('became become, began begin, bought buy, broke break, brought bring, built build, chose choose, fought fight, found find, gave give, grew grow'
   .concat(', held hold, kept keep, laid lay, led lead, lost lose, made make, sent send, sold sell, spent spend, taught teach, took take, won win, wrote write').split(', ').map(p => p.split(' ')));
 
-/* "slopes" → { base: 'slope', form: 's' }, "slope" → 'base', "sloped" → 'past', "curve" → null. */
-function verbOf(word) {
-  const w = String(word).toLowerCase(); if (DOING.has(w)) return { base: w, form: 'base' };
-  for (const [end, by] of [[/ies$/, 'y'], [/(?<=ss|sh|ch|x|z|o)es$/, ''], [/s$/, '']]) if (end.test(w) && DOING.has(w.replace(end, by))) return { base: w.replace(end, by), form: 's' };
+/* "slopes" → { base: 'slope', form: 's' }, "slope" → 'base', "sloped" → 'past', "curve" → null. `more`: verbs that count besides DOING. */
+function verbOf(word, more = null) {
+  const known = b => DOING.has(b) || Boolean(more && more.has(b)); const w = String(word).toLowerCase(); if (known(w)) return { base: w, form: 'base' };
+  for (const [end, by] of [[/ies$/, 'y'], [/(?<=ss|sh|ch|x|z|o)es$/, ''], [/s$/, '']]) if (end.test(w) && known(w.replace(end, by))) return { base: w.replace(end, by), form: 's' };
   if (Object.hasOwn(IRREGULAR, w)) return { base: IRREGULAR[w], form: 'past' };
-  const base = /ed$/.test(w) && [w.replace(/ied$/, 'y'), w.slice(0, -2), w.slice(0, -1), w.slice(0, -3)].find(b => DOING.has(b));
+  const base = /ed$/.test(w) && [w.replace(/ied$/, 'y'), w.slice(0, -2), w.slice(0, -1), w.slice(0, -3)].find(known);
   return base ? { base, form: 'past' } : null;
 }
 const third = base => (/[^aeiou]y$/.test(base) ? `${base.slice(0, -1)}ies` : /(ss|sh|ch|x|z|o)$/.test(base) ? `${base}es` : `${base}s`);

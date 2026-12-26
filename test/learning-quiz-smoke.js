@@ -375,7 +375,7 @@ async function main() {
   await waitFor("document.querySelector('[data-qz-host]').hidden", 'subject page');
   await click('.ln-page-head [data-ln="menu"]');
   await click('.ln-menu [data-ln="learn"]');
-  await waitFor("/Studying Ionic bonds/.test((document.querySelector('[data-ln-studying]') || {}).textContent || '') && !!document.querySelector('[data-qz-session=\"bar\"] [data-qz=\"study-start\"]')", 'study page with Start session');
+  await waitFor("/Ionic bonds/.test((document.querySelector('[data-ln-studying]') || {}).textContent || '') && !!document.querySelector('[data-qz-session=\"bar\"] [data-qz=\"study-start\"]')", 'study page with Start session');
   await click('[data-qz-session="bar"] [data-qz="study-start"]');
   await waitFor("!!document.querySelector('[data-qz-session=\"bar\"] [data-qz-study-time]')", 'study session started');
   await click('[data-ls="tab"][data-tab="notes"]');

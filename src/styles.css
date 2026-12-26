@@ -81,17 +81,24 @@ svg { flex: none; }
 body > .sr-only { top: 0; left: 0; }
 
 /* ── Subject and project colors ──
-   tones.js gives every subject and project one tone; data-tone turns it into these four colors everywhere. Tone 0 is "no subject". */
-[data-tone] { --tone: var(--dim); --tone-bg: var(--chip); --tone-fg: var(--text); --tone-live: #45454F; }
-[data-tone="1"] { --tone: #E39A6B; --tone-bg: #3A2A20; --tone-fg: #F6C9AC; --tone-live: #7A4A2C; }
-[data-tone="2"] { --tone: #8FA8F5; --tone-bg: #23283D; --tone-fg: #C6D2FF; --tone-live: #35427E; }
-[data-tone="3"] { --tone: #6FC2B4; --tone-bg: #1C332F; --tone-fg: #AEE3DA; --tone-live: #22594F; }
-[data-tone="4"] { --tone: #E58FA6; --tone-bg: #3B252C; --tone-fg: #F6C2CF; --tone-live: #77394B; }
-[data-tone="5"] { --tone: #D9BC5E; --tone-bg: #342E1B; --tone-fg: #EFDFA6; --tone-live: #665522; }
-[data-tone="6"] { --tone: #9CC76C; --tone-bg: #27331B; --tone-fg: #CFE6B1; --tone-live: #46612A; }
-[data-tone="7"] { --tone: #6DBBE0; --tone-bg: #1B3140; --tone-fg: #B4DDF1; --tone-live: #25597A; }
-[data-tone="8"] { --tone: #D08FD6; --tone-bg: #34233A; --tone-fg: #EBC9EF; --tone-live: #673F6E; }
+   tones.js gives every subject and project one tone; data-tone turns it into these colors everywhere. Tone 0 is "no subject".
+   All ten have the same lightness and the same strength and differ in hue only, so none is louder than another (ADR-024). The soft shade
+   (--tone-bg) is the card of the theme with a little of the color in it, and its text is the text of the theme with some of it. */
+[data-tone] { --tone-ink: #17130F; --tone: var(--dim); --tone-bg: var(--chip); --tone-fg: var(--text); --tone-live: #45454F; }
+[data-tone]:not([data-tone="0"]) { --tone-bg: color-mix(in oklab, var(--card) 87%, var(--tone)); --tone-fg: color-mix(in oklab, var(--text) 55%, var(--tone)); }
+[data-tone="1"] { --tone: #DF9E82; --tone-live: #794D3A; }
+[data-tone="2"] { --tone: #91B0E8; --tone-live: #45597F; }
+[data-tone="3"] { --tone: #68C2B9; --tone-live: #246560; }
+[data-tone="4"] { --tone: #DF98AB; --tone-live: #784956; }
+[data-tone="5"] { --tone: #CAAB6D; --tone-live: #6B562B; }
+[data-tone="6"] { --tone: #99BC83; --tone-live: #4A623B; }
+[data-tone="7"] { --tone: #6DBCD9; --tone-live: #2A6175; }
+[data-tone="8"] { --tone: #CD9CCE; --tone-live: #6D4C6D; }
+[data-tone="9"] { --tone: #B4B472; --tone-live: #5C5C2F; }
+[data-tone="10"] { --tone: #ABB0B7; --tone-live: #565A60; }
 .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tone); }
+/* A subject is a small tile with its letter, a project is a dot. */
+.tile { flex: none; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 6px; background: var(--tone); color: var(--tone-ink); font-size: 11.5px; font-weight: 700; line-height: 1; }
 /* The time right now, on the day timeline and in the week. */
 .now-pill { position: absolute; left: 0; transform: translateX(-50%); padding: 3px 9px; border-radius: 12px; background: var(--now); color: var(--ink); font-size: 12.5px; line-height: 18px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
 
@@ -324,7 +331,7 @@ body.side-sizing :is(.side-clip, .side-in) { transition: none; }
 .nav-item:active { transform: scale(.985); }
 .nav-item.active { background: var(--raised); color: var(--text); }
 .nav-item > svg { width: 19px; height: 19px; }
-.nav-item > span:not(.dot) { white-space: nowrap; }
+.nav-item > span:not(.dot, .tile) { white-space: nowrap; }
 .nav-item-tag { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--dim); }
 /* The open area lists its own pages, set in under its name. */
 .nav-subs { display: flex; flex-direction: column; gap: 1px; padding: 2px 0 8px 33px; }
@@ -345,7 +352,7 @@ body.side-sizing :is(.side-clip, .side-in) { transition: none; }
 .side-group ul { list-style: none; margin: 0; padding: 0; }
 .side-pin { position: relative; }
 .side-pin .nav-item { min-height: 38px; padding-right: 36px; font-size: 14px; font-weight: 400; }
-.side-pin .dot { margin: 0 5px; } /* its middle under the middle of the icons */
+.side-pin .dot { margin: 0 5px; } .side-pin .tile { width: 19px; height: 19px; font-size: 11px; } /* its middle under the middle of the icons */
 .side-pin-btn { position: absolute; z-index: 2; right: 7px; top: 7px; opacity: 0; }
 .side-pin:hover .side-pin-btn, .side-pin-btn:focus-visible { opacity: 1; }
 .side-pin-btn:hover { transform: none; }
@@ -363,8 +370,8 @@ body.side-sizing :is(.side-clip, .side-in) { transition: none; }
 /* Closed: what is not an icon fades, and every row is as wide as its icon. */
 .side-in :is(.nav-item, .side-search) { transition: width 220ms var(--side-ease), background 140ms ease, border-color 140ms ease, color 140ms ease; }
 .nav-item { overflow: hidden; }
-.side-in :is(.nav-item > span:not(.dot), .nav-item-tag, .side-label, .side-search > :is(span, kbd), .side-user) { transition: opacity 140ms ease; }
-.sidebar.collapsed:not(.peek) :is(.nav-item > span:not(.dot), .nav-item-tag, .side-label, .side-search > :is(span, kbd), .side-user) { opacity: 0; }
+.side-in :is(.nav-item > span:not(.dot, .tile), .nav-item-tag, .side-label, .side-search > :is(span, kbd), .side-user) { transition: opacity 140ms ease; }
+.sidebar.collapsed:not(.peek) :is(.nav-item > span:not(.dot, .tile), .nav-item-tag, .side-label, .side-search > :is(span, kbd), .side-user) { opacity: 0; }
 .sidebar.collapsed:not(.peek) :is(.nav-item, .side-search, .side-account) { width: 40px; }
 .sidebar.collapsed:not(.peek) .side-account { flex: none; }
 .sidebar.collapsed:not(.peek) :is(.nav-subs, .side-pin-btn) { display: none; }
@@ -1145,6 +1152,8 @@ textarea.eco-editor { width: 100%; min-height: 360px; resize: vertical; padding:
 /* Charts */
 /* The order keeps neighbors apart for color-blind readers too, so a series takes its color by position. */
 :root { --series-1: #338CED; --series-2: #E76624; --series-3: #00A888; --series-4: #D28E05; --series-5: #E24D8B; --series-6: #0AAC23; --series-7: #9887EF; --series-8: #EB6263; }
+/* The two characters of Learning (mascots.js): Rondo has the color of the logo, Strata three of its own. */
+:root { --strata-1: #EFC766; --strata-2: #E79A6A; --strata-3: #D97F93; --rondo: var(--now); }
 .md-chart { padding: 12px; background: var(--deep); border: 1px solid var(--line); border-radius: 9px; max-width: 680px; }
 .ch-title { font-size: 13px; font-weight: 600; color: var(--text); margin: 0 0 6px; }
 .ch-stage { position: relative; }

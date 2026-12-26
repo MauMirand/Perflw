@@ -648,6 +648,114 @@ about a garden for a file on chemical bonds, some had a wrong key. Answering its
 **Consequences:** fewer application questions, for the file must have an idea or a cause. A small model can still tell a case with a wrong detail, above all in
 chemistry, so these questions keep waiting for the student's check (ADR-007). Understanding questions still are written whole by the model.
 
+### ADR-023 — The study page: the file first, and a character that says one thing at a time
+
+**Status:** Proposed, waits for the owner's word on the merge · **Branch:** `feature/study-page` · **Task:** PF-045
+
+**What was wrong.** The owner asked for "a cleaner and better ui/ux when it comes to viewing topics" and for mascots "on the study/learning area feature".
+A list of one topic took a column of its own, the tools lay on the file, the name of the file stood on the page four times, and the key points
+showed broken sentences ("… as stated in Article II, Sec."), lead-ins without their list and an empty "Correct".
+
+**Decision**
+- **The file has the room.** The topics are a menu under the title. Marking tools, page number and zoom stand in one row under the file. What one seldom
+  needs (name of the file, versions, notes by a model) is in "About this file" at the end of the key points. "Quiz me" is the one primary button.
+- **One message at a time.** `study-guide.js` (pure) picks what the guide says: a question just answered right, a missed question, how the
+  reading is going, the file in short, or a tip. The round character asks and does not know, the tall one explains, as in the lessons (ADR-019).
+- **The characters have a job wherever they stand:** one at the next step on the Learning page and on the card of a topic, one on the strip of a round where it reacts to
+  an answer, both on its last page. They wave once when a page opens and then stand still, answer to a click, and go away with the pictures setting. On narrow
+  windows they leave first.
+- **A key point is a whole thought.** `sentence-ends.js` says where a sentence ends, for the key points and for the question maker. A line that only
+  leads to a list, or ends in the middle, is no key point. Headings in capitals are shown calmly; the stored title stays as it is.
+- **Files are analyzed again once** (`ANALYSIS_VERSION` 3), in the background, when they are opened. Nothing of the student's changes.
+
+**Alternatives:** keep the column of topics and make it narrower (still a column for one line); a character with a speech bubble over the file (covers what is read).
+
+**Consequences:** more moving pictures on more pages, so nothing there may run without end. A Word file has no pages of its own: a key point there carries
+the page of its heading, and the viewer finds the words when they stand on the next one.
+
+### ADR-024 — Every subject has a color of its own
+
+**Status:** Proposed, waits for the owner's word on the merge · **Branch:** `feature/subject-colors` · **Task:** PF-046
+
+**What was wrong.** The owner: "We need better color characteristic each subject". There were 8 colors for subjects and projects together, given by turns, so with
+seven subjects two of them often had the same one. All eight had the same lightness and little strength (the closest two were 6 apart, OKLab x 100), and a subject showed
+its color only as a dot or a pale letter.
+
+**Decision**
+- **Ten colors of equal weight.** The same lightness and the same strength, only the hue differs (the tenth is gray), so none stands out. The first version had strong colors
+  that also differed in lightness; the owner saw it and asked for colors that are "neutral to one another". The seven given first are at least 5 apart (OKLab x 100), the last
+  ones 4: calm colors are closer to each other, and the letter on the tile tells the rest, also for people who see fewer colors.
+- **The soft shade belongs to the theme:** the card of the theme with 13 to 15 % of the color, mixed by the browser, so the cards sit together in all five themes.
+- **No two subjects share one** while there are ten or fewer (`settle` in `tones.js`). The older subject keeps its color, once. What was deleted no longer counts.
+- **The student can choose** (Edit subject, Color). A color that another subject has is exchanged, so the rule holds without a refusal.
+- **A subject is a tile with its letter, a project stays a dot.** The tile stands in the sidebar, on Today, on the subject's page and on the study page. The card of a
+  subject and its chosen topic carry the soft shade.
+- **A schedule without a subject or project is gray,** no longer blue, which is now the color of a subject. A color chosen for one schedule stays.
+
+**Alternatives:** any color from a color wheel (unreadable text, and close to right, wrong or now); a picture per subject (there is one already, chosen by the student).
+
+**Consequences:** colors are kept with the other interface settings on the computer, not in the database. From the eleventh subject on a color comes twice.
+
+### ADR-025 — Rondo and Strata are the mascots
+
+**Status:** Proposed, waits for the owner's word on the merge · **Branch:** `feature/duet-mascots` · **Task:** PF-047 · Replaces the look of the two characters in ADR-019 and how they move; who says what stays.
+
+**What was asked.** The owner: "We need better mascots, try making that with claude duet" and "more better mascots that fits perflw design". Claude Duet designed four pairs with
+drawing code. All four were shown inside a lesson of the app, and the owner chose Rondo and Strata.
+
+**Decision**
+- **Rondo asks, Strata explains.** Rondo is a ring like the logo and has the color of the logo in each theme (`--rondo`, lighter in the light themes so that the face stays readable). It rolls in and out,
+  and a missed question comes back in its hole. Strata is three slabs, like the bricks of the daily streak, in three colors of its own (`--strata-1` to `-3`); the slabs lift apart when it explains and turn into stairs when it points or counts.
+- **The colors are Rondo's and Strata's own, not the subject's.** So they are the same two in every subject. What they hold and wear (question card, book, hat) has the color of the subject.
+  This is the one place besides the logo where the color of the logo is not "now".
+- **Channels instead of keyframes per part.** A movement is a function of time that gives about twenty numbers; the drawing follows from them. One movement works for both, a hand can reach a place, and movements glide into each other
+  from wherever the character stands. The names of the movements stayed, so lessons and the model that directs did not change. New: `fetch` (a missed question) and `read` (a file is being read).
+- **They stand still when nothing happens,** but for a blink, a glance or a breath every few seconds. The clock runs only while somebody moves.
+
+**Alternatives:** the other three pairs (Crease and Blot, Jot and Sedge, Barrow and Taper); Claude Duet's code as it is (it moves all the time, has fixed colors, and no hats, pictures or walk for the lessons).
+
+**Consequences:** drawing both characters takes 0.2 ms per frame in the container. The code for the drawing was written for Perflw after the design; it loads nothing and has no license of its own.
+
+### ADR-026 — A sentence that says how things belong together is drawn that way
+
+**Status:** Proposed, waits for the owner's word on the merge · **Branch:** `feature/concept-drawings` · **Task:** PF-048 · Builds on ADR-019
+
+**What was asked.** The owner: "could we make study have more illustrative elements that relates to the concepts". The key points of a topic had no picture at all, and a lesson showed
+what a sentence is about (a coin, a leaf), not what it says.
+
+**Decision**
+- **Rules read the relation, the app draws it.** `concept-drawings.js` (pure, no model) finds what goes in and comes out, what moves what up or down, a whole and its parts, several things that act on one, a sum, a share,
+  the years of a file, steps, the two sides of a title, and demand and supply. The words in a drawing are the file's own. `concept-art.js` draws it with the small pictures of ADR-019.
+- **No drawing is better than a wrong one.** A reader returns nothing for a sentence it does not clearly understand: names of at most four words, no "it" or "they", no "not". A direction that the file does not tell is not claimed
+  (a curve that "shifts" gets both sides).
+- **One drawing for each section of the key points,** under its heading. Where no sentence can be drawn: the place and up to three pictures of what the section is about. A click shows the sentence in the file. The same drawing is never shown twice in a file.
+- **In a lesson the drawing stands between Rondo and Strata** in place of the single picture, when it has at most four things.
+- **It is made when a file is opened and never stored,** so files that were added before get theirs too, and better rules need no new analysis.
+- 48 new small pictures (124 now). A longer word decides over a shorter one ("chemical energy" over "chemical").
+
+**Alternatives:** pictures by an image model (none installed, slow, not checkable, see ADR-019); the local model picks the kind of drawing (not needed: the rules were right on the sentences of the sample files, and answer at once); one small picture beside
+every key point (more to look at, says less).
+
+**Consequences:** the rules read English sentences. A subject with other words gets scenes until its words are in `picture-words.js`. The setting that switches the characters off switches the drawings off as well.
+
+### ADR-027 — A topic the pictures do not know is drawn with its own words
+
+**Date:** 2026-12-26 · **Status:** IMPLEMENTED on `feature/drawings-any-topic`, waits for the owner's word on the merge
+
+**Context:** The owner asked whether the pictures can run out when a new topic is uploaded. They can. On 53 sections of 12 subjects that nobody had drawn for (music, philosophy, data structures, statistics, nursing and others), 21 got a fitting drawing, 3 one that said little, 14 none, and 15 a wrong one, against the rule of ADR-026 that no drawing is better than a wrong one. The cause: one word was enough for a picture, and many words mean something else in another subject ("an array *stores* items" got a market stall).
+
+**Decision:**
+1. The words of a picture are of two kinds (`picture-words.js`). Sure words bring it anywhere. Loose words (`LOOSE`) only count in a file that is about their field, which its sure words tell (`fieldsOf`, two of them in a longer file).
+2. Four drawings need no picture (`word-drawings.js`, pure): `count` (so many of something), `range` (from here to there), `versus` (two sides next to each other), `link` (who does what, as in a mind map). They are boxes, dots and a line with the sentence's own words, so they cannot run out.
+3. A drawing whose things mostly have no picture shows all of them as words, not a mix.
+4. A place with pictures only stands for a section when its title names the picture or two pictures belong there. Otherwise the sentence is drawn.
+5. Nothing is cut from a sentence. One that is too long, or points at something outside of it ("it", "this"), stays without a drawing.
+6. Files in Filipino: the plain words for 42 pictures, and sentences with "ay".
+
+**Not chosen:** pictures made by a model (the local ones cannot, and the app works offline), more and more pictures (never complete), and letting the local model choose a picture (slow, and it was often wrong when it wrote questions, ADR-022).
+
+**Consequences:** A new subject is explained mostly by words in boxes. Pictures for a subject the owner studies often can still be added, each with its words, and they are used at once.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

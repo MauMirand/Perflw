@@ -26,6 +26,19 @@
   }
   function stop() { if (!R) return; clearTimeout(R.auto); clearInterval(R.tick); clearTimeout(R.brick); }
 
+  /* One of the two characters stands on the strip at the bottom, beside the question, and takes part: it wonders, is glad with the
+     student or shrugs, and Rondo brings a missed question back in its hole. Strata asks to be taught (ADR-023).
+     It stands on the right, so Rondo is turned around to face the question. Without pictures, or without room beside the question, it is not there. */
+  const SC = window.PerflwScenes; const pics = () => Boolean(SC && H.pictures && H.pictures.get());
+  const hostOf = () => { const { id, again } = now(); const { type } = itemOf(id).question; return again ? ['ask', 'fetch'] : type === 'explain' ? ['tell', 'wait'] : type === 'truefalse' ? ['ask', 'lean'] : ['ask', 'think']; };
+  const hostHtml = () => { if (!pics()) return ''; const [who, move] = hostOf(); return `<div class="lr-host" data-lr-host>${SC.actor(who, move, { turned: who === 'ask' })}</div>`; };
+  function hostDoes(moves) { const el = $('[data-lr-host] .sc-who'); if (el) SC.play(el, moves); }
+  function hostAsks() {
+    const box = $('[data-lr-host]'); if (!box) return; const [who, move] = hostOf(); const el = box.firstElementChild;
+    if (el.dataset.who !== who) { box.innerHTML = SC.actor(who, move, { turned: who === 'ask' }); SC.play(box.firstElementChild, move, { fresh: true }); } else SC.play(el, move);
+  }
+  const GLAD = ['clap', 'aha', 'nod']; const SORRY = ['shake', 'shrug'];
+
   // ───────── the question
   const WORD = { choice: 'Pick one', truefalse: 'True or false?', matching: 'Match the pairs', explain: 'Teach it' };
   function kicker(q, again) {
@@ -70,7 +83,7 @@
         <div class="lr-bar${sprint ? ' time' : ''}" role="progressbar" aria-label="${sprint ? 'Time left' : 'Progress'}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct())}"><i data-lr-bar${sprint ? '' : ` data-pct="${pct()}"`}></i></div>
         <span class="lr-count" data-lr-count>${countHtml()}</span></header>
       <div class="lr-stage" data-lr-stage>${cardHtml()}</div>
-      <footer class="lr-foot" data-lr-foot>${footHtml()}</footer>
+      <div class="lr-ground">${hostHtml()}<footer class="lr-foot" data-lr-foot>${footHtml()}</footer></div>
     </div>`;
   }
   const countHtml = () => (R.kind === 'sprint' ? `<b>${R.right}</b><small data-lr-sec>${R.left == null ? R.seconds : R.left} s</small>` : R.row >= 2 ? `<b class="lr-row">${ICON.bolt}${R.row} in a row</b>` : `<small>${Math.min(R.at + 1, R.queue.length)} of ${R.queue.length}</small>`);
@@ -78,13 +91,13 @@
   function mount() {
     if (!R) return;
     if (R.phase === 'end') { mountEnd(); return; }
-    if (R.enter) { R.enter = false; if (DR) DR.wave('touch', null, 1.6); const p = $('[data-lr-prompt]'); if (p) p.focus({ preventScroll: true }); if (R.kind === 'sprint') countdown(); }
+    if (R.enter) { R.enter = false; if (DR) DR.wave('touch', null, 1.6); const p = $('[data-lr-prompt]'); if (p) p.focus({ preventScroll: true }); if (R.kind === 'sprint') countdown(); const host = $('[data-lr-host] .sc-who'); if (host) SC.play(host, ['enter', host.dataset.move], { fresh: true, delay: 120 }); }
     const text = $('[data-lr-text]'); if (text) text.focus();
   }
   /* The next question slides in where the last one was; the bar and the count go on from their last value. */
   function show() {
     R.phase = 'ask'; const stage = $('[data-lr-stage]'); const foot = $('[data-lr-foot]'); if (!stage) return;
-    stage.innerHTML = cardHtml(); foot.className = 'lr-foot'; foot.innerHTML = footHtml(); sync();
+    stage.innerHTML = cardHtml(); foot.className = 'lr-foot'; foot.innerHTML = footHtml(); sync(); hostAsks();
     const card = stage.firstElementChild; stage.scrollTop = 0; if (SND) SND.play('flow'); if (DR) DR.flow(-150);
     if (!MO.reduced()) card.animate([{ opacity: 0, transform: `translateX(${R.kind === 'sprint' ? 26 : 54}px)` }, { opacity: 1, transform: 'none' }], { duration: R.kind === 'sprint' ? 130 : 240, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
     const target = $('[data-lr-text]') || $('[data-lr-prompt]'); if (target) target.focus({ preventScroll: true });
@@ -146,6 +159,7 @@
     const from = $(right ? '.lr-opt.right' : '.lr-opt.wrong') || $('[data-lr-gap]') || $('[data-lr-card]');
     if (SND) SND.play(right ? 'right' : gaveUp ? 'page' : 'wrong', { row: R.row });
     if (DR) DR.wave(right ? 'right' : gaveUp ? 'touch' : 'wrong', from, right && R.row >= 3 ? 1.5 : 1);
+    if (R.kind !== 'sprint' || right) hostDoes(right ? (R.row > 0 && R.row % 3 === 0 ? ['cheer', 'clap'] : GLAD[R.right % GLAD.length]) : gaveUp ? 'nod' : SORRY[R.at % SORRY.length]);
     if (MO.reduced()) return;
     const card = $('[data-lr-card]'); const hit = $('.lr-opt.right');
     if (right) { if (hit) { hit.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.035)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' }); sparks(hit, 14); } }
@@ -198,7 +212,7 @@
     try {
       await D().assessmentSaveAnswer({ itemId: id, response: skip ? { text: '', dontKnow: true } : { text } });
       const f = await D().assessmentCheck({ assessmentId: R.assessment.id, itemId: id }); if (R !== mine) return;
-      R.busy = false; R.phase = 'mark'; if (!skip) R.taught = (R.taught || 0) + 1; R.verdicts[id] = {}; R.mark = { id, text: skip ? '' : text, rubric: f.key.rubric || [], reasons: {}, by: '' }; paintMark();
+      R.busy = false; R.phase = 'mark'; hostDoes(skip ? 'explain' : 'nod'); if (!skip) R.taught = (R.taught || 0) + 1; R.verdicts[id] = {}; R.mark = { id, text: skip ? '' : text, rubric: f.key.rubric || [], reasons: {}, by: '' }; paintMark();
       if (!skip && R.ai) grade();
     } catch (error) { if (R === mine) fail(error); }
   }
@@ -253,7 +267,7 @@
     const moved = E.topics.filter(t => RS.step(t.after) > RS.step(t.before));
     const rows = [...moved, ...E.topics.filter(t => !moved.includes(t))].slice(0, 3);
     return `<div class="ln-root lr lr-end" data-lr data-tone="${H.toneOf(R.subject.id)}">
-      <header class="lr-top focus-bar"><button class="icon-btn lr-x" type="button" data-lr="close" aria-label="Back to ${esc(R.subject.name)}" title="Back to ${esc(R.subject.name)} (Esc)">${ICON.x}</button><strong>${esc(R.title || R.subject.name)}</strong></header>
+      <header class="lr-top focus-bar"><button class="icon-btn lr-x" type="button" data-lr="close" aria-label="Back to ${esc(R.back || R.subject.name)}" title="Back to ${esc(R.back || R.subject.name)} (Esc)">${ICON.x}</button><strong>${esc(R.title || R.subject.name)}</strong></header>
       <div class="lr-stage"><div class="lr-final">
         <h1 tabindex="-1" data-lr-prompt>${esc(title)}</h1>${sub ? `<p class="lr-sub">${esc(sub)}</p>` : ''}
         <div class="lr-gains">
@@ -262,13 +276,14 @@
         </div>
         ${look.length ? `<section class="lr-missed" aria-label="Look at these again"><h2>Look at ${look.length === 1 ? 'this' : 'these'} again</h2><ul>${look.slice(0, 4).map(m => `<li><p>${m.prompt.includes(GAP) ? esc(m.prompt).replace(GAP, `<b>${esc(m.correct)}</b>`) : esc(m.prompt)}</p>${m.type === 'explain' || m.prompt.includes(GAP) ? '' : `<b>${m.type === 'truefalse' ? `This is ${esc(m.correct.toLowerCase())}.` : esc(m.correct)}</b>`}</li>`).join('')}</ul>${look.length > 4 ? `<small>and ${look.length - 4} more</small>` : ''}</section>` : ''}
       </div></div>
-      <footer class="lr-foot"><div class="lr-foot-in"><div class="lr-do"><button class="btn btn-quiet" type="button" data-lr="close">Back to ${esc(R.subject.name)}</button></div><div class="lr-do">${R.kind === 'sprint' ? '<button class="btn btn-quiet" type="button" data-lr="again">Sprint again</button>' : ''}${word ? `<button class="btn lr-go" type="button" data-lr="go" data-lr-focus>${ICON.next}<span>Next: ${esc(word(E.next))}</span></button>` : E.next && E.next.kind === 'final' ? '<button class="btn lr-go" type="button" data-lr="final" data-lr-focus><span>See the final exam</span></button>' : ''}</div></div></footer></div>`;
+      <div class="lr-ground">${pics() ? `<div class="lr-host both" data-lr-host>${SC.actor('ask', 'nod')}${SC.actor('tell', 'nod')}</div>` : ''}<footer class="lr-foot"><div class="lr-foot-in"><div class="lr-do"><button class="btn btn-quiet" type="button" data-lr="close">Back to ${esc(R.back || R.subject.name)}</button></div><div class="lr-do">${R.kind === 'sprint' ? '<button class="btn btn-quiet" type="button" data-lr="again">Sprint again</button>' : ''}${word ? `<button class="btn lr-go" type="button" data-lr="go" data-lr-focus>${ICON.next}<span>Next: ${esc(word(E.next))}</span></button>` : E.next && E.next.kind === 'final' ? '<button class="btn lr-go" type="button" data-lr="final" data-lr-focus><span>See the final exam</span></button>' : ''}</div></div></footer></div></div>`;
   }
   function mountEnd() {
     const title = $('[data-lr-prompt]'); const go = $('[data-lr-focus]'); if (go) go.focus({ preventScroll: true }); else if (title) title.focus({ preventScroll: true });
     if (R.shown) return; R.shown = true; say(`${title ? title.textContent : 'Round done'}.`); const E = R.end; const P = window.PerflwLearningPath;
     const up = E.topics.some(t => RS.step(t.after) > RS.step(t.before)); const good = E.total >= 3 && E.right >= E.total * 0.8;
     const how = E.kind === 'teach' ? 'done' : up ? 'win' : SM ? SM.outcome(E.right, E.total) : 'done';
+    { const [a, b] = document.querySelectorAll('[data-lr] .lr-host.both .sc-who'); if (a) { SC.play(a, how === 'win' ? ['cheer', 'sway'] : how === 'lose' ? 'shrug' : 'wave', { fresh: true, delay: 200 }); SC.play(b, how === 'win' ? ['cheer', 'clap'] : how === 'lose' ? 'point' : 'nod', { fresh: true, delay: 380 }); } }
     if (SND) SND.play(how, { level: up }); if (DR) DR.wave(how === 'win' ? 'right' : how === 'lose' ? 'wrong' : 'touch', title, how === 'win' ? 2 : 1);
     if (BK && BK.due(E.days)) { const mine = R; R.brick = setTimeout(() => { if (R === mine) layBrick(); }, up ? 2100 : 1500); }
     const raise = () => { for (const el of document.querySelectorAll('[data-lr-gain]')) P.setRing(el.querySelector('.lp-ring'), el.dataset.lrGain); };
@@ -282,7 +297,8 @@
 
   // ───────── clicks and keys
   function click(event) {
-    if (!R) return false; const b = event.target.closest('[data-lr]:not(.lr)'); if (!b) return false;
+    if (!R) return false; const friend = event.target.closest('.lr-host .sc-who'); if (friend) { SC.poke(friend); return true; }
+    const b = event.target.closest('[data-lr]:not(.lr)'); if (!b) return false;
     if (R.phase === 'end') { const laid = layBrick(); if (laid) { laid.then(() => { if (b.isConnected) b.click(); }); return true; } }
     switch (b.dataset.lr) {
       case 'pick': { if (R.phase !== 'ask' || R.busy) return true; b.classList.add('picked'); const q = itemOf(now().id).question; answer(q.type === 'truefalse' ? { value: b.dataset.v === 'true' } : { choice: [b.dataset.v] }); return true; }

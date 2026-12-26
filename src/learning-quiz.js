@@ -167,13 +167,13 @@
     window.PerflwMotion.fill(root);
     BC.place(root); climb(root);
   }
-  /* On Benchmarks the round one walks up to its step: from the start the first time, then from where it last stood. */
+  /* On Benchmarks Rondo rolls up to its step: from the start the first time, then from where it last stood. */
   const stood = new Map();
   function climb(root) {
     const el = root.querySelector('[data-climber]'); if (!el) return; const stairs = el.parentElement; const at = Number(stairs.dataset.at); const topic = stairs.dataset.topic; const from = stood.has(topic) ? stood.get(topic) : 0; stood.set(topic, at);
     if (from === at || window.PerflwMotion.reduced()) return; const steps = [...stairs.querySelectorAll('.bm-step')]; const spot = k => [steps[k].offsetLeft - steps[at].offsetLeft, steps[k].offsetTop - steps[at].offsetTop]; const path = []; const way = at > from ? 1 : -1;
     for (let k = from; k !== at; k += way) { const [x, y] = spot(k); const [nx, ny] = spot(k + way); path.push(`translate(${x}px, ${y}px)`, `translate(${(x + nx) / 2}px, ${Math.min(y, ny) - 26}px)`); }
-    el.animate([...path, 'none'].map(transform => ({ transform, easing: 'ease-in-out' })), { duration: 300 * Math.abs(at - from) + 60, delay: 180, fill: 'backwards' });
+    const long = 300 * Math.abs(at - from) + 60; el.animate([...path, 'none'].map(transform => ({ transform, easing: 'ease-in-out' })), { duration: long, delay: 180, fill: 'backwards' }); window.PerflwScenes.stride(el.querySelector('.sc-who'), long, way, 180);
   }
   /* Focus: the sidebar steps aside and the page fills the window (styles.css, body.focus-quiz). */
   const syncFocus = S => document.body.classList.toggle('focus-quiz', Boolean(S.expanded && FOCUS_MODES.includes(S.mode) && hostOf(S)));
@@ -310,7 +310,7 @@
       ${QF.banner(S)}${hintView(S)}${O && O.error ? `<p class="qz-error" role="alert">${esc(O.error)}</p>` : ''}
       <div class="bm-grid${topics.length > 1 ? '' : ' single'}">
         <section class="bm-box bm-stand" aria-labelledby="bm-h1">${topics.length > 1 ? BC.topicList(topics, chosen.topicId) : ''}
-          <div class="bm-climb"><div class="bm-h"><h2 id="bm-h1">${esc(chosen.title)}</h2><span>${chosen.post.items ? `${BM.LEVELS[chosen.post.level]}, ${BM.plural(chosen.post.items, 'answer')}` : 'Not assessed yet'}</span></div>${BC.stairs(chosen, (who, move) => `<div class="sc-who ${who}" data-qz="poke" data-who="${who}" data-move="${move}" data-hat="" data-prop="">${window.PerflwMascots.svg(who, window.PerflwMoves.endOf(move))}</div>`)}</div>
+          <div class="bm-climb"><div class="bm-h"><h2 id="bm-h1">${esc(chosen.title)}</h2><span>${chosen.post.items ? `${BM.LEVELS[chosen.post.level]}, ${BM.plural(chosen.post.items, 'answer')}` : 'Not assessed yet'}</span></div>${BC.stairs(chosen, (who, move) => window.PerflwScenes.actor(who, move, { on: 'data-qz' }))}</div>
           <div class="bm-one">${BC.skillRings(chosen, name => QF.slots(S, chosen.topicId, name))}${lacking}</div></section>
         <section class="bm-box bm-all" aria-labelledby="bm-h3"><div class="bm-h"><h2 id="bm-h3">Your tests</h2>${mark != null && past.length ? `<span class="bm-key">Final exam pass mark, ${mark}%</span>` : ''}</div>
           ${past.length ? BC.testBars(past.slice(-8).map(a => ({ id: a.id, label: testLabel(a), date: day(a.submittedAt), percent: Math.round(a.percent) })), mark) : `<div class="bm-none"><i></i><i></i><i></i><i></i></div><p>Every test you take becomes a column here. Rounds are not tests.</p>${S.questions.length ? `<div class="qz-row">${quiet('start', 'Take the pre-test')}</div>` : ''}`}</section>
@@ -390,9 +390,10 @@
 
   /* A running study session. `bar`: the clock and End session (or Start session) in the study bar. `notes`: the session's own notes,
      at the top of the Notes tab. Both are drawn into [data-qz-session] boxes that other modules place. */
+  const CLOCK = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M10 5.8V10l2.8 1.8"/></svg>';
   function sessionView(S, part) {
     const st = S.study; const a = st.active;
-    if (part === 'bar') return a ? `<span class="focus-clock" role="timer" aria-label="Time studied"><i aria-hidden="true"></i><span data-qz-study-time>${a.elapsedSeconds == null ? 'Clock stopped' : clock(st.base + (Date.now() - st.t0) / 1000)}</span></span>${btn('study-end', 'End session', '', 'btn btn-quiet')}` : btn('study-start', 'Start session', 'title="Time this study session"', 'btn btn-quiet');
+    if (part === 'bar') return a ? `<span class="focus-clock" role="timer" aria-label="Time studied"><i aria-hidden="true"></i><span data-qz-study-time>${a.elapsedSeconds == null ? 'Clock stopped' : clock(st.base + (Date.now() - st.t0) / 1000)}</span></span>${btn('study-end', 'End session', '', 'btn btn-quiet')}` : btn('study-start', `${CLOCK}Start session`, 'title="Time this study session"', 'btn focus-start');
     if (!a) return '';
     const notes = st.notes.map(n => `<li class="qz-note"><p>${esc(n.text || '(empty)')}</p><p class="qz-row">${ghost('check-note', 'Check my note', S.ai.available ? `data-id="${esc(n.id)}" title="The AI reads your note and your file and suggests gaps; it never changes your note"` : `disabled title="${esc(S.ai.reason)}"`)}</p>${(n.aiHelp || []).map(h => `<div class="qz-help"><p class="ln-soon">Suggestion from the AI${h.provenance ? ` (${esc(h.provenance.model)})` : ''}</p><p>${esc(h.text)}</p></div>`).join('')}</li>`).join('');
     return `<section class="qz-session" aria-label="Notes from this session"><form class="qz-form" data-qz-form="note" novalidate><label class="ln-field"><span>Note for this session</span><textarea class="field field-area" name="text" rows="3" maxlength="20000">${esc(st.draft || '')}</textarea></label>

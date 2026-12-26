@@ -34,14 +34,15 @@
     book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H16v12H5.5A1.5 1.5 0 0 0 4 16.5z"/><path d="M4 16.5A1.5 1.5 0 0 0 5.5 18H16"/>',
     panel: '<rect x="3" y="4" width="14" height="12" rx="2.5"/><path d="M12.5 4v12"/>'
   };
-  const AG = window.PerflwAgentUI;
+  const AG = window.PerflwAgentUI; const SG = window.PerflwStudyGuide; const GD = window.PerflwGuide; const ART = window.PerflwArt;
   const worked = turn => (turn.steps && turn.steps.length ? AG.thinking({ running: false, steps: turn.steps, elapsedMs: turn.elapsedMs, failed: turn.status === 'error' || turn.status === 'cancelled' }) : '');
   const icon = name => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG[name]}</svg>`;
 
   const A = new Map();   // fileId → analysis | { status: 'pending' | 'failed' } | { error }
   const N = new Map();   // subjectId → saved notes
   const C = new Map();   // subjectId → [{ id, question, status, answer, sources, notes, warning, stage, live, runs, mode, notice, agent }]
-  const S = { ctx: null, tab: 'points', notesTab: 'points', busy: null, draft: new Map(), prefs: null };
+  const S = { ctx: null, tab: 'points', notesTab: 'points', busy: null, draft: new Map(), prefs: null, about: false, seen: new Set() }; // seen: the drawings that have come in once
+  const drawn = () => Boolean(ART && S.ctx && (!S.ctx.pictures || S.ctx.pictures()));
 
   // ───────── data
   async function loadAnalysis(fileId, force = false) {
@@ -88,30 +89,41 @@
     const lines = s.picture.map(line => line.startsWith('### ') ? `<li class="ls-pic-h3">${esc(line.slice(4))}</li>` : line.startsWith('## ') ? `<li class="ls-pic-h">${esc(line.slice(3))}</li>` : line.startsWith('- ') ? `<li class="ls-pic-li">${esc(line.slice(2))}</li>` : `<li class="ls-pic-p">${esc(line)}</li>`).join('');
     return `<details class="ls-pic"${open ? ' open' : ''}><summary>${icon('image')}From the picture<span class="ls-pic-n">${s.picture.length}</span></summary><ul>${lines}</ul></details>`;
   }
+  /* What there is to know about the file itself, folded away at the end: its title and name, what the AI added, and what went wrong. */
+  function aboutHtml(a) {
+    const n = a.images ? a.images.total - a.images.read : 0; const pictures = k => `${k} picture${k === 1 ? '' : 's'}`;
+    const working = a.structuring ? 'Finding the headings' : (a.enrichStatus === 'running' || a.enrichStatus === 'pending') && !(a.enrichment && a.enrichment.overview) ? 'Writing the short version' : '';
+    const lines = [a.sources[a.sources.length - 1] || '', a.sources.length > 1 ? `${a.sources.length} versions` : '', a.structure === 'ai' ? 'The headings were found by AI' : '', a.images && a.images.read ? `${pictures(a.images.read)} read` : ''].filter(Boolean);
+    // An overview that could not be written says why and offers another try.
+    const missing = a.enrichStatus === 'failed' ? `No short version: ${a.enrichError || 'the AI did not answer.'}` : a.enrichStatus === 'unavailable' ? a.enrichError || 'The short version needs an AI model.' : '';
+    return `<details class="ls-about"${S.about ? ' open' : ''}><summary>About this file${working ? `<span class="ls-working"><span class="spinner" aria-hidden="true"></span>${working}</span>` : ''}</summary>
+      <h3 class="ls-doc-title">${esc(a.title)}</h3>${lines.map(x => `<p>${esc(x)}</p>`).join('')}
+      ${n > 0 && a.images.error ? `<p class="ls-doc-warn">${esc(`${pictures(n)} not read. ${a.images.error}`)}</p>` : ''}
+      ${missing ? `<p class="ls-overview-failed" role="status">${esc(missing)} <button class="link-btn" type="button" data-ls="reanalyze">Try again</button></p>` : ''}
+      ${a.docId ? `<button class="link-btn" type="button" data-ls="open-md" data-doc="${esc(a.docId)}">Open the key points as a text file</button>` : ''}</details>`;
+  }
+  const pointHtml = (s, text) => { const { name, text: rest } = SG.pointParts(text); return `<li><button class="ls-point" type="button" data-ls="point" data-title="${esc(s.title)}" data-page="${s.page || ''}" data-text="${esc(text)}" title="Show this in the file">${name ? `<b>${esc(name)}</b>` : ''}${esc(rest)}</button></li>`; };
+  /* The drawing of a section (concept-drawings.js), above its key points. A click shows the sentence it was made from in the file. */
+  function artHtml(a, s) {
+    const row = drawn() && (a.art || []).find(x => (s ? x.number === (s.number || '') && x.title === (s.title || '') : x.number === null)); const art = row ? ART.html(row.art) : ''; if (!art) return '';
+    const text = row.said || (s ? s.description || s.keyPoints[0] : row.art.items[0].text); const at = s || a.sections.find(x => [x.description, ...x.keyPoints].includes(text)) || {};
+    return `<button class="ls-art${s ? '' : ' whole'}" type="button" data-ls="point" data-title="${esc(at.title)}" data-page="${at.page || ''}" data-text="${esc(text)}" data-key="${esc(`${S.ctx.fileId} ${row.number} ${row.title}`)}" aria-label="${esc(`Drawing: ${row.said || (s ? s.label || s.title || 'the first part' : 'the years of this file')}`)}" title="Show this in the file">${art}</button>`;
+  }
+  /* The part before the first heading has no name of its own: the title of the document names it, unless that is what the bar already says. */
+  function introTitle(a) { const own = norm(a.title); return [S.ctx.topicTitle, String(a.sources[a.sources.length - 1] || '').replace(/\.[^.]+$/, '')].some(x => norm(x) === own) ? '' : a.label || a.title; }
+  /* While the file is read, or when it could not be, the guide above says so (study-guide.js). */
   function pointsHtml(a) {
-    if (!a) return '<div class="ls-state"><span class="spinner" aria-hidden="true"></span><p>Loading key points…</p></div>';
-    if (a.status === 'pending') return '<div class="ls-state" data-ls-state="pending"><span class="spinner" aria-hidden="true"></span><p>Analyzing this file…</p><small>Converting it and gathering its key points.</small></div>';
-    if (a.status === 'failed' || a.status === 'error') return `<div class="ls-state"><p>${esc(a.error || 'This file could not be analyzed.')}</p><button class="btn btn-sm btn-ghost" type="button" data-ls="reanalyze">Try again</button></div>`;
-    const active = currentSection(a);
-    const head = `<header class="ls-doc-head"><h3 class="ls-doc-title" title="${esc(a.title)}">${esc(a.title)}</h3><p class="ls-doc-meta">${esc(a.sources[a.sources.length - 1] || '')}${a.sources.length > 1 ? ` · ${a.sources.length} versions` : ''}${a.structure === 'ai' ? ' · headings found by AI' : ''}${a.images && a.images.read ? ` · ${a.images.read} picture${a.images.read === 1 ? '' : 's'} read` : ''}</p>${a.images && a.images.error && a.images.total > a.images.read ? `<p class="ls-doc-warn">${esc(`${a.images.total - a.images.read} picture${a.images.total - a.images.read === 1 ? '' : 's'} not read. ${a.images.error}`)}</p>` : ''}</header>`;
-    let overview = '';
-    if (a.enrichment && a.enrichment.overview) overview = `<section class="ls-overview" aria-label="AI overview"><p class="ls-label">${icon('spark')}AI overview</p><p>${esc(a.enrichment.overview)}</p></section>`;
-    else if (a.images && a.images.reading) overview = `<p class="ls-overview-wait"><span class="spinner" aria-hidden="true"></span>Reading pictures ${Math.min(a.images.reading.done + 1, a.images.reading.total)} of ${a.images.reading.total}…</p>`;
-    else if (a.structuring) overview = '<p class="ls-overview-wait"><span class="spinner" aria-hidden="true"></span>Finding the headings in this file…</p>';
-    else if (a.enrichStatus === 'running' || a.enrichStatus === 'pending') overview = '<p class="ls-overview-wait"><span class="spinner" aria-hidden="true"></span>Writing the AI overview…</p>';
-    // A failed or unavailable overview says why and offers another try, instead of the spinner just vanishing.
-    else if (a.enrichStatus === 'failed' || a.enrichStatus === 'unavailable') overview = `<p class="ls-overview-wait ls-overview-failed" role="status">${esc(a.enrichStatus === 'failed' ? `No AI overview: ${a.enrichError || 'the AI did not answer.'}` : (a.enrichError || 'The AI overview needs an AI model.'))} <button class="link-btn" type="button" data-ls="reanalyze">Try again</button></p>`;
-    // Little or no text: the headings (bookmarks, slide titles) still navigate the file; only a file with none says so.
-    if (a.empty && !a.sections.some(s => s.number)) return `${head}${overview}<p class="ls-empty">${a.images && (a.images.reading || a.images.total > a.images.read) ? 'The text of this file is in its pictures.' : 'No readable text was found in this file.'}</p>`;
-    const shown = displayNumbers(a);
+    if (!a || a.status !== 'ready') return `<div class="ls-lines" data-ls-state="${esc(a ? a.status : 'loading')}" aria-hidden="true">${a && a.status !== 'pending' ? '' : '<i></i><i></i><i></i><i></i><i></i>'}</div>`;
+    // Little or no text: the headings (bookmarks, slide titles) still navigate the file.
+    if (a.empty && !a.sections.some(s => s.number)) return aboutHtml(a);
+    const active = currentSection(a); const shown = displayNumbers(a);
     const rows = a.sections.filter(s => s.number || s.description || s.keyPoints.length).map(s => {
-      const on = active && s.number === active.number;
-      const points = s.keyPoints.map(p => `<li><button class="ls-point" type="button" data-ls="point" data-title="${esc(s.title)}" data-page="${s.page || ''}" data-text="${esc(p)}" title="Show this in the file">${esc(p)}</button></li>`).join('');
+      const on = active && s.number === active.number; const title = s.number ? s.label || s.title : introTitle(a);
       return `<li class="ls-sec lvl-${Math.max(1, s.level)}${on ? ' current' : ''}"${on ? ' aria-current="true"' : ''} data-ls-sec="${esc(s.number)}">
-        <button class="ls-sec-head" type="button" data-ls="section" data-title="${esc(s.title)}" data-page="${s.page || ''}" data-text="${esc(s.description || s.title)}" title="Show this part of the file">${s.number && !/^\d+[.)\s]/.test(s.title) ? `<span class="ls-num">${esc(shown.get(s.number) || s.number)}</span>` : ''}<span class="ls-sec-title">${esc(s.title)}</span></button>
-        ${s.description ? `<p class="ls-desc">${esc(s.description)}</p>` : ''}${points ? `<ul class="ls-points">${points}</ul>` : ''}${pictureHtml(s)}</li>`;
+        ${title ? `<button class="ls-sec-head" type="button" data-ls="section" data-title="${esc(s.title)}" data-page="${s.page || ''}" data-text="${esc(s.description || s.title)}" title="Show this part of the file">${s.number && !/^\d+[.)\s]/.test(s.title) ? `<span class="ls-num">${esc(shown.get(s.number) || s.number)}</span>` : ''}<span class="ls-sec-title">${esc(title)}</span></button>` : ''}${artHtml(a, s)}
+        ${s.description || s.keyPoints.length ? `<ul class="ls-points">${s.description ? pointHtml(s, s.description).replace('<li>', '<li class="ls-desc">') : ''}${s.keyPoints.map(p => pointHtml(s, p)).join('')}</ul>` : ''}${pictureHtml(s)}</li>`;
     }).join('');
-    return `${head}${overview}<ol class="ls-secs">${rows}</ol>`;
+    return `${artHtml(a, null)}<ol class="ls-secs">${rows}</ol>${aboutHtml(a)}`;
   }
   function notesListHtml() {
     const ctx = S.ctx; const notes = ctx ? N.get(ctx.subjectId) : null;
@@ -119,32 +131,31 @@
     const prefs = S.prefs || [];
     const prefsHtml = prefs.length ? `<section class="ls-prefs" aria-label="Answer preferences"><p class="ls-label">Answer preferences for all subjects</p><ul class="ls-notes">${prefs.map(p => `<li class="ls-note pref"><p>${esc(p.text)}</p><button class="ls-icon-btn ls-note-del" type="button" data-ls="pref-delete" data-id="${esc(p.id)}" aria-label="Delete preference" title="Delete preference">${icon('close')}</button></li>`).join('')}</ul></section>` : '';
     const session = '<div data-qz-session="notes"></div>';
-    if (!notes.length) return `${session}${prefsHtml}<p class="ls-empty">Notes from your answers appear here. Ask a question below to start.</p>`;
-    return `${session}${prefsHtml}<ul class="ls-notes">${notes.map(n => `<li class="ls-note${n.origin === 'user' ? ' mine' : ''}"><p>${esc(n.text)}</p><small>${esc(n.origin === 'user' ? 'From you' : (n.sources || []).join(', ') || 'From an answer')}</small><button class="ls-icon-btn ls-note-del" type="button" data-ls="note-delete" data-id="${esc(n.id)}" aria-label="Delete note" title="Delete note">${icon('close')}</button></li>`).join('')}</ul>`;
+    const all = `<button class="link-btn ls-all-notes" type="button" data-ls="open-md" data-doc="">Open the subject’s notes as a text file</button>`;
+    if (!notes.length) return `${session}${prefsHtml}<div class="ls-none">${GD.figure(ctx, 'ask', 'wonder')}<p class="ls-hello">No notes yet</p><p class="ls-empty">Ask something about the file. What is worth keeping from the answer lands here.</p></div>${all}`;
+    return `${session}${prefsHtml}<ul class="ls-notes">${notes.map(n => `<li class="ls-note${n.origin === 'user' ? ' mine' : ''}"><p>${esc(n.text)}</p><small>${esc(n.origin === 'user' ? 'From you' : (n.sources || []).join(', ') || 'From an answer')}</small><button class="ls-icon-btn ls-note-del" type="button" data-ls="note-delete" data-id="${esc(n.id)}" aria-label="Delete note" title="Delete note">${icon('close')}</button></li>`).join('')}</ul>${all}`;
   }
   function tabsHtml() {
     const count = S.ctx && N.get(S.ctx.subjectId) ? N.get(S.ctx.subjectId).length : 0;
-    const a = S.ctx && S.ctx.fileId ? A.get(S.ctx.fileId) : null;
     const tab = (id, label, extra = '') => `<button class="ls-tab${S.tab === id ? ' on' : ''}" type="button" role="tab" aria-selected="${S.tab === id}" data-ls="tab" data-tab="${id}">${label}${extra}</button>`;
-    const fileNotes = S.tab === 'points' && a && a.docId;
     return `<div class="ls-tabs" role="tablist" aria-label="Side panel views">
         ${tab('points', 'Key points')}${tab('notes', 'Notes', count ? ` <span class="ls-count">${count}</span>` : '')}${tab('chat', 'Chat', S.busy ? ' <span class="ls-busy-dot" aria-label="answering"></span>' : '')}
-      </div>
-      <div class="ls-tools">
-        <button class="ls-icon-btn" type="button" data-ls="open-md" data-doc="${esc(fileNotes ? a.docId : '')}" title="${fileNotes ? 'Open this file’s notes (.md)' : 'Open the subject information center (.md)'}" aria-label="Open notes file">${icon('file')}</button>
       </div>`;
   }
   function paintTabs() { const bar = $('[data-ls-tabs]'); if (bar) bar.innerHTML = tabsHtml(); }
   function paintNotesBody() {
-    const body = $('[data-ls-notes-body]'); if (!body || !S.ctx) return;
-    const top = body.scrollTop;
-    body.innerHTML = notesBodyHtml();
-    body.scrollTop = top;
+    const body = $('[data-ls-notes-body]'); if (!body || !S.ctx) return; const view = body.parentElement;
+    const top = view.scrollTop;
+    body.innerHTML = notesBodyHtml(); paintGuide();
+    view.scrollTop = top; if (ART) ART.watch(pointsShown() ? body : null, S.seen);
     const session = $('[data-qz-session="notes"]', body); if (session && S.ctx.mountNotes) S.ctx.mountNotes(session); // notes of the running study session
   }
+  /* The guide stands above the key points only. */
+  const pointsShown = () => (S.tab === 'chat' ? S.notesTab : S.tab) === 'points';
+  function paintGuide() { const box = $('[data-sg]'); if (!box || !S.ctx) return; box.hidden = !pointsShown(); if (!box.hidden) GD.sync(S.ctx, A.get(S.ctx.fileId) || null); }
   /* The Key points / Notes view; the Chat view keeps its own thread box (never rebuilt by a tab switch). */
   function notesBodyHtml() {
-    if ((S.tab === 'chat' ? S.notesTab : S.tab) === 'notes') return notesListHtml();
+    if (!pointsShown()) return notesListHtml();
     return S.ctx && S.ctx.fileId ? pointsHtml(A.get(S.ctx.fileId)) : '<p class="ls-empty">This topic has no file.</p>';
   }
   // The Key points / Notes view stays drawn (hidden) while Chat is open, so it is never empty when you come back.
@@ -167,8 +178,8 @@
     paintNotes();
   }
   function revealCurrent() {
-    const body = $('[data-ls-notes-body]'); const row = body && $('.ls-sec.current', body);
-    if (row) { const b = body.getBoundingClientRect(); const r = row.getBoundingClientRect(); if (r.top < b.top || r.top > b.bottom - 40) body.scrollTop += r.top - b.top - 8; }
+    const body = $('[data-ls-view="notes"] .ls-body'); const row = body && $('.ls-sec.current', body);
+    if (row && !$('.sg.k-missed, .sg.k-won', body) && row !== row.parentElement.firstElementChild) { const b = body.getBoundingClientRect(); const r = row.getBoundingClientRect(); if (r.top < b.top || r.top > b.bottom - 40) body.scrollTop += r.top - b.top - 8; }
   }
 
   // ───────── ask panel
@@ -219,10 +230,10 @@
       const row = (name, q, label) => `<li><button class="ls-suggest" type="button" data-ls="suggest" data-q="${esc(q)}">${icon(name)}<span>${esc(label)}</span></button></li>`;
       const topic = S.ctx && S.ctx.topicTitle;
       return `<div class="ls-ask-empty">
-        <span class="ls-avatar" aria-hidden="true">${icon('spark')}</span>
-        <p class="ls-hello">How can I help with this file?</p>
+        ${GD.figure(S.ctx, 'tell', 'wave')}
+        <p class="ls-hello">What do you want to know?</p>
         <ul class="ls-suggests">${row('lines', 'Summarize this file', 'Summarize this file')}${topic ? row('bulb', `Explain ${topic} simply`, 'Explain this topic simply') : ''}${row('tag', 'List the key terms in this file', 'List the key terms')}</ul>
-        <p class="ls-hint">Answers use only your files. You can also tell me things like “my prof said …” or “keep answers short”.</p>
+        <p class="ls-hint">Answers come only from this subject’s files. You can also tell me “my prof said …” or “keep answers short”.</p>
       </div>`;
     }
     return `<ol class="ls-thread">${turns.map(turnHtml).join('')}</ol>`;
@@ -302,7 +313,8 @@
       case 'tab': setTab(control.dataset.tab); return;
       case 'reanalyze': if (ctx.fileId) { A.set(ctx.fileId, { status: 'pending' }); paintNotes(); api.reanalyze(ctx.fileId).catch(error => { A.set(ctx.fileId, { status: 'error', error: error.message }); paintNotes(); }); } return;
       case 'open-md': api.openNotesFile(ctx.subjectId, control.dataset.doc || null).catch(error => ctx.toast && ctx.toast(error.message || 'The notes file could not be opened.', { error: true })); return;
-      case 'section': case 'point': if (window.PerflwQuiz && control.dataset.title) window.PerflwQuiz.noteVisit({ subjectId: ctx.subjectId, fileId: ctx.fileId, section: control.dataset.title }); if (typeof ctx.openTopic === 'function') ctx.openTopic({ title: control.dataset.title, page: Number(control.dataset.page) || null, fileId: ctx.fileId, text: control.dataset.text, heading: control.dataset.ls === 'section' ? control.dataset.title : '' }); return;
+      case 'guide': GD.click(control, ctx, A.get(ctx.fileId) || null); return;
+      case 'section': case 'point': if (control.dataset.ls === 'point') GD.pointed(); if (window.PerflwQuiz && control.dataset.title) window.PerflwQuiz.noteVisit({ subjectId: ctx.subjectId, fileId: ctx.fileId, section: control.dataset.title }); if (typeof ctx.openTopic === 'function') ctx.openTopic({ title: control.dataset.title, page: Number(control.dataset.page) || null, fileId: ctx.fileId, text: control.dataset.text, heading: control.dataset.ls === 'section' ? control.dataset.title : '' }); return;
       case 'note-delete': {
         const id = control.dataset.id;
         N.set(ctx.subjectId, (N.get(ctx.subjectId) || []).filter(n => n.id !== id)); paintNotes();
@@ -399,15 +411,12 @@
     return `<section class="ln-side-panel ls-panel" aria-label="Key points and chat">
         <div class="ls-bar" data-ls-tabs>${tabsHtml()}</div>
         <div class="ls-views">
-          <div class="ls-view" data-ls-view="notes"${chat ? ' hidden' : ''}><div class="ls-body" data-ls-notes-body>${notesBodyHtml()}</div></div>
+          <div class="ls-view" data-ls-view="notes"${chat ? ' hidden' : ''}><div class="ls-body"><div data-sg></div><div data-ls-notes-body>${notesBodyHtml()}</div></div></div>
           <div class="ls-view" data-ls-view="chat"${chat ? '' : ' hidden'}><div class="ls-thread-box" data-ls-thread aria-live="polite">${threadHtml()}</div></div>
         </div>
         <div class="ls-compose">
           <textarea class="ls-input" data-ls-input rows="1" maxlength="2000" placeholder="Ask about this file…" aria-label="Ask a question about this subject’s files">${esc(draft)}</textarea>
-          <div class="ls-compose-foot">
-            <span class="ls-scope" title="Answers come only from this subject’s files">${icon('book')}This subject’s files</span>
-            <button class="ls-send${S.busy ? ' stop' : ''}" type="button" data-ls="send" aria-label="${S.busy ? 'Stop' : 'Ask'}" title="${S.busy ? 'Stop' : 'Ask (Enter)'}"${!S.busy && !draft.trim() ? ' disabled' : ''}>${icon(S.busy ? 'stop' : 'send')}</button>
-          </div>
+          <button class="ls-send${S.busy ? ' stop' : ''}" type="button" data-ls="send" aria-label="${S.busy ? 'Stop' : 'Ask'}" title="${S.busy ? 'Stop' : 'Ask (Enter)'}"${!S.busy && !draft.trim() ? ' disabled' : ''}>${icon(S.busy ? 'stop' : 'send')}</button>
         </div>
       </section>`;
   }
@@ -423,15 +432,16 @@
     const box = $('[data-ls-thread]'); if (box) box.scrollTop = box.scrollHeight;
     const field = $('[data-ls-input]'); if (field) grow(field);
   }
-  function reset() { A.clear(); N.clear(); C.clear(); S.draft.clear(); S.ctx = null; S.tab = 'points'; if (S.busy) stop(); S.busy = null; }
+  function reset() { A.clear(); N.clear(); C.clear(); S.draft.clear(); S.ctx = null; S.tab = 'points'; GD.reset(); if (S.busy) stop(); S.busy = null; }
   function forget(subjectId) { N.delete(subjectId); C.delete(subjectId); S.draft.delete(subjectId); }
 
   document.addEventListener('click', onClick);
+  document.addEventListener('toggle', event => { if (event.target.matches && event.target.matches('.ls-about')) S.about = event.target.open; }, true);
   document.addEventListener('keydown', onKey);
   document.addEventListener('input', onInput);
   if (api.onIntelEvent) api.onIntelEvent(onIntel);
   if (api.onAskEvent) api.onAskEvent(onAsk);
-  window.PerflwLearningStudy = { html, sync, reset, forget, fileChanged: fileId => { A.delete(fileId); },
+  window.PerflwLearningStudy = { html, sync, guide: paintGuide, reset, forget, fileChanged: fileId => { A.delete(fileId); },
     /* From the page's comment tool: shows Chat and asks about the marked area. false while another answer runs. */
     askAbout: (question, about) => { if (S.busy || !S.ctx) return false; ask(question, about); return true; },
     busy: () => Boolean(S.busy) };

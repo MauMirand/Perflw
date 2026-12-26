@@ -3,7 +3,7 @@
    right-click and the keys. Every change of a schedule goes through save(): it shows at once, is stored as one step
    (workspace saveEvents) and can be undone. The rules are in calendar-model.js, the rows in schedule-blocks.js. */
 (function () {
-  const api = window.workspaceData; const M = window.PerflwCalendarModel; const SB = window.PerflwSchedules;
+  const api = window.workspaceData; const M = window.PerflwCalendarModel; const SB = window.PerflwSchedules; const TN = window.PerflwTones;
   if (!api || !SB) return;
   let H = null;
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -149,7 +149,7 @@
   const menuItem = (label, run, { key = '', danger = false } = {}) => ({ label, run, key, danger });
   function openMenu(x, y, { title, items, tone = undefined }, back = null) {
     closeMenu(); menu = { items, back }; const el = menuEl();
-    const dots = tone === undefined ? '' : `<div class="cal-tones" role="group" aria-label="Color"><button type="button" class="cal-tone auto${tone ? '' : ' on'}" data-tone-pick="0" aria-label="Color of its project or subject" title="Color of its project or subject"></button>${Array.from({ length: 8 }, (_, i) => `<button type="button" class="cal-tone${tone === i + 1 ? ' on' : ''}" data-tone="${i + 1}" data-tone-pick="${i + 1}" aria-label="Color ${i + 1}"></button>`).join('')}</div>`;
+    const dots = tone === undefined ? '' : `<div class="cal-tones" role="group" aria-label="Color"><button type="button" class="cal-tone auto${tone ? '' : ' on'}" data-tone-pick="0" aria-label="Color of its project or subject" title="Color of its project or subject"></button>${TN.NAMES.map((name, i) => `<button type="button" class="cal-tone${tone === i + 1 ? ' on' : ''}" data-tone="${i + 1}" data-tone-pick="${i + 1}" aria-label="${name}" title="${name}"></button>`).join('')}</div>`;
     el.setAttribute('aria-label', title);
     el.innerHTML = `<p class="cal-menu-title">${esc(title)}</p>${items.map((it, i) => `<button type="button" role="menuitem" class="menu-item${it.danger ? ' danger' : ''}" data-cal="${i}">${esc(it.label)}${it.key ? `<kbd>${it.key}</kbd>` : ''}</button>`).join('')}${dots}`;
     el.hidden = false;
@@ -161,9 +161,9 @@
     const el = refocus && back ? blockOf(back) : null; if (el) el.focus({ preventScroll: true });
   }
   function blockMenu(id, x, y) {
-    const row = SB.row(id); if (!row) return; const s = M.spanOf(row); const pick = /^tone-([1-8])$/.exec(row.theme || ''); const series = M.reach(SB.events(), row, 'later').length > 1;
+    const row = SB.row(id); if (!row) return; const s = M.spanOf(row); const series = M.reach(SB.events(), row, 'later').length > 1;
     const by = n => () => move(id, { ...s, day: M.addDays(s.day, n) });
-    openMenu(x, y, { title: `${row.title}, ${range(s.start, s.end)}`, tone: pick ? Number(pick[1]) : 0, items: [
+    openMenu(x, y, { title: `${row.title}, ${range(s.start, s.end)}`, tone: TN.picked(row.theme), items: [
       menuItem('Edit', () => SB.edit(id, x, y), { key: 'Enter' }), menuItem('Duplicate', () => duplicate(id), { key: 'Ctrl D' }), menuItem('Copy', () => copy(id), { key: 'Ctrl C' }),
       menuItem('Move to the next day', by(1)), menuItem('Move to the next week', by(7)),
       menuItem('Delete', () => remove(id), { key: 'Del', danger: true }), ...(series ? [menuItem('Delete this and later ones', () => remove(id, 'later'), { danger: true })] : [])

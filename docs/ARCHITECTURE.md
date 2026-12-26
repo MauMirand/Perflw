@@ -158,12 +158,15 @@ instruction.
    `learning-round.js` have the same interface, and `player()` in `learning.js` says which of the two is on the screen.
 18. **A scene is data, the characters are a kit, and a model only directs (ADR-019).** `lesson-scenes.js` (pure, no model) gives each idea its
    `beats` (who asks what, which blocks of the page answer, which picture, which movement for each character) and a `place`.
-   `learning-scenes.js` draws and plays them. The kit: `mascots.js` (one drawing with separate arms, legs, eyes and mouths),
-   `mascot-moves.js` (named movements as key moments; `tracks()` turns one into keyframes per part), `pictograms.js` with
-   `picture-words.js` (which word gets which picture) and `scene-places.js`. The page always holds the last pose of a movement, so reduced
-   motion needs nothing extra. A new movement, picture or place is one entry in its file; `FOR` in `mascot-moves.js` says who may do
+   `learning-scenes.js` draws and plays them. The kit: `mascots.js` (Rondo and Strata, drawn from
+   *channels*, a few numbers such as lean, arms, look and mouth), `mascot-moves.js` (a movement turns a time into channels, `rest()` is how it
+   stands afterwards), `mascot-stage.js` (one clock for all characters; it changes only the attributes that differ and stops when nobody moves,
+   ADR-025), `pictograms.js` with `picture-words.js` (which word gets which picture) and `scene-places.js`. With reduced motion only `rest()` is shown. A new movement, picture or place is one entry in its file; `FOR` in `mascot-moves.js` says who may do
    a movement, and `MEANS` which ones a model may choose. What it returns is checked against that list in `learning-coach.js`; a wrong name is dropped
    and the rules' choice stays. Whatever the characters say as a fact is a sentence of the file.
+   What a sentence says is drawn too (ADR-026): `concept-drawings.js` (pure) turns a sentence, a section or the years of a file into a small description such as `{ kind: 'cause', from, to }`,
+   `concept-art.js` draws it. Main adds it to the answer of `learning:analysis` as `art`; it is not stored. A new kind is one reader there, one entry in `DRAW` here, and its line in `WORTH`.
+   For a subject without pictures of its own (ADR-027), `word-drawings.js` (pure) reads a short sentence as who, verb and rest and draws it in boxes, or counts and ranges as dots and a line. `fieldsOf` in `picture-words.js` tells what a file is about, so that a word with two meanings only brings its picture into the right subject.
 19. **What moves the window takes every click, whatever lies on top.** `-webkit-app-region: drag` and `no-drag` are added up in the order of
    the document; `z-index` does not count. A bar at the top leaves out the 148 px of the window buttons, and what lies directly in `body` is `no-drag`. A
    test that presses with `el.click()` cannot feel this. `test/page-faults.js` can: `DEAD` lists what cannot be pressed, `BROKEN` lists words
@@ -182,6 +185,14 @@ instruction.
 22. **What the AI writer may do (ADR-022).** For recognition, recall and understanding `learning-coach.js` asks for a whole question and checks it. For
    application `question-cases.js` asks for a case only; what is asked and all answers come from the file. After a change to a prompt or a check run
    `npm run bench:questions -- --ai qwen2.5:3b` where Ollama is, and read the questions: the count of accepted ones says nothing about their quality.
+23. **The study page and its guide (ADR-023).** `viewerView` in `learning.js` draws the page: the file, one row under it (`[data-ann-bar]`, `[data-pdfv-page]`,
+   `[data-pdfv-zoom]`, filled by `learning-annotate.js` and `learning-pdf.js`), and the panel of `learning-study.js`. `study-guide.js` (pure) decides what the
+   guide says, `learning-guide.js` draws it. `figure(ctx, who, move)` there puts a character on any page of Learning and gives nothing when the pictures are off, so a
+   page must read well without it; `greet(root)` lets them wave once. Where a sentence ends is asked in `sentence-ends.js` only. When the reader of files changes
+   what it stores, raise `ANALYSIS_VERSION` in `learning-workflow.js`.
+24. **Subject colors (ADR-024).** `tones.js` (pure) says which subject has which of the ten tones, `[data-tone="n"]` turns a tone into colors: `--tone` (full), `--tone-ink` (on
+   it), `--tone-bg` and `--tone-fg` (soft shade and its text), `--tone-live`. Dark values are in `styles.css`, light ones in `themes.css`; `test/theme.test.js` checks their contrast in every
+   theme. Ask `toneOf(id)`, never pick a number. `tile(subject)` is the mark of a subject, `dot(id)` that of a project.
 
 ## 5. Multi-agent workflow
 

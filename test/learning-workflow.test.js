@@ -486,7 +486,7 @@ test('questions about a page or slide use that page; files analyzed before pictu
   const state = JSON.parse(fs.readFileSync(statePath, 'utf8')); delete state.files[fileId].version; fs.writeFileSync(statePath, JSON.stringify(state));
   assert.equal(flow.fileAnalysis(USER, fileId).status, 'ready', 'still shown while it is read again');
   await idle(flow);
-  assert.equal(JSON.parse(fs.readFileSync(statePath, 'utf8')).files[fileId].version, 2);
+  assert.equal(JSON.parse(fs.readFileSync(statePath, 'utf8')).files[fileId].version, 3);
 });
 
 test('OCR models read pictures directly: plain text becomes panels, labels, bullets and table rows', async t => {

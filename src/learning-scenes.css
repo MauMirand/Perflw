@@ -10,19 +10,17 @@
 :is(.pg, .prop) :is(.k, .kw) { stroke: var(--sc-paper); } :is(.pg, .prop) .m { stroke: var(--tone); } :is(.pg, .prop) :is(.lw, .kw) { stroke-width: 10; }
 :is(.pg, .prop) text { font-weight: 700; text-anchor: middle; } :is(.pg, .prop) .kt { fill: var(--sc-paper); } :is(.pg, .prop) .it { fill: var(--text); }
 
-/* ── The two characters (mascots.js) ── */
+/* ── The two characters (mascots.js) ──
+   Rondo has the color of the logo, Strata three colors of its own from styles.css and themes.css. 1 is the color, 2 its shadow side,
+   3 a light on it, 4 arms and feet; a1 to a4 is what comes with a movement. Shapes are filled with --c, lines (.l) are drawn with it. */
 .mc { display: block; width: 100%; height: auto; overflow: visible; }
-.mc .all { transform-origin: 100px 206px; } .mc .leg0 { transform-origin: 82px 172px; } .mc .leg1 { transform-origin: 118px 172px; }
-.mc .lids { transform-origin: 100px 118px; } .mc.tell .lids { transform-origin: 100px 80px; }
-.mc :is(.eyes, .glad, .mouth) { opacity: 0; } .mc :is(.eyes, .glad, .mouth).on { opacity: 1; }
-.mc.ask { --body: var(--tone); --limb: color-mix(in srgb, var(--tone) 84%, var(--sc-dark)); --shoe: var(--text); --face: var(--sc-dark); }
-.mc.tell { --body: var(--text); --limb: color-mix(in srgb, var(--text) 78%, var(--main)); --shoe: var(--tone); --face: var(--main); }
-.mc .body { fill: var(--body); } .mc .white, .mc .cheek { fill: var(--sc-white); } .mc .cheek { opacity: .24; } .mc .dark { fill: var(--sc-dark); }
-.mc :is(.arm, .leg, .foot, .line, .glass) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.mc .arm { stroke: var(--limb); stroke-width: 11; } .mc .hand > circle { fill: var(--limb); } .mc .leg { stroke: var(--body); stroke-width: 12; } .mc .foot { stroke: var(--shoe); stroke-width: 10; }
-.mc .line { stroke: var(--face); stroke-width: 4; } .mc .fill { fill: var(--face); } .mc .glass { stroke: var(--tone); stroke-width: 4; }
-.mc .hat { fill: var(--tone); } .mc :is(.hat-line, .hat-band) { fill: none; stroke: var(--tone); stroke-width: 7; stroke-linecap: round; } .mc .hat-line.thin { stroke-width: 5; } .mc .hat-line-end { fill: var(--tone); } .mc .hat-cut { fill: var(--sc-soft); } .mc .hat-band { stroke: var(--sc-soft); } .mc .hat-glass { fill: var(--sc-soft); stroke: var(--tone); stroke-width: 5; }
-.mc .shade { fill: rgb(var(--shade, 0 0 0) / calc(var(--shade-k, .5) * .22)); }
+.mc :is(path, ellipse, circle, rect) { fill: var(--c); } .mc .l { fill: none; stroke: var(--c); stroke-linecap: round; stroke-linejoin: round; }
+.mc .r1 { --c: var(--rondo); } .mc .r2 { --c: color-mix(in oklab, var(--rondo) 70%, var(--sc-dark)); } .mc .r4 { --c: color-mix(in oklab, var(--rondo) 56%, var(--sc-dark)); } .mc .r3 { --c: color-mix(in oklab, var(--rondo) 45%, var(--sc-white)); }
+.mc .t1 { --c: var(--strata-1); } .mc .t2 { --c: color-mix(in oklab, var(--strata-1) 80%, var(--sc-dark)); } .mc .m1 { --c: var(--strata-2); } .mc .m2 { --c: color-mix(in oklab, var(--strata-2) 80%, var(--sc-dark)); } .mc .l1 { --c: var(--strata-3); } .mc .l2 { --c: color-mix(in oklab, var(--strata-3) 78%, var(--sc-dark)); }
+.mc .dark { --c: var(--sc-dark); } .mc .white { --c: var(--sc-white); } .mc .a1 { --c: var(--tone); } .mc .a2 { --c: var(--strata-1); } .mc .a3 { --c: var(--strata-3); } .mc .a4 { --c: var(--info); } .mc .dim { --c: var(--edge-2); }
+.mc .sheet { fill: var(--sc-white); stroke: var(--tone); stroke-width: 4; stroke-linejoin: round; }
+.mc .hat { --c: var(--tone); } .mc .hat2 { --c: var(--sc-soft); } .mc .glasses { fill: var(--sc-soft); stroke: var(--tone); stroke-width: 5; }
+.mc .shade { fill: rgb(var(--shade, 0 0 0) / calc(var(--shade-k, .5) * .5)); }
 
 /* ── The places (scene-places.js) ── */
 .sc-place { display: block; position: absolute; inset: auto 0 0; width: 100%; height: calc(100% + 24px); opacity: .9; }
@@ -33,7 +31,7 @@
 /* ── A scene: what is said above, the two and the picture on the floor ── */
 .ll { --sc-size: 172px; }
 .sc { margin-top: 22px; }
-.sc-say { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); gap: 22px; align-items: end; min-height: 150px; }
+.sc-say { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); gap: 22px; align-items: end; min-height: 150px; }
 .sc-say.alone { grid-template-columns: minmax(0, 1fr); }
 .sc-bubble { position: relative; justify-self: start; max-width: 100%; padding: 18px 24px 20px; border-radius: 24px; background: var(--card); font-size: 20px; line-height: 1.45; letter-spacing: -0.008em; transform-origin: 40px 100%; overflow-wrap: anywhere; text-wrap: balance; }
 .sc-bubble.tell { justify-self: end; transform-origin: calc(100% - 40px) 100%; }
@@ -84,7 +82,7 @@
 .sc-under { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 18px; } .sc-under .ll-src { margin-top: 0; }
 .sc-dots { display: flex; gap: 7px; } .sc-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--rest); transition: background 200ms ease; } .sc-dots i.on { background: var(--tone); } .sc-dots i:only-child { display: none; }
 /* The title and the floor stay where they are from beat to beat, so only what is new moves. */
-.ll-page.sc-on.k-idea { margin: 0 auto auto; padding-top: clamp(0px, 9vh - 48px, 56px); } .ll-page.sc-on.k-idea h1 { font-size: 34px; }
+.ll-page.sc-on.k-idea { margin: 0 auto auto; padding-top: clamp(0px, 11vh - 76px, 56px); } .ll-page.sc-on.k-idea h1 { font-size: 34px; }
 .ll-pics { margin-left: 6px; -webkit-app-region: no-drag; } .ll-pics svg { width: 20px; height: 20px; } .ll-pics[aria-pressed="true"] { background: var(--tone-bg); color: var(--tone-fg); }
 
 /* ── A game: one of the two asks ── */
@@ -108,6 +106,11 @@
   .ll { --sc-size: 244px; } .ll-page.sc-on.k-idea h1 { font-size: 40px; } .sc { margin-top: 30px; } .sc-bubble { font-size: 22px; padding: 20px 28px 22px; } .sc-bubble.long { font-size: 20px; } .sc-say { min-height: 176px; } .ll-start:has(.sc-cover) { grid-template-columns: minmax(0, 1fr) 320px; } .sc-cards { height: 150px; } .sc-cards > div { width: 122px; height: 138px; padding: 20px; }
   .sc-bubble.side p { font-size: 18.5px; } .sc-bubble.side strong { font-size: 27px; } .sc-bubble.side .pg { width: 76px; } .sc-road button { width: 70px; height: 70px; } .sc-road ol::before { top: 32px; } .sc-bubble.board .pg { width: 52px; } .sc-bubble.board ul.two { font-size: 18.5px; }
 }
+/* A whole scene fits without scrolling: a low window gets smaller characters. */
+.lr-stage:has(.sc-on.k-idea) { padding-bottom: 10px; }
+@media (max-height: 760px) { .ll { --sc-size: 162px; } }
+@media (min-width: 1240px) and (min-height: 800px) and (max-height: 920px) { .ll { --sc-size: 236px; } }
+@media (min-width: 1240px) and (min-height: 800px) and (max-height: 860px) { .ll { --sc-size: 184px; } }
 @media (max-width: 1080px), (max-height: 700px) {
   .ll { --sc-size: 132px; } .ll-page.sc-on.k-idea h1 { font-size: 26px; } .sc { margin-top: 14px; } .sc-say { min-height: 104px; gap: 16px; } .sc-floor { margin-top: 14px; } .sc-bubble { padding: 13px 18px 15px; border-radius: 20px; font-size: 17px; } .sc-bubble.long { font-size: 15.5px; } .sc-bubble::after { left: 34px; } .sc-bubble.tell::after { right: 34px; }
   .sc-bubble.side p { font-size: 15.5px; } .sc-bubble.side strong { font-size: 20px; } .sc-bubble.side .pg { width: 50px; } .sc-bubble.board ul { gap: 9px 20px; } .sc-bubble.board .pg { width: 36px; } .sc-bubble.board ul.two { font-size: 15px; } .sc-bubble.wait { padding: 14px 20px; font-size: 15.5px; }
