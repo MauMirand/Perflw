@@ -24,6 +24,7 @@
     "test:rounds": "node test/learning-round-smoke.js",
     "bench:quiz": "node test/learning-quiz-bench.js",
     "bench:questions": "node test/question-bench.js",
+    "bench:pdf": "node test/pdf-question-bench.js",
     "build": "node scripts/build.js",
     "icons": "node scripts/make-icons.js",
     "setup:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-windows.ps1",

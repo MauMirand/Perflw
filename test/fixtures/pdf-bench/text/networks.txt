@@ -1,0 +1,50 @@
+title: Computer Networks: The OSI Model
+set: held
+style: slides
+head: IT 203 Networking 1 | Week 3
+# Outline
+~ Why layers?
+~ The seven layers
+~ TCP and UDP
+# What is a Network?
+- ^Two or more devices connected to share data and resources
+- ^LAN: covers a small area such as a home or an office
+- ^WAN: covers a large area such as a country
+- The internet is the largest WAN
+# Why Use Layers?
+- ^Each layer solves one part of the problem of communication
+- ^Changing one layer does not affect the others
+- Makes troubleshooting easier
+# The Seven Layers
+1) ^Physical
+2) ^Data link
+3) ^Network
+4) ^Transport
+5) ^Session
+6) ^Presentation
+7) ^Application
+# Physical and Data Link Layers
+- ^The physical layer sends bits over cable, fiber or radio
+- ^The data link layer moves frames between devices on the same network
+- ^A switch forwards frames by their MAC address
+- ^MAC address: a 48-bit number that identifies a network card
+# Network Layer
+- ^Responsible for routing packets from one network to another
+- ^Routers read the IP address of a packet and choose its path
+- ^IPv4 addresses have 32 bits; IPv6 addresses have 128 bits
+# Transport Layer
+- ^Delivers data from one program to another
+- ^TCP checks that every segment arrives and sends lost segments again
+- ^UDP is faster because it does not check whether data arrives
+- ^Video calls use UDP since a late packet is useless
+# Encapsulation
+- ^Each layer adds its own header to the data it receives from the layer above
+- ^The receiver removes the headers in reverse order
+# Common Port Numbers
+- ^Port 80: HTTP
+- ^Port 443: HTTPS
+- ^Port 25: SMTP
+# Summary
+- The OSI model has seven layers
+- TCP is reliable, UDP is fast
+~ Next meeting: IP addressing and subnetting

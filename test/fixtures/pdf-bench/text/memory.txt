@@ -1,0 +1,21 @@
+title: Human Memory
+set: held
+style: columns
+head: Unit 6 Memory
+foot: Introduction to Psychology
+# 6.1 How memory works
+^Memory is the ability to take in, store and retrieve information. ^Encoding is the process of turning what we experience into a form that the brain can store. ^Retrieval is the act of bringing stored information back into awareness.
+^In 1968, Richard Atkinson and Richard Shiffrin proposed that memory consists of three stores. ^Sensory memory holds a large amount of information for less than a few seconds. ^Short-term memory holds about seven items for roughly 20 seconds. ^Long-term memory has no known limit and can last a lifetime.
+~ Figure 6.1 The three-store model of memory.
+^Information moves into long-term memory when it is rehearsed. ^Elaborative rehearsal links new information to what a person already knows, so it works better than simple repetition (Craik & Lockhart, 1972).
+# 6.2 Kinds of long-term memory
+^Explicit memory contains facts and events that a person can describe in words. ^Implicit memory contains skills and habits that are used without conscious thought. ^Riding a bicycle is an example of implicit memory. ^Episodic memory stores personal events, while semantic memory stores general knowledge.
+^The hippocampus is needed to form new explicit memories. ^After surgeons removed his hippocampus, the patient known as H.M. could no longer form new explicit memories, but he could still learn new skills.
+# 6.3 Why we forget
+Hermann Ebbinghaus tested his own memory with lists of nonsense syllables.[1] ^He found that most forgetting happens within the first hours after learning. ^Decay theory claims that memories fade when they are not used.
+^Interference occurs when one memory disturbs another. ^In proactive interference, old information makes it harder to remember new information. ^In retroactive interference, new information makes it harder to remember old information.
+^Spacing study sessions over several days improves long-term retention. ^Testing yourself strengthens memory more than reading the text again. ^Sleep helps the brain to consolidate what was learned during the day.
+~ [1] A nonsense syllable is a letter group without meaning, such as DAX.
+~ Check your understanding
+~ 1. How do explicit and implicit memory differ?
+~ 2. Which kind of interference makes you forget an old password?

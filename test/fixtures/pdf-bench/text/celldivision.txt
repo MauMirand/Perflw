@@ -1,0 +1,28 @@
+title: Cell Division: Mitosis and Meiosis
+set: tuned
+style: tables
+head: General Biology 1
+# The cell cycle
+^The cell cycle is the series of stages through which a cell grows and divides. ^A cell spends about 90% of its life in interphase. ^During the S phase, the cell copies its DNA.
+| Phase | What happens
+| ^G1 | The cell grows and makes proteins
+| ^S | The DNA is copied
+| ^G2 | The cell prepares for division
+| ^M | The nucleus and the cell divide
+# Stages of mitosis
+1) ^Prophase: the chromosomes condense and become visible.
+2) ^Metaphase: the chromosomes line up at the middle of the cell.
+3) ^Anaphase: the sister chromatids are pulled apart to opposite poles.
+4) ^Telophase: a new nucleus forms around each set of chromosomes.
+^Cytokinesis is the division of the cytoplasm that follows mitosis. ^Animal cells divide by a cleavage furrow, whereas plant cells build a cell plate.
+# Mitosis and meiosis compared
+| Feature | Mitosis | Meiosis
+| ^Number of divisions | One | Two
+| ^Number of daughter cells | Two | Four
+| ^Chromosome number | Stays the same | Is halved
+| ^Genetic makeup | Identical to the parent cell | Different from the parent cell
+| ^Where it happens | Body cells | Reproductive organs
+~ Table 2. Differences between mitosis and meiosis
+^Mitosis serves growth and repair, and meiosis produces gametes. ^Crossing over is the exchange of DNA between homologous chromosomes. ^Crossing over happens during prophase I of meiosis and increases genetic variation.
+# When control fails
+^Checkpoints stop the cell cycle when the DNA is damaged. ^Cancer develops when cells ignore these checkpoints and divide without control. ^Nondisjunction is the failure of chromosomes to separate. ^Down syndrome is caused by an extra copy of chromosome 21.
