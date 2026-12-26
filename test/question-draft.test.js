@@ -12,7 +12,9 @@ const sections = [
 const good = { idea: 'The mucus keeps the acid away from the wall.', question: 'What would happen to a stomach that made acid but no mucus?', right: 'The acid would damage the stomach wall', wrong: [{ mistake: 'thinks mucus makes the acid', answer: 'The acid would become much weaker' }, { mistake: 'mixes up two organs', answer: 'The food would stay in the mouth' }, { mistake: 'turns it around', answer: 'The stomach wall would get thicker' }] };
 const spot = D.spotsOf(sections, 'understanding')[0];
 const problem = (over, more = {}) => D.problemOf(D.tidy({ ...good, ...over }), { spot, skill: 'understanding', ...more });
-const answers = (key, seen = []) => async prompt => { seen.push(prompt); const hit = [...prompt.matchAll(/^\((\w)\) (.+)$/gm)].find(m => key(m[2])); return { reason: '', answer: hit ? hit[1] : 'none' }; };
+const optionsIn = prompt => [...prompt.matchAll(/^\((\w)\) (.+)$/gm)].map(m => [m[1], m[2]]);
+/* A checker that knows which answers are right: it answers, or judges each one. */
+const answers = (right, seen = []) => async prompt => { seen.push(prompt); const own = optionsIn(prompt); return /Judge each answer/.test(prompt) ? Object.fromEntries(own.map(([l, t]) => [l, right(t) ? 'right' : 'wrong'])) : { reason: '', answer: (own.find(([, t]) => right(t)) || ['none'])[0] }; };
 
 test('the model questions: both skills and every kind of sentence, one right answer, three wrong ones of the same length, nothing about the file', () => {
   for (const skill of D.SKILLS) for (const kind of ['cause', 'effect', 'compare', 'meaning', 'rule', 'part']) assert.equal(MODELS.filter(m => m.skill === skill && m.kind === kind).length, 2, `${skill} ${kind}`);
@@ -38,7 +40,6 @@ test('the request: the part of the file, the sentence, two fitting model questio
   const bread = { text: 'Bread dough rises because yeast makes gas in it.', kind: 'cause', around: ['Bread dough rises because yeast makes gas in it.'] }; assert.ok(D.modelsFor(bread, 'application').every(m => !/dough/.test(m.line)), 'never one about the same subject');
   const prompt = D.draftPrompt({ topicTitle: 'Biology', title: 'Digestion', spot, skill: 'understanding', before: ['Why does food move?'], wrongBefore: 'It is too long.' });
   for (const part of [spot.text, 'chemical digestion changes its molecules', shown[0].question, shown[1].question, '- Why does food move?', 'was not used: It is too long.', 'part "Digestion"']) assert.ok(prompt.includes(part), part);
-  assert.ok(!D.solvePrompt({ spot, prompt: 'Why?', options: ['A', 'B'] }).includes('idea'), 'the check does not see what the writer had in mind');
 });
 
 test('what is thrown away before anybody answers it', () => {
@@ -52,13 +53,14 @@ test('what is thrown away before anybody answers it', () => {
   assert.equal(D.tidy({ ...good, right: 'b) the acid eats the wall.' }).right, 'The acid eats the wall'); assert.equal(D.tidy('no'), null);
 });
 
-test('a question stays when it is answered right from the file twice, with the answers turned around; else it is written once more', async () => {
-  const asked = []; const read = []; const write = async p => { asked.push(p); return good; }; const right = answers(t => t === good.right, read);
-  const out = await D.writeDrafts(write, right, { topicTitle: 'Biology', sections, skill: 'understanding', count: 1 }); const [q] = out.questions;
+test('a question stays when it is answered right from the file and no other answer is right too; else it is written once more', async () => {
+  const asked = []; const read = []; const write = async p => { asked.push(p); return good; }; const run = check => D.writeDrafts(write, check, { topicTitle: 'Biology', sections, skill: 'understanding', count: 1 });
+  const out = await run(answers(t => t === good.right, read)); const [q] = out.questions; const order = p => optionsIn(p).map(([, t]) => t);
   assert.equal(out.questions.length, 1); assert.equal(out.calls, 3); assert.equal(q.line, spot.text); assert.equal(q.dimension, 'understanding'); assert.equal(q.payload.options.find(o => o.id === q.payload.correct[0]).text, good.right); assert.equal(q.payload.options.length, 4);
-  const order = p => [...p.matchAll(/^\(\w\) (.+)$/gm)].map(m => m[1]); assert.deepEqual(order(read[0]), [...order(read[1])].reverse());
-  let n = 0; const lucky = async () => ({ answer: 'abcd'[n++ % 4] }); const none = await D.writeDrafts(write, lucky, { topicTitle: 'Biology', sections, skill: 'understanding', count: 1 });
-  assert.equal(none.questions.length, 0); assert.ok(none.rejected.length > 1 && none.calls < 20, 'it gives up'); assert.ok(asked.some(p => /was not used: Read again/.test(p)), 'and says what was wrong');
+  assert.deepEqual(order(read[0]), [...order(read[1])].reverse(), 'the second time the answers are turned around'); assert.ok(read.every(p => !p.includes(good.idea)), 'the check does not see what the writer had in mind');
+  const other = await run(answers(t => t === good.wrong[0].answer)); assert.equal(other.questions.length, 0); assert.match(other.rejected[0].reason, /not the right one/); assert.ok(other.calls < 20, 'it gives up'); assert.ok(asked.some(p => /was not used: Answered from the file/.test(p)), 'and says what was wrong');
+  const two = await run(async p => (/Judge each/.test(p) ? { ...Object.fromEntries(optionsIn(p).map(([l, t]) => [l, t === good.right ? 'right' : t === good.wrong[1].answer ? 'partly' : 'wrong'])) } : answers(t => t === good.right)(p)));
+  assert.equal(two.questions.length, 0); assert.match(two.rejected[0].reason, /"The food would stay in the mouth" could be right as well/); assert.equal((await run(async () => null)).questions.length, 0);
 });
 
 test('sentences that have a question are left out; nothing left is said', async () => {

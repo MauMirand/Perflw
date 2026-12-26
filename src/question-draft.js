@@ -5,7 +5,8 @@
    One request is one question about one sentence, with the part of the file around it. A small model needs three things for that:
      two model questions of Opus 5.6 that fit the sentence (question-models.js),
      an order to think in, given by the shape of the reply: first the idea, then the question, and each wrong answer after its mistake,
-     checks that do not trust it: the form (problemOf), then the question answered twice from the file without the key (holds).
+     checks that do not trust it: the form (problemOf), then the question answered from the file without the key, and each of its answers
+     judged on its own, so that a second right one is found (holds).
    Main process only. Pure but for the `ask` and `check` it is given: no I/O, no clock, no chance. */
 const LANG = require('./question-language');
 const { MODELS } = require('./question-models');
@@ -56,6 +57,7 @@ function spotsOf(sections, skill) {
 const STR = { type: 'string' }; const object = properties => ({ type: 'object', properties, required: Object.keys(properties) });
 const FORMAT = object({ idea: STR, question: STR, right: STR, wrong: { type: 'array', minItems: 3, maxItems: 3, items: object({ mistake: STR, answer: STR }) } });
 const ANSWER = object({ reason: STR, answer: { type: 'string', enum: [...letters.slice(0, 4), 'none'] } });
+const JUDGED = object(Object.fromEntries([...letters.slice(0, 4)].map(l => [l, { type: 'string', enum: ['right', 'wrong', 'partly'] }])));
 const TASK = {
   understanding: 'Ask WHY it is so, HOW it works, WHAT WOULD HAPPEN if something were different, or WHAT THE DIFFERENCE is. The student must have understood the idea; knowing the sentence by heart is not enough.',
   application: 'Tell a NEW short situation (one or two sentences) with a person, a thing or a number that the file does not have, and ask what happens, what to do or which one it is. The student must use the idea to decide. Do not name the idea in the question. Numbers must work out exactly.',
@@ -80,8 +82,8 @@ Fill in the JSON in this order:
 "idea": what a student has to understand to answer, in one sentence.
 "question": the question, in your own short words. It makes sense without the file and never mentions a file, text, page or part.
 "right": the one right answer. The file proves it.
-"wrong": three times: first the "mistake" a real student makes here (turns the direction around, mixes up two ideas of the file, takes the result for the reason), then the "answer" that student would pick. By the file each of them is clearly false.
-All four answers have the same form and about the same length, at most 12 words.
+"wrong": three times: first the "mistake" a real student makes here, in at most 8 words (turns the direction around, mixes up two ideas of the file, takes the result for the reason), then the "answer" that student would pick. By the file each of them is clearly false, and no two say the same.
+All four answers have the same form and about the same length, at most 10 words. The question does not contradict itself and does not give the answer away.
 Write in the language of the file.
 ${before.length ? `\nThe student has these questions already. Ask something else:\n${before.map(p => `- ${clip(p, 120)}`).join('\n')}\n` : ''}${wrongBefore ? `\nYour last question was not used: ${wrongBefore} Write a better one.\n` : ''}
 Two good questions about OTHER subjects, to show the form. Do not copy their content:
@@ -90,18 +92,23 @@ ${modelsFor(spot, skill, turn).map(shown).join('\n\n')}
 
 Now your question about "${clip(spot.text, 160)}". Reply with the JSON object only.`;
 }
-/* The check: answer it from the file, the reason first. */
-function solvePrompt({ spot, prompt, options }) {
-  return `Answer the question with what the FILE says.
-
-FILE:
+/* The two checks: answer it from the file, the reason first; then judge every answer on its own. */
+const ask = (spot, prompt, options) => `FILE:
 ${spot.around.map(t => `- ${t}`).join('\n')}
 
 QUESTION: ${prompt}
-${options.map((o, i) => `(${letters[i]}) ${o}`).join('\n')}
+${options.map((o, i) => `(${letters[i]}) ${o}`).join('\n')}`;
+const solvePrompt = ({ spot, prompt, options }) => `Answer the question with what the FILE says.
 
-Reply with ONE JSON object: {"reason":"<at most 15 words>","answer":"<the letter of the one right answer, or none if two are right, no answer is right, or the question contradicts itself>"}`;
-}
+${ask(spot, prompt, options)}
+
+Reply with ONE JSON object: {"reason":"<at most 12 words>","answer":"<the letter of the one right answer, or none if no answer is right or the question contradicts itself>"}`;
+const judgePrompt = ({ spot, prompt, options }) => `A student may give any of these answers. Judge each answer on its own with what the FILE says.
+
+${ask(spot, prompt, options)}
+
+"right": a teacher must accept it as an answer to this question. "partly": it could be defended. "wrong": the file or the question rules it out.
+Reply with ONE JSON object: {"a":"…","b":"…","c":"…","d":"…"}`;
 
 // ───────── from a reply to a question
 const tidyAnswer = text => cap(squash(text).replace(/^\(?[a-d][).:]\s+/i, '').replace(/^["“]|["”]$/g, '').replace(/\.$/, ''));
@@ -129,14 +136,15 @@ function problemOf(q, { spot, skill, before = [] }) {
   if (skill === 'application' && meant(q.prompt).filter(w => !meant(file).includes(w)).length < 3) return 'It tells no new situation.';
   return before.some(p => alike(p, q.prompt) > 0.6) ? 'It repeats an earlier question.' : '';
 }
-/* Answered from the file without the key, twice, the second time with the answers turned around. */
+/* → what is wrong with it, or ''. Neither request shows which answer is meant to be right. */
 async function holds(check, spot, q) {
-  const order = mixed([q.right, ...q.wrong], q.prompt); let calls = 0;
-  for (const options of [order, [...order].reverse()]) {
-    const got = await check(solvePrompt({ spot, prompt: q.prompt, options }), { temperature: 0, maxTokens: 90, format: ANSWER, think: false }); calls += 1;
-    if (!got || String(got.answer || '').trim().toLowerCase() !== letters[options.indexOf(q.right)]) return { ok: false, calls };
-  }
-  return { ok: true, calls, order };
+  const order = mixed([q.right, ...q.wrong], q.prompt); const back = [...order].reverse(); const at = options => letters[options.indexOf(q.right)];
+  const said = await check(solvePrompt({ spot, prompt: q.prompt, options: order }), { temperature: 0, maxTokens: 80, format: ANSWER, think: false });
+  if (!said || String(said.answer || '').trim().toLowerCase() !== at(order)) return { calls: 1, reason: 'Answered from the file, its right answer is not the right one.' };
+  const judged = await check(judgePrompt({ spot, prompt: q.prompt, options: back }), { temperature: 0, maxTokens: 40, format: JUDGED, think: false }) || {};
+  if (judged[at(back)] !== 'right') return { calls: 2, reason: 'Its right answer is not clearly right by the file.' };
+  const also = back.filter((o, i) => o !== q.right && judged[letters[i]] !== 'wrong');
+  return { calls: 2, order, reason: also.length ? `"${also[0]}" could be right as well.` : '' };
 }
 
 /* `ask` and `check` send a prompt and return the JSON of the reply, or null. `before`: questions the topic has already; `exclude`: sentences
@@ -149,9 +157,9 @@ async function writeDrafts(ask, check, { topicTitle, sections, skill, count, bef
     for (let turn = 0; turn < 2 && questions.length < count && tries > 0; turn += 1) {
       tries -= 1; calls += 1; const told = [...before, ...questions.map(x => x.prompt)];
       const near = told.map(p => [p, part(p, spot.text)]).filter(([, n]) => n > 0.2).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([p]) => p);
-      const q = tidy(await ask(draftPrompt({ topicTitle, title, spot, skill, before: near, wrongBefore, turn }), { temperature: turn ? 0.7 : 0.5, maxTokens: think ? 3000 : 420, format: FORMAT, think }));
+      const q = tidy(await ask(draftPrompt({ topicTitle, title, spot, skill, before: near, wrongBefore, turn }), { temperature: turn ? 0.7 : 0.5, maxTokens: think ? 3000 : 360, format: FORMAT, think }));
       let reason = problemOf(q, { spot, skill, before: told }); let seen = null;
-      if (!reason) { seen = await holds(check, spot, q); calls += seen.calls; if (!seen.ok) reason = 'Read again, its right answer is not the only right one by the file.'; }
+      if (!reason) { seen = await holds(check, spot, q); calls += seen.calls; reason = seen.reason; }
       if (reason) { rejected.push({ reason, text: q ? `${q.prompt} *${q.right} | ${q.wrong.join(' | ')}` : '' }); wrongBefore = reason; continue; }
       questions.push({ type: 'choice', dimension: skill, difficulty: skill === 'application' ? 3 : 2, prompt: q.prompt, idea: q.idea, line: spot.text, section: spot.section,
         payload: { options: seen.order.map((text, i) => ({ id: letters[i], text })), correct: [letters[seen.order.indexOf(q.right)]], multiple: false } });
@@ -162,4 +170,4 @@ async function writeDrafts(ask, check, { topicTitle, sections, skill, count, bef
   return { questions, rejected, calls, exhausted: !spots.length };
 }
 
-module.exports = { SKILLS, kindOf, spotsOf, modelsFor, draftPrompt, solvePrompt, tidy, problemOf, writeDrafts };
+module.exports = { SKILLS, kindOf, spotsOf, modelsFor, draftPrompt, solvePrompt, judgePrompt, tidy, problemOf, writeDrafts };
