@@ -2360,7 +2360,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-069 — Claude: the study page and the mascots in Learning (branch `feature/study-page`, from `main` `0c5d943`)
 
-**Date:** 2026-12-26 · **Task:** PF-045 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+**Date:** 2026-12-26 · **Task:** PF-045 · **Status:** INTEGRATED as `47ba93e` on the owner's word ("this is nice push this in main") · not reviewed by a second agent
 
 - **Why:** the owner, with a picture of a scanned file on the study page: "we need a cleaner and better ui/ux when it comes to viewing topics", then "we need to
   include mascots on the study/learning area feature".
@@ -2376,7 +2376,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-070 — Claude: a color of its own for every subject (branch `feature/subject-colors`, on top of HO-069)
 
-**Date:** 2026-12-26 · **Task:** PF-046 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+**Date:** 2026-12-26 · **Task:** PF-046 · **Status:** INTEGRATED as `47ba93e` on the owner's word ("this is nice push this in main") · not reviewed by a second agent
 
 - **Why:** the owner: "We need better color characteristic each subject".
 - **Changed after the owner saw it:** "I want the colors to be neutral to one another". The colors now have one lightness and one strength; the soft shades are mixed from the card of the theme.
@@ -2390,7 +2390,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-071 — Claude: Rondo and Strata (branch `feature/duet-mascots`, on top of HO-070)
 
-**Date:** 2026-12-26 · **Task:** PF-047 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+**Date:** 2026-12-26 · **Task:** PF-047 · **Status:** INTEGRATED as `47ba93e` on the owner's word ("this is nice push this in main") · not reviewed by a second agent
 
 - **Why:** the owner asked for better mascots made with Claude Duet and chose this pair from four.
 - **What:** ADR-025. `mascots.js` and `mascot-moves.js` are new inside with the same names outside (`FOR`, `MEANS`), `mascot-stage.js` is new, `learning-scenes.js` plays through it.
@@ -2401,7 +2401,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-072 — Claude: drawings of concepts (branch `feature/concept-drawings`, on top of HO-071)
 
-**Date:** 2026-12-26 · **Task:** PF-048 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+**Date:** 2026-12-26 · **Task:** PF-048 · **Status:** INTEGRATED as `47ba93e` on the owner's word ("this is nice push this in main") · not reviewed by a second agent
 
 - **Why:** the owner asked for more illustrative elements in study that relate to the concepts.
 - **What:** ADR-026. New: `concept-drawings.js` (what can be drawn of a sentence, of a section, of a file), `concept-art.js` and `.css` (how it looks and comes in), `scene-choice.js` (the place, moved out of `lesson-scenes.js`).
@@ -2413,7 +2413,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-073 — Claude: drawings for any topic (branch `feature/drawings-any-topic`, on top of HO-072)
 
-**Date:** 2026-12-26 · **Task:** PF-049 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+**Date:** 2026-12-26 · **Task:** PF-049 · **Status:** INTEGRATED as `47ba93e` on the owner's word ("this is nice push this in main") · not reviewed by a second agent
 
 - **Why:** the owner asked whether a new topic can find no fitting pictures. A test with 53 sections of 12 new subjects said yes: 21 fit, 3 said little, 14 had none, 15 were wrong.
 - **What:** ADR-027. New: `word-drawings.js` (reads a sentence in three: who, the verb, the rest; finds counts, ranges and two sides). `picture-words.js` has loose words, `fieldsOf` and Filipino words. `concept-drawings.js` and `lesson-scenes.js` give the fields of the whole file to every choice of a picture. `concept-art.js` and `.css` draw the four new kinds. `verbOf` takes more verbs from outside.

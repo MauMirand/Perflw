@@ -650,7 +650,7 @@ chemistry, so these questions keep waiting for the student's check (ADR-007). Un
 
 ### ADR-023 — The study page: the file first, and a character that says one thing at a time
 
-**Status:** Proposed, waits for the owner's word on the merge · **Branch:** `feature/study-page` · **Task:** PF-045
+**Status:** Accepted, merged on the owner's word of 2026-12-26 · **Branch:** `feature/study-page` · **Task:** PF-045
 
 **What was wrong.** The owner asked for "a cleaner and better ui/ux when it comes to viewing topics" and for mascots "on the study/learning area feature".
 A list of one topic took a column of its own, the tools lay on the file, the name of the file stood on the page four times, and the key points
@@ -675,7 +675,7 @@ the page of its heading, and the viewer finds the words when they stand on the n
 
 ### ADR-024 — Every subject has a color of its own
 
-**Status:** Proposed, waits for the owner's word on the merge · **Branch:** `feature/subject-colors` · **Task:** PF-046
+**Status:** Accepted, merged on the owner's word of 2026-12-26 · **Branch:** `feature/subject-colors` · **Task:** PF-046
 
 **What was wrong.** The owner: "We need better color characteristic each subject". There were 8 colors for subjects and projects together, given by turns, so with
 seven subjects two of them often had the same one. All eight had the same lightness and little strength (the closest two were 6 apart, OKLab x 100), and a subject showed
@@ -698,7 +698,7 @@ its color only as a dot or a pale letter.
 
 ### ADR-025 — Rondo and Strata are the mascots
 
-**Status:** Proposed, waits for the owner's word on the merge · **Branch:** `feature/duet-mascots` · **Task:** PF-047 · Replaces the look of the two characters in ADR-019 and how they move; who says what stays.
+**Status:** Accepted, merged on the owner's word of 2026-12-26 · **Branch:** `feature/duet-mascots` · **Task:** PF-047 · Replaces the look of the two characters in ADR-019 and how they move; who says what stays.
 
 **What was asked.** The owner: "We need better mascots, try making that with claude duet" and "more better mascots that fits perflw design". Claude Duet designed four pairs with
 drawing code. All four were shown inside a lesson of the app, and the owner chose Rondo and Strata.
@@ -718,7 +718,7 @@ drawing code. All four were shown inside a lesson of the app, and the owner chos
 
 ### ADR-026 — A sentence that says how things belong together is drawn that way
 
-**Status:** Proposed, waits for the owner's word on the merge · **Branch:** `feature/concept-drawings` · **Task:** PF-048 · Builds on ADR-019
+**Status:** Accepted, merged on the owner's word of 2026-12-26 · **Branch:** `feature/concept-drawings` · **Task:** PF-048 · Builds on ADR-019
 
 **What was asked.** The owner: "could we make study have more illustrative elements that relates to the concepts". The key points of a topic had no picture at all, and a lesson showed
 what a sentence is about (a coin, a leaf), not what it says.
@@ -740,7 +740,7 @@ every key point (more to look at, says less).
 
 ### ADR-027 — A topic the pictures do not know is drawn with its own words
 
-**Date:** 2026-12-26 · **Status:** IMPLEMENTED on `feature/drawings-any-topic`, waits for the owner's word on the merge
+**Date:** 2026-12-26 · **Status:** Accepted, merged on the owner's word of 2026-12-26 · **Branch:** `feature/drawings-any-topic` · **Task:** PF-049
 
 **Context:** The owner asked whether the pictures can run out when a new topic is uploaded. They can. On 53 sections of 12 subjects that nobody had drawn for (music, philosophy, data structures, statistics, nursing and others), 21 got a fitting drawing, 3 one that said little, 14 none, and 15 a wrong one, against the rule of ADR-026 that no drawing is better than a wrong one. The cause: one word was enough for a picture, and many words mean something else in another subject ("an array *stores* items" got a market stall).
 
