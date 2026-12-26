@@ -92,11 +92,10 @@ test('markdown and plain text structure, similar names, and lookup rules', async
   assert.ok(intel.isOverviewQuestion('Can you summarize this file?'));
   assert.ok(!intel.isOverviewQuestion('What is ATP?'));
   assert.equal(pickModel([{ id: 'nomic-embed-text' }, { id: 'qwen2.5:1.5b' }, { id: 'qwen2.5:7b' }, { id: 'llama3:70b' }]), 'qwen2.5:7b');
-  // The Question Writer may take a model that runs partly on the CPU (ADR-032); the others stay on what fits.
-  const laptop = [{ id: 'qwen2.5:7b', bytes: 4.7e9 }, { id: 'qwen3.5:4b', bytes: 3.3e9 }, { id: 'qwen2.5:3b', bytes: 1.9e9 }];
-  assert.equal(pickModel(laptop, { vram: 4096 }), 'qwen2.5:3b'); assert.equal(pickModel(laptop, { vram: 4096, share: 0.9 }), 'qwen3.5:4b');
-  const gb = 1024 ** 3; const bytes = 3.3e9; // about 3.5 GB in use, of which the graphics card takes what it has free
-  assert.equal(roomProblem({ bytes, ram: 2.2 * gb, vram: 2 * gb }), ''); assert.match(roomProblem({ bytes, ram: 0.9 * gb, vram: 2 * gb }), /needs about 1\.8 GB of free memory, and 0\.9 GB is free now\. Close a program/); assert.equal(roomProblem({ bytes, ram: null }), '', 'not known: not in the way'); assert.match(roomProblem({ bytes, ram: 2.2 * gb }), /about 3\.8 GB/, 'without a graphics card');
+  // A model that the graphics card cannot take whole is never picked by itself (ADR-032), and a picked one needs room.
+  assert.equal(pickModel([{ id: 'qwen2.5:7b', bytes: 4.7e9 }, { id: 'qwen3.5:4b', bytes: 3.3e9 }, { id: 'qwen2.5:3b', bytes: 1.9e9 }], { vram: 4096 }), 'qwen2.5:3b');
+  const gb = 1024 ** 3; const bytes = 3.3e9; assert.equal(roomProblem({ bytes, ram: 4.5 * gb, vram: 2 * gb }), ''); assert.match(roomProblem({ bytes, ram: 2.9 * gb, vram: 2 * gb }), /needs about 4\.0 GB of free memory, and 2\.9 GB is free now/, 'as measured');
+  assert.equal(roomProblem({ bytes, ram: 0.9 * gb, vram: 4 * gb }), '', 'all of it on the graphics card'); assert.equal(roomProblem({ bytes, ram: null }), '', 'not known: not in the way');
 });
 
 test('upload creates the file .md and the information center; a similar name updates it; another file creates a new one', async t => {
@@ -542,6 +541,9 @@ test('a Reader the app put on a general vision model moves to an OCR model once 
   ecosystem.updateAgentConfig(USER, ids.reader, { provider: { connectionId: 'ollama-local', model: 'qwen2.5vl:7b' } });
   const again = await (require('../src/learning-agents').createLearningAgents({ ecosystem, root })).ready(USER, 'reader');
   assert.equal(again.model, 'qwen2.5vl:7b');
+  // The memory check knows a model that was picked by hand, before anything else has asked for the list.
+  models.push({ id: 'qwen3.5:4b', bytes: 3.3e9 }); const free = { ram: 1e9, vram: 2e9 }; const fresh = require('../src/learning-agents').createLearningAgents({ ecosystem, root, memory: async () => free });
+  assert.match(await fresh.roomFor(USER, 'qwen3.5:4b'), /needs about 4\.0 GB/); free.ram = 6e9; assert.equal(await fresh.roomFor(USER, 'qwen3.5:4b'), ''); assert.equal(await fresh.roomFor(USER, 'not-installed:4b'), '');
 });
 
 test('picture structure: Title Case and capital headings, box labels, table rows, chart columns and one point per panel', () => {

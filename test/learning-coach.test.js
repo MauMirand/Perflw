@@ -231,7 +231,7 @@ test('writeQuestions: with `whole` the model writes understanding questions itse
 
 test('a larger model starts only when there is room for it, and gives the memory back after each request', async () => {
   let problem = 'The AI model needs about 1.8 GB of free memory, and 0.9 GB is free now.'; const log = [];
-  const agents = { ready: async () => ({ id: 'w', name: 'Writer', model: 'qwen3.5:4b' }), roomFor: async model => { log.push(`room for ${model}`); return problem; } };
+  const agents = { ready: async () => ({ id: 'w', name: 'Writer', model: 'qwen3.5:4b' }), roomFor: async (u, model) => { log.push(`room for ${model}`); return problem; } };
   const ecosystem = { getAgent: () => ({ config: { provider: { connectionId: 'ollama-local' } } }), runAgent: async () => { if (log.at(-1) !== 'asked') log.push('asked'); return 'no'; }, releaseModel: async (u, id) => { log.push(`release ${id}`); return true; } };
   const c = coach.createLearningCoach({ ecosystem, agents }); const order = { subjectId: 's1', topic: { id: 't1', title: 'Bonds' }, fileId: 'f', sections, types: ['choice'], dimensions: ['understanding'], count: 1 };
   await assert.rejects(c.generateQuestions('u', order), /needs about 1\.8 GB/); assert.deepEqual(log, ['room for qwen3.5:4b'], 'nothing was loaded');

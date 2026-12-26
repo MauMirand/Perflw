@@ -344,8 +344,6 @@ const AGENTS = {
 /* Context for every Learning agent: a picture is about 1,000–1,500 tokens and its reading can be long; an overview
    request for a large file is about 3,000 tokens plus the agent's own files. Ollama's default (4,096) is too small. */
 const LEARNING_CONTEXT = 8192;
-/* The Question Writer reads one part of a file at a time, so a small context does, and a larger model fits beside it (ADR-032). */
-const contextOf = role => (role === 'writer' ? 4096 : LEARNING_CONTEXT);
 /* Vision models by name: qwen2.5vl, llama3.2-vision, llava, gemma3, minicpm-v, moondream, granite-vision … */
 const VISION = /(vl\b|vl:|-vl|vision|llava|bakllava|gemma3|minicpm-v|moondream|pixtral|llama4|ocr)/i;
 /* OCR models read the text of pictures directly, small and fast (glm-ocr 0.9B, PaddleOCR-VL, LightOnOCR, DeepSeek-OCR). */
@@ -357,10 +355,7 @@ const OCR = /ocr/i;
    information: the largest up to 14B ("qwen2.5:7b"), else the first.
    vision: true picks only vision models (the Image Reader), an OCR model first; otherwise they are left for it. */
 const GPU_SHARE = 0.75; // a model may use up to 75% of the GPU memory; the rest is its context and the desktop
-/* The Question Writer may take more: a question worth asking needs a model of about 4B, and nobody waits in front of it, so it may run partly
-   on the CPU (qwen3.5:4b on a 4 GB GPU: 45 seconds a question; ADR-032). */
-const shareOf = role => (role === 'writer' ? 0.9 : GPU_SHARE);
-function pickModel(models, { vision = false, vram = null, share = GPU_SHARE } = {}) {
+function pickModel(models, { vision = false, vram = null } = {}) {
   const ids = (models || []).map(m => (typeof m === 'string' ? m : m.id)).filter(id => id && !/embed|whisper|tts|vision-only|:cloud\b/i.test(id) && VISION.test(id) === vision);
   if (!ids.length) return null;
   const size = id => { const m = id.toLowerCase().match(/(\d+(?:\.\d+)?)b\b/); return m ? Number(m[1]) : null; };
@@ -368,18 +363,18 @@ function pickModel(models, { vision = false, vram = null, share = GPU_SHARE } = 
   const sized = ids.filter(id => size(id) !== null && size(id) <= 14).sort((a, b) => size(b) - size(a));
   if (!vision && vram) {
     const bytesOf = id => { const m = (models || []).find(x => (typeof x === 'string' ? x : x.id) === id); return m && typeof m === 'object' ? Number(m.bytes) || 0 : 0; };
-    const fits = sized.filter(id => bytesOf(id) && bytesOf(id) <= vram * 1024 * 1024 * share);
+    const fits = sized.filter(id => bytesOf(id) && bytesOf(id) <= vram * 1024 * 1024 * GPU_SHARE);
     if (fits.length) return fits[0];
   }
   return sized[0] || ids[0];
 }
 
-/* ram, vram: bytes that are free now; ram null: not known. A loaded model is a little larger than its file, what the GPU has no room for goes
-   to the memory of the computer, and something has to stay free for the other programs. */
-const MB = 1024 * 1024; const SPARE = 300 * MB; const inGb = bytes => `${(Math.max(0, bytes) / 1024 / MB).toFixed(1)} GB`;
+/* ram, vram: bytes that are free now; ram null: not known. A model that the graphics card cannot take whole needs about its full size in the
+   normal memory as well: qwen3.5:4b (3.3 GB) with 2 GB free on the card took 2.9 GB until nothing was left (measured on 2026-12-26). */
+const MB = 1024 * 1024; const SPARE = 500 * MB; const inGb = bytes => `${(Math.max(0, bytes) / 1024 / MB).toFixed(1)} GB`;
 function roomProblem({ bytes, ram, vram = 0 }) {
-  const need = Math.max(0, bytes * 1.15 - vram) + SPARE; if (ram == null || ram >= need) return '';
-  return `The AI model needs about ${inGb(need)} of free memory, and ${inGb(ram)} is free now. Close a program or two and try again.`;
+  const size = bytes * 1.15; const need = (size <= vram ? 0 : size) + SPARE; if (ram == null || ram >= need) return '';
+  return `This AI model needs about ${inGb(need)} of free memory, and ${inGb(ram)} is free now. Close some programs, or choose a smaller model for the Learning Question Writer on the Agents page.`;
 }
 
 /* memory: () => { ram, vram } for tests. */
@@ -416,20 +411,24 @@ function createLearningAgents({ ecosystem, root, memory = null }) {
     } catch { resolve(null); }
   });
   async function gpuMemory() { if (vramMb === undefined) vramMb = await smi('total'); return vramMb; }
-  /* Why a model that runs partly on the CPU cannot start now, or '': without enough free memory the whole computer becomes slow (ADR-032). */
-  async function roomFor(model) {
-    const known = modelCache && modelCache.models && modelCache.models.find(m => m.id === model); if (!known || !known.bytes) return '';
+  /* Why a larger model cannot start now, or '': without enough free memory the whole computer becomes slow (ADR-032). */
+  async function roomFor(userId, model) {
+    const known = ((await installed(userId)) || []).find(m => m.id === model); if (!known || !known.bytes) return '';
     return roomProblem({ bytes: known.bytes, ...(memory ? await memory() : { ram: process.platform === 'darwin' ? null : os.freemem(), vram: ((await smi('free')) || 0) * MB }) });
   }
   let modelCache = null;
-  async function chooseModel(userId, role) {
-    const vision = Boolean(AGENTS[role] && AGENTS[role].vision);
+  /* The models Ollama has, or null; asked at most once a minute. */
+  async function installed(userId) {
     if (!modelCache || Date.now() - modelCache.at > 60000) {
       let models = null;
       try { const listed = await ecosystem.listModels(userId, 'ollama-local'); if (listed.available) models = listed.models; } catch { models = null; }
       modelCache = { at: Date.now(), models };
     }
-    return modelCache.models ? pickModel(modelCache.models, { vision, vram: vision ? null : await gpuMemory(), share: shareOf(role) }) : null;
+    return modelCache.models;
+  }
+  async function chooseModel(userId, vision = false) {
+    const models = await installed(userId);
+    return models ? pickModel(models, { vision, vram: vision ? null : await gpuMemory() }) : null;
   }
 
   /* Returns { analyzer, assistant, reader } agent ids, creating whatever is missing. */
@@ -441,12 +440,12 @@ function createLearningAgents({ ecosystem, root, memory = null }) {
     for (const [role, def] of Object.entries(AGENTS)) {
       if (def.optional && !roles.includes(role)) continue;
       if (registry[role] && present.has(registry[role])) continue;
-      const model = (await chooseModel(userId, role)) || 'unset';
+      const model = (await chooseModel(userId, Boolean(def.vision))) || 'unset';
       const agent = ecosystem.createAgent(userId, { name: def.name, description: def.description, connectionId: 'ollama-local', model });
       ecosystem.writeAgentFile(userId, agent.id, 'identity.md', def.identity);
       ecosystem.writeAgentFile(userId, agent.id, 'instructions.md', def.instructions);
       ecosystem.writeAgentFile(userId, agent.id, 'capabilities.md', def.capabilities);
-      ecosystem.updateAgentConfig(userId, agent.id, { skills: def.skills, context: { maxSkills: 2, maxContextTokens: contextOf(role) } });
+      ecosystem.updateAgentConfig(userId, agent.id, { skills: def.skills, context: { maxSkills: 2, maxContextTokens: LEARNING_CONTEXT } });
       registry[role] = agent.id; changed = true;
     }
     if (changed) writeRegistry(userId, registry);
@@ -463,12 +462,12 @@ function createLearningAgents({ ecosystem, root, memory = null }) {
     if (!model || model === 'unset') {
       if (agent.config.provider.connectionId !== 'ollama-local') return { missing: `Choose a model for ${agent.name} on the Agents page.`, id: agent.id, name: agent.name };
       modelCache = null;
-      model = await chooseModel(userId, role);
+      model = await chooseModel(userId, vision);
       if (!model) return { missing: vision ? `No vision model is available for ${agent.name}. Run "ollama pull qwen2.5vl:7b", or choose a model that reads images on the Agents page.` : `No AI model is available for ${agent.name}. Start Ollama with a model, or choose one of another AI app on the Agents page.`, id: agent.id, name: agent.name };
       ecosystem.updateAgentConfig(userId, agent.id, { provider: { connectionId: 'ollama-local', model } });
       { const registry = readRegistry(userId); writeRegistry(userId, { ...registry, models: { ...(registry.models || {}), [role]: model } }); }
     }
-    if (!agent.config.context.maxContextTokens) ecosystem.updateAgentConfig(userId, agent.id, { context: { ...agent.config.context, maxContextTokens: contextOf(role) } });
+    if (!agent.config.context.maxContextTokens) ecosystem.updateAgentConfig(userId, agent.id, { context: { ...agent.config.context, maxContextTokens: LEARNING_CONTEXT } });
     // A Learning agent on a model the app chose itself moves to a better fit when one is installed: the Reader to an
     // OCR model, the text agents to the largest model that runs entirely on the GPU. A model the person picked on the
     // Agents page is kept.
@@ -477,10 +476,9 @@ function createLearningAgents({ ecosystem, root, memory = null }) {
       const auto = !registry.models || !registry.models[role] || registry.models[role] === model;
       if (auto) {
         modelCache = null;
-        const better = await chooseModel(userId, role);
+        const better = await chooseModel(userId, vision);
         if (better && better !== model && (!vision || OCR.test(better))) {
-          const context = agent.config.context; const roomy = context.maxContextTokens === LEARNING_CONTEXT && contextOf(role) < LEARNING_CONTEXT; // still what the app set before
-          ecosystem.updateAgentConfig(userId, agent.id, { provider: { connectionId: 'ollama-local', model: better }, ...(roomy ? { context: { ...context, maxContextTokens: contextOf(role) } } : {}) });
+          ecosystem.updateAgentConfig(userId, agent.id, { provider: { connectionId: 'ollama-local', model: better } });
           writeRegistry(userId, { ...registry, models: { ...(registry.models || {}), [role]: better } });
           model = better;
         } else if (!registry.models || !registry.models[role]) writeRegistry(userId, { ...registry, models: { ...(registry.models || {}), [role]: model } });

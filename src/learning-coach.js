@@ -472,7 +472,7 @@ function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
     if (!excerpts.length) fail('This topic has no analysed text to write questions from. Write your own, or wait until its file is analysed.');
     const agent = await ready(userId, 'writer');
     const whole = DRAFT.able(agent.model); // a larger model: it must find room, and gives it back after each request (ADR-032)
-    if (whole && agents.roomFor) { const problem = await agents.roomFor(agent.model); if (problem) fail(problem); }
+    if (whole && agents.roomFor) { const problem = await agents.roomFor(userId, agent.model); if (problem) fail(problem); }
     const provenance = await provenanceFor(userId, 'writer', agent);
     const run = (prompt, { temperature = 0.4, maxTokens, format, think } = {}) => ecosystem.runAgent(userId, { agent: { id: agent.id, name: agent.name }, prompt, signal, workflow: null, temperature, maxTokens, format, think });
     let out; try { out = await writeQuestions(run, { topicTitle: topic.title, excerpts, file, types, dimensions, count, exclude, before, whole: whole ? texts || sections : null, ctx: { subjectId, topicId: topic.id, fileId, provenance } }); } finally { if (whole && ecosystem.releaseModel) await ecosystem.releaseModel(userId, agent.id); }
