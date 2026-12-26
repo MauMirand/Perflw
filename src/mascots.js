@@ -75,14 +75,15 @@
   }
 
   // ───────── Strata: three slabs, the one on top has the face
-  /* What Strata wears in a place of a lesson, drawn for a head whose top is at y = 0; the bow tie sits on the slab in the middle. */
+  /* What Strata wears in a place of a lesson, drawn for a head whose top is at y = 0; the bow tie sits on the slab in the middle
+     and is dark, because some subjects have the color of that slab. */
   const HAT = Object.freeze({
     class: [P('hat', 'M76-10V6c12 7 36 7 48 0v-16L100 0z'), P('hat', 'M100-36L50-18l50 18 50-18z'), L('hat', 'M143-16V2', 4), O('hat', 143, 4, 4, 4)],
     city: [P('hat', 'M66 3c0-24 14-37 34-37s34 13 34 37z'), L('hat', 'M56 3h88', 7), P('hat2', 'M93-33h14V-9H93z')],
     farm: [P('hat', 'M74 2c0-21 8-30 26-30s26 9 26 30z'), L('hat', 'M48 1c32 8 72 8 104 0', 7), L('hat2', 'M76-7h48', 6)],
     shop: [P('hat', 'M68 3c0-21 12-31 32-31s32 10 32 31z'), L('hat', 'M44 2h72', 7), O('hat2', 100, -28, 5, 3.5)],
     lab: [L('hat2', 'M53 2q47-9 94 0', 6), h('circle', { class: 'glasses', cx: 84, cy: -8, r: 11 }), h('circle', { class: 'glasses', cx: 116, cy: -8, r: 11 })],
-    state: [P('hat', 'M100 16L79 5v22zM100 16l21-11v22z'), O('hat2', 100, 16, 6, 6)],
+    state: [P('dark', 'M100 16L79 5v22zM100 16l21-11v22z'), O('hat', 100, 16, 6, 6)],
   });
   const HATS = Object.freeze(Object.keys(HAT));
   function strata(f, { hat }) {
