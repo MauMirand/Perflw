@@ -1152,6 +1152,8 @@ textarea.eco-editor { width: 100%; min-height: 360px; resize: vertical; padding:
 /* Charts */
 /* The order keeps neighbors apart for color-blind readers too, so a series takes its color by position. */
 :root { --series-1: #338CED; --series-2: #E76624; --series-3: #00A888; --series-4: #D28E05; --series-5: #E24D8B; --series-6: #0AAC23; --series-7: #9887EF; --series-8: #EB6263; }
+/* The two characters of Learning (mascots.js): Rondo has the color of the logo, Strata three of its own. */
+:root { --strata-1: #EFC766; --strata-2: #E79A6A; --strata-3: #D97F93; --rondo: var(--now); }
 .md-chart { padding: 12px; background: var(--deep); border: 1px solid var(--line); border-radius: 9px; max-width: 680px; }
 .ch-title { font-size: 13px; font-weight: 600; color: var(--text); margin: 0 0 6px; }
 .ch-stage { position: relative; }

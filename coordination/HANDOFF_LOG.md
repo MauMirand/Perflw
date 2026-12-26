@@ -2386,7 +2386,18 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
   can now store `tone-9` and `tone-10`, which an older version shows in its default color.
 - **Checks (Linux container, Node 22):** `npm test` 533 of 533, contrast of all ten colors in all five themes and their equal weight included. `test:rounds`, `test:ml1`, `test:calendar`,
   `test:projects`, `test:learning` and `test:electron` pass (new there: choose a color, see it on the card and in the sidebar).
-- **Known limits:** not tried on Windows yet. Projects given a color earlier may have the color of a subject; new ones take a free one.
+- **Known limits:** `npm test` passed on Windows (533 of 533), the pages were not looked at there. Projects given a color earlier may have the color of a subject; new ones take a free one.
+
+### HO-071 — Claude: Rondo and Strata (branch `feature/duet-mascots`, on top of HO-070)
+
+**Date:** 2026-12-26 · **Task:** PF-047 · **Status:** IMPLEMENTED, waits for the owner's word on the merge · not reviewed by a second agent
+
+- **Why:** the owner asked for better mascots made with Claude Duet and chose this pair from four.
+- **What:** ADR-025. `mascots.js` and `mascot-moves.js` are new inside with the same names outside (`FOR`, `MEANS`), `mascot-stage.js` is new, `learning-scenes.js` plays through it.
+  Characters face what they talk about (`turned`). The study page: Strata reads while a file is read, Rondo carries the missed question. A round: Rondo brings a question that comes a second time.
+  Benchmarks: Rondo rolls up the stairs. The scene is a little lower in windows under 860 px, so the feet are not cut.
+- **Checks (Linux container, Node 22):** `npm test` 534 of 534. `test:rounds`, `test:ml1`, `test:learning` and `test:electron` pass. Longest frame 17 ms while both cheer, 33 ms when a lesson opens. Looked at in all five themes.
+- **Known limits:** not tried on Windows yet. In Forest Rondo is gold, close to the top slab of Strata. The directing model was not run again; the movements it may choose have the same names and meanings.
 
 ---
 

@@ -696,6 +696,26 @@ its color only as a dot or a pale letter.
 
 **Consequences:** colors are kept with the other interface settings on the computer, not in the database. From the eleventh subject on a color comes twice.
 
+### ADR-025 — Rondo and Strata are the mascots
+
+**Status:** Proposed, waits for the owner's word on the merge · **Branch:** `feature/duet-mascots` · **Task:** PF-047 · Replaces the look of the two characters in ADR-019 and how they move; who says what stays.
+
+**What was asked.** The owner: "We need better mascots, try making that with claude duet" and "more better mascots that fits perflw design". Claude Duet designed four pairs with
+drawing code. All four were shown inside a lesson of the app, and the owner chose Rondo and Strata.
+
+**Decision**
+- **Rondo asks, Strata explains.** Rondo is a ring like the logo and has the color of the logo in each theme (`--rondo`, lighter in the light themes so that the face stays readable). It rolls in and out,
+  and a missed question comes back in its hole. Strata is three slabs, like the bricks of the daily streak, in three colors of its own (`--strata-1` to `-3`); the slabs lift apart when it explains and turn into stairs when it points or counts.
+- **The colors are Rondo's and Strata's own, not the subject's.** So they are the same two in every subject. What they hold and wear (question card, book, hat) has the color of the subject.
+  This is the one place besides the logo where the color of the logo is not "now".
+- **Channels instead of keyframes per part.** A movement is a function of time that gives about twenty numbers; the drawing follows from them. One movement works for both, a hand can reach a place, and movements glide into each other
+  from wherever the character stands. The names of the movements stayed, so lessons and the model that directs did not change. New: `fetch` (a missed question) and `read` (a file is being read).
+- **They stand still when nothing happens,** but for a blink, a glance or a breath every few seconds. The clock runs only while somebody moves.
+
+**Alternatives:** the other three pairs (Crease and Blot, Jot and Sedge, Barrow and Taper); Claude Duet's code as it is (it moves all the time, has fixed colors, and no hats, pictures or walk for the lessons).
+
+**Consequences:** drawing both characters takes 0.2 ms per frame in the container. The code for the drawing was written for Perflw after the design; it loads nothing and has no license of its own.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

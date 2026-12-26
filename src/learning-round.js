@@ -27,14 +27,15 @@
   function stop() { if (!R) return; clearTimeout(R.auto); clearInterval(R.tick); clearTimeout(R.brick); }
 
   /* One of the two characters stands on the strip at the bottom, beside the question, and takes part: it wonders, is glad with the
-     student or shrugs. The tall one asks to be taught (ADR-023). Without pictures, or without room beside the question, it is not there. */
+     student or shrugs, and Rondo brings a missed question back in its hole. Strata asks to be taught (ADR-023).
+     It stands on the right, so Rondo is turned around to face the question. Without pictures, or without room beside the question, it is not there. */
   const SC = window.PerflwScenes; const pics = () => Boolean(SC && H.pictures && H.pictures.get());
-  const hostOf = q => (q.type === 'explain' ? ['tell', 'wait'] : q.type === 'truefalse' ? ['ask', 'lean'] : ['ask', 'think']);
-  const hostHtml = () => { if (!pics()) return ''; const [who, move] = hostOf(itemOf(now().id).question); return `<div class="lr-host" data-lr-host>${SC.actor(who, move)}</div>`; };
+  const hostOf = () => { const { id, again } = now(); const { type } = itemOf(id).question; return again ? ['ask', 'fetch'] : type === 'explain' ? ['tell', 'wait'] : type === 'truefalse' ? ['ask', 'lean'] : ['ask', 'think']; };
+  const hostHtml = () => { if (!pics()) return ''; const [who, move] = hostOf(); return `<div class="lr-host" data-lr-host>${SC.actor(who, move, { turned: who === 'ask' })}</div>`; };
   function hostDoes(moves) { const el = $('[data-lr-host] .sc-who'); if (el) SC.play(el, moves); }
   function hostAsks() {
-    const box = $('[data-lr-host]'); if (!box) return; const [who, move] = hostOf(itemOf(now().id).question); const el = box.firstElementChild;
-    if (el.dataset.who !== who) { box.innerHTML = SC.actor(who, move); SC.play(box.firstElementChild, move, { fresh: true }); } else SC.play(el, move);
+    const box = $('[data-lr-host]'); if (!box) return; const [who, move] = hostOf(); const el = box.firstElementChild;
+    if (el.dataset.who !== who) { box.innerHTML = SC.actor(who, move, { turned: who === 'ask' }); SC.play(box.firstElementChild, move, { fresh: true }); } else SC.play(el, move);
   }
   const GLAD = ['clap', 'aha', 'nod']; const SORRY = ['shake', 'shrug'];
 

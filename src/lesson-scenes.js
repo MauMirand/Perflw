@@ -1,7 +1,7 @@
 'use strict';
 /* The scenes of a lesson (ADR-019): two characters talk one idea through. Pure, without AI; lesson-maker.js asks for them.
 
-   The round one asks, the tall one answers, and every answer is the file's own sentence. Only the short questions are written here. A
+   Rondo asks, Strata answers, and every answer is the file's own sentence. Only the short questions are written here. A
    page becomes a few beats, one thing on the screen at a time:
 
      { kind, ask, at: [block indexes], pic | pics, act: { ask, tell } }

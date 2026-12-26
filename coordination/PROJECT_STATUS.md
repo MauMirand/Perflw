@@ -63,7 +63,7 @@ prototype stage. In the code, package, README, data folder and GitHub repo it is
 >
 > **Then:** `feature/question-maker` as `da5c307` (HO-066): better questions from files, a question bank that fills by skill.
 > **Then:** `fix/ai-application-questions` as `e9ded19` (HO-067, HO-068): the shapes float behind Benchmarks, AI cases that stay with the file.
-> **Waiting for the owner:** `feature/study-page` (HO-069): a calmer page for viewing a topic, mascots as study guides. On top of it `feature/subject-colors` (HO-070): a color of its own for every subject.
+> **Waiting for the owner:** `feature/study-page` (HO-069): a calmer page for viewing a topic, mascots as study guides. On top of it `feature/subject-colors` (HO-070): a color of its own for every subject. On top of that `feature/duet-mascots` (HO-071): the mascots Rondo and Strata.
 >
 > **Update 2026-12-25:** the table above is the audit of 2026-11-23. The owner had `feature/black-redesign` (HO-053 to HO-063)
 > merged into `main` as `cc265e6` (HO-064). Nobody but its author reviewed it. It changes the UI/UX row (one menu, new look, one page for time, color themes, new logo, faster pages, new project page, calendar with dragging, Learning as a path of lessons and rounds with shapes, sounds and a daily brick; ADR-009 to ADR-019) and moves the workspace database to version 4.

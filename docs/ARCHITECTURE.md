@@ -158,10 +158,10 @@ instruction.
    `learning-round.js` have the same interface, and `player()` in `learning.js` says which of the two is on the screen.
 18. **A scene is data, the characters are a kit, and a model only directs (ADR-019).** `lesson-scenes.js` (pure, no model) gives each idea its
    `beats` (who asks what, which blocks of the page answer, which picture, which movement for each character) and a `place`.
-   `learning-scenes.js` draws and plays them. The kit: `mascots.js` (one drawing with separate arms, legs, eyes and mouths),
-   `mascot-moves.js` (named movements as key moments; `tracks()` turns one into keyframes per part), `pictograms.js` with
-   `picture-words.js` (which word gets which picture) and `scene-places.js`. The page always holds the last pose of a movement, so reduced
-   motion needs nothing extra. A new movement, picture or place is one entry in its file; `FOR` in `mascot-moves.js` says who may do
+   `learning-scenes.js` draws and plays them. The kit: `mascots.js` (Rondo and Strata, drawn from
+   *channels*, a few numbers such as lean, arms, look and mouth), `mascot-moves.js` (a movement turns a time into channels, `rest()` is how it
+   stands afterwards), `mascot-stage.js` (one clock for all characters; it changes only the attributes that differ and stops when nobody moves,
+   ADR-025), `pictograms.js` with `picture-words.js` (which word gets which picture) and `scene-places.js`. With reduced motion only `rest()` is shown. A new movement, picture or place is one entry in its file; `FOR` in `mascot-moves.js` says who may do
    a movement, and `MEANS` which ones a model may choose. What it returns is checked against that list in `learning-coach.js`; a wrong name is dropped
    and the rules' choice stays. Whatever the characters say as a fact is a sentence of the file.
 19. **What moves the window takes every click, whatever lies on top.** `-webkit-app-region: drag` and `no-drag` are added up in the order of

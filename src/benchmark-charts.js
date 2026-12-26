@@ -22,7 +22,7 @@
       return `<li><button class="bm-row${on ? ' on' : ''}" type="button" data-qz="bench-topic" data-id="${esc(id)}" aria-pressed="${on}" aria-label="${esc(t.title)}: ${esc(words)}"><span class="bm-name">${esc(t.title)}</span><span class="bm-word">${BM.LEVELS[now]}</span>${levelBar(now)}</button></li>`;
     }).join('')}</ul>`;
   }
-  /* The four levels as stairs. The round character stands on the topic's level, the tall one waits at the top, a flag marks the
+  /* The four levels as stairs. Rondo stands on the topic's level, Strata waits at the top, a flag marks the
      next goal, and the step of the pre-test says so. `who`: draws a character (mascots.js), so that this file needs none. */
   function stairs(topic, who) {
     const now = reached(levelOf(topic)); const pre = reached(topic.pre.level); const goal = now >= 3 ? 4 : 3; const steps = ['Start', ...STEPS.map(s => BM.LEVELS[s])];

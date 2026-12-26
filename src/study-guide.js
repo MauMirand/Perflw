@@ -17,7 +17,7 @@
     return { mine, right: right ? { label: written ? 'What belongs in it' : 'Correct', text: right } : null };
   }
 
-  const busy = (title, text) => ({ kind: 'busy', who: 'ask', move: 'think', title, text });
+  const busy = (title, text) => ({ kind: 'busy', who: 'tell', move: 'read', title, text });
   /* a: the analysis of the file (learning-workflow.js), or null while it is not known. missed: the questions missed in this topic.
      at: which of them. closed: the student put them aside. won: one of them was just answered right. */
   function pick({ hasFile = true, analysis: a = null, missed = [], at = 0, closed = false, won = false } = {}) {
@@ -25,7 +25,7 @@
     if (won) return { kind: 'won', who: 'ask', move: 'cheer', title: 'You got it this time', text: 'That question is off your list.' };
     if (missed.length && !closed) {
       const i = ((at % missed.length) + missed.length) % missed.length; const q = missed[i];
-      return { kind: 'missed', who: 'ask', move: 'scratch', title: `You missed this in ${WHERE[q.kind] || 'practice'}`, text: one(q.prompt).replace(/_{5}\.?/, '…'), q, i, of: missed.length };
+      return { kind: 'missed', who: 'ask', move: 'fetch', title: `You missed this in ${WHERE[q.kind] || 'practice'}`, text: one(q.prompt).replace(/_{5}\.?/, '…'), q, i, of: missed.length };
     }
     if (!a || a.status === 'pending') return busy('I am reading your file', 'The key points come in a moment.');
     if (a.status === 'failed' || a.status === 'error') return { kind: 'failed', who: 'ask', move: 'shrug', title: 'I could not read this file', text: one(a.error) || 'You can still read it here and write on it.' };

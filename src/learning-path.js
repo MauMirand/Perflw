@@ -58,9 +58,9 @@
     const by = (a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')); const begun = can.filter(s => paths.get(s.id).topics.some(t => t.items));
     return can.filter(s => paths.get(s.id).next.kind === 'review').sort(by)[0] || begun.sort(by)[0] || can.sort(by)[0] || null;
   }
-  /* Which of the two characters stands with a next step, and how: the tall one shows a lesson and waits to be taught, the round one plays
+  /* Which of the two characters stands with a next step, and how: Strata shows a lesson and waits to be taught, Rondo plays
      along. friend(who, move) draws it, or nothing when the pictures are off (learning-guide.js). */
-  const WITH = { learn: ['tell', 'show'], lesson: ['tell', 'show'], teach: ['tell', 'wait'], final: ['tell', 'count'], reading: ['ask', 'think'] };
+  const WITH = { learn: ['tell', 'show'], lesson: ['tell', 'show'], teach: ['tell', 'wait'], final: ['tell', 'count'], reading: ['ask', 'read'] };
   const beside = (kind, friend) => (friend ? friend(...(WITH[kind] || ['ask', 'wave'])) : '');
   function heroHtml(s, path, tone, friend) {
     const n = path.next; const at = path.topics.find(t => t.id === n.topicId); const title = n.kind === 'review' ? `Go over ${plural(n.due, 'review')}` : n.kind === 'final' ? 'The final exam' : n.kind === 'mix' ? 'Mixed round' : n.title;

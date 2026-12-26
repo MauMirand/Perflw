@@ -12,7 +12,7 @@
   const G = { topic: null, at: 0, open: false, tried: null, won: false };
 
   const drawn = ctx => Boolean(SC && (!ctx.pictures || ctx.pictures()));
-  const figure = (ctx, who, move) => (drawn(ctx) ? SC.actor(who, move) : '');
+  const figure = (ctx, who, move, turned = false) => (drawn(ctx) ? SC.actor(who, move, { turned }) : ''); // turned: it stands on the left of what it talks about
   function now(ctx, analysis) {
     if (G.topic !== ctx.topicId) Object.assign(G, { topic: ctx.topicId, at: 0, open: false, won: false });
     const missed = ctx.missed ? ctx.missed() : null;
@@ -37,7 +37,7 @@
   function inside(ctx, m, a) {
     if (!m) return '';
     return `<section class="sg ${m.who} k-${m.kind}" role="note" aria-label="${esc(m.title)}">
-        <div class="sg-top">${figure(ctx, m.who, m.move)}<strong>${esc(m.title)}${m.ai ? '<small>Written by AI from this file</small>' : m.of > 1 ? `<small>${m.i + 1} of ${m.of}</small>` : ''}</strong></div>
+        <div class="sg-top">${figure(ctx, m.who, m.move, m.who === 'tell')}<strong>${esc(m.title)}${m.ai ? '<small>Written by AI from this file</small>' : m.of > 1 ? `<small>${m.i + 1} of ${m.of}</small>` : ''}</strong></div>
         <div class="sg-card${m.kind === 'overview' ? ' ls-overview' : ''}">${m.kind === 'missed' ? `<button class="ls-icon-btn sg-close" type="button" data-ls="guide" data-act="close" aria-label="Put it aside" title="Put it aside">${CLOSE}</button>` : ''}<p>${esc(m.text)}</p>${m.kind === 'missed' && G.open ? answerHtml(m.q) : ''}${doHtml(m, a)}</div></section>`;
   }
   const keyOf = (ctx, m) => (m ? JSON.stringify([ctx.topicId, m.kind, m.text, G.open, drawn(ctx), m.of]) : '');
@@ -53,7 +53,7 @@
     const card = box.querySelector('.sg-card'); if (card && !MO.reduced()) card.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
     return m;
   }
-  /* A key point was tapped: the tall one points at the file, where it is shown. */
+  /* A key point was tapped: Strata points at the file, where it is shown. */
   function pointed() { const who = document.querySelector('[data-sg] .sc-who.tell'); if (who) SC.play(who, 'point'); }
   function click(control, ctx, analysis) {
     const m = now(ctx, analysis);

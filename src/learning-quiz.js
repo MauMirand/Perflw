@@ -167,13 +167,13 @@
     window.PerflwMotion.fill(root);
     BC.place(root); climb(root);
   }
-  /* On Benchmarks the round one walks up to its step: from the start the first time, then from where it last stood. */
+  /* On Benchmarks Rondo rolls up to its step: from the start the first time, then from where it last stood. */
   const stood = new Map();
   function climb(root) {
     const el = root.querySelector('[data-climber]'); if (!el) return; const stairs = el.parentElement; const at = Number(stairs.dataset.at); const topic = stairs.dataset.topic; const from = stood.has(topic) ? stood.get(topic) : 0; stood.set(topic, at);
     if (from === at || window.PerflwMotion.reduced()) return; const steps = [...stairs.querySelectorAll('.bm-step')]; const spot = k => [steps[k].offsetLeft - steps[at].offsetLeft, steps[k].offsetTop - steps[at].offsetTop]; const path = []; const way = at > from ? 1 : -1;
     for (let k = from; k !== at; k += way) { const [x, y] = spot(k); const [nx, ny] = spot(k + way); path.push(`translate(${x}px, ${y}px)`, `translate(${(x + nx) / 2}px, ${Math.min(y, ny) - 26}px)`); }
-    el.animate([...path, 'none'].map(transform => ({ transform, easing: 'ease-in-out' })), { duration: 300 * Math.abs(at - from) + 60, delay: 180, fill: 'backwards' });
+    const long = 300 * Math.abs(at - from) + 60; el.animate([...path, 'none'].map(transform => ({ transform, easing: 'ease-in-out' })), { duration: long, delay: 180, fill: 'backwards' }); window.PerflwScenes.stride(el.querySelector('.sc-who'), long, way, 180);
   }
   /* Focus: the sidebar steps aside and the page fills the window (styles.css, body.focus-quiz). */
   const syncFocus = S => document.body.classList.toggle('focus-quiz', Boolean(S.expanded && FOCUS_MODES.includes(S.mode) && hostOf(S)));
@@ -310,7 +310,7 @@
       ${QF.banner(S)}${hintView(S)}${O && O.error ? `<p class="qz-error" role="alert">${esc(O.error)}</p>` : ''}
       <div class="bm-grid${topics.length > 1 ? '' : ' single'}">
         <section class="bm-box bm-stand" aria-labelledby="bm-h1">${topics.length > 1 ? BC.topicList(topics, chosen.topicId) : ''}
-          <div class="bm-climb"><div class="bm-h"><h2 id="bm-h1">${esc(chosen.title)}</h2><span>${chosen.post.items ? `${BM.LEVELS[chosen.post.level]}, ${BM.plural(chosen.post.items, 'answer')}` : 'Not assessed yet'}</span></div>${BC.stairs(chosen, (who, move) => `<div class="sc-who ${who}" data-qz="poke" data-who="${who}" data-move="${move}" data-hat="" data-prop="">${window.PerflwMascots.svg(who, window.PerflwMoves.endOf(move))}</div>`)}</div>
+          <div class="bm-climb"><div class="bm-h"><h2 id="bm-h1">${esc(chosen.title)}</h2><span>${chosen.post.items ? `${BM.LEVELS[chosen.post.level]}, ${BM.plural(chosen.post.items, 'answer')}` : 'Not assessed yet'}</span></div>${BC.stairs(chosen, (who, move) => window.PerflwScenes.actor(who, move, { on: 'data-qz' }))}</div>
           <div class="bm-one">${BC.skillRings(chosen, name => QF.slots(S, chosen.topicId, name))}${lacking}</div></section>
         <section class="bm-box bm-all" aria-labelledby="bm-h3"><div class="bm-h"><h2 id="bm-h3">Your tests</h2>${mark != null && past.length ? `<span class="bm-key">Final exam pass mark, ${mark}%</span>` : ''}</div>
           ${past.length ? BC.testBars(past.slice(-8).map(a => ({ id: a.id, label: testLabel(a), date: day(a.submittedAt), percent: Math.round(a.percent) })), mark) : `<div class="bm-none"><i></i><i></i><i></i><i></i></div><p>Every test you take becomes a column here. Rounds are not tests.</p>${S.questions.length ? `<div class="qz-row">${quiet('start', 'Take the pre-test')}</div>` : ''}`}</section>

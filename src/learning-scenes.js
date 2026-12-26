@@ -1,37 +1,37 @@
 /* Draws and plays the scenes of a lesson (ADR-019): the beats of lesson-scenes.js with the two characters of mascots.js, their movements
-   (mascot-moves.js), the small pictures (pictograms.js) and the places (scene-places.js). learning-lesson.js asks for html() and calls
+   (mascot-moves.js, played by mascot-stage.js), the small pictures (pictograms.js) and the places (scene-places.js). learning-lesson.js asks for html() and calls
    enter() once it is on the screen; next() plays the following beat in the same place.
 
-   A scene moves when something happens: a new beat, an answer, a tap. Then it stands still, but for a blink now and then. The page always
-   holds the last moment of a movement, so with reduced motion each beat simply stands there. */
+   A scene moves when something happens: a new beat, an answer, a tap. Then it stands still, but for a small thing now and then: a blink,
+   a glance, a breath. With reduced motion each beat simply stands there as it would after its movement. */
 (function () {
   'use strict';
-  const MO = window.PerflwMotion; const MC = window.PerflwMascots; const MV = window.PerflwMoves; const PG = window.PerflwPictograms; const PL = window.PerflwPlaces; const SND = window.PerflwSound; const DR = window.PerflwDrift;
+  const MO = window.PerflwMotion; const MC = window.PerflwMascots; const MV = window.PerflwMoves; const ST = window.PerflwStage; const PG = window.PerflwPictograms; const PL = window.PerflwPlaces; const SND = window.PerflwSound; const DR = window.PerflwDrift;
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const OUT = 'cubic-bezier(0.16, 1, 0.3, 1)'; const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
   const flat = t => (Array.isArray(t) ? t.map(x => (typeof x === 'string' ? x : x.k || x.t)).join('') : String(t || ''));
 
   // ───────── the actors
-  const PART = { all: '.all', leg0: '.leg0', leg1: '.leg1', armFront: '.arm.front', handFront: '.hand.front', armBack: '.arm.back', handBack: '.hand.back', look: '.look', eyes: '.eyes', glad: '.glad', smile: '.mouth.smile', open: '.mouth.open', o: '.mouth.o', flat: '.mouth.flat' };
-  /* prop: a small picture in the hand. */
-  const actor = (who, move, { hat = '', prop = '' } = {}) => `<div class="sc-who ${who}" data-ll="poke" data-who="${who}" data-move="${move}" data-hat="${hat}" data-prop="${prop}">${MC.svg(who, { ...MV.endOf(move), hat, prop })}</div>`;
-  const run = (svg, parts, ms, delay) => { for (const [name, frames] of Object.entries(parts)) svg.querySelector(PART[name]).animate(frames, { duration: ms, delay, fill: 'backwards' }); };
-  /* Plays movements one after the other. The drawing is put in its last pose at once; the movement leads there from the pose before.
-     fresh: the character was not there before, so it has no pose to come from. */
+  /* prop: a small picture that the character holds; turned: it stands where the other one usually is, so it faces the other way;
+     on: the attribute a page listens to, for a tap. */
+  const actor = (who, move, { hat = '', prop = '', turned = false, on = 'data-ll' } = {}) => `<div class="sc-who ${who}" ${on}="poke" data-who="${who}" data-move="${move}" data-hat="${hat}" data-prop="${prop}"${turned ? ' data-turned="yes"' : ''}>${MC.svg(who, MV.rest(move), { hat, prop, turned })}</div>`;
+  const lookOf = el => { const { who, hat, prop, turned } = el.dataset; return { who, hat, prop, turned: turned === 'yes' }; };
+  /* Plays movements one after the other, from the way the character stands now. fresh: it was not there before. */
   function play(el, moves, { delay = 0, fresh = false } = {}) {
-    if (!el) return; const [name, ...rest] = [].concat(moves); const { who, hat, prop } = el.dataset; const from = fresh ? {} : MV.endOf(el.dataset.move);
-    const drawn = fresh && el.dataset.move === name; clearTimeout(el.later); el.dataset.move = name; if (!drawn) el.innerHTML = MC.svg(who, { ...MV.endOf(name), hat, prop });
-    if (MO.reduced()) { if (rest.length) play(el, rest); return; }
-    const { ms, parts } = MV.tracks(who, name, from); run(el.firstElementChild, parts, ms, delay); wake(); if (rest.length) el.later = setTimeout(() => { if (el.isConnected) play(el, rest); }, delay + ms + 40);
+    if (!el) return; const [name, ...rest] = [].concat(moves); const look = lookOf(el); const from = fresh ? MC.STAND : ST.now(el) || MV.rest(el.dataset.move); el.dataset.move = name;
+    if (MO.reduced()) { if (rest.length) play(el, rest); else ST.set(el, MV.rest(name), look); return; }
+    ST.run(el, MV.play(name, from), { ...look, delay, then: rest.length ? () => play(el, rest) : null }); wake();
   }
-  /* One of the two blinks every few seconds, for a sixth of a second, and only while the window is seen. */
-  let blink = 0;
+  /* The page carries the character along (a road, the stairs of Benchmarks) and it rolls or hops for as long. */
+  function stride(el, ms, way = 1, delay = 0) { if (!el || MO.reduced()) return; el.dataset.move = 'nod'; ST.run(el, MV.stride(ms, way, ST.now(el) || MC.STAND), { ...lookOf(el), delay }); wake(); }
+  /* One of the characters does a small thing every few seconds, and only while the window is seen. Most of the time it blinks. */
+  let idle = 0;
   function wake() {
-    if (blink) return;
-    blink = setTimeout(() => {
-      blink = 0; const all = document.querySelectorAll('.sc-who'); if (!all.length || MO.reduced()) return;
-      const lids = !document.hidden && all[Math.floor(Math.random() * all.length)].querySelector('.eyes.on .lids'); if (lids) lids.animate([{ transform: 'none' }, { transform: 'scaleY(.08)' }, { transform: 'none' }], { duration: 170, easing: 'ease-in-out' }); wake();
-    }, 2600 + Math.random() * 3600);
+    if (idle) return;
+    idle = setTimeout(() => {
+      idle = 0; const all = document.querySelectorAll('.sc-who'); if (!all.length || MO.reduced()) return; const el = all[Math.floor(Math.random() * all.length)]; const from = ST.now(el) || MV.rest(el.dataset.move);
+      if (!document.hidden && !ST.busy(el) && el.offsetParent) { const kind = from.eye !== 'open' || Math.random() < 0.3 ? (Math.random() < 0.5 && from.eye === 'open' && !from.hold ? 'glance' : 'breath') : 'blink'; ST.run(el, MV.idle(kind, from), lookOf(el)); } wake();
+    }, 2200 + Math.random() * 3000);
   }
   const pop = (el, delay, from = 'scale(.7)') => el && el.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }], { duration: 340, delay, easing: SPRING, fill: 'backwards' });
   /* The picture flies from the hand of the one who answers to the middle. */
@@ -106,8 +106,8 @@
   /* Puts the asker on its place; `from`: the place it walks from. */
   function place(root, from = null) {
     const road = root && root.querySelector('[data-sc-road]'); if (!road) return; const who = road.querySelector('.sc-who'); const spots = [...road.querySelectorAll('li')].map(li => li.offsetLeft + li.offsetWidth / 2); const at = Number(road.dataset.at); const x = i => spots[i] - who.offsetWidth / 2;
-    who.style.transform = `translateX(${x(at)}px)`; if (from === null || from === at) return; clearTimeout(who.later); who.dataset.move = 'nod'; who.innerHTML = MC.svg('ask', MV.endOf('nod')); if (MO.reduced()) return;
-    const far = Math.abs(at - from); const long = Math.min(1500, 460 + 260 * far); who.animate([{ transform: `translateX(${x(from)}px)` }, { transform: `translateX(${x(at)}px)` }], { duration: long, easing: 'linear' }); run(who.firstElementChild, MV.stride('ask', Math.min(6, 1 + far), at > from ? 1 : -1), long, 0);
+    who.style.transform = `translateX(${x(at)}px)`; if (from === null || from === at) return; if (MO.reduced()) return;
+    const far = Math.abs(at - from); const long = Math.min(1500, 460 + 260 * far); who.animate([{ transform: `translateX(${x(from)}px)` }, { transform: `translateX(${x(at)}px)` }], { duration: long, easing: 'linear' }); stride(who, long, at > from ? 1 : -1);
   }
   /* The answer to a why. */
   function because(root, beat, page) {
@@ -117,10 +117,10 @@
 
   // ───────── the first page, the last page and the games
   const coverHtml = (pics, win) => `<div class="sc-cover${win ? ' win' : ''}" data-sc><div class="sc-cards">${(pics.length ? pics : ['book']).map((n, i) => `<div class="c${i} of${Math.max(1, pics.length)}">${PG.svg(n)}</div>`).join('')}</div><div class="sc-floor">${actor('ask', win ? 'sway' : 'wave', { prop: win ? 'star' : '' })}${actor('tell', win ? 'clap' : 'wave')}</div></div>`;
-  /* Who asks the question of a game. In "true or not" the round one claims it, at the end it wants to hear the idea from the student. */
-  const HOST = { truth: ['ask', 'lean'], back: ['ask', 'wonder'], order: ['ask', 'think'], pairs: ['tell', 'point'], sort: ['tell', 'shrug'] };
+  /* Who asks the question of a game. In "true or not" Rondo claims it, at the end it wants to hear the idea from the student. */
+  const HOST = { truth: ['ask', 'lean'], back: ['ask', 'fetch'], order: ['ask', 'think'], pairs: ['tell', 'point'], sort: ['tell', 'shrug'] };
   const hostOf = kind => HOST[kind] || ['tell', 'count'];
-  const hostHtml = kind => { const [who, move] = hostOf(kind); return `<div class="sc-host" data-sc-host data-kind="${kind}">${actor(who, move)}</div>`; };
+  const hostHtml = kind => { const [who, move] = hostOf(kind); return `<div class="sc-host" data-sc-host data-kind="${kind}">${actor(who, move, { turned: who === 'tell' })}</div>`; };
   /* After an answer: one of a few movements, not the same one twice, and then back to what it did. */
   const FEEL = { right: { ask: ['aha', 'clap', 'cheer'], tell: ['clap', 'nod', 'cheer'] }, wrong: { ask: ['scratch', 'shake', 'shrug'], tell: ['shake', 'shrug'] } }; let turn = 0;
   function react(root, how) {
@@ -133,5 +133,5 @@
     if (SND) SND.play('snug'); if (DR) DR.wave('touch', el, 0.7);
   }
 
-  window.PerflwScenes = { actor, play, html, heard, enter, next, walk, place, because, coverHtml, hostHtml, react, poke };
+  window.PerflwScenes = { actor, play, stride, html, heard, enter, next, walk, place, because, coverHtml, hostHtml, react, poke };
 })();
