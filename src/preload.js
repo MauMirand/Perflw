@@ -101,6 +101,8 @@ contextBridge.exposeInMainWorld('learningData', Object.freeze({
   aiStatus: arg => call('ai:status', arg || {}),
   aiAuthor: arg => call('ai:author', arg),
   questionsGenerate: arg => call('questions:generate', arg),
+  questionsRequest: arg => call('questions:request', arg),
+  questionsPaste: arg => call('questions:paste', arg),
   questionsReview: arg => call('questions:review', arg),
   assessmentAiGrade: arg => call('assessment:aiGrade', arg),
   assessmentAcceptGrade: arg => call('assessment:acceptGrade', arg),

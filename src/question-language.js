@@ -54,8 +54,10 @@ function isDoing(parts, i, verb, many) {
 }
 /* "An improvement in technology usually shifts the supply curve to the right" → { who, verb, many, does, named, past }.
    `named`: the small word of a verb that is asked for by name ("depend": "on"), else null. */
+/* "Energy flows in one direction, but matter is recycled": the second half is about something else. A list ("water, salt, and air") stays. */
+const firstHalf = t => t.replace(/,\s+(but|and)\s(.*)$/i, (all, joint, rest) => (/^but$/i.test(joint) || rest.split(' ').slice(1, 5).some(w => /^(is|are|was|were|has|have|can)$/i.test(w) || (verbOf(w) || {}).form === 's' && !NOUNISH.has((verbOf(w) || {}).base)) ? '' : all));
 function doingIn(text) {
-  const t = bare(text).replace(/,?\s+(because|when|if|while|although|whereas|unless|until|so that|so)\s.*$/i, ''); const parts = t.split(' ');
+  const t = firstHalf(bare(text).replace(/,?\s+(because|when|if|while|although|whereas|unless|until|so that|so)\s.*$/i, '')); const parts = t.split(' ');
   if (/[:;]/.test(t) || START.test(parts[0])) return null;
   for (let i = 1; i < Math.min(parts.length - 1, 11); i += 1) {
     if (OTHER_VERB.test(parts[i])) return null;
@@ -128,6 +130,7 @@ function elseMeant(w, before, after) {
   if (w === 'demand' || w === 'supply') return !/^\s+(curves?|for|of)\b/.test(after);
   if (w === 'lost') return !/^\s+(the|an?|its|their|his|her|\d)\b/.test(after); // "sends lost segments again"
   if (w === 'current') return !/^\s+(assets?|liabilit)/.test(after);
+  if (w === 'variable' || w === 'fixed') return !/^\s+(costs?|rates?|inputs?|expenses?|capital|overhead|income|prices?|assets?)\b/.test(after); // "the variable that is measured" has no opposite
   if (w === 'high') return /^\s+school/i.test(after);
   if (/^(fail|succeed)/.test(w)) return /^\s+to\b/.test(after); // nobody "succeeds to pay"
   return w === 'lower' && /\b(to|can|will)\s$/.test(before) && !/^\s+(the|a|prices?|costs?)\b/.test(after);

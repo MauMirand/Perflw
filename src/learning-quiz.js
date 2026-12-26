@@ -1082,6 +1082,13 @@
         await load(S); S.mode = 'bank'; S.bankFilter = S.bankFilter || {}; paint(S);
         H.toast(`${out.saved.length} draft${out.saved.length === 1 ? '' : 's'} saved for your review${out.rejected.length ? `; ${out.rejected.length} rejected (${out.rejected[0].reason})` : ''}.`);
       }
+      else if (action === 'own-copy' || action === 'own-add') { // Claude in a chat of the student's own (question-writer.js)
+        const host = hostOf(S); const topicId = host.querySelector('[data-qz-ai-topic]').value; const box = host.querySelector('[data-qz-own]');
+        if (action === 'own-copy') { const { text } = await D().questionsRequest({ subjectId: S.subjectId, topicId, count: Number(host.querySelector('[data-qz-ai-count]').value) || 12 }); await window.chatData.copyText(text); H.toast('Copied. Paste it into a Claude chat.'); box.focus(); return; }
+        if (!box.value.trim()) { H.toast('Paste Claude’s answer first.'); box.focus(); return; }
+        const out = await D().questionsPaste({ subjectId: S.subjectId, topicId, text: box.value }); const n = out.saved.length; if (!n) { H.toast(out.rejected[0] ? out.rejected[0].reason : 'This holds no questions.', { error: true }); return; }
+        await load(S); S.mode = 'bank'; S.bankFilter = { topicId, show: 'review' }; paint(S); H.toast(`${BM.plural(n, 'question')} to check${out.rejected.length ? `; ${out.rejected.length} left out (${out.rejected[0].reason})` : ''}.`);
+      }
       else if (action === 'q-approve' || action === 'q-reject') { await D().questionsReview({ questionId: target.dataset.id, review: action === 'q-approve' ? 'approved' : 'rejected' }); await load(S); paint(S); }
       else if (action === 'ai-grade') {
         target.disabled = true; H.toast('The AI is grading your answers…');

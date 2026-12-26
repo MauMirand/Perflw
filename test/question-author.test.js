@@ -71,8 +71,15 @@ test('a request Opus 5.6 accepts: a schema and an effort, room for its thinking,
   assert.ok(JSON.stringify(write.system).includes('What makes a question good')); assert.ok(!JSON.stringify(author.WRITE_SCHEMA).match(/minItems|maxItems|minLength/), 'words of JSON Schema the API does not take');
 });
 
+test('without a key: the request can be copied, and the pasted answer goes through the same checks', async t => {
+  const { coach, requests } = app(t); const text = coach.requestText({ ...job, count: 6, before: ['What is money?'] }); assert.match(text, /What makes a question good/); assert.match(text, /- What is money\?/); assert.match(text, /- understanding: 2\./); assert.match(text, /1\. A higher reserve requirement/);
+  const pasted = `Here they are:\n\n\`\`\`json\n${JSON.stringify({ questions: [good, { ...recall, line: 40 }] })}\n\`\`\`\nGood luck!`; const out = coach.takeAnswer({ ...job, text: pasted, before: [] });
+  assert.deepEqual(out.questions.map(q => [q.prompt, q.review, q.provenance.provider, q.source[0].quote]), [[good.question, 'unreviewed', 'pasted', 'A higher reserve requirement reduces the amount that banks can lend.']]); assert.match(out.rejected[0].reason, /no line/); assert.equal(requests.length, 0);
+  assert.match(coach.takeAnswer({ ...job, text: 'Sorry, I cannot.', before: [] }).rejected[0].reason, /holds no questions/); assert.throws(() => coach.requestText({ ...job, sections: [], count: 3, before: [] }), /no analysed text/);
+});
+
 test('the choice on the Question bank says what it costs and sends', () => {
-  const none = W.section({ available: false, reason: 'No AI model.', author: { on: '', choices: [] } }, [{ id: 't', title: 'A <b>' }]); assert.match(none, /add your Anthropic key/); assert.match(none, /disabled title="No AI model\."/); assert.ok(!none.includes('<b>'));
+  const none = W.section({ available: false, reason: 'No AI model.', author: { on: '', choices: [] } }, [{ id: 't', title: 'A <b>' }]); assert.match(none, /your own Claude chat/); assert.ok(!/data-qz-author/.test(none), 'no choice where there is none'); assert.match(none, /disabled title="No AI model\."/); assert.ok(!none.includes('<b>'));
   const ai = { available: false, reason: 'No AI model.', author: { on: 'c1', choices: [{ connectionId: 'c1', name: 'Claude Opus 5.6' }] } }; const on = W.section(ai, []); assert.ok(W.canWrite(ai) && W.isOn(ai)); assert.match(on, /charges your key/); assert.match(on, /30 days/); assert.ok(!/ disabled/.test(on)); assert.equal(W.nameOf(ai), 'Claude Opus 5.6');
   const off = W.section({ ...ai, author: { ...ai.author, on: '' } }, []); assert.match(off, /The model on this computer/); assert.ok(!/charges your key/.test(off)); assert.equal(AGENTS.author.chosen, true);
 });

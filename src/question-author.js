@@ -42,7 +42,7 @@ const LONGEST = 48000; // characters of one request; a longer topic is asked abo
 function linesOf(sections, file) {
   const texts = file && Array.isArray(file.text) && Array.isArray(file.sections) && file.text.length === file.sections.length ? file.text : null; const out = []; const seen = new Set();
   for (const s of sections || []) {
-    const at = texts ? file.sections.indexOf(s) : -1; const own = at >= 0 && Array.isArray(texts[at].lines) ? texts[at].lines : [];
+    const at = texts ? file.sections.findIndex(x => x === s || x.title === s.title && x.number === s.number && x.page === s.page) : -1; const own = at >= 0 && Array.isArray(texts[at].lines) ? texts[at].lines : [];
     const parts = own.length ? own.map(l => (typeof l === 'string' ? l : l.text)) : [s.description, ...(Array.isArray(s.keyPoints) ? s.keyPoints : [])];
     for (const part of parts) for (const t of split(part)) { const key = t.toLowerCase(); if (t.length < 8 || seen.has(key)) continue; seen.add(key); out.push({ n: out.length + 1, text: t, title: squash(s.title), page: s.page }); }
   }
@@ -112,27 +112,42 @@ function draftOf(raw, { lines, ctx, index }) {
 /* "20 questions of two skills" → how many of each. */
 const shareOut = (skills, count) => skills.map((skill, i) => ({ skill, count: Math.floor(count / skills.length) + (i < count % skills.length ? 1 : 0) })).filter(w => w.count);
 
+/* The usable ones of a reply go to `drafts`, the others with their reason to `rejected`. → the next index */
+function sift(rows, { lines, skills, known, ctx, problem, index, drafts, rejected }) {
+  for (const raw of rows) {
+    const at = index; index += 1; let reason = problemOf(raw, { lines, skills }); if (reason) { rejected.push({ index: at, reason }); continue; }
+    const made = draftOf(raw, { lines, ctx, index: at }); reason = made.reason || problem(made.draft) || ([...known, ...drafts.map(q => q.prompt)].some(p => alike(p, made.draft.prompt) > 0.8) ? 'It repeats an earlier question.' : '');
+    if (reason) rejected.push({ index: at, reason }); else drafts.push(made.draft);
+  }
+  return index;
+}
+const newStamp = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+// ───────── without a key: the student carries the request to a chat of their own and the reply back
+const ALL = ['recall', 'understanding', 'application'];
+const request = ({ topicTitle, sections, file, count, before = [] }) => { const [lines] = partsOf(linesOf(sections, file)); return lines ? `${CRAFT}\n${writePrompt({ topicTitle, lines, want: shareOut(ALL, count), before })}` : ''; };
+/* The same checks as above but the last one: nobody has answered these questions without the key, so the student should read them. */
+function take(text, { sections, file, before = [], ctx, problem = () => null }) {
+  const reply = json(text); const out = { questions: [], rejected: [] }; if (!reply || !Array.isArray(reply.questions)) return { ...out, rejected: [{ index: -1, reason: 'This holds no questions. Copy the whole answer, from the first { to the last }.' }] };
+  sift(reply.questions.slice(0, 60), { lines: linesOf(sections, file), skills: Object.keys(SKILLS), known: before, ctx: { ...ctx, stamp: newStamp() }, problem, index: 0, drafts: out.questions, rejected: out.rejected }); return out;
+}
+
 /* `counts`: how many of each skill, else `count` is shared out evenly. A few more are asked for than are wanted, since some are dropped.
    → { questions, rejected: [{ index, reason }], calls, exhausted }. `problem`: more checks by the caller, on a finished draft. */
 async function write(run, { topicTitle, sections, file, dimensions, count, counts = null, before = [], ctx, problem = () => null }) {
   const all = linesOf(sections, file); const skills = dimensions.filter(d => SKILLS[d]); const out = { questions: [], rejected: [], calls: 0, exhausted: !all.length }; if (!all.length || !skills.length) return out;
-  const parts = partsOf(all); const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`; let index = 0;
+  const parts = partsOf(all); const stamp = newStamp(); let index = 0;
   for (const [i, lines] of parts.entries()) {
     const missing = Math.ceil((count - out.questions.length) / (parts.length - i)); if (missing <= 0) break;
     const extra = n => n + Math.ceil(n / 5); const want = counts && parts.length === 1 ? skills.filter(s => counts[s]).map(skill => ({ skill, count: extra(counts[skill]) })) : shareOut(skills, extra(missing));
     const known = [...before, ...out.questions.map(q => q.prompt)]; const drafts = [];
     const reply = json(await run(writePrompt({ topicTitle, lines, want, before: known }), { schema: WRITE_SCHEMA, effort: 'medium', maxTokens: 24000 })); out.calls += 1;
     if (!reply || !Array.isArray(reply.questions)) { out.rejected.push({ index: -1, reason: 'The model did not return usable JSON.' }); continue; }
-    for (const raw of reply.questions) {
-      const at = index; index += 1; let reason = problemOf(raw, { lines, skills }); if (reason) { out.rejected.push({ index: at, reason }); continue; }
-      const made = draftOf(raw, { lines, ctx: { ...ctx, stamp }, index: at }); reason = made.reason || problem(made.draft) || ([...known, ...drafts.map(q => q.prompt)].some(p => alike(p, made.draft.prompt) > 0.8) ? 'It repeats an earlier question.' : '');
-      if (reason) out.rejected.push({ index: at, reason }); else drafts.push(made.draft);
-    }
-    if (!drafts.length) continue;
+    index = sift(reply.questions, { lines, skills, known, ctx: { ...ctx, stamp }, problem, index, drafts, rejected: out.rejected }); if (!drafts.length) continue;
     const said = json(await run(checkPrompt({ lines, drafts }), { schema: CHECK_SCHEMA, effort: 'low', maxTokens: 12000 })); out.calls += 1; const answers = new Map(((said && said.answers) || []).map(a => [a.n, a.answer]));
     drafts.forEach((q, k) => { if (answers.get(k + 1) === q.payload.correct[0]) out.questions.push(q); else out.rejected.push({ index: k, reason: answers.has(k + 1) ? 'Answered from the file without the key, it came out differently.' : 'It was not checked.' }); });
   }
   out.questions = out.questions.slice(0, count); return out;
 }
 
-module.exports = { CRAFT, VERSION, SKILLS, WRITE_SCHEMA, CHECK_SCHEMA, linesOf, partsOf, shareOut, writePrompt, checkPrompt, problemOf, write };
+module.exports = { CRAFT, VERSION, SKILLS, WRITE_SCHEMA, CHECK_SCHEMA, linesOf, partsOf, shareOut, writePrompt, checkPrompt, problemOf, write, request, take };

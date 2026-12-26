@@ -54,7 +54,7 @@ function ideaOf(section) {
 }
 
 /* Parts of a file that are about the file and not about its subject. */
-const ASIDE = /^((learning |lesson |course |intended learning )?(objectives?|goals?|outcomes?|targets?)|what you will learn|references?( list)?|bibliography|works cited|sources|table of contents|contents|agenda|outline|questions( and answers)?\??|any questions\??|q ?(&|and) ?a|thank you.*|acknowledge?ments?|about (me|the author).*|further reading|suggested readings?|homework|assignments?|(review|discussion|guide|study|practice) questions|check your (understanding|knowledge)|(self[- ]?)?(quiz|test|assessment|check)|activity|exercises?)$/i;
+const ASIDE = /^((learning |lesson |course |intended learning )?(objectives?|goals?|outcomes?|targets?)|what you will learn|references?( list)?|bibliography|works cited|sources|table of contents|contents|(?:(?:lesson|lecture|course|topic|session|class) )?(?:agenda|outline)|questions( and answers)?\??|any questions\??|q ?(&|and) ?a|thank you.*|acknowledge?ments?|about (me|the author).*|further reading|suggested readings?|homework|assignments?|(review|discussion|guide|study|practice) questions|check your (understanding|knowledge)|(self[- ]?)?(quiz|test|assessment|check)|activity|exercises?)$/i;
 const isAside = title => ASIDE.test(cleanTitle(title));
 /* "2.1 Punnett squares" and "IV. Punnett squares" → "Punnett squares", but "Civil war" and "C programming" stay as they are. */
 const cleanTitle = title => clip(title, 200).replace(/^(?:chapter|unit|lesson|module|topic)\s+\d+\s*[:.–—-]\s*(?=\S)/i, '').replace(/^(?:\d+(?:\.\d+)*[.):]?|[IVXL]{1,5}[.):]|[A-Z][.)])\s+(?=\S)/, '');

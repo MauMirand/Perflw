@@ -438,6 +438,16 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     const saved = out.questions.map(q => store().saveQuestion(u, { question: q })); // saved as 'unreviewed': practice only until a person approves (D3)
     return { saved, rejected: out.rejected, requested: count, exhausted: Boolean(out.exhausted), provenance: out.provenance };
   });
+  /* The same through a chat of the student's own (question-author.js): the request to copy, and the answer pasted back. */
+  const ownChat = (u, a) => {
+    needCoach(); const known = store().listQuestions(u, { subjectId: a.subjectId }); const { row, sections, file } = sectionsFor(u, a.subjectId, a.topicId); if (!row) fail('Topic not found.');
+    return { topic: { id: row.id, title: row.title }, fileId: row.fileId, file, sections: [...(sections || []), ...noteSections(u, a.subjectId, row.id)], before: known.filter(q => String(q.topicId) === String(row.id) && q.status !== 'retired' && !String(q.id).startsWith('mk-')).map(q => q.prompt) };
+  };
+  on('questions:request', ['subjectId', 'topicId', 'count'], (u, a) => ({ text: coach.requestText({ ...ownChat(u, a), count: Math.min(25, Math.max(1, Number.isInteger(a.count) ? a.count : 12)) }) }));
+  on('questions:paste', ['subjectId', 'topicId', 'text'], (u, a) => {
+    const out = coach.takeAnswer({ ...ownChat(u, a), subjectId: a.subjectId, text: needText(a.text, 'The answer', 200000) });
+    return { saved: out.questions.map(q => store().saveQuestion(u, { question: q })), rejected: out.rejected };
+  });
   /* Notes as excerpts: targeted notes (minus the "You answered" lines, which may hold a wrong answer) and side notes, as Markdown text. */
   function noteSections(u, subjectId, topicId) {
     if (!dataDir) return [];

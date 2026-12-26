@@ -76,7 +76,7 @@ function clauseOf(text, R) {
   const t = bare(text); const parts = t.split(' ');
   const verbs = []; for (let i = 1; i <= Math.min(6, parts.length - 2); i += 1) if (verbOf(parts[i]) || /^(is|are|was|were|has|have|can|must)$/i.test(parts[i])) verbs.push(i);
   for (const i of [...verbs.filter(n => termFor(parts.slice(0, n).join(' '), R)), ...verbs.slice(0, 1)]) {
-    const name = parts.slice(0, i).join(' '); if (termFor(name, R) || isThing(name)) return { name: unarticled(name), says: parts.slice(i).join(' ').replace(/^(\S+) (also|therefore|however|then) /i, '$1 ') };
+    const name = parts.slice(0, i).join(' '); if (termFor(name, R) || isThing(name)) return { name: unarticled(R.lower(name)), says: parts.slice(i).join(' ').replace(/^(\S+) (also|therefore|however|then) /i, '$1 ') };
   }
   return null;
 }

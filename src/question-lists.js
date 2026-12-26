@@ -22,6 +22,8 @@ function strangers(fact, R, count, seed) {
   const lists = R.lists.filter(l => l.text !== fact.text && !l.long).flatMap(l => l.items).filter(free); const near = R.lists.filter(l => l.text !== fact.text && !l.long && Math.abs(l.at - fact.at) <= 1).flatMap(l => l.items).filter(free);
   return once([...mixed(near, seed), ...mixed(lists, seed), ...mixed(R.terms.filter(free), seed)]).reduce((out, t) => (out.length >= count || out.some(x => shares(x, t)) ? out : [...out, t]), []);
 }
+/* "Post the entries to the ledger" beside "Balance" and "Credit" gives itself away by its form. */
+const unlike = (right, others) => { const long = t => words(t).length >= 3; return others.filter(t => long(t) === long(right)).length < 2; };
 /* What to call a list: "The elements of the test" for "The elements of the test are", the title of its part for "Tools include". */
 function nameOf(fact) {
   if (fact.titled || !OPENING.test(fact.lead)) return fact.lead; const name = fact.lead.replace(/\s(are|is|includes?|consists? of)$/i, '');
@@ -32,13 +34,13 @@ function part(fact, R) {
   if (fact.kind !== 'list' || fact.long) return null; const right = pick(fact.items, fact.text); if (right.length > NAMES) return null; const others = strangers(fact, R, 3, fact.text); if (others.length < 2) return null;
   const counted = !fact.titled && COUNTED.test(fact.lead) && !OPENING.test(fact.lead);
   const prompt = counted ? `${cap(fact.lead)}. Which of these is one of them?` : `Which of these does your file list under “${nameOf(fact)}”?`;
-  return ask('recognition', 1, prompt, choice(cap(right), others.map(cap), fact.text));
+  return { ...ask('recognition', 1, prompt, choice(cap(right), others.map(cap), fact.text)), weak: unlike(right, others) };
 }
 /* One item left out: "The small intestine has three parts: duodenum, _____ and ileum." */
 function lack(fact, R) {
   if (fact.kind !== 'list' || fact.long || fact.items.length < 3 || fact.items.some(t => t.length > 60)) return null; const at = 1 + (hash(`${fact.text}-`) % (fact.items.length - 1)); const right = fact.items[at];
   if (fact.items.some((t, i) => i !== at && shares(t, right)) || shares(fact.lead, right)) return null; const others = strangers(fact, R, 3, `${fact.text}-`); if (others.length < 2) return null;
-  const rows = fact.items.map((t, i) => (i === at ? GAP : t)); return ask('recall', 2, `${fact.lead}: ${rows.slice(0, -1).join(', ')} and ${rows[rows.length - 1]}.`, choice(cap(right), others.map(cap), fact.text));
+  const rows = fact.items.map((t, i) => (i === at ? GAP : t)); return { ...ask('recall', 2, `${fact.lead}: ${rows.slice(0, -1).join(', ')} and ${rows[rows.length - 1]}.`, choice(cap(right), others.map(cap), fact.text)), weak: unlike(right, others) };
 }
 /* "Stages of mitosis: what comes right after prophase?" */
 function step(fact, back) {

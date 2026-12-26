@@ -88,7 +88,7 @@ function questionsFor({ subjectId, topic, file: given }) {
   const rows = []; const seen = new Set();
   const add = (kind, q, from) => { const key = q && `${kind}:${q.payload.statement || q.prompt}`; if (!q || seen.has(key)) return; seen.add(key); rows.push({ kind, q, from: q.facts || from }); };
   for (const f of played) for (const [kind, make] of Object.entries(KINDS.OF_A_SENTENCE)) add(kind, make(f, R, read), [f]);
-  const pairs = KINDS.pairsOf(played, every.length ? every : facts); for (const p of pairs) add('differ', KINDS.differ(p, R));
+  const pairs = KINDS.pairsOf(played, every.length ? every : facts, R); for (const p of pairs) add('differ', KINDS.differ(p, R));
   add('match', KINDS.match(played));
   const written = [...pairs.slice(0, 2).map(p => ['tell', KINDS.tell(p, R)]), ...KINDS.teach(topic, facts, R).map(q => ['teach', q])].map(([kind, q]) => ({ kind, q, from: q.facts }));
 

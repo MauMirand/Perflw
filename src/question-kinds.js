@@ -54,8 +54,8 @@ function elsewhere(R, fact, about) {
 function why(fact, R) {
   const r = R.read.get(fact.text).why; if (!r || definitionOf(r.why) || /^so that/i.test(r.why) && definitionOf(r.what)) return null;
   const aim = /^so that /i; const reason = r.why.replace(aim, ''); const as = t => (t && aim.test(r.why) ? `So that ${R.lower(t)}` : t);
-  const others = R.reasons.filter(x => x.f !== fact && !shares(x.why, r.what)).map(x => x.why.replace(aim, ''));
-  return asked('understanding', 3, asks('Why', r.what, R) || `${cap(r.what)}. Why?`, among(as(reason), [as(opposite(reason))], others.map(as), fact.text, elsewhere(R, fact, `${r.what} ${reason}`).map(as)));
+  const others = R.reasons.filter(x => x.f !== fact && !shares(x.why, r.what) && aim.test(x.why) === aim.test(r.why)).map(x => x.why.replace(aim, ''));
+  return asked('understanding', 3, asks('Why', r.what, R) || `${cap(r.what)}. Why?`, among(as(reason), [as(opposite(reason))], others.map(as), fact.text, aim.test(r.why) ? [] : elsewhere(R, fact, `${r.what} ${reason}`)));
 }
 /* "What happens when a factory pollutes a river?" */
 function effect(fact, R) {
@@ -81,10 +81,12 @@ function untrue({ who, does: own, many, verb }, fact, R) {
   const all = [...(turned.startsWith(`${who} `) ? [turned.slice(who.length + 1)] : []), ...(AMOUNT.test(verb) && rest ? [`${STILL[many ? 'base' : 's']} ${rest}`] : []), ...others];
   return [...new Set(all)].filter(t => t !== own && t.length <= FAR).slice(0, 3).map(cap);
 }
+/* A lone word that may be a name keeps its capital, so it stands at the start: "Oil: which one fits?" */
+const doWhat = (d, R) => { const who = R.lower(d.who); return /^\p{Lu}[\p{L}-]*$/u.test(who) ? `${who}: which one fits?` : `What ${d.past ? 'did' : d.many ? 'do' : 'does'} ${who} do?`; };
 /* "What does a net loss do?" */
 function brings(fact, R) {
   const d = R.read.get(fact.text).doing; if (!causes(d) || !words(d.does).slice(1).some(w => !COMMON.has(w))) return null;
-  const wrong = untrue(d, fact, R); return wrong.length < 2 || d.does.length > FAR ? null : ask('understanding', 2, `What ${d.many ? 'do' : 'does'} ${R.lower(d.who)} do?`, choice(cap(d.does), wrong, fact.text));
+  const wrong = untrue(d, fact, R); return wrong.length < 2 || d.does.length > FAR ? null : ask('understanding', 2, doWhat(d, R), choice(cap(d.does), wrong, fact.text));
 }
 
 /* Two words told apart. A pair is two meanings that belong together: "operating activities" and "investing activities", or two words of
@@ -96,14 +98,15 @@ function meaningsOf(fact) { // "A price ceiling is a legal maximum price; a pric
     return m && d.meaning.length <= 95 ? [{ ...d, head: m[1], verb: m[2], f: fact }] : [];
   });
 }
-function pairsOf(own, all) {
+function pairsOf(own, all, R) {
   const defs = own.flatMap(meaningsOf); const rest = all.flatMap(meaningsOf); const out = []; const used = new Set();
   const alike = (a, b) => a.plural === b.plural && a.verb === b.verb; const end = w => w.slice(-4).toLowerCase(); const title = x => x.f.section.title;
-  const near = (a, b) => shares(a.word, b.word) || a.f.at === b.f.at && (a.plural || end(a.word) === end(b.word) || shares(title(a), a.word) && shares(title(a), b.word));
+  const ends = w => words(w).filter((_, i, all) => !i || i === all.length - 1).map(stem); const kin = (a, b) => ends(a)[0] === ends(b)[0] || ends(a).pop() === ends(b).pop(); // "random sampling" and "convenience sampling", not "sampling error"
+  const beside = (a, b) => shares(a.word, b.word) && kin(a.word, b.word) || a.f.at === b.f.at && (a.plural || end(a.word) === end(b.word) || shares(title(a), a.word) && shares(title(a), b.word));
   for (const a of defs) {
     if (used.has(a.word)) continue;
-    const b = defs.find(x => x.word !== a.word && !used.has(x.word) && alike(a, x) && near(a, x) && !shares(x.meaning, a.word) && !shares(a.meaning, x.word)); if (!b) continue;
-    used.add(a.word); used.add(b.word); out.push({ a, b, c: rest.find(x => x.word !== a.word && x.word !== b.word && alike(a, x)) });
+    const b = defs.find(x => x.word !== a.word && !used.has(x.word) && alike(a, x) && beside(a, x) && !shares(x.meaning, a.word) && !shares(a.meaning, x.word)); if (!b) continue;
+    used.add(a.word); used.add(b.word); out.push({ a, b, c: rest.filter(x => x.word !== a.word && x.word !== b.word && alike(a, x)).sort((x, y) => near(a.word, y.word, R) - near(a.word, x.word, R))[0] });
   }
   return out.slice(0, 5);
 }
@@ -130,7 +133,7 @@ function does(fact, R) {
   const rows = R.doings.filter(x => x.f !== fact && !shares(x.who, d.who) && !shares(x.does, d.who) && (x.named != null) === byVerb && Boolean(x.past) === Boolean(d.past));
   const near = byVerb ? rows.filter(x => x.verb === d.verb) : []; const others = (near.length >= 2 ? near : rows).map(x => agreed(x, d.many));
   const start = `What ${d.past ? 'did' : d.many ? 'do' : 'does'} ${R.lower(d.who)}`;
-  return asked(LANG.CAUSING.has(d.verb) ? 'understanding' : 'recall', 2, `${start} ${byVerb ? [d.verb, d.named].filter(Boolean).join(' ') : 'do'}?`, among(d.does, [opposite(d.does)], others, fact.text));
+  return asked(LANG.CAUSING.has(d.verb) ? 'understanding' : 'recall', 2, byVerb ? `${start} ${[d.verb, d.named].filter(Boolean).join(' ')}?` : doWhat(d, R), among(d.does, [opposite(d.does)], others, fact.text));
 }
 /* "What does the law of supply say?" */
 function says(fact, R) {
@@ -145,7 +148,7 @@ function unarticled(before, answers) {
 }
 /* The sentence with one word or number missing. */
 function gap(fact, R) {
-  if (fact.kind && fact.kind !== 'sentence') return null; const { text } = fact; const number = numberIn(text); const spot = number || gapIn(text, R.terms); if (!spot) return null; const before = text.slice(0, spot.at);
+  if (fact.kind && fact.kind !== 'sentence' || OF_A_TURN.who(fact, R)) return null; const { text } = fact; const number = numberIn(text); const spot = number || gapIn(text, R.terms); if (!spot) return null; const before = text.slice(0, spot.at);
   const others = number ? number.others : standIns(spot.text, text, R, text, 3, { plain: spot.plain, before, rank: t => near(spot.plain, t, R) }); if (others.length < 2) return null;
   const weak = !number && others.filter(t => isRival(spot.plain, t, R)).length < 2; // nobody would pick them
   const rest = text.slice(spot.at + spot.text.length + 1); // "Which of these is about 6 meters long in an adult?" asks the same as a hole at the start, and reads like a question

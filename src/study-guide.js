@@ -50,7 +50,7 @@
   function said(text) { const m = /^([^:]{1,80}): (.+)$/s.exec(one(text)); return m && CELLS.test(m[2]) ? `${m[1]}. ${cells(m[2])}` : one(text); }
   /* The sections worth a place in the list: not the outline of a presentation, its last "Questions?" or the references, and not a title page
      with nothing on it. */
-  const ASIDE = /^((table of )?contents|agenda|outline|references?( list)?|bibliography|works cited|sources|(any )?questions( and answers)?\??|thank you.*|acknowledge?ments?)$/i;
+  const ASIDE = /^((table of )?contents|(?:(?:lesson|lecture|course|topic|session|class) )?(?:agenda|outline)|references?( list)?|bibliography|works cited|sources|(any )?questions( and answers)?\??|thank you.*|acknowledge?ments?)$/i;
   function worth(sections) {
     const bare = s => !s.description && !(s.keyPoints || []).length && !(s.picture || []).length; const inside = (s, x) => s.number && String(x.number || '').startsWith(`${s.number}.`);
     const out = sections.filter((s, i) => (s.number || !bare(s)) && !ASIDE.test(one(s.title).replace(/^[\dIVX]+[.)]\s+/, '')) && !(i === 0 && bare(s) && sections.length > 1 && !sections.some(x => inside(s, x))));

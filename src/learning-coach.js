@@ -467,6 +467,13 @@ function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
     return { questions, rejected, exhausted, provenance };
   }
 
+  /* Without a key or a model: the request as text for the student's own Claude chat, and what comes back from there. */
+  const requestText = ({ topic, file, sections, count, before }) => AUTHOR.request({ topicTitle: topic.title, sections, file, count, before }) || fail('This topic has no analysed text to write questions from.');
+  function takeAnswer({ subjectId, topic, fileId, file, sections, text, before }) {
+    const provenance = { provider: 'pasted', model: 'your own chat', promptVersion: AUTHOR.VERSION, generatedAt: new Date(now()).toISOString() };
+    return AUTHOR.take(text, { sections, file, before, ctx: { subjectId, topicId: topic.id, fileId, provenance }, problem: q => sanityProblem(q) || contextProblem(q) });
+  }
+
   async function gradeOpenAnswer(userId, { question, answerText, sections, signal }) {
     if (!model.rubricOf(question).length) fail('This question has no rubric to grade.');
     if (!String(answerText || '').trim()) fail('There is no answer to grade.');
@@ -508,7 +515,7 @@ function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
     const reply = await ecosystem.runAgent(userId, { agent: { id: agent.id, name: agent.name }, prompt: buildPlainPrompt({ topicTitle, title, text, talk }), signal, workflow: null, temperature: 0.3, maxTokens: 220 + 30 * talk.length, format: plainFormat(talk.length), think: false });
     const own = parsePlain(reply, text, talk.length); return own ? { ...own, provenance } : null;
   }
-  return { status, authors, chooseAuthor, generateQuestions, gradeOpenAnswer, checkNote, explainMistakes, plainWords };
+  return { status, authors, chooseAuthor, requestText, takeAnswer, generateQuestions, gradeOpenAnswer, checkNote, explainMistakes, plainWords };
 }
 
 module.exports = { parsePlain, plainFormat, buildPlainPrompt, writeQuestions, createLearningCoach, cleanProse, buildNoteHelpPrompt, buildExplainPrompt, extractJson, excerptsOf, parseQuestions, buildGradingPrompt, parseVerdicts, PROMPT_VERSION, sanityProblem, whyProblem };
