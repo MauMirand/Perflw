@@ -8,8 +8,8 @@ const inside = (r, win) => r.x >= 0 && r.y >= M.TOP && r.x + r.width <= win.w &&
 const apart = (p, r) => p.x + M.SIZE <= r.x || r.x + r.width <= p.x || p.y + M.SIZE <= r.y || r.y + r.height <= p.y;
 
 test('a place stays in its corner when the window gets another size', () => {
-  const corner = M.toPixels({ x: 1, y: 1 }, BIG); assert.deepEqual(corner, { x: 1366 - 60 - 16, y: 820 - 60 - 16 });
-  const kept = M.toPlace(corner, BIG); assert.deepEqual(M.toPixels(kept, SMALL), { x: 960 - 60 - 16, y: 620 - 60 - 16 });
+  const corner = M.toPixels({ x: 1, y: 1 }, BIG); assert.deepEqual(corner, { x: 1366 - M.SIZE - M.SIDE, y: 820 - M.SIZE - 16 });
+  const kept = M.toPlace(corner, BIG); assert.deepEqual(M.toPixels(kept, SMALL), { x: 960 - M.SIZE - M.SIDE, y: 620 - M.SIZE - 16 });
   for (const place of [{ x: 0.3, y: 0.7 }, { x: 0, y: 0 }]) { const at = M.toPixels(place, BIG); const back = M.toPlace(at, BIG); assert.ok(Math.abs(back.x - place.x) < 0.002 && Math.abs(back.y - place.y) < 0.002); }
 });
 test('a broken or missing place becomes the bottom right corner', () => {
@@ -19,14 +19,21 @@ test('a broken or missing place becomes the bottom right corner', () => {
 test('let go, it stays where it was put, rolls on when thrown, and never leaves the window or covers the window buttons', () => {
   assert.deepEqual(M.settle({ x: 600, y: 400 }, { x: 0, y: 0 }, BIG), { x: 600, y: 400 });
   assert.ok(M.settle({ x: 600, y: 400 }, { x: 1, y: 0 }, BIG).x > 700);
-  assert.equal(M.settle({ x: 40, y: 400 }, { x: 0, y: 0 }, BIG).x, M.EDGE, 'near a side it goes to the side');
-  const far = M.settle({ x: 5000, y: -900 }, { x: 9, y: -9 }, BIG); assert.deepEqual(far, { x: 1366 - 60 - 16, y: M.TOP });
+  assert.equal(M.settle({ x: 40, y: 400 }, { x: 0, y: 0 }, BIG).x, M.SIDE, 'near a side it goes to the side');
+  const far = M.settle({ x: 5000, y: -900 }, { x: 9, y: -9 }, BIG); assert.deepEqual(far, { x: 1366 - M.SIZE - M.SIDE, y: M.TOP });
 });
 test('the panel is inside the window and beside Rondo from every place, also in the smallest window', () => {
   for (const win of [BIG, SMALL, { w: 1920, h: 1080 }]) for (let x = 0; x <= 1; x += 0.1) for (let y = 0; y <= 1; y += 0.1) {
     const at = M.toPixels({ x, y }, win); const panel = M.panelAt(at, win); assert.ok(inside(panel, win), `${JSON.stringify({ win, x, y, panel })}`); assert.ok(apart(at, panel), `covers Rondo ${JSON.stringify({ win, at, panel })}`);
   }
   assert.equal(M.panelAt(M.toPixels({ x: 1, y: 1 }, BIG), BIG).side, 'left'); assert.equal(M.panelAt(M.toPixels({ x: 0, y: 1 }, BIG), BIG).side, 'right');
+});
+test('the bubble is small, inside the window, beside Rondo, and keeps the end that Rondo stands at', () => {
+  for (const win of [BIG, SMALL, { w: 1920, h: 1080 }]) for (let x = 0; x <= 1; x += 0.1) for (let y = 0; y <= 1; y += 0.1) {
+    const at = M.toPixels({ x, y }, win); const b = M.bubbleAt(at, win); const where = JSON.stringify({ win, at, b }); assert.ok(b.width <= 300 && b.most <= 300 && b.most >= 180, where);
+    for (const height of [60, b.most]) { const box = { x: b.x, y: b.low ? win.h - b.bottom - height : b.top, width: b.width, height }; assert.ok(inside(box, win), where); assert.ok(apart(at, box), `covers Rondo ${where}`); }
+  }
+  const corner = M.bubbleAt(M.toPixels({ x: 1, y: 1 }, BIG), BIG); assert.deepEqual([corner.side, corner.low, corner.bottom], ['left', true, M.EDGE]);
 });
 test('messages of the app stand beside Rondo and the panel, and at their usual place when nothing is there', () => {
   const usual = { right: 22, bottom: 22 }; assert.deepEqual(M.toastAt(null, null, BIG), usual); assert.deepEqual(M.toastAt({ x: 20, y: 700 }, null, BIG), usual); assert.deepEqual(M.toastAt({ x: 1290, y: 60 }, null, BIG), usual);

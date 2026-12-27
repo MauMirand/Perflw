@@ -845,16 +845,17 @@ every key point (more to look at, says less).
 
 **Consequences:** Better questions come only when programs are closed: on the owner's laptop 1.8 to 4 GB were free during the measurements, so there the larger model will rarely start by itself. The quality is below that of Opus. macOS does not say how much memory it can give back, so the larger model is not borrowed there.
 
-### ADR-033 — The companion: Rondo on every page, with a chat panel beside it
+### ADR-033 — The companion: Rondo on every page, with a small chat beside it
 
 **Date:** 2026-12-27 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/companion` · **Task:** PF-055 · Builds on ADR-019, ADR-025, ADR-031
 
 **Context:** The owner asked for the chat as "a circle mascot which we can move around and drag where ever we go and if we click it opens a chat box panel similar to notion its like a personal assistant or companion". Chat was a page of its own that knew nothing of the page the student came from. Read on the owner's laptop, the small model (qwen2.5:3b) got 4 of 8 questions about the day wrong: it began a plan with a to-do that was done, invented a due date, and answered "Move the study group to 6 PM" with "Ok, changed", although it cannot change anything.
 
 **Decision:**
-1. Rondo is a ball of 60 px on every page. It can be put anywhere and stays there, as a share of the window, so it fits another size too. Near an edge it goes to the edge. The study page has its own place for it, because it has a chat of its own on the right. Arrow keys move it, Ctrl+J opens it, Settings switches it off.
+1. Rondo is a ball of 52 px on every page, at first in the empty margin at the bottom right. It can be put anywhere and stays there, as a share of the window, so it fits another size too. Near an edge it goes to the edge. The study page has its own place for it, because it has a chat of its own on the right. Arrow keys move it, Ctrl+J opens it, Settings switches it off.
 2. It steps aside where the work is the student's own: tests, rounds, lessons, "brick by brick", the sign-in, and on the Chat page, where the whole page is the talk.
-3. The panel holds an ordinary conversation of the Chat page. `chat.js` draws and sends it, only one of the two is ever on screen, and a button opens the same talk in Chat. After midnight it starts a new one.
+3. A click opens a bubble of 300 px, never higher than 300 px: the line to write in, two suggestions, and only the last question with its answer, shown from its first line. It closes with a press anywhere on the page, on another page and with Escape, and keeps what was typed. An answer from before does not come back by itself. The whole talk, earlier talks and the switch for the page are in a large panel that opens only from a button in the bubble. The first version opened that panel at once (380×420 to 560 px, open across pages); the owner found it annoying and wants the page to stay clear.
+   Both hold an ordinary conversation of the Chat page. `chat.js` draws and sends it, only one of the two is ever on screen, and a button opens the same talk in Chat. After midnight it starts a new one.
 4. What Perflw knows, Perflw answers itself, without the AI (`companion-answers.js`): plan the day, what comes first, what is open, due or on tomorrow, a short time, the next step in Learning, and what the companion can do. "Add … to today" makes a to-do, with Undo. These answers are exact, come at once and work without any AI.
 5. A request to move, delete or change something gets fixed words: nothing was changed, and where the student does it. When an answer of the AI still begins with such a claim, the engine corrects it under the answer.
 6. Everything else goes to the AI on this computer, with the text of the open page or the selected text, cut to 4,200 letters around what is on screen. It is sent with one question and not stored. The student can leave the page out. The page is marked as material, not as an instruction. An answer of the AI says that it can be wrong.

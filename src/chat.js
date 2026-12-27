@@ -120,6 +120,7 @@
   function liveHtml(live) {
     return `<div role="status">${AG.thinking({ running: true, label: live.status, steps: liveSteps(live), hooks: true })}</div><div class="md" data-live-text></div>`;
   }
+  const still = box => 'still' in box.dataset; // the bubble of the companion shows one answer from its first line on, so it does not follow the end
   /* Brings the message list in line with state, touching only what changed so running visuals keep their state. */
   function syncMessages({ scroll = 'keep' } = {}) {
     const chatId = activeId(); const box = q('[data-chat-messages]');
@@ -147,7 +148,7 @@
     if (!live) { const bar = q('[data-chat-taskbar]'); if (bar && bar.innerHTML) bar.innerHTML = ''; }
     if (empty && (list.length || live)) empty.remove();
     if (!list.length && !live && !box.querySelector('.chat-empty')) box.innerHTML = '<div class="chat-empty"><p>No messages yet. Write the first one below.</p></div>';
-    if (scroll === 'bottom' || (scroll === 'keep' && nearBottom)) box.scrollTop = box.scrollHeight;
+    if (!still(box) && (scroll === 'bottom' || (scroll === 'keep' && nearBottom))) box.scrollTop = box.scrollHeight;
     paintOutput(chatId);
   }
   let liveFrame = 0;
@@ -167,7 +168,7 @@
       live.stepsDirty = false;
     }
     if (full || live.textDirty) { el.querySelector('[data-live-text]').innerHTML = live.text ? R.markdown(live.text, { streaming: true, visuals: visualsOn(chatId) }).html : ''; live.textDirty = false; }
-    if (nearBottom) box.scrollTop = box.scrollHeight;
+    if (nearBottom && !still(box)) box.scrollTop = box.scrollHeight;
   }
   const scheduleLive = chatId => { if (liveFrame) return; liveFrame = requestAnimationFrame(() => { liveFrame = 0; paintLive(chatId); }); };
 

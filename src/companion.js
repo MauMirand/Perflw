@@ -1,8 +1,9 @@
 /* The companion (window.PerflwCompanion, ADR-033): Rondo as a ball that stays with the student on every page. It can be put anywhere,
-   and a click opens a small chat beside it. The talk itself is an ordinary conversation of the Chat page: chat.js shows and sends it,
-   because only one of the two is ever on screen (on the Chat page the companion steps aside).
+   and a click opens a bubble beside it: one line to write in and the last answer, so that the page stays readable. It closes with a click on
+   the page. Only when asked for it becomes a large panel with the whole talk. The talk itself is an ordinary conversation of the Chat
+   page: chat.js shows and sends it, because only one of the two is ever on screen (on the Chat page the companion steps aside).
 
-   Here: the ball (drag, roll, keyboard), its small movements, and the panel around the talk. Where things stand and what a sentence
+   Here: the ball (drag, roll, keyboard), its small movements, and the bubble or panel around the talk. Where things stand and what a sentence
    means is in companion-model.js, what the page says in companion-page.js.
 
    What it costs is kept small: nothing runs while nobody touches it, a movement ends by itself, and with Reduce motion it stands still. */
@@ -16,7 +17,7 @@
   const UP = Object.freeze({ ...MC.STAND, gx: 0, front: 0.9, back: 0.35, brow: 0.2, sig: 0.6 });
   let H = null; // from renderer.js
   let el = null; let ball = null; let art = null; let panel = null;
-  const K = { at: { x: 0, y: 0 }, drag: null, chat: null, kind: '', title: '', know: true, picked: '', draft: '', busy: false, news: false, body: 'start', asked: '', key: '', ai: null, dropped: 0 };
+  const K = { at: { x: 0, y: 0 }, drag: null, chat: null, kind: '', title: '', know: true, picked: '', draft: '', busy: false, news: false, body: 'start', big: false, from: '', asked: '', key: '', ai: null, dropped: 0 };
 
   const esc = value => H.esc(value); const $ = (selector, root = document) => root.querySelector(selector);
   const win = () => ({ w: window.innerWidth, h: window.innerHeight });
@@ -46,7 +47,7 @@
   function home() {
     const own = study() ? pref().study : pref().place; if (own) return M.toPixels(own, win());
     const side = study() && $('.ln-side'); const box = side && side.getBoundingClientRect(); const corner = M.toPixels(null, win());
-    return box && box.width > 80 ? { x: Math.max(M.EDGE, Math.round(box.left) - M.SIZE - M.EDGE), y: corner.y } : corner;
+    return box && box.width > 80 ? { x: Math.max(M.SIDE, Math.round(box.left) - M.SIZE - M.EDGE), y: corner.y } : corner;
   }
   function put(at) {
     K.at = at; el.style.transform = `translate3d(${at.x}px, ${at.y}px, 0)`; const panelBox = isOpen() ? fit() : null; if (K.drag) return;
@@ -68,7 +69,7 @@
   }
   function onMove(event) {
     const d = K.drag; if (!d || event.pointerId !== d.id) return; const dx = event.clientX - d.x; const dy = event.clientY - d.y;
-    if (!d.lifted) { if (Math.hypot(dx, dy) < LIFT) return; d.lifted = true; el.classList.add('held'); document.body.classList.add('co-moving'); ST.stop(art); }
+    if (!d.lifted) { if (Math.hypot(dx, dy) < LIFT) return; d.lifted = true; el.classList.add('held'); if (panel && !K.big) close({ focus: false }); document.body.classList.add('co-moving'); ST.stop(art); }
     const { w, h } = win(); const at = { x: Math.max(4, Math.min(w - M.SIZE - 4, d.from.x + dx)), y: Math.max(M.TOP, Math.min(h - M.SIZE - 4, d.from.y + dy)) };
     d.roll += (at.x - K.at.x) * TURN; d.track.push({ x: event.clientX, y: event.clientY, t: event.timeStamp }); if (d.track.length > 6) d.track.shift();
     if (!d.frame) d.frame = requestAnimationFrame(() => { d.frame = 0; if (K.drag !== d) return; put(d.now); if (!MO.reduced()) ST.set(art, { ...BALL, roll: d.roll, wide: 0.5, brow: 0.3, mouth: 'o' }, look); }); d.now = at;
@@ -83,26 +84,32 @@
   function onBallKey(event) {
     const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key]; if (!way || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault(); event.stopPropagation(); const far = event.shiftKey ? STEP * 5 : STEP; const { w, h } = win();
-    rollTo({ x: Math.max(M.EDGE, Math.min(w - M.SIZE - M.EDGE, K.at.x + way[0] * far)), y: Math.max(M.TOP, Math.min(h - M.SIZE - M.EDGE, K.at.y + way[1] * far)) }, 180);
+    rollTo({ x: Math.max(M.SIDE, Math.min(w - M.SIZE - M.SIDE, K.at.x + way[0] * far)), y: Math.max(M.TOP, Math.min(h - M.SIZE - M.EDGE, K.at.y + way[1] * far)) }, 180);
   }
 
   // ───────── the panel
   function fit() {
-    const box = M.panelAt(K.at, win(), K.body === 'start' ? M.PANEL.start : M.PANEL.height); el.dataset.side = box.side; if (!panel) return box;
+    if (!K.big) {
+      const b = M.bubbleAt(K.at, win()); el.dataset.side = b.side; Object.assign(panel.style, { width: `${b.width}px`, height: 'auto', left: `${b.x}px`, top: b.low ? 'auto' : `${b.top}px`, bottom: b.low ? `${b.bottom}px` : 'auto', transform: 'none' });
+      panel.style.setProperty('--most', `${b.most}px`); panel.dataset.side = b.side; panel.dataset.low = b.low ? 'yes' : 'no'; const r = panel.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height };
+    }
+    const box = M.panelAt(K.at, win(), K.body === 'start' ? M.PANEL.start : M.PANEL.height); el.dataset.side = box.side; Object.assign(panel.style, { left: '0', top: '0', bottom: 'auto' });
     panel.style.width = `${box.width}px`; panel.style.height = `${box.height}px`; panel.style.transform = `translate3d(${box.x}px, ${box.y}px, 0)`; panel.dataset.side = box.side; panel.dataset.low = box.low ? 'yes' : 'no'; return box;
   }
   const placeOf = at => `${at.kind}:${at.id || at.title}:${at.topic || ''}`; // a page, as far as the talk is concerned
+  const pageOf = at => `${at.kind}:${at.id || at.title}`; // a page, as far as the open chat is concerned
   const pageName = () => (K.picked ? 'Selected text' : K.title);
   /* The line under the message field; chat.js asks for it again whenever the turn begins or ends. */
   function bar(busy) {
     const about = K.picked ? `<button class="co-page" type="button" data-co="unpick" aria-label="Leave out the selected text" title="Leave out the selected text">${H.icon('page')}<span>Selected text</span>${H.icon('x')}</button>`
       : `<button class="co-page" type="button" data-co="know" aria-pressed="${K.know}" title="${K.know ? 'Rondo reads this page for its answer. Press to leave it out.' : 'Rondo does not read this page. Press to let it.'}">${H.icon('page')}<span>${esc(pageName())}</span></button>`;
-    const send = busy ? `<button class="icon-btn solid chat-send" type="button" data-chat="stop" aria-label="Stop" title="Stop">${H.icon('stop')}</button>` : `<button class="icon-btn solid chat-send" type="submit" aria-label="Send message" title="Send (Enter)">${H.icon('send')}</button>`;
-    return `<div class="chat-bar co-bar">${about}<span class="chat-bar-space"></span>${send}</div>`;
+    const more = K.big ? '' : `<button class="icon-btn co-big" type="button" data-co="big" aria-label="Show the whole chat" title="Show the whole chat">${BIG}</button>`; const send = busy ? `<button class="icon-btn solid chat-send" type="button" data-chat="stop" aria-label="Stop" title="Stop">${H.icon('stop')}</button>` : `<button class="icon-btn solid chat-send" type="submit" aria-label="Send message" title="Send (Enter)">${H.icon('send')}</button>`;
+    return `<div class="chat-bar co-bar">${about}<span class="chat-bar-space"></span>${more}${send}</div>`;
   }
   const paintBar = () => { const host = panel && $('[data-chat-bar-host]', panel); if (host) host.innerHTML = bar(Boolean(K.chat && H.chat.isBusy(K.chat))); };
   function startHtml() {
     const S = H.state(); const asks = M.asks({ ...P.here(), title: K.title, picked: K.picked }); const off = K.ai && K.ai.available === false;
+    if (!K.big) return `<div class="co-start"><div class="co-done" data-co-done aria-live="polite"></div><div class="co-asks">${asks.slice(0, 2).map(askHtml).join('')}</div></div>`;
     return `<div class="co-start"><h2>${esc(M.hello(S.user && S.user.displayName, new Date().getHours()))}</h2><p>${K.picked ? 'You selected some text. What about it?' : 'What can I do for you here?'}</p>
         ${off ? `<p class="co-off">${esc(K.ai.reason || 'No AI is running on this computer.')} <button class="link-btn" type="button" data-co="agents">AI on this computer</button></p>` : ''}
         <div class="co-asks">${asks.map(askHtml).join('')}</div>
@@ -111,7 +118,7 @@
   const askHtml = a => `<button type="button" data-co="${a.act === 'play' ? 'play' : 'ask'}" data-ask="${esc(a.ask || '')}">${esc(a.label)}</button>`;
   /* In a talk that goes on: what can be asked about a page that the talk has not been to yet. */
   function paintMore() {
-    const box = panel && $('.co-more', panel); if (!box) return; const at = P.here(); const isNew = K.body === 'talk' && !K.busy && (K.picked || K.asked !== placeOf(at));
+    const box = panel && $('.co-more', panel); if (!box) return; const at = P.here(); const isNew = K.big && K.body === 'talk' && !K.busy && (K.picked || K.asked !== placeOf(at));
     box.innerHTML = isNew ? M.asks({ ...at, picked: K.picked }).slice(0, 2).map(askHtml).join('') : '';
   }
   function listHtml() {
@@ -119,36 +126,38 @@
     return `<div class="co-list" role="list">${list.length ? list.map(c => `<button type="button" role="listitem" data-co="open" data-id="${esc(c.id)}"${c.id === K.chat ? ' aria-current="true"' : ''}><strong>${esc(c.title)}</strong><small>${esc(H.stamp(c.updated_at))}</small></button>`).join('') : '<p class="co-none">No earlier chats yet.</p>'}</div>`;
   }
   function paintHead() {
-    if (!panel) return; const now = K.chat && row(K.chat); const text = now ? now.title : 'New chat'; const t = $('.co-title', panel); $('span', t).textContent = text; t.setAttribute('aria-expanded', String(K.body === 'list'));
+    if (!panel || !K.big) return; const now = K.chat && row(K.chat); const text = now ? now.title : 'New chat'; const t = $('.co-title', panel); $('span', t).textContent = text; t.setAttribute('aria-expanded', String(K.body === 'list'));
     $('[data-co="new"]', panel).disabled = !K.chat;
   }
   function paintBody() {
     if (!panel) return; const body = $('.co-body', panel); panel.dataset.body = K.body; paintHead();
-    if (K.body === 'talk') { body.innerHTML = '<div class="chat-messages" aria-live="polite" data-chat-messages></div>'; H.chat.mount(); const box = $('.chat-messages', body); box.scrollTop = box.scrollHeight; } else body.innerHTML = K.body === 'list' ? listHtml() : startHtml(); paintMore();
+    if (K.body === 'talk') { body.innerHTML = `<div class="chat-messages" aria-live="polite" data-chat-messages${K.big ? '' : ' data-still'}></div>`; H.chat.mount(); if (K.big) { const box = $('.chat-messages', body); box.scrollTop = box.scrollHeight; } } else body.innerHTML = K.body === 'list' ? listHtml() : startHtml(); paintMore();
   }
   /* From the greeting to a talk the panel grows; everything else changes at once. */
   function show(body) {
-    const grows = panel && (K.body === 'start') !== (body === 'start') && !MO.reduced(); K.body = body; paintBody(); if (!panel) return;
-    if (grows) { const box = panel; box.classList.add('grows'); setTimeout(() => box.classList.remove('grows'), 260); } put(K.at); const list = $('.chat-messages', panel); if (list) list.scrollTop = list.scrollHeight;
+    const grows = panel && K.big && (K.body === 'start') !== (body === 'start') && !MO.reduced(); K.body = body; paintBody(); if (!panel) return;
+    if (grows) { const box = panel; box.classList.add('grows'); setTimeout(() => box.classList.remove('grows'), 260); } put(K.at); const list = K.big && $('.chat-messages', panel); if (list) list.scrollTop = list.scrollHeight;
   }
   const back = () => show(K.chat ? 'talk' : 'start');
 
+  const BIG = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="11.5,4 16,4 16,8.5"/><polyline points="8.5,16 4,16 4,11.5"/><line x1="16" y1="4" x2="11.5" y2="8.5"/><line x1="4" y1="16" x2="8.5" y2="11.5"/></svg>';
   function build() {
     const button = (act, label, icon) => `<button class="icon-btn" type="button" data-co="${act}" aria-label="${label}" title="${label}">${H.icon(icon)}</button>`;
-    const box = document.createElement('section'); box.className = 'co-panel'; box.id = 'co-panel'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Rondo, your companion');
-    box.innerHTML = `<div class="co-card"><header class="co-head"><button class="co-title" type="button" data-co="list" aria-expanded="false" title="Earlier chats"><span></span>${H.icon('down')}</button><span class="co-room"></span>${button('new', 'New chat', 'plus')}${button('chat', 'Open in Chat', 'out')}${button('close', 'Close', 'x')}</header>
+    const box = document.createElement('section'); box.className = `co-panel${K.big ? '' : ' small'}`; box.id = 'co-panel'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Rondo, your companion');
+    box.innerHTML = `<div class="co-card">${K.big ? `<header class="co-head"><button class="co-title" type="button" data-co="list" aria-expanded="false" title="Earlier chats"><span></span>${H.icon('down')}</button><span class="co-room"></span>${button('new', 'New chat', 'plus')}${button('chat', 'Open in Chat', 'out')}${button('close', 'Close', 'x')}</header>` : ''}
         <div class="co-body"></div><div class="co-asks co-more"></div>
         <div class="chat-foot co-foot" data-chat-foot><div class="chat-pop" data-chat-pop role="dialog" hidden></div><div class="chat-suggest" data-chat-suggest role="listbox" aria-label="Commands" hidden></div>
-          <form class="chat-composer chat-card co-form" data-form="companion"><textarea class="field field-area chat-card-input" id="chat-input" name="content" rows="1" maxlength="8000" placeholder="Ask, or say “add … to today”" aria-label="Message to Rondo"></textarea><div data-chat-bar-host>${bar(false)}</div></form></div></div>`;
+          <form class="chat-composer chat-card co-form" data-form="companion"><textarea class="field field-area chat-card-input" id="chat-input" name="content" rows="1" maxlength="8000" placeholder="${K.big ? 'Ask, or say “add … to today”' : 'Ask, or add a to-do'}" aria-label="Message to Rondo"></textarea><div data-chat-bar-host>${bar(false)}</div></form></div></div>`;
     return box;
   }
-  async function open() {
-    if (!seen() || panel) return; const last = pref().chat && row(pref().chat); K.chat = last && (K.busy || M.goesOn(last)) ? last.id : null; K.news = false; el.classList.remove('news');
-    K.body = K.chat ? 'talk' : 'start'; panel = build(); document.body.append(panel); ball.setAttribute('aria-expanded', 'true'); ball.setAttribute('aria-label', 'Close the chat'); fit(); put(K.at);
+  /* Opens as a bubble. An answer that nobody has seen yet is shown, an older one is not: then there is only the line to write in. */
+  async function open({ big = false } = {}) {
+    if (!seen() || panel) return; const last = pref().chat && row(pref().chat); K.chat = last && (K.busy || M.goesOn(last)) ? last.id : null; const fresh = K.news || K.busy; K.news = false; el.classList.remove('news');
+    K.big = big; K.from = pageOf(P.here()); K.body = K.chat && (big || fresh) ? 'talk' : 'start'; panel = build(); document.body.append(panel); ball.setAttribute('aria-expanded', 'true'); ball.setAttribute('aria-label', 'Close the chat'); fit(); put(K.at);
     if (K.chat) await H.messages(K.chat); if (!panel) return; paintBody(); paintBar();
     if (!MO.reduced()) $('.co-card', panel).animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' });
     const input = $('#chat-input', panel); input.value = K.draft; input.focus({ preventScroll: true }); if (K.busy) think(); else rest(260);
-    later(); if (window.learningData && window.learningData.aiStatus) window.learningData.aiStatus().then(ai => { const was = K.ai && K.ai.available; K.ai = ai; if (panel && K.body === 'start' && was !== ai.available && ai.available === false) paintBody(); }).catch(() => {});
+    later(); if (window.learningData && window.learningData.aiStatus) window.learningData.aiStatus().then(ai => { const was = K.ai && K.ai.available; K.ai = ai; if (panel && K.big && K.body === 'start' && was !== ai.available && ai.available === false) paintBody(); }).catch(() => {});
   }
   function close({ instant = false, focus = true } = {}) {
     if (!panel) return; const old = panel; const input = $('#chat-input', old); K.draft = input ? input.value : ''; K.picked = ''; const inside = old.contains(document.activeElement);
@@ -158,6 +167,8 @@
     put(K.at); if (!K.busy) rest(260);
   }
   const toggle = () => (panel ? close() : open());
+  /* From the bubble to the large panel: the same talk, all of it. */
+  async function enlarge() { const text = $('#chat-input', panel).value; close({ instant: true, focus: false }); K.draft = text; await open({ big: true }); }
 
   // ───────── the talk
   function use(id) { K.chat = id; pref().chat = id; H.save(); }
@@ -165,7 +176,7 @@
     const said = String(text || '').trim(); if (!said) return false; if (K.chat && H.chat.isBusy(K.chat)) { H.toast('Still working on the last message. Stop it first.'); return false; }
     const todo = M.todoIn(said); if (todo) { await addTodo(todo); return true; }
     if (!K.chat || !row(K.chat)) { const id = await H.newTalk(H.state().view === 'learning' ? 'learning' : 'personal'); if (!panel) return true; use(id); show('talk'); } else if (K.body !== 'talk') show('talk');
-    K.asked = placeOf(P.here()); H.chat.send(said); K.picked = ''; paintMore(); paintBar(); return true;
+    K.asked = placeOf(P.here()); const list = !K.big && $('.chat-messages', panel); if (list) list.scrollTop = 0; H.chat.send(said); K.picked = ''; paintMore(); paintBar(); return true;
   }
   async function addTodo(todo) {
     const made = await H.addTodo(todo); const note = document.createElement('div'); note.className = 'msg-note is-command co-note'; const text = document.createElement('span'); text.textContent = `Added to ${todo.days ? 'tomorrow' : 'today'}: ${made.text}${made.when ? `, ${made.when}` : ''}`;
@@ -189,6 +200,7 @@
     const id = button.dataset.id;
     switch (button.dataset.co) {
       case 'close': close(); break;
+      case 'big': await enlarge(); break;
       case 'list': if (K.body === 'list') back(); else show('list'); break;
       case 'new': K.chat = null; K.busy = false; pref().chat = null; H.save(); show('start'); paintBar(); $('#chat-input', panel).focus(); break;
       case 'open': use(id); K.busy = H.chat.isBusy(id); K.asked = ''; await H.messages(id); show('talk'); paintBar(); $('#chat-input', panel).focus(); break;
@@ -216,6 +228,7 @@
     if (!signedIn) { K.chat = null; K.draft = ''; K.busy = false; K.news = false; el.classList.remove('news'); }
     if (!there) { if (panel) close({ instant: true, focus: false }); if (!el.hidden) { el.hidden = true; put(K.at); } return; }
     const came = el.hidden; el.hidden = false; if (came || moved) { if (!K.drag) put(home()); if (came) { ST.set(art, calm(), look); if (!MO.reduced()) ball.animate([{ opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1 }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' }); } }
+    if (panel && pageOf(at) !== K.from) close({ focus: false }); // it belonged to the last page
     if (panel) { if (K.chat && !row(K.chat)) { K.chat = null; show('start'); } else if (K.body === 'start') paintBody(); paintBar(); paintHead(); later(); }
   }
 
@@ -227,6 +240,8 @@
     ball.addEventListener('pointerdown', onDown); ball.addEventListener('pointermove', onMove); ball.addEventListener('pointerup', onUp); ball.addEventListener('pointercancel', onUp); ball.addEventListener('keydown', onBallKey); ball.addEventListener('dragstart', event => event.preventDefault());
     ball.addEventListener('click', event => { if (event.detail && event.timeStamp - K.dropped < 250) return; toggle(); });
     ball.addEventListener('pointerenter', () => { if (!K.drag && !K.busy && !isOpen()) pose(UP, 220); }); ball.addEventListener('pointerleave', () => { if (!K.drag && !K.busy) rest(); });
+    // A press anywhere on the page closes the chat, so it is never in the way. What was typed is kept.
+    document.addEventListener('pointerdown', event => { if (panel && !panel.contains(event.target) && !el.contains(event.target) && !event.target.closest('.toasts')) close({ focus: false }); }, true);
     document.addEventListener('click', event => { if (panel) later(); const button = event.target.closest('[data-co]'); if (button && !button.disabled) onAct(button, event.detail > 0).catch(error => H.toast(error.message || 'That did not work.', { error: true })); });
     document.addEventListener('submit', event => {
       if (!event.target.matches('[data-form="companion"]')) return; event.preventDefault(); event.stopImmediatePropagation(); const input = $('#chat-input', event.target); const text = input.value; if (!text.trim()) return;
@@ -244,5 +259,5 @@
     new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     if (window.chatData) window.chatData.onEvent(onEvent); sync();
   }
-  window.PerflwCompanion = { init, sync, open, close, toggle, isOpen, on: () => Boolean(el) && pref().on !== false, chatId: () => (panel && K.body === 'talk' ? K.chat : null), bar, page, state: () => ({ shown: seen(), open: isOpen(), at: { ...K.at }, chat: K.chat, busy: K.busy, news: K.news, body: K.body }) };
+  window.PerflwCompanion = { init, sync, open, close, toggle, isOpen, on: () => Boolean(el) && pref().on !== false, chatId: () => (panel && K.body === 'talk' ? K.chat : null), bar, page, state: () => ({ shown: seen(), open: isOpen(), at: { ...K.at }, chat: K.chat, busy: K.busy, news: K.news, body: K.body, big: K.big }) };
 })();

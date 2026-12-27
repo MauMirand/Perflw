@@ -1,14 +1,14 @@
-/* The companion (companion.js, ADR-033): Rondo as a ball on top of every page, and the panel beside it. Colors are the tokens of the
+/* The companion (companion.js, ADR-033): Rondo as a ball on top of every page, and the bubble or the large panel beside it. Colors are the tokens of the
    theme. It lies above the page (z-index 55) and below everything that opens on the page: schedule card 60, menus 200, dialogs 300. */
-.co { --tone: var(--rondo); --sc-paper: var(--float); --sc-white: #FFFFFF; --sc-dark: #1B1714; --sc-soft: color-mix(in srgb, var(--tone) 38%, var(--main)); position: fixed; z-index: 57; left: 0; top: 0; width: 60px; height: 60px; will-change: transform; }
+.co { --tone: var(--rondo); --sc-paper: var(--float); --sc-white: #FFFFFF; --sc-dark: #1B1714; --sc-soft: color-mix(in srgb, var(--tone) 38%, var(--main)); position: fixed; z-index: 57; left: 0; top: 0; width: 52px; height: 52px; will-change: transform; }
 .co[hidden] { display: none; }
-.co-ball { all: unset; box-sizing: border-box; display: block; width: 60px; height: 60px; border-radius: 50%; cursor: grab; touch-action: none; user-select: none; -webkit-user-drag: none; }
+.co-ball { all: unset; box-sizing: border-box; display: block; width: 52px; height: 52px; border-radius: 50%; cursor: grab; touch-action: none; user-select: none; -webkit-user-drag: none; }
 .co-ball::before { content: ''; position: absolute; inset: 1px; border-radius: 50%; box-shadow: 0 8px 22px rgb(var(--shade) / calc(.42 * var(--shade-k))); transition: box-shadow 200ms ease; }
 .co-ball:focus-visible { outline: 2px solid var(--text); outline-offset: 5px; }
 .co.held { z-index: 250; } .co.held .co-ball { cursor: grabbing; } .co.held .co-ball::before { box-shadow: 0 18px 34px rgb(var(--shade) / calc(.5 * var(--shade-k))); }
 body.co-moving, body.co-moving * { cursor: grabbing !important; }
 /* The ring of the drawing is 124 of its 200 wide and lies around (100, 139): this puts it exactly on the button. */
-.co-art { position: absolute; left: -18.4px; top: -42.6px; width: 96.8px; pointer-events: none; transition: scale 200ms var(--ease-out); } .co.held .co-art { scale: 1.08; }
+.co-art { position: absolute; left: -15.9px; top: -36.9px; width: 83.9px; pointer-events: none; transition: scale 200ms var(--ease-out); } .co.held .co-art { scale: 1.08; }
 .co-art .shade { opacity: 0; } /* the ball floats over the page, it does not stand on a floor */
 .co-art .ring > .r2:first-child { --c: color-mix(in oklab, var(--rondo) 42%, var(--sc-dark)); fill-rule: nonzero; } /* its hole is closed: the words of the page would show through */
 .co.news::after { content: ''; position: absolute; right: 1px; top: 3px; width: 13px; height: 13px; border-radius: 50%; background: var(--text); border: 2px solid var(--main); }
@@ -49,3 +49,21 @@ body.co-moving, body.co-moving * { cursor: grabbing !important; }
 .co-page[aria-pressed="false"] { background: transparent; color: var(--dim); } .co-page[aria-pressed="false"] span { text-decoration: line-through; }
 .msg-ai { align-self: center; margin-left: 6px; font-size: 12px; color: var(--muted); }
 .msg-about { display: block; font-size: 12px; margin-top: 4px; opacity: .6; }
+
+/* The bubble: the line to write in, and over it only the last question and its answer. Everything else is in the large panel. */
+.co-panel.small .co-card { height: auto; border-radius: 16px; overflow: visible; box-shadow: 0 10px 30px rgb(var(--shade) / calc(.38 * var(--shade-k))); } .co-panel.small[data-low="no"] .co-card { flex-direction: column-reverse; }
+.co-panel.small::after { content: ''; position: absolute; width: 11px; height: 11px; background: var(--float); border: 1px solid var(--line); border-width: 1px 1px 0 0; } /* it speaks: the point towards Rondo */
+.co-panel.small[data-side="left"]::after { right: -5.5px; rotate: 45deg; } .co-panel.small[data-side="right"]::after { left: -5.5px; rotate: 225deg; } .co-panel.small:is([data-side="left"], [data-side="right"])[data-low="yes"]::after { bottom: 20px; } .co-panel.small:is([data-side="left"], [data-side="right"])[data-low="no"]::after { top: 20px; } .co-panel.small[data-side="over"]::after { display: none; }
+.co-panel.small .co-body { flex: none; } .co-panel.small .co-more { display: none; }
+.co-panel.small .co-start { padding: 0; overflow: visible; gap: 0; } .co-panel.small .co-asks { flex-direction: row; flex-wrap: wrap; gap: 6px; margin: 0; padding: 10px 10px 2px; } .co-panel.small[data-low="no"] .co-asks { padding: 0 10px 10px; }
+.co-panel.small .co-asks button { padding: 5px 10px; border-radius: 9px; font-size: 12.5px; color: var(--text-2); } .co-panel.small .co-asks button:hover { color: var(--text); }
+.co-panel.small .co-start:has(.co-note) .co-asks { display: none; } .co-panel.small .co-done:not(:empty) { margin: 0; padding: 10px 10px 2px; } .co-panel.small[data-low="no"] .co-done:not(:empty) { padding: 0 10px 10px; }
+.co-panel.small .chat-messages { flex: none; max-height: calc(var(--most, 300px) - 54px); padding: 12px 14px 4px; gap: 4px; } .co-panel.small[data-low="no"] .chat-messages { padding: 2px 14px 12px; }
+.co-panel.small .chat-messages > :has(~ .msg.user), .co-panel.small :is(.ag-think-body, .chat-empty) { display: none; }
+.co-panel.small .msg.user { flex: none; align-self: flex-start; max-width: 100%; padding: 0; background: none; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.co-panel.small .msg.assistant { flex: none; padding: 0; font-size: 13.5px; } .co-panel.small .msg-foot { margin-top: 2px; }
+.co-panel.small .chat-foot.co-foot { padding: 6px; } .co-panel.small .co-form.chat-card { flex-flow: row wrap; align-items: center; gap: 0 4px; padding: 0 4px 0 6px; border-color: transparent; background: transparent; } .co-panel.small .co-form.chat-card:focus-within { border-color: transparent; }
+.co-panel.small .chat-card-input.field { flex: 1 1 0; width: auto; min-width: 0; min-height: 40px; max-height: 96px; padding: 9px 4px 8px; font-size: 14px; } .co-panel.small [data-chat-bar-host] { flex: none; margin-left: auto; } .co-panel.small .co-bar { gap: 2px; } .co-panel.small .co-page[aria-pressed="true"], .co-panel.small .chat-bar-space { display: none; }
+.co-panel.small .co-bar :is(.chat-send, .co-big) { width: 28px !important; height: 28px !important; } .co-panel.small .co-big { color: var(--muted); } .co-panel.small .co-big:hover { color: var(--text); }
+.co-panel.small .co-form:has(.co-page:not([aria-pressed="true"])) { padding-bottom: 4px; } .co-panel.small .co-form:has(.co-page:not([aria-pressed="true"])) [data-chat-bar-host] { flex: 1 0 100%; } .co-panel.small .co-form:has(.co-page:not([aria-pressed="true"])) .chat-bar-space { display: block; } /* what goes along stands under the words, not in their way */
+.co-panel.small .co-page { max-width: 180px; } .co-panel.small[data-low="no"] :is(.chat-suggest, .chat-pop) { bottom: auto; top: calc(100% + 4px); }

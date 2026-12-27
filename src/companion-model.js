@@ -8,30 +8,40 @@
   else root.PerflwCompanionModel = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const SIZE = 60;   // px: Rondo as a ball
-  const EDGE = 16;   // px: the nearest it comes to the sides of the window
+  const SIZE = 52;   // px: Rondo as a ball
+  const EDGE = 16;   // px: the nearest it and the chat come to the edge of the window
+  const SIDE = 10;   // px: at the left and right it comes nearer, into the empty margin of the page
   const TOP = 50;    // px: below the window buttons, for Rondo and for the panel
-  const NEAR = 30;   // px: let go this close to a side, it goes to the side
+  const NEAR = 40;   // px: let go this close to a side, it goes to the side
   const GAP = 12;    // px between Rondo and the panel
-  const PANEL = Object.freeze({ width: 380, height: 560, start: 420, least: 300 }); // start: with a greeting it is lower than with a talk
+  const BUBBLE = Object.freeze({ width: 300, height: 300 }); // the usual chat: one line to write in, and the last answer over it. No higher than this
+  const PANEL = Object.freeze({ width: 380, height: 560, start: 420, least: 300 }); // the large one, only when asked for; start: with a greeting it is lower than with a talk
   const clamp = (v, a, b) => Math.max(a, Math.min(Math.max(a, b), v));
   const num = v => typeof v === 'number' && Number.isFinite(v);
 
   // ───────── where it stands
   /* A place is kept as two shares (0 to 1) of the room that there is, so it stays in its corner when the window gets another size. */
-  const room = win => ({ x: Math.max(1, win.w - SIZE - 2 * EDGE), y: Math.max(1, win.h - SIZE - EDGE - TOP) });
+  const room = win => ({ x: Math.max(1, win.w - SIZE - 2 * SIDE), y: Math.max(1, win.h - SIZE - EDGE - TOP) });
   const cleanPlace = (place, or = { x: 1, y: 1 }) => (place && num(place.x) && num(place.y) ? { x: clamp(place.x, 0, 1), y: clamp(place.y, 0, 1) } : { ...or });
-  function toPixels(place, win) { const r = room(win); const p = cleanPlace(place); return { x: Math.round(EDGE + p.x * r.x), y: Math.round(TOP + p.y * r.y) }; }
-  function toPlace(at, win) { const r = room(win); return { x: clamp((at.x - EDGE) / r.x, 0, 1), y: clamp((at.y - TOP) / r.y, 0, 1) }; }
+  function toPixels(place, win) { const r = room(win); const p = cleanPlace(place); return { x: Math.round(SIDE + p.x * r.x), y: Math.round(TOP + p.y * r.y) }; }
+  function toPlace(at, win) { const r = room(win); return { x: clamp((at.x - SIDE) / r.x, 0, 1), y: clamp((at.y - TOP) / r.y, 0, 1) }; }
   /* Where it comes to rest after it was let go at `at` with a speed in px per ms: it rolls on a little, stays inside, and does not stop just beside a side. */
   function settle(at, speed, win) {
-    const right = win.w - SIZE - EDGE; const low = win.h - SIZE - EDGE; const on = 130;
-    let x = clamp(at.x + clamp(speed.x, -2, 2) * on, EDGE, right); let y = clamp(at.y + clamp(speed.y, -2, 2) * on, TOP, low);
-    if (x - EDGE < NEAR) x = EDGE; else if (right - x < NEAR) x = right;
+    const right = win.w - SIZE - SIDE; const low = win.h - SIZE - EDGE; const on = 130;
+    let x = clamp(at.x + clamp(speed.x, -2, 2) * on, SIDE, right); let y = clamp(at.y + clamp(speed.y, -2, 2) * on, TOP, low);
+    if (x - SIDE < NEAR) x = SIDE; else if (right - x < NEAR) x = right;
     if (y - TOP < NEAR) y = TOP; else if (low - y < NEAR) y = low;
     return { x: Math.round(x), y: Math.round(y) };
   }
-  /* The panel stands beside Rondo, on the side with more room, and grows away from the nearer end of the window. In a window so
+  /* The bubble stands beside Rondo, or above or below when no side has room, and is as high as its words. It holds on to the end that
+     Rondo stands at, so the line to write in stays where it is while an answer comes. → { x, width, most, side, low, top or bottom } */
+  function bubbleAt(at, win) {
+    const width = Math.min(BUBBLE.width, win.w - 2 * EDGE); const left = at.x - GAP - EDGE; const right = win.w - (at.x + SIZE + GAP) - EDGE; const side = Math.max(left, right) < width ? 'over' : left >= right ? 'left' : 'right'; const low = at.y + SIZE / 2 > win.h / 2;
+    const x = side === 'left' ? at.x - GAP - width : side === 'right' ? at.x + SIZE + GAP : clamp(at.x + SIZE / 2 - width / 2, EDGE, win.w - EDGE - width); const off = side === 'over' ? SIZE + GAP : 0;
+    const top = at.y + off; const bottom = win.h - at.y - SIZE + off; const most = Math.min(BUBBLE.height, low ? win.h - bottom - TOP : win.h - top - EDGE);
+    return { x: Math.round(x), width: Math.round(width), most: Math.round(most), side, low, ...(low ? { bottom: Math.round(bottom) } : { top: Math.round(top) }) };
+  }
+  /* The large panel stands beside Rondo, on the side with more room, and grows away from the nearer end of the window. In a window so
      narrow that neither side fits, it stands above or below. */
   function panelAt(at, win, tall = PANEL.height) {
     const width = Math.min(PANEL.width, win.w - 2 * EDGE); const left = at.x - GAP - EDGE; const right = win.w - (at.x + SIZE + GAP) - EDGE;
@@ -127,5 +137,5 @@
   /* The talk goes on where it was on the same day. A new day begins with a greeting; the older ones are in the list. */
   const goesOn = (chat, now = new Date()) => { const at = chat && new Date(chat.updated_at); return Boolean(at && !Number.isNaN(at.getTime()) && at.toDateString() === now.toDateString()); };
 
-  return { SIZE, EDGE, TOP, GAP, PANEL, cleanPlace, toPixels, toPlace, settle, panelAt, toastAt, shown, asks, hello, dayText, pageText, todoIn, goesOn };
+  return { SIZE, EDGE, SIDE, TOP, GAP, PANEL, cleanPlace, toPixels, toPlace, settle, bubbleAt, panelAt, toastAt, shown, asks, hello, dayText, pageText, todoIn, goesOn };
 });

@@ -2521,6 +2521,16 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Checks (Linux container, Node 22):** `npm test` 625 of 625. `test:companion` (12 steps, six runs at the same time under load after the last fix), `test:electron`, `test:learning`, `test:rounds`, `test:ml1`, `test:pdf`, `test:projects`, `test:calendar`, `test:startup` and `test:offline` pass. Looked at in all five themes, at 1366×820 and 960×620.
 - **Not done:** `test:automation` (needs Ollama), a look at the companion on Windows, a screen reader.
 
+### HO-079 — Claude: a small bubble instead of the chat panel (branch `feature/companion`)
+
+**Date:** 2026-12-27 · **Task:** PF-055 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent
+
+- **Why:** the owner about HO-078: "I dont really like the chat box panel to be annoying" and "I still want pages clarity".
+- **What:** ADR-033, point 3. `companion-model.js` (`bubbleAt`), `companion.js`, `companion.css`; `chat.js` no longer jumps to the end of an answer inside the bubble. Rondo is 52 instead of 60 px and stands nearer to the side.
+- **Measured at 1366×820:** the open chat covered 14% of the window at first and 19% with an answer. The bubble covers under 4% at first and at most 8% with a long answer (the check fails above that).
+- **Checks (Linux container, Node 22):** `npm test` 626 of 626. `test:companion` (13 steps, new: closing with a press on the page and on another page, how much of the window the chat covers), `test:electron`, `test:learning`, `test:rounds`, `test:pdf`, `test:projects`, `test:calendar`, `test:startup` and `test:offline` pass. `test:ml1` failed once with five programs running at the same time (`Missing .qz-top [data-qz="resume"]`: the page was drawn again between waiting for the button and pressing it) and passed alone, 30 of 30 steps; the code it presses was not changed here. Looked at in the themes black, paper and daylight, at 1366×820 and 960×620.
+- **Not done:** as in HO-078.
+
 ---
 
 ## 5. Review Decision Definitions
