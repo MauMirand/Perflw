@@ -18,6 +18,7 @@ const { createOllamaRuntime } = require('./automation/ollama');
 const { createEcosystem } = require('./automation/ecosystem');
 const { createChatEngine } = require('./automation/chat');
 const { createLearningWorkflow } = require('./learning-workflow');
+const { SKILLS: LEARNING_SKILLS } = require('./learning-agents');
 const { writeFileAtomic, readJsonFile } = require('./safe-file');
 const { SCHEME: IMAGE_SCHEME, createPictures } = require('./pictures');
 const { imageInfo } = require('./learning-images');
@@ -247,7 +248,7 @@ app.whenReady().then(() => {
     root, workspace,
     secrets: { available: () => safeStorage.isEncryptionAvailable(), encrypt: text => safeStorage.encryptString(text), decrypt: bytes => safeStorage.decryptString(bytes) }
   });
-  chatEngine = createChatEngine({ workspace, ecosystem });
+  chatEngine = createChatEngine({ workspace, ecosystem, pickModel: userId => learningFlow.agents.chatModel(userId), ownSkills: Object.keys(LEARNING_SKILLS) });
   // Learning document workflow: analysis of uploaded files, notes panel, information center and the Ask panel.
   learningFlow = createLearningWorkflow({ root, workspace, ecosystem, emit: event => { if (window && !window.isDestroyed()) window.webContents.send('learning:intelEvent', event); } });
   sessionFile = path.join(root, 'session.bin');
@@ -738,7 +739,8 @@ if ($Kind -eq 'docx') {
     try {
       return await chatEngine.runTurn(user.id, chatId, opts.regenerate ? null : content, {
         emit, requestApproval, regenerate: Boolean(opts.regenerate),
-        workflowOnce: typeof opts.workflowOnce === 'string' ? chatKey(opts.workflowOnce) : null
+        workflowOnce: typeof opts.workflowOnce === 'string' ? chatKey(opts.workflowOnce) : null,
+        page: opts.page || null // from the companion: what is on the screen (cleaned in the engine)
       });
     } finally { flush(); }
   });

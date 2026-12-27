@@ -45,7 +45,7 @@ function start({ delay = 0 } = {}) {
       if (request.url === '/api/show') return send({ model_info: { 'test.context_length': 8192 }, capabilities: ['completion'] });
       if (request.url === '/api/generate') { unloaded.push(JSON.parse(body)); return send({ done: true, done_reason: 'unload' }); }
       if (request.url !== '/api/chat') { response.statusCode = 404; return send({ error: 'not here' }); }
-      const sent = JSON.parse(body); asked.push({ model: sent.model, keep: sent.keep_alive, context: sent.options && sent.options.num_ctx, letters: body.length, rules: (/^# Learning (whole questions|question writing)$/m.exec((sent.messages || []).map(m => m.content).join('\n')) || [])[1] }); const messages = sent.messages || []; const content = reply(String((messages[messages.length - 1] || {}).content || ''));
+      const sent = JSON.parse(body); asked.push({ model: sent.model, keep: sent.keep_alive, context: sent.options && sent.options.num_ctx, letters: body.length, said: (sent.messages || []).map(m => m.content).join('\n'), rules: (/^# Learning (whole questions|question writing)$/m.exec((sent.messages || []).map(m => m.content).join('\n')) || [])[1] }); const messages = sent.messages || []; const content = reply(String((messages[messages.length - 1] || {}).content || ''));
       return setTimeout(() => send({ message: { role: 'assistant', content }, done: true, prompt_eval_count: 10, eval_count: 10 }), wait);
     });
   });

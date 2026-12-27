@@ -1,0 +1,50 @@
+/* The companion (companion.js, ADR-033): Rondo as a ball on top of every page, and the panel beside it. Colors are the tokens of the
+   theme. It lies above the page (z-index 55) and below everything that opens on the page: schedule card 60, menus 200, dialogs 300. */
+.co { --tone: var(--rondo); --sc-paper: var(--float); --sc-white: #FFFFFF; --sc-dark: #1B1714; --sc-soft: color-mix(in srgb, var(--tone) 38%, var(--main)); position: fixed; z-index: 57; left: 0; top: 0; width: 60px; height: 60px; will-change: transform; }
+.co[hidden] { display: none; }
+.co-ball { all: unset; box-sizing: border-box; display: block; width: 60px; height: 60px; border-radius: 50%; cursor: grab; touch-action: none; user-select: none; -webkit-user-drag: none; }
+.co-ball::before { content: ''; position: absolute; inset: 1px; border-radius: 50%; box-shadow: 0 8px 22px rgb(var(--shade) / calc(.42 * var(--shade-k))); transition: box-shadow 200ms ease; }
+.co-ball:focus-visible { outline: 2px solid var(--text); outline-offset: 5px; }
+.co.held { z-index: 250; } .co.held .co-ball { cursor: grabbing; } .co.held .co-ball::before { box-shadow: 0 18px 34px rgb(var(--shade) / calc(.5 * var(--shade-k))); }
+body.co-moving, body.co-moving * { cursor: grabbing !important; }
+/* The ring of the drawing is 124 of its 200 wide and lies around (100, 139): this puts it exactly on the button. */
+.co-art { position: absolute; left: -18.4px; top: -42.6px; width: 96.8px; pointer-events: none; transition: scale 200ms var(--ease-out); } .co.held .co-art { scale: 1.08; }
+.co-art .shade { opacity: 0; } /* the ball floats over the page, it does not stand on a floor */
+.co-art .ring > .r2:first-child { --c: color-mix(in oklab, var(--rondo) 42%, var(--sc-dark)); fill-rule: nonzero; } /* its hole is closed: the words of the page would show through */
+.co.news::after { content: ''; position: absolute; right: 1px; top: 3px; width: 13px; height: 13px; border-radius: 50%; background: var(--text); border: 2px solid var(--main); }
+.shell:has(> .column > .bricks) ~ :is(.co, .co-panel) { visibility: hidden; } /* the wall of a streak has the page for itself */
+.toasts { right: var(--toast-right, 22px); }
+
+.co-panel { position: fixed; z-index: 56; left: 0; top: 0; } .co-panel.grows { transition: height 240ms var(--ease-out), transform 240ms var(--ease-out); }
+.co-card { display: flex; flex-direction: column; width: 100%; height: 100%; background: var(--float); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 24px 64px rgb(var(--shade) / calc(.5 * var(--shade-k))); overflow: hidden; }
+.co-panel[data-side="left"] .co-card { transform-origin: 100% 0; } .co-panel[data-side="right"] .co-card { transform-origin: 0 0; } .co-panel[data-side="left"][data-low="yes"] .co-card { transform-origin: 100% 100%; } .co-panel[data-side="right"][data-low="yes"] .co-card { transform-origin: 0 100%; } .co-panel[data-side="over"][data-low="yes"] .co-card { transform-origin: 50% 100%; } .co-panel[data-side="over"][data-low="no"] .co-card { transform-origin: 50% 0; }
+.co-head { display: flex; align-items: center; gap: 2px; padding: 10px 10px 6px 12px; flex: none; }
+.co-title { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 5px; min-width: 0; height: 32px; padding: 0 8px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--text); cursor: pointer; transition: background 140ms ease; }
+.co-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .co-title svg { flex: none; width: 13px; height: 13px; color: var(--muted); transition: transform 180ms var(--ease-out); } .co-title[aria-expanded="true"] svg { transform: rotate(180deg); }
+.co-title:hover { background: var(--raised); } .co-title:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.co-room { flex: 1; } .co-head .icon-btn { flex: none; } .co-head .icon-btn:disabled { opacity: .35; cursor: default; }
+.co-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+.co-start { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 12px 20px 16px; }
+.co-start:has(.co-note) .co-asks button:nth-child(3) { display: none; }
+.co-start h2 { margin-top: auto; font-size: 22px; font-weight: 600; letter-spacing: -0.015em; } .co-start p { color: var(--muted); font-size: 14px; line-height: 1.45; } .co-start .co-off { color: var(--text-2); font-size: 13px; }
+.co-asks { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; margin-top: 12px; }
+.co-asks button { all: unset; box-sizing: border-box; max-width: 100%; padding: 9px 14px; border-radius: 12px; background: var(--raised); color: var(--text); font-size: 13.5px; line-height: 1.35; cursor: pointer; transition: background 140ms ease; }
+.co-asks button:hover { background: var(--chip-on); } .co-asks button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.co-more { flex-flow: row wrap; margin: 0; padding: 0 12px 10px; } .co-more:empty { display: none; } .co-more button { padding: 7px 12px; font-size: 13px; }
+.co-done:not(:empty) { margin-top: 10px; }
+.co-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .co-panel .msg-note.co-note { background: var(--raised); }
+
+.co-list { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 10px; display: flex; flex-direction: column; gap: 1px; }
+.co-list button { all: unset; box-sizing: border-box; display: flex; align-items: baseline; gap: 12px; padding: 9px 10px; border-radius: 9px; cursor: pointer; } .co-list button:hover, .co-list button[aria-current="true"] { background: var(--raised); } .co-list button:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.co-list strong { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .co-list small { flex: none; font-size: 12px; color: var(--muted); } .co-none { padding: 10px; color: var(--muted); font-size: 13.5px; }
+
+.co-panel .chat-messages { flex: 1; padding: 8px 18px 14px; gap: 12px; } .co-panel .msg { font-size: 14px; } .co-panel .msg.user { max-width: 86%; } .co-panel .msg-time, .co-panel .msg-tags, .co-panel [data-chat="toggle-details"], .co-panel .cs-details { display: none; }
+.co-panel .msg-foot { margin-top: 4px; justify-content: flex-start; } .co-panel .msg-acts { margin-left: -8px; }
+.co-panel .chat-foot.co-foot { border-top: 0; padding: 0 12px 12px; } .co-panel .co-form.chat-card { padding: 10px 10px 8px; background: var(--card); }
+.co-panel .chat-card-input.field { min-height: 32px; max-height: 132px; font-size: 14px; } .co-panel .chat-card-input::placeholder { font-size: 14px; }
+.co-bar { padding: 0; min-height: 32px; } .co-bar .chat-send { width: 32px !important; height: 32px !important; }
+.co-page { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 240px; height: 28px; padding: 0 10px 0 8px; border-radius: 8px; background: var(--raised); color: var(--text-2); font-size: 12.5px; cursor: pointer; transition: background 140ms ease, color 140ms ease, opacity 140ms ease; }
+.co-page span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .co-page svg { flex: none; width: 13px; height: 13px; color: var(--muted); } .co-page:hover { background: var(--chip-on); color: var(--text); } .co-page:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.co-page[aria-pressed="false"] { background: transparent; color: var(--dim); } .co-page[aria-pressed="false"] span { text-decoration: line-through; }
+.msg-about { display: block; font-size: 12px; margin-top: 4px; opacity: .6; }

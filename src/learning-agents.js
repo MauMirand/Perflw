@@ -537,7 +537,16 @@ function createLearningAgents({ ecosystem, root, memory = null, card = null }) {
     return { id: agent.id, name: agent.name, model, ocr: OCR.test(model) && agent.config.provider.connectionId === 'ollama-local' };
   }
 
-  return { ensure, ready, readRegistry, writerModel, runningLow };
+  /* The model for a conversation that has none of its own: the one the study assistant uses, else the best fit on this computer. It
+     makes no agent, so opening the chat leaves the Agents page as it is. */
+  async function chatModel(userId) {
+    const id = readRegistry(userId).assistant; const row = id && ecosystem.listAgents(userId).find(a => a.id === id);
+    if (row) { const { provider } = ecosystem.getAgent(userId, id).config; if (provider.connectionId === 'ollama-local' && provider.model && provider.model !== 'unset') return { connectionId: provider.connectionId, model: provider.model }; }
+    let model = await chooseModel(userId); if (!model) { modelCache = null; model = await chooseModel(userId); } // Ollama may have been started a moment ago
+    return model ? { connectionId: 'ollama-local', model } : null;
+  }
+
+  return { ensure, ready, readRegistry, writerModel, runningLow, chatModel };
 }
 
 module.exports = { createLearningAgents, pickModel, largerOf, VISION, OCR, AGENTS, SKILLS };

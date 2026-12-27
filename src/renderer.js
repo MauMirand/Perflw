@@ -62,7 +62,7 @@
   const icon = (name, extra = '') => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${PATH[name] || ''}</svg>`;
 
   // ───────────────────────── preferences
-  const DEFAULT_PREFS = { collapsed: false, sideWidth: 236, range: 'day', weekStart: 0, timeFormat: '12', motion: 'auto', sound: 'normal', pictures: true, theme: 'black', view: 'home', chatCat: 'work', chatOutput: true, homeLayout: null, pins: [], tones: {} };
+  const DEFAULT_PREFS = { collapsed: false, sideWidth: 236, range: 'day', weekStart: 0, timeFormat: '12', motion: 'auto', sound: 'normal', pictures: true, theme: 'black', view: 'home', chatCat: 'work', chatOutput: true, homeLayout: null, pins: [], tones: {}, companion: { on: true } };
   let prefs = { ...DEFAULT_PREFS };
   try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { /* storage unavailable */ }
   delete prefs.navGroups; // the folding menu groups of the earlier sidebar
@@ -74,6 +74,7 @@
   const TN = window.PerflwTones;
   prefs.tones = TN.clean(prefs.tones);
   prefs.pins = Array.isArray(prefs.pins) ? prefs.pins.filter(p => p && typeof p.id === 'string' && ['subject', 'project'].includes(p.kind)) : [];
+  if (!prefs.companion || typeof prefs.companion !== 'object') prefs.companion = { on: true };
   const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* ignore */ } };
   // Shared motion helpers and the one "is motion allowed" check live in motion.js.
   const MO = window.PerflwMotion;
@@ -110,6 +111,8 @@
   const AF = window.PerflwAutomation || null;
   // Chat sessions (messages, live progress, model / workflow / skill controls) live in chat.js.
   const CH = window.PerflwChat && window.PerflwChat.ready() ? window.PerflwChat : null;
+  // Rondo on every page, with a small chat beside it (companion.js).
+  const CO = CH && window.PerflwCompanion ? window.PerflwCompanion : null;
   // Project pages (upper project tabs and the block editor) live in projects.js.
   const PJ = window.PerflwProjects || null;
   const SB = window.PerflwSchedules || null;
@@ -567,7 +570,7 @@
     learning: { title: 'Learning', subtitle: 'Subjects you are studying.', render: () => (LN ? LN.render() : '<p class="empty">Learning is unavailable.</p>'), mount: () => { if (LN) LN.mount(); } },
     activities: { title: 'Activities', subtitle: 'Log what you did and when.', render: () => renderList('activity') },
     analytics: { title: 'Analytics', subtitle: 'A quick look at how your days are going.', render: renderAnalytics },
-    chat: { title: 'Chat', subtitle: 'Conversations with their own model, workflow and skills.', render: renderChat, mount: () => { if (CH) CH.mount(); } },
+    chat: { title: 'Chat', subtitle: 'Conversations with their own model, workflow and skills.', render: renderChat, mount: stage => { if (CH) CH.mount(); const rondo = $('.chat-rondo .sc-who', stage); if (rondo) window.PerflwScenes.play(rondo, 'wave', { delay: 260 }); } },
     home: { title: 'Today', render: renderHome },
     settings: { title: 'Settings', subtitle: 'Manage your preferences for this workspace.', render: renderSettings },
     ...(AF ? AF.views : {})
@@ -585,6 +588,7 @@
     if (S.justAdded) { const el = stage.querySelector(`[data-id="${CSS.escape(S.justAdded)}"]`); if (el) el.classList.add('item-in'); S.justAdded = null; }
     if (S.justTicked) { const el = stage.querySelector(`.check[data-id="${CSS.escape(S.justTicked)}"]`); if (el) el.classList.add('just-ticked'); S.justTicked = null; }
     if (S.view === 'chat') { const msgs = $('.chat-messages', stage); if (msgs) msgs.scrollTop = msgs.scrollHeight; }
+    if (CO) CO.sync();
     const editor = stage.querySelector('[data-autofocus]');
     if (editor) { editor.focus(); if (editor.select) editor.select(); }
   }
@@ -1223,6 +1227,7 @@
           ${row('Reduce motion', 'Auto follows your system setting', pills('motion', prefs.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]))}
           ${row('Sounds', 'Quiet clicks for buttons, and a sound for right, wrong and the end of a round', pills('sound', prefs.sound, [['off', 'Off'], ['quiet', 'Quiet'], ['normal', 'Normal']]))}
           ${row('Characters and drawings', 'Two characters study with you, and drawings show what your files say', pills('pictures', prefs.pictures !== false ? 'on' : 'off', [['on', 'On'], ['off', 'Off']]))}
+          ${CO ? row('Companion', 'Rondo stays with you on every page. Drag it anywhere, click it to ask something, or press Ctrl+J', pills('companion', prefs.companion.on !== false ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])) : ''}
         </section>
         <section class="settings-section" aria-label="Time"><h2>Time</h2>
           ${row('Week starts on', 'First day in the week and the month', pills('week-start', prefs.weekStart, [[0, 'Sunday'], [1, 'Monday']]))}
@@ -1284,18 +1289,19 @@
       const recent = S.chats.filter(c => catOf(c) === cat).slice(0, 6);
       pane = `<div class="chat-pane chat-start">
           <div class="chat-start-body">
+            ${prefs.pictures !== false && window.PerflwScenes ? `<div class="chat-rondo" data-tone="0">${window.PerflwScenes.actor('ask', 'nod')}</div>` : ''}
             <h2 class="chat-hello">What are we working on${first ? `, ${esc(first)}` : ''}?</h2>
             <p class="chat-hello-sub">New sessions are filed under ${esc(catLabel(cat))}. Pick up a recent one or start typing below.</p>
             ${recent.length ? `<div class="chat-recent">${recent.map(c => `<button class="chat-recent-item" type="button" data-action="open-chat" data-id="${c.id}">${icon('chat')}<span><strong>${esc(c.title)}</strong><small>${esc(stamp(c.updated_at))}</small></span></button>`).join('')}</div>` : ''}
           </div>
           <div class="chat-foot">
             <form class="chat-composer chat-card" data-form="chat-start">
-              <textarea class="field field-area chat-card-input" id="chat-input" name="content" rows="2" maxlength="8000" placeholder="Make impactful sessions with our chat" aria-label="Message" data-autofocus></textarea>
+              <textarea class="field field-area chat-card-input" id="chat-input" name="content" rows="2" maxlength="8000" placeholder="Ask anything, or type / for commands" aria-label="Message" data-autofocus></textarea>
               <div class="chat-bar">
                 <button class="chat-plus" type="button" data-action="start-pop" data-pop="add" aria-label="Add skills, commands or session settings" title="Skills, commands and session settings">${icon('plus')}</button>
                 <span class="chat-bar-space"></span>
-                <button class="chat-chip" type="button" data-action="start-pop" data-pop="workflow" title="Run every message through one of your workflows">${icon('flow')}<span class="chat-chip-text">Set Workflow</span></button>
-                <button class="chat-chip" type="button" data-action="start-pop" data-pop="model" title="Choose the model for this session">${icon('model')}<span class="chat-chip-text">Model Switch</span></button>
+                <button class="chat-chip" type="button" data-action="start-pop" data-pop="workflow" title="Run every message through one of your workflows">${icon('flow')}<span class="chat-chip-text">Workflow</span></button>
+                <button class="chat-chip" type="button" data-action="start-pop" data-pop="model" title="Choose the model for this session">${icon('model')}<span class="chat-chip-text">Model</span></button>
                 <button class="icon-btn solid chat-send" type="submit" aria-label="Send message" title="Send (Enter)">${icon('send')}</button>
               </div>
             </form>
@@ -1315,7 +1321,7 @@
         ? messages.map(m => `<div class="msg ${esc(m.role)}">${esc(m.content)}<span class="msg-time">${esc(stamp(m.createdAt))}</span></div>`).join('')
         : '<div class="chat-empty"><p>No messages yet. Write the first one below.</p></div>';
       pane = CH ? `<div class="chat-pane">${head}${CH.pane({ chat: active, archived })}</div>` : `<div class="chat-pane">${head}<div class="chat-messages" aria-live="polite">${body}</div>
-        ${archived ? '<p class="chat-note">This conversation is archived. Unarchive it to keep writing.</p>' : `<form class="chat-composer chat-card" data-form="chat"><textarea class="field field-area chat-card-input" id="chat-input" name="content" rows="2" maxlength="8000" placeholder="Make impactful sessions with our chat" aria-label="Message"></textarea><div class="chat-bar"><span class="chat-bar-space"></span><button class="icon-btn solid chat-send" type="submit" aria-label="Send message">${icon('send')}</button></div></form>`}</div>`;
+        ${archived ? '<p class="chat-note">This conversation is archived. Unarchive it to keep writing.</p>' : `<form class="chat-composer chat-card" data-form="chat"><textarea class="field field-area chat-card-input" id="chat-input" name="content" rows="2" maxlength="8000" placeholder="Ask anything, or type / for commands" aria-label="Message"></textarea><div class="chat-bar"><span class="chat-bar-space"></span><button class="icon-btn solid chat-send" type="submit" aria-label="Send message">${icon('send')}</button></div></form>`}</div>`;
     }
     const output = showOut ? `<aside class="chat-output" aria-label="Output">
         <div class="out-head"><span>Output</span><button class="icon-btn sm" type="button" data-action="toggle-output" aria-label="Hide output panel" title="Hide">${icon('x')}</button></div>
@@ -1443,10 +1449,10 @@
         results.push({ icon: 'calendar', text: e.title, kind: `Schedule, ${longDate(day)}, ${clockOf(e.starts_at)}${e.location ? `, ${e.location}` : ''}`, run: () => openDay(day) });
       }
       if (PJ) for (const p of PJ.list()) if (p.name.toLowerCase().includes(q)) results.push({ icon: 'folder', text: p.name, kind: 'Project', run: () => PJ.open(p.id) });
-      if (LN) for (const s of LN.list()) if (s.name.toLowerCase().includes(q)) results.push({ icon: 'learning', text: s.name, kind: `Subject · ${LN.profile()}`, run: () => go('learning', { before: () => LN.open(s.id), how: { kind: 'in' } }) });
+      if (LN) for (const s of LN.list()) if (s.name.toLowerCase().includes(q)) results.push({ icon: 'learning', text: s.name, kind: `Subject, ${LN.profile()}`, run: () => go('learning', { before: () => LN.open(s.id), how: { kind: 'in' } }) });
       for (const [kind, ic, label] of [['routine', 'routine', 'Routine'], ['activity', 'activities', 'Activity']])
-        for (const item of S.items[kind]) if (item.text.toLowerCase().includes(q)) results.push({ icon: ic, text: item.text, kind: kind === 'activity' ? `${label} · ${stamp(item.createdAt)}` : label, run: () => go(LIST[kind].view) });
-      for (const c of [...S.chats, ...S.archivedChats]) if (c.title.toLowerCase().includes(q)) results.push({ icon: 'chat', text: c.title, kind: S.archivedChats.includes(c) ? 'Conversation · archived' : 'Conversation', run: () => { S.showArchived = S.archivedChats.includes(c); S.activeChat = c.id; if (S.view === 'chat') openChat(c.id); else { go('chat'); openChat(c.id); } } });
+        for (const item of S.items[kind]) if (item.text.toLowerCase().includes(q)) results.push({ icon: ic, text: item.text, kind: kind === 'activity' ? `${label}, ${stamp(item.createdAt)}` : label, run: () => go(LIST[kind].view) });
+      for (const c of [...S.chats, ...S.archivedChats]) if (c.title.toLowerCase().includes(q)) results.push({ icon: 'chat', text: c.title, kind: S.archivedChats.includes(c) ? 'Conversation, archived' : 'Conversation', run: () => { S.showArchived = S.archivedChats.includes(c); S.activeChat = c.id; if (S.view === 'chat') openChat(c.id); else { go('chat'); openChat(c.id); } } });
     }
     if (q && AF) {
       const found = AF.search();
@@ -1524,6 +1530,7 @@
       }
       case 'theme': chooseTheme(button.dataset.value); break;
       case 'sound': prefs.sound = button.dataset.value; savePrefs(); window.PerflwSound.setLevel(prefs.sound); if (prefs.sound !== 'off') window.PerflwSound.ready().then(() => window.PerflwSound.play('right')); rerender(); break;
+      case 'companion': prefs.companion.on = button.dataset.value === 'on'; savePrefs(); rerender(); break;
       case 'pictures': prefs.pictures = button.dataset.value === 'on'; savePrefs(); rerender(); break;
       case 'motion': prefs.motion = button.dataset.value; savePrefs(); applyMotionPref(); rerender(); break;
       case 'week-start': prefs.weekStart = Number(button.dataset.value); savePrefs(); rerender(); break;
@@ -1745,6 +1752,29 @@
     return true;
   }
 
+  // ───────────────────────── the companion: what it may use of this page
+  function companionTools() {
+    const clock = m => fmtTime(hhmmOf(m)); const now = () => `It is ${longDate(todayISO())}, ${clock(nowMinutes())}.`;
+    return {
+      state: () => S, prefs: () => prefs, save: savePrefs, icon, esc, toast, announce, stamp, go, chat: CH,
+      newTalk: async category => { const id = await api(() => window.workspaceData.createChat('New conversation', category)); await refreshChats(); S.messages[id] = []; repaintLists(); return id; },
+      messages: async id => { if (!S.messages[id]) { try { S.messages[id] = await api(() => window.workspaceData.chatMessages(id)); } catch { /* shown; read again the next time */ } } },
+      openTalk: id => { if (id) followCat(id); S.renamingChat = false; go('chat', { focus: 'chat-input', before: () => { S.activeChat = id || null; } }); },
+      addTodo: async ({ text, days, time }) => { const item = await createItem({ kind: 'plan', text, day: addDays(todayISO(), days), ...(time ? { time } : {}) }); return { id: item.id, text: item.text, when: item.time ? fmtTime(item.time) : '' }; },
+      dropTodo: async id => { await api(() => window.plannerData.remove(id)); S.items.plan = S.items.plan.filter(p => p.id !== id); rerender(); },
+      play: id => { if (LN) LN.play(id); },
+      page: {
+        view: () => S.view, range: () => prefs.range, isToday: () => S.selected === todayISO(), dayName: () => longDate(S.selected), viewTitle: () => (VIEWS[S.view] ? VIEWS[S.view].title : ''),
+        learning: () => (LN ? LN.where() : { kind: 'learning', title: 'Learning' }), project: () => (PJ ? PJ.where() : null),
+        day: () => {
+          const today = todayISO(); const events = SB ? SB.on(today).map(e => { const s = SB.spanOf(e); return { start: s.start, when: `${clock(s.start)}${s.end ? ` to ${clock(s.end)}` : ''}`, title: e.title, place: e.location }; }).sort((a, b) => a.start - b.start) : [];
+          const text = window.PerflwCompanionModel.dayText({ date: longDate(today), time: clock(nowMinutes()), events, todos: todosFor(today).map(t => ({ title: t.title, time: t.time ? fmtTime(t.time) : '', done: t.done })), routine: S.items.routine.map(r => ({ title: r.text, done: routineDone(r) })) });
+          return { now: now(), text };
+        },
+      },
+    };
+  }
+
   // ───────────────────────── boot
   async function boot() {
     if (AF) AF.init({ esc, icon, toast, confirmDialog, go, stamp, closeLayers });
@@ -1759,6 +1789,7 @@
     if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, toneOf, tile, tones: { settle: settleTones, holder: (tone, id) => TN.holder(prefs.tones, tone, subjectIds(), id), choose: (id, tone) => keepTones(TN.choose(prefs.tones, id, tone, subjectIds())), next: () => TN.settle(prefs.tones, [...subjectIds(), 'next']).next }, go, view: () => S.view, refreshNav: () => renderSidebar(), pictures: { get: () => prefs.pictures !== false, set: on => { prefs.pictures = Boolean(on); savePrefs(); } } });
     TC.init({ icon, dot, tile, toneOf, todosFor, todoRow, addDays, longDate, fmtTime, routineDone, routine: () => S.items.routine, kindName: kind => LINK_KIND[kind], subjects: lastSubjects, nextText: id => LN.nextText(id), canPlay: id => LN.canPlay(id), moreSubjects: () => LN.loadNext(lastSubjects().map(x => x.id)),
       dayName: day => (day === addDays(todayISO(), 1) ? 'Tomorrow' : DAYS[parse(day).getDay()]) });
+    if (CO) CO.init(companionTools());
     applyMotionPref(); window.PerflwSound.setLevel(prefs.sound); window.windowControls.setMode(TH.LIST.find(t => t.id === prefs.theme).mode).catch(() => {});
     $('#stage').addEventListener('keydown', themeKey);
     initWindowControls();
