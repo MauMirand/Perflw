@@ -758,7 +758,7 @@ every key point (more to look at, says less).
 
 ### ADR-028 — A PDF is read by its layout, and every line of it can be asked about
 
-**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/pdf-question-bench` · **Task:** PF-050 · Builds on ADR-021
+**Date:** 2026-12-26 · **Status:** Accepted, merged on the owner's word of 2026-12-27 · **Branch:** `feature/pdf-question-bench` · **Task:** PF-050 · Builds on ADR-021
 
 **Context:** The owner asked for a full benchmark of the way from an uploaded PDF to its questions, and for a better way. There was none: `bench:questions` starts from clean text. On eight new PDFs with marked facts the app asked about 56% of the facts, 8% of the questions were broken or did not match the file, and 9% were about headers, captions or references. Two causes. A PDF only says where each piece of text stands, so tables, two columns, running heads and words cut at the end of a line arrived as wrong sentences. And the maker only asked about whole sentences with a verb, while slides and reviewers mostly have half sentences, lists and "word: meaning".
 
@@ -777,7 +777,7 @@ every key point (more to look at, says less).
 
 ### ADR-029 — Better wrong answers offline, and Claude Opus 5.6 as a writer the student turns on
 
-**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word; parts 2 to 4 (the Opus writer) superseded by ADR-031 · **Branch:** `feature/question-quality` · **Task:** PF-051 · Builds on ADR-021, ADR-022, ADR-028
+**Date:** 2026-12-26 · **Status:** Accepted, merged on the owner's word of 2026-12-27; parts 2 to 4 (the Opus writer) superseded by ADR-031 · **Branch:** `feature/question-quality` · **Task:** PF-051 · Builds on ADR-021, ADR-022, ADR-028
 
 **Context:** The owner asked for questions at the level of Claude Opus 5.6. The bar was set first: Opus 5.6 wrote eight questions for each of ten files (`test/fixtures/pdf-bench/model/`). Then 108 questions (42 old, 42 new, 24 of Opus) were mixed and graded without their origin on five marks: true by the file, worth asking, clear, wrong answers a student could believe, needs thinking. The rules without a model reach the level of a careful worksheet, not that of Opus: they can turn a sentence, not think of a new situation.
 
@@ -795,7 +795,7 @@ every key point (more to look at, says less).
 
 ### ADR-030 — Learning is measured: lessons against marked facts, practice with a made-up student
 
-**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/question-quality` · **Task:** PF-052 · Builds on ADR-015, ADR-018, ADR-023
+**Date:** 2026-12-26 · **Status:** Accepted, merged on the owner's word of 2026-12-27 · **Branch:** `feature/question-quality` · **Task:** PF-052 · Builds on ADR-015, ADR-018, ADR-023
 
 **Context:** The owner asked for a benchmark on learning. Nothing measured whether a lesson teaches what a file says, or whether the path makes it stay.
 
@@ -811,7 +811,7 @@ every key point (more to look at, says less).
 
 ### ADR-031 — Perflw works without the internet, through one door that knows only this computer
 
-**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/fully-offline` · **Task:** PF-053 · Supersedes parts 2 to 4 of ADR-029 and the online providers of the agent system
+**Date:** 2026-12-26 · **Status:** Accepted, merged on the owner's word of 2026-12-27 · **Branch:** `feature/fully-offline` · **Task:** PF-053 · Supersedes parts 2 to 4 of ADR-029 and the online providers of the agent system
 
 **Context:** The owner wants the app to rely on online sources for none of its own functions. A list of everything that could leave the computer was made by reading the code and by watching the running app. Found: the online AI services with their keys, two agent tools (`fetch_url`, `call_api`), cloud models that Ollama itself passes on to its online service, the Opus writer of ADR-029, a spelling dictionary that Electron fetched from a Google server without being asked, and calls between browsers (WebRTC), which a generated visual could have used to get out.
 
@@ -829,7 +829,7 @@ every key point (more to look at, says less).
 
 ### ADR-032 — A larger local model writes whole questions, only while the computer has room for it
 
-**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/local-question-writer` · **Task:** PF-054 · Builds on ADR-022, ADR-031
+**Date:** 2026-12-26 · **Status:** Accepted, merged on the owner's word of 2026-12-27 · **Branch:** `feature/local-question-writer` · **Task:** PF-054 · Builds on ADR-022, ADR-031
 
 **Context:** Without the internet the questions are far from those of Claude Opus 5.6 (ADR-029, ADR-031). The owner chose "Newer local AI plus Opus examples": qwen3.5:4b (3.3 GB), with example questions written by Opus 5.6 built into Perflw. Measured on the owner's laptop (4 GB of graphics memory with about 2 GB free, 15 GB of normal memory with 1.8 to 4 GB free), the model writes usable questions but takes about 2.9 GB of normal memory until almost nothing is left. The owner then chose "New local AI, only with free memory".
 
@@ -847,7 +847,7 @@ every key point (more to look at, says less).
 
 ### ADR-033 — The companion: Rondo on every page, with a small chat beside it
 
-**Date:** 2026-12-27 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/companion` · **Task:** PF-055 · Builds on ADR-019, ADR-025, ADR-031
+**Date:** 2026-12-27 · **Status:** Accepted, merged on the owner's word of 2026-12-27 · **Branch:** `feature/companion` · **Task:** PF-055 · Builds on ADR-019, ADR-025, ADR-031
 
 **Context:** The owner asked for the chat as "a circle mascot which we can move around and drag where ever we go and if we click it opens a chat box panel similar to notion its like a personal assistant or companion". Chat was a page of its own that knew nothing of the page the student came from. Read on the owner's laptop, the small model (qwen2.5:3b) got 4 of 8 questions about the day wrong: it began a plan with a to-do that was done, invented a due date, and answered "Move the study group to 6 PM" with "Ok, changed", although it cannot change anything.
 

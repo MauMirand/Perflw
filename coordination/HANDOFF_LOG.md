@@ -2426,7 +2426,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-074 — Claude: from a PDF to its questions, measured and made better (branch `feature/pdf-question-bench`)
 
-**Date:** 2026-12-26 · **Task:** PF-050 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent
+**Date:** 2026-12-26 · **Task:** PF-050 · **Status:** INTEGRATED as `f781246` on the owner's word ("push live") · not reviewed by a second agent
 
 - **Why:** the owner asked for a full benchmark of how questions are made from an uploaded PDF, and to make it better.
 - **What:** ADR-028. New: `pdf-reader.js`, `pdf-layout.js`, `question-lines.js`, `question-lists.js`, `question-frame.js`, `bench:pdf` with 16 PDFs and 344 marked facts (`test/fixtures/pdf-bench/`, written for this test, no real file of anyone). A table row is a card in a lesson. The key points show rows of tables readably and leave out the outline of a presentation, a bare title page and the references.
@@ -2447,7 +2447,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-075 — Claude: questions nearer to Opus 5.6, and a benchmark on learning (branch `feature/question-quality`)
 
-**Date:** 2026-12-26 · **Task:** PF-051, PF-052 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent · starts from `feature/pdf-question-bench` (`5baf4d2`), so merging it merges both
+**Date:** 2026-12-26 · **Task:** PF-051, PF-052 · **Status:** INTEGRATED as `f781246` on the owner's word ("push live") · not reviewed by a second agent · starts from `feature/pdf-question-bench` (`5baf4d2`), so merging it merges both
 
 - **Why:** the owner asked for more benchmarking with questions at the level of Opus 5.6, and for a benchmark on learning.
 - **What:** ADR-029 and ADR-030. New: `question-rivals.js`, `question-turns.js`, `question-author.js`, `question-writer.js`, `review-queue.js`, `lesson-words.js`, `lesson-lines.js`, six more PDFs with marked facts, `bench:quality`, `bench:lesson`.
@@ -2483,7 +2483,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-076 — Claude: Perflw works without the internet (branch `feature/fully-offline`)
 
-**Date:** 2026-12-26 · **Task:** PF-053 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent · starts from `feature/question-quality` (`618c787`), so merging it merges that branch and `feature/pdf-question-bench` too
+**Date:** 2026-12-26 · **Task:** PF-053 · **Status:** INTEGRATED as `f781246` on the owner's word ("push live") · not reviewed by a second agent · starts from `feature/question-quality` (`618c787`), so merging it merges that branch and `feature/pdf-question-bench` too
 
 - **Why:** the owner wants the app "0% reliant" on online sources for its own functions.
 - **What:** ADR-031. New: `src/offline.js`, `test/offline.test.js`, `test/offline-smoke.js` (`npm run test:offline`), `test/watch-net.js`. Deleted: `question-author.js`, `question-writer.js` and their test. The Question bank, the writer and the learning agents are back to their state before the Opus option.
@@ -2493,7 +2493,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-077 — Claude: a larger local model as question writer, only with free memory (branch `feature/local-question-writer`)
 
-**Date:** 2026-12-26 · **Task:** PF-054 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent · starts from `feature/fully-offline` (`7ff234e`), so merging it merges that branch, `feature/question-quality` and `feature/pdf-question-bench` too
+**Date:** 2026-12-26 · **Task:** PF-054 · **Status:** INTEGRATED as `f781246` on the owner's word ("push live") · not reviewed by a second agent · starts from `feature/fully-offline` (`7ff234e`), so merging it merges that branch, `feature/question-quality` and `feature/pdf-question-bench` too
 
 - **Why:** the owner asked for an alternative to Opus that works offline, chose qwen3.5:4b with examples by Opus, and after the measurements chose to use it only with free memory.
 - **What:** ADR-032. New: `src/question-models.js`, `src/question-draft.js`, `test/question-draft.test.js`, `test/question-writer-bench.js` (`npm run bench:writer`), `test/free-memory.js`. Changed: `learning-coach.js` (which model writes, the stop when memory runs low), `learning-agents.js` (what fits, the second skill), `question-fill.js` and `learning-quiz.js` (one at a time, time left, Stop, what the larger model waits for), a model and its stay in memory per request in `ecosystem.js`.
@@ -2511,7 +2511,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-078 — Claude: the companion, Rondo on every page with a chat panel (branch `feature/companion`)
 
-**Date:** 2026-12-27 · **Task:** PF-055 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent · starts from `feature/local-question-writer` (`ab3d2b5`), so merging it merges that branch and the three before it too
+**Date:** 2026-12-27 · **Task:** PF-055 · **Status:** INTEGRATED as `f781246` on the owner's word ("push live") · not reviewed by a second agent · starts from `feature/local-question-writer` (`ab3d2b5`), so merging it merges that branch and the three before it too
 
 - **Why:** the owner asked to polish the app and to have the chat as a round mascot that can be dragged anywhere and opens a panel like in Notion, "like a personal assistant or companion".
 - **What:** ADR-033. New: `src/companion-model.js` and `src/companion-answers.js` (pure), `src/companion-page.js`, `src/companion.js`, `src/companion.css`, `test/companion.test.js`, `test/companion-answers.test.js`, `test/companion-smoke.js` (`npm run test:companion`), `test/companion-bench.js` (`npm run bench:companion`). Changed: `automation/chat.js` (page, own answers, a model by itself, the correction of false claims), `chat.js` (draws the talk in both places), `learning-agents.js` (`chatModel`), `renderer.js`, `learning.js`, `projects.js`.
@@ -2523,7 +2523,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ### HO-079 — Claude: a small bubble instead of the chat panel (branch `feature/companion`)
 
-**Date:** 2026-12-27 · **Task:** PF-055 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent
+**Date:** 2026-12-27 · **Task:** PF-055 · **Status:** INTEGRATED as `f781246` on the owner's word ("push live") · not reviewed by a second agent
 
 - **Why:** the owner about HO-078: "I dont really like the chat box panel to be annoying" and "I still want pages clarity".
 - **What:** ADR-033, point 3. `companion-model.js` (`bubbleAt`), `companion.js`, `companion.css`; `chat.js` no longer jumps to the end of an answer inside the bubble. Rondo is 52 instead of 60 px and stands nearer to the side.

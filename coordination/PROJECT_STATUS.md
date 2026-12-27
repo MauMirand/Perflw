@@ -49,7 +49,7 @@ prototype stage. In the code, package, README, data folder and GitHub repo it is
 | Task management | Implemented | Projects block editor, tasks, milestones, goals (backend only), Routine (resets daily), Activities (code) |
 | Learning | **Built:** document workflow, Ask, notes. **Not built:** assessment, weakness analysis, mastery, journey, final exam | Built (code; `test:learning` smoke PASS on `main` 2026-11-23): subjects, topics, file import (PDF/DOCX/PPTX/MD/TXT), in-app PDF viewer, annotations, document analysis pipeline, image reading through Ollama, grounded Ask (Q&A), saved notes. Not built: pre-test/quizzes, mistake and weakness analysis, computed mastery, journeys, study sessions, final exam: placeholders (`learning.js:5,156-160`). Mastery is **only a manual %** the student types (`learning.js:830`). PF-007 (safe file I/O for learning state) integrated (`5664f56`). Spec: `docs/LEARNING_SYSTEM_SPEC.md` (ADR-004/005/008 accepted; owner diagram questions open, HO-011) |
 | Focus timer | Implemented | Start and stop from the schedule panel; `focus_entries` and `active_timers` (code) |
-| Chat and AI automation | Implemented | Chat sessions, agents, skills, workflows; Ollama or another AI app on this computer; online services removed on `feature/fully-offline`, not merged (code, ADR-031) |
+| Chat and AI automation | Implemented | Chat sessions, agents, skills, workflows; Ollama or another AI app on this computer; no online services (code, ADR-031) |
 | Analytics | Basic | One view of routine and plan counts for the month (code) |
 | Expense tracking | **Not implemented (schema only)** | `finance_*` and `ledger_entries` tables exist, with zero reads or writes, no IPC and no UI (code) |
 | Data persistence | Implemented, has risks | SQLite (`node:sqlite`) in two DBs plus files under `%APPDATA%\Perflw`; ad hoc migrations (code) |
@@ -64,6 +64,7 @@ prototype stage. In the code, package, README, data folder and GitHub repo it is
 > **Then:** `feature/question-maker` as `da5c307` (HO-066): better questions from files, a question bank that fills by skill.
 > **Then:** `fix/ai-application-questions` as `e9ded19` (HO-067, HO-068): the shapes float behind Benchmarks, AI cases that stay with the file.
 > **Then:** `feature/drawings-any-topic` as `47ba93e` (HO-069 to HO-073, ADR-023 to ADR-027): a calmer page for viewing a topic, a color of its own for every subject, the mascots Rondo and Strata in all of Learning, and drawings that show what a sentence says, for any subject.
+> **Then:** `feature/companion` as `f781246` (HO-074 to HO-079, ADR-028 to ADR-033), with the four branches under it: better questions from PDFs, benchmarks for questions and learning, an app that works fully offline, a larger local AI for questions while enough memory is free, and Rondo as a companion with a small chat bubble.
 >
 > **Update 2026-12-25:** the table above is the audit of 2026-11-23. The owner had `feature/black-redesign` (HO-053 to HO-063)
 > merged into `main` as `cc265e6` (HO-064). Nobody but its author reviewed it. It changes the UI/UX row (one menu, new look, one page for time, color themes, new logo, faster pages, new project page, calendar with dragging, Learning as a path of lessons and rounds with shapes, sounds and a daily brick; ADR-009 to ADR-019) and moves the workspace database to version 4.
