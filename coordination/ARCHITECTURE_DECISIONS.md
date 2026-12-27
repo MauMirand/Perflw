@@ -844,6 +844,27 @@ every key point (more to look at, says less).
 **Not chosen:** the larger model as the writer's own model (it made the laptop slow), an update of Ollama (needs its own yes), letting the model think first (not needed for usable questions), whole questions by a 3B model (three of four were of no use), and question packs written by Opus outside the app (offered, the owner chose this one).
 
 **Consequences:** Better questions come only when programs are closed: on the owner's laptop 1.8 to 4 GB were free during the measurements, so there the larger model will rarely start by itself. The quality is below that of Opus. macOS does not say how much memory it can give back, so the larger model is not borrowed there.
+
+### ADR-033 — The companion: Rondo on every page, with a chat panel beside it
+
+**Date:** 2026-12-27 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/companion` · **Task:** PF-055 · Builds on ADR-019, ADR-025, ADR-031
+
+**Context:** The owner asked for the chat as "a circle mascot which we can move around and drag where ever we go and if we click it opens a chat box panel similar to notion its like a personal assistant or companion". Chat was a page of its own that knew nothing of the page the student came from. Read on the owner's laptop, the small model (qwen2.5:3b) got 4 of 8 questions about the day wrong: it began a plan with a to-do that was done, invented a due date, and answered "Move the study group to 6 PM" with "Ok, changed", although it cannot change anything.
+
+**Decision:**
+1. Rondo is a ball of 60 px on every page. It can be put anywhere and stays there, as a share of the window, so it fits another size too. Near an edge it goes to the edge. The study page has its own place for it, because it has a chat of its own on the right. Arrow keys move it, Ctrl+J opens it, Settings switches it off.
+2. It steps aside where the work is the student's own: tests, rounds, lessons, "brick by brick", the sign-in, and on the Chat page, where the whole page is the talk.
+3. The panel holds an ordinary conversation of the Chat page. `chat.js` draws and sends it, only one of the two is ever on screen, and a button opens the same talk in Chat. After midnight it starts a new one.
+4. What Perflw knows, Perflw answers itself, without the AI (`companion-answers.js`): plan the day, what comes first, what is open, due or on tomorrow, a short time, the next step in Learning, and what the companion can do. "Add … to today" makes a to-do, with Undo. These answers are exact, come at once and work without any AI.
+5. A request to move, delete or change something gets fixed words: nothing was changed, and where the student does it. When an answer of the AI still begins with such a claim, the engine corrects it under the answer.
+6. Everything else goes to the AI on this computer, with the text of the open page or the selected text, cut to 4,200 letters around what is on screen. It is sent with one question and not stored. The student can leave the page out. The page is marked as material, not as an instruction. An answer of the AI says that it can be wrong.
+7. A conversation without a model takes the one that Learning uses, so only one is in memory. Skills of Learning's own helpers no longer load themselves into conversations.
+8. Movement has an end: nothing runs while nobody touches Rondo, and with Reduce motion it stands still.
+
+**Not chosen:** replacing the Chat page (long talks, workflows and settings need the room), letting the AI change the plan by tools (a 3B model does not call them reliably, and a wrong change costs more than a missing one), a second kind of saved chat, and a mascot that walks around by itself (it would be in the way and cost power).
+
+**Consequences:** The free questions still depend on a small model, and its answers are of mixed quality (HO-078). The phrases that Perflw answers itself are English. A page whose text is drawn as a picture gives the companion nothing to read.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

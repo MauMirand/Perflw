@@ -229,6 +229,7 @@ large libraries, packaging and installer, the behavior of the Office PDF-convers
 | 2026-12-26 | Better wrong answers, Claude Opus 5.6 as an optional question writer, a benchmark on learning with the faults it showed fixed; submitted on a branch, not merged | HANDOFF_LOG HO-075; ADR-029, ADR-030 |
 | 2026-12-26 | Perflw works without the internet: online AI, the agents' web tools and the Opus option removed, the app locked to this computer; submitted on a branch, not merged | HANDOFF_LOG HO-076; ADR-031 |
 | 2026-12-26 | A larger local model writes questions with examples by Opus 5.6 while enough memory is free, the small one otherwise; submitted on a branch, not merged | HANDOFF_LOG HO-077; ADR-032 |
+| 2026-12-27 | The companion: Rondo on every page with a chat panel, and answers from Perflw's own data without the AI; submitted on a branch, not merged | HANDOFF_LOG HO-078; ADR-033 |
 
 ---
 

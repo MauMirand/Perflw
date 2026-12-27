@@ -38,6 +38,10 @@ test('Learning says what comes next, and what it cannot know goes to the AI', ()
   for (const said of ['Explain Genetics simply', 'What should I do about my essay?', 'Plan my essay', 'What is open source?', 'What is due process?', 'Why is the sky blue?', 'Add 2 and 3', 'What should I do next here?', 'What is due here?', '', 'x'.repeat(300)]) assert.equal(answer(said, on('study')), null, said);
   assert.equal(answer('What should I do first?', DAY, { selected: true }), null); assert.match(answer('What can you do?', on('settings')), /cannot move, change or delete/);
 });
+test('a subject without a file asks for one', () => {
+  const study = [{ id: 's1', name: 'Biology', next: 'No questions yet', empty: true }, { id: 's2', name: 'History', next: 'Next: Katipunan' }]; assert.match(answer('What should I study next here?', { ...on('subject', { id: 's1' }), study }), /^This subject has nothing to learn from yet\. Add a file/);
+  assert.equal(answer('What should I study today?', { ...on('learning'), study }), 'Your subjects go on here:\n\n- **History** Next: Katipunan'); assert.match(answer('What should I study today?', { ...on('learning'), study: study.slice(0, 1) }), /^There is nothing to learn from yet/);
+});
 test('it says at once that it cannot change anything, and where the student does it', () => {
   for (const said of ['Move the study group to 6 PM', 'can you reschedule study group to tomorrow?', 'Please cancel my study group', 'Rondo, delete the study group', 'Could the study group be a bit later?']) assert.match(answer(said, DAY), /^I cannot do that for you, and nothing was changed\. On Today, drag \*\*Study group\*\*/, said);
   assert.match(answer('Mark call the registrar as done', DAY), /click \*\*Call the registrar\*\*/); assert.match(answer('Rename email adviser', DAY), /on the page of Capstone proposal/); assert.match(answer('Create an event at 3 pm', DAY), /click an hour/); assert.match(answer('change the theme', DAY), /Settings/);

@@ -24,9 +24,12 @@ async function key(name, { ctrl = false, shift = false } = {}) {
 }
 const mouse = (type, x, y) => cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
 const middle = async () => { const { at } = await state(); return { x: at.x + 30, y: at.y + 30 }; };
-async function press() { const p = await middle(); await mouse('mousePressed', p.x, p.y); await mouse('mouseReleased', p.x, p.y); await sleep(350); }
+/* While a page changes, the browser shows a picture of it and nothing can be pressed. */
+const still = () => waitFor("!document.getAnimations().some(a => a.id.startsWith('move-') || a.effect.pseudoElement?.startsWith('::view-transition'))", 'the page has changed');
+async function press() { await still(); const p = await middle(); await mouse('mousePressed', p.x, p.y); await mouse('mouseReleased', p.x, p.y); await sleep(350); }
 /* Holds still before it lets go, so that Rondo does not roll on. */
 async function drag(x, y) {
+  await still();
   const p = await middle(); await mouse('mousePressed', p.x, p.y); for (let i = 1; i <= 12; i += 1) { await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x + (x - p.x) * i / 12, y: p.y + (y - p.y) * i / 12, button: 'left', buttons: 1 }); await sleep(16); }
   await sleep(120); await mouse('mouseReleased', x, y); await sleep(550); return (await state()).at;
 }
@@ -66,7 +69,8 @@ async function run() {
   model = await fakeOllama.start({ delay: 40 }); await launch(); assert.equal((await state()).shown, false, 'not on the sign-in page');
   await click('[data-auth="register"]'); await fill('#register-email', 'friend@example.com'); await fill('#register-password', 'Companion-test-1'); await fill('#register-confirmation', 'Companion-test-1'); await submit('#register-form');
   await waitFor("!document.getElementById('profile-page').hidden", 'profile page'); assert.equal((await state()).shown, false); await fill('#profile-name', 'Mika Santos'); await submit('#profile-form');
-  await waitFor("!document.getElementById('main-page').hidden && PerflwCompanion.state().shown", 'Rondo on the first page'); await sleep(500); let s = await state(); assert.deepEqual(s.at, { x: 1290, y: 744 }); assert.equal(s.open, false); await shot('ball');
+  await waitFor("!document.getElementById('main-page').hidden && PerflwCompanion.state().shown", 'Rondo on the first page');
+  assert.ok(await evaluate("(async () => { const co = document.querySelector('.co'); const seen = []; co.hidden = true; PerflwCompanion.sync(); for (let i = 0; i < 20; i += 1) { const r = document.querySelector('.co-ball').getBoundingClientRect(); seen.push(Math.round(r.left + r.width / 2)); await new Promise(requestAnimationFrame); } return Math.max(...seen) - Math.min(...seen) <= 1; })()"), 'it comes up where it stands, it does not fly in'); await sleep(500); let s = await state(); assert.deepEqual(s.at, { x: 1290, y: 744 }); assert.equal(s.open, false); await shot('ball');
   step('Rondo waits in the corner once the student is signed in, not before');
 
   let at = await drag(700, 400); assert.ok(Math.abs(at.x - 670) < 3 && Math.abs(at.y - 370) < 3, `stays where it is put ${q(at)}`); assert.equal((await state()).open, false, 'a drag is no click'); await shot('middle');

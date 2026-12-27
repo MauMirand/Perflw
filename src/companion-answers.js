@@ -6,7 +6,7 @@
      now       minutes since midnight
      events    [{ start, end, title, place }] in minutes          todos [{ title, time (minutes or null), done }]     routine [{ title, done }]
      soon      [{ title, days, when, project, projectId }] open things with a date; days from today, negative when it has passed
-     study     [{ id, name, next }] subjects with the words of their next step, as Learning shows them
+     study     [{ id, name, next, empty }] subjects with the words of their next step, as Learning shows them; empty: no file or question yet
      page      { kind, id, title }
    Loaded by the renderer (window.PerflwCompanionAnswers), by the chat engine (claims) and by unit tests (require). */
 (function (root, factory) {
@@ -85,7 +85,8 @@
     return `**${safe(top.project)}**. ${safe(top.title)} ${when}${more > 0 ? `, and ${more} more ${more === 1 ? 'thing has' : 'things have'} a date in the next two weeks` : ''}.`;
   }
   function study(d) {
-    const rows = d.study.filter(s => s.next); if (d.page.kind === 'subject') { const own = rows.find(s => s.id === d.page.id); return own ? `**${safe(own.next)}**. The card on this page starts it.` : null; }
+    const all = d.study.filter(s => s.next); const rows = all.filter(s => !s.empty); if (all.length && !rows.length) return 'There is nothing to learn from yet. Add a file to a topic, and it becomes pages with questions.';
+    if (d.page.kind === 'subject') { const own = all.find(s => s.id === d.page.id); return own && own.empty ? 'This subject has nothing to learn from yet. Add a file to a topic, and it becomes pages with questions.' : own ? `**${safe(own.next)}**. The card on this page starts it.` : null; }
     return rows.length ? `Your subjects go on here:\n\n${list(rows.slice(0, 6).map(s => `**${safe(s.name)}** ${safe(s.next)}`))}` : null;
   }
   const ABOUT = 'I am with you on every page. This I can do:\n\n- Plan your day, say what comes first and what is due\n- Explain the page or the text you selected, with an example or in simple words\n- Write down a to-do: “add call the registrar to tomorrow at 9 am”\n\nThe rest of my answers come from the small AI on this computer. It can be wrong, so check what matters. I cannot move, change or delete anything.';

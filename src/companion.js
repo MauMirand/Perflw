@@ -215,7 +215,7 @@
     const there = M.shown({ on: pref().on !== false, signedIn, view: S.view, test: document.body.classList.contains('focus-quiz'), playing: at.playing });
     if (!signedIn) { K.chat = null; K.draft = ''; K.busy = false; K.news = false; el.classList.remove('news'); }
     if (!there) { if (panel) close({ instant: true, focus: false }); if (!el.hidden) { el.hidden = true; put(K.at); } return; }
-    const came = el.hidden; el.hidden = false; if (came || moved) { if (!K.drag) put(home()); if (came) { ST.set(art, calm(), look); if (!MO.reduced()) el.animate([{ opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1 }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' }); } }
+    const came = el.hidden; el.hidden = false; if (came || moved) { if (!K.drag) put(home()); if (came) { ST.set(art, calm(), look); if (!MO.reduced()) ball.animate([{ opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1 }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' }); } }
     if (panel) { if (K.chat && !row(K.chat)) { K.chat = null; show('start'); } else if (K.body === 'start') paintBody(); paintBar(); paintHead(); later(); }
   }
 

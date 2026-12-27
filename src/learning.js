@@ -1327,7 +1327,7 @@
     list: () => L.subjects.slice(),
     open: id => { if (subject(id)) { aimAt(id); ensureTopics(id); } }, // from Today, a shortcut or a link in a project
     /* For the companion: what is open, in words. play: the path has a round to go on with. */
-    nexts: () => L.subjects.map(s => ({ id: s.id, name: s.name, next: LP.nextWords(paths.get(s.id)) })),
+    nexts: () => L.subjects.map(s => ({ id: s.id, name: s.name, next: LP.nextWords(paths.get(s.id)), empty: ['add', 'write'].includes((nextOf(s.id) || {}).kind) })), // empty: nothing to learn from yet
     where: () => {
       const on = player(); const playing = Boolean(on && on.playing()); const titleOf = (id, topicId) => { const d = topicsOf(id); const row = d && d.rows ? d.rows.find(r => r.id === topicId) : null; return row ? row.title : ''; };
       if (L.viewer) return { kind: 'study', id: L.viewer.subjectId, title: titleOf(L.viewer.subjectId, L.viewer.topicId) || 'Study page', playing };
