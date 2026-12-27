@@ -13,7 +13,7 @@ body.co-moving, body.co-moving * { cursor: grabbing !important; }
 .co-art .ring > .r2:first-child { --c: color-mix(in oklab, var(--rondo) 42%, var(--sc-dark)); fill-rule: nonzero; } /* its hole is closed: the words of the page would show through */
 .co.news::after { content: ''; position: absolute; right: 1px; top: 3px; width: 13px; height: 13px; border-radius: 50%; background: var(--text); border: 2px solid var(--main); }
 .shell:has(> .column > .bricks) ~ :is(.co, .co-panel) { visibility: hidden; } /* the wall of a streak has the page for itself */
-.toasts { right: var(--toast-right, 22px); }
+.toasts { right: var(--toast-right, 22px); bottom: var(--toast-bottom, 22px); }
 
 .co-panel { position: fixed; z-index: 56; left: 0; top: 0; } .co-panel.grows { transition: height 240ms var(--ease-out), transform 240ms var(--ease-out); }
 .co-card { display: flex; flex-direction: column; width: 100%; height: 100%; background: var(--float); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 24px 64px rgb(var(--shade) / calc(.5 * var(--shade-k))); overflow: hidden; }

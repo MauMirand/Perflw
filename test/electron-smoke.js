@@ -773,6 +773,7 @@ async function run() {
     const r = layer.getBoundingClientRect();
     const at = ([x, y]) => ({ clientX: r.left + r.width * x, clientY: r.top + r.height * y, bubbles: true, button: 0, pointerId: 1, isPrimary: true });
     const hit = document.elementFromPoint(at(${JSON.stringify(from)}).clientX, at(${JSON.stringify(from)}).clientY);
+    if (!hit.closest('.ln-pdfv-page')) throw new Error('The page is covered here by ' + hit.outerHTML.slice(0, 120));
     hit.dispatchEvent(new PointerEvent('pointerdown', at(${JSON.stringify(from)})));
     for (let i = 1; i <= 6; i++) { const t = i / 6; document.dispatchEvent(new PointerEvent('pointermove', at([${from[0]} + (${to[0]} - ${from[0]}) * t, ${from[1]} + (${to[1]} - ${from[1]}) * t]))); }
     document.dispatchEvent(new PointerEvent('pointerup', at(${JSON.stringify(to)})));

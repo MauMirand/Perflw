@@ -45,11 +45,13 @@
     }
     return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height), side, low };
   }
-  /* Messages of the app (toasts) come up at the bottom right. How far from the right they have to stay so that they do not cover Rondo or the panel. */
-  function toastRight(rects, win, usual = 22, zone = { w: 360, h: 130 }) {
-    let right = usual;
-    for (const r of [...rects].sort((a, b) => (b.x + b.w) - (a.x + a.w))) if (r.y + r.h > win.h - zone.h && r.x + r.w > win.w - right - zone.w && r.x < win.w - right) right = win.w - r.x + 12;
-    return win.w - right < 320 ? usual : right;
+  /* Messages of the app (toasts) come up at the bottom right. Where they go so that they cover neither Rondo nor the open panel: above Rondo,
+     or beside the panel. → { right, bottom } */
+  function toastAt(ball, panel, win, usual = 22, zone = { w: 360, h: 130 }) {
+    if (!ball) return { right: usual, bottom: usual };
+    if (!panel) { const there = ball.y + SIZE > win.h - zone.h && ball.x + SIZE > win.w - usual - zone.w; return { right: usual, bottom: there ? Math.round(win.h - ball.y) + GAP : usual }; }
+    const rects = [{ ...ball, w: SIZE, h: SIZE }, panel]; let right = usual; for (const r of [...rects].sort((a, b) => (b.x + b.w) - (a.x + a.w))) if (r.y + r.h > win.h - zone.h && r.x + r.w > win.w - right - zone.w && r.x < win.w - right) right = win.w - r.x + 12;
+    return { right: win.w - right < 320 ? usual : right, bottom: usual };
   }
 
   // ───────── when it is there
@@ -60,7 +62,7 @@
   const ASKS = Object.freeze({
     today: ['Plan my day', 'What should I do first?', 'What is still open?'],
     projects: ['Which project needs me first?', 'What is due soon?'],
-    project: ['Sum up this page', 'What should I do next here?', 'Turn this into small steps'],
+    project: ['What is due next?', 'Sum up this page', 'Turn this into small steps'],
     learning: ['What should I study today?', 'Make a study plan for this week'],
     subject: ['What should I study next here?', 'Give me a tip to remember this'],
     study: ['Explain this simply', 'Give me an example', 'What is most important here?'],
@@ -83,12 +85,12 @@
 
   // ───────── what the AI is told
   const line = text => String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
-  /* The day in plain lines, from what Today shows. */
+  /* The day in plain lines, from what Today shows. What is over or done stands apart: a small model takes it for open otherwise. */
   function dayText({ date, time, events = [], todos = [], routine = [] }) {
     const list = (title, rows) => (rows.length ? `${title}:\n${rows.map(r => `- ${r}`).join('\n')}` : `${title}: none`);
-    return [`It is ${date}, ${time}.`, list('Schedules today', events.map(e => line(`${e.when} ${e.title}${e.place ? ` (${e.place})` : ''}`))),
-      list('To-dos today', todos.map(t => line(`${t.done ? 'done: ' : ''}${t.title}${t.time ? `, ${t.time}` : ''}`))),
-      list('Daily routine', routine.map(r => line(`${r.done ? 'done: ' : ''}${r.title}`)))].join('\n');
+    return [`It is ${date}, ${time}.`, list('Schedules today', events.map(e => line(`${e.when} ${e.title}${e.place ? ` (${e.place})` : ''}${e.over ? ', over' : ''}`))),
+      list('To-dos still open today', todos.filter(t => !t.done).map(t => line(`${t.title}${t.time ? `, ${t.time}` : ''}`))), ...(todos.some(t => t.done) ? [`Already done today: ${todos.filter(t => t.done).map(t => line(t.title)).join(', ')}`] : []),
+      list('Daily routine still open', routine.filter(r => !r.done).map(r => line(r.title)))].join('\n');
   }
   /* lines: [{ text, seen }] in the order of the page. A page that is too long starts a little before what is on the screen now. */
   function pageText(lines, limit = 4200) {
@@ -125,5 +127,5 @@
   /* The talk goes on where it was on the same day. A new day begins with a greeting; the older ones are in the list. */
   const goesOn = (chat, now = new Date()) => { const at = chat && new Date(chat.updated_at); return Boolean(at && !Number.isNaN(at.getTime()) && at.toDateString() === now.toDateString()); };
 
-  return { SIZE, EDGE, TOP, GAP, PANEL, cleanPlace, toPixels, toPlace, settle, panelAt, toastRight, shown, asks, hello, dayText, pageText, todoIn, goesOn };
+  return { SIZE, EDGE, TOP, GAP, PANEL, cleanPlace, toPixels, toPlace, settle, panelAt, toastAt, shown, asks, hello, dayText, pageText, todoIn, goesOn };
 });

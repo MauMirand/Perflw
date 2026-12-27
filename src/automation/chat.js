@@ -13,6 +13,7 @@
 
    Responsibilities stay where they already live: providers.js talks to models, ecosystem.js owns agents,
    skills and the tool loop, engine.js runs workflows, sessions.js stores settings/messages/memory. */
+const { claims } = require('../companion-answers');
 const { selectSkills, skillSection, estimateTokens, words, similar } = require('./context');
 const { createToolbox } = require('./tools');
 const { defaultConfig } = require('./packages');
@@ -177,16 +178,16 @@ function cleanPlan(raw, agentNames = []) {
   return steps.length >= 2 ? steps : null;
 }
 
-/* What the companion says about the place it was asked from (ADR-033): { title, text, day }, or null. It comes from the page, so only
+/* What the companion says about the place it was asked from (ADR-033): { title, text, day, answer }, or null. `answer`: Perflw knew it without an AI (companion-answers.js). It comes from the page, so only
    strings of a limited size get through. */
 function cleanPage(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const field = (value, max) => (typeof value === 'string' ? value.replace(/\u0000/g, '').trim().slice(0, max) : '');
-  return { title: field(raw.title, 160).replace(/\s+/g, ' '), text: field(raw.text, 6000), day: field(raw.day, 3000) };
+  return { title: field(raw.title, 160).replace(/\s+/g, ' '), text: field(raw.text, 6000), day: field(raw.day, 3000), answer: field(raw.answer, 4000) };
 }
 const COMPANION = `You are Rondo, the companion inside Perflw, a planner and study app for students. You sit beside the page the student has open.
-Be warm and plain. Answer in the language of the student. Keep it short: a few sentences or a short list, at most 120 words, unless they ask for more.
-You cannot change anything in Perflw yourself. When something has to be added or changed, say where the student does it.`;
+Be warm and plain. Write simple English. Keep it short: a few sentences or a short list, at most 120 words, unless they ask for more.
+You cannot change anything in Perflw. Never say that you added, moved or changed something. Say only what the page and the day below tell you, and say so when they do not tell it.`;
 
 /* pickModel(userId) → { connectionId, model } or null: what a conversation without a model of its own runs on (main.js gives the
    model that Learning uses, so that only one is loaded). Without it the person has to choose first.
@@ -675,7 +676,8 @@ function createChatEngine({ workspace, ecosystem, pickModel = null, ownSkills = 
       const settings = workspace.getChatSettings(userId, chatId);
       const workflowId = options.workflowOnce || settings.workflowId;
       let answer;
-      if (workflowId) {
+      if (ctx.page && ctx.page.answer) { emit({ type: 'turn-start', mode: 'own' }); answer = ctx.page.answer; meta = { mode: 'own' }; }
+      else if (workflowId) {
         emit({ type: 'turn-start', mode: 'workflow' });
         const outcome = await workflowReply(tracked, workflowId, text, previous);
         answer = outcome.text; meta = outcome.meta;
@@ -690,6 +692,7 @@ function createChatEngine({ workspace, ecosystem, pickModel = null, ownSkills = 
         const suggestion = ctx.page ? null : suggestWorkflow(userId, text, prepared.intent);
         if (suggestion) meta.suggestedWorkflow = suggestion;
       }
+      if (ctx.page && !ctx.page.answer && claims(answer)) answer = `${answer}\n\nThis is not true: nothing in Perflw was changed. I cannot do that myself.`;
       if (!String(answer || '').trim()) throw Object.assign(new Error('The model returned an empty reply. Try again, or choose another model.'), { kind: 'empty' });
       meta.durationMs = Date.now() - started;
       store('assistant', answer, meta);

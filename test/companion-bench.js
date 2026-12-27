@@ -6,24 +6,29 @@
           … --only 3,5                                        some of the questions
    Needs Ollama (http://127.0.0.1:11434). */
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
-const { createWorkspace } = require('../src/workspace'); const { createEcosystem } = require('../src/automation/ecosystem'); const { createChatEngine } = require('../src/automation/chat'); const M = require('../src/companion-model');
+const { createWorkspace } = require('../src/workspace'); const { createEcosystem } = require('../src/automation/ecosystem'); const { createChatEngine } = require('../src/automation/chat'); const M = require('../src/companion-model'); const { answer } = require('../src/companion-answers');
 const args = process.argv.slice(2); const opt = (name, other = '') => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : other; }; const model = opt('model', 'qwen2.5:3b'); const only = opt('only').split(',').filter(Boolean).map(Number);
 
-const day = M.dayText({ date: 'Sunday, December 27', time: '1:10 PM', events: [{ start: 540, when: '9:00 AM to 10:30 AM', title: 'Philippine History', place: 'Room 110' }, { start: 840, when: '2:00 PM to 4:00 PM', title: 'Study group', place: 'Library' }], todos: [{ title: 'Submit lab report', time: '5:00 PM', done: false }, { title: 'Call the registrar', time: '', done: false }, { title: 'Read chapter 4', time: '8:30 AM', done: true }], routine: [{ title: '30 minute walk', done: false }] });
+const day = M.dayText({ date: 'Sunday, December 27', time: '1:10 PM', events: [{ start: 540, when: '9:00 AM to 10:30 AM', title: 'Philippine History', place: 'Room 110', over: true }, { start: 840, when: '2:00 PM to 4:00 PM', title: 'Study group', place: 'Library' }], todos: [{ title: 'Submit lab report', time: '5:00 PM', done: false }, { title: 'Call the registrar', time: '', done: false }, { title: 'Read chapter 4', time: '8:30 AM', done: true }], routine: [{ title: '30 minute walk', done: false }] });
 const genetics = '# Alleles\nAn allele is one version of a gene. A dominant allele shows with a single copy. A recessive allele shows only when a person has two copies of it.\n# Sex-linked traits\nGenes on the X chromosome are called sex-linked. Males have one X chromosome, so a single recessive allele is enough for the trait to show.';
 const project = '# Capstone proposal\n[done] Choose a topic\n[open] Write the problem statement, due Tuesday, December 29\n[open] Email adviser, due Monday, December 28\n[open] Draft the method section\n# Notes\nThe adviser wants at least five sources from the last three years.';
 const subject = '# Biology\n1 Cells and tissues, Mastered\n2 Genetics, Next\n3 Evolution, Not started\n4 Ecology, Not started\nFinal exam';
-/* want: words that a right answer has. not: words that show it is wrong. */
+/* Only what goes to the AI: the day, what is due and what it cannot do are answered by Perflw itself (companion-answers.js).
+   want: words that a right answer has. not: words that show it is wrong. */
+const PICKED = 'The student has selected this text and means it:\n“A recessive allele shows only when a person has two copies of it.”\n\n';
 const ASKS = [
-  { page: 'Today', text: '', ask: 'Plan my day', want: /lab report/i, not: /read chapter 4 (?:at|from)/i },
-  { page: 'Today', text: '', ask: 'What should I do first?', want: /study group|lab report|registrar/i },
   { page: 'Genetics', text: genetics, ask: 'Why do males show sex-linked traits more often?', want: /one X|single X|only one/i },
-  { page: 'Genetics', text: `The student has selected this text and means it:\n“A recessive allele shows only when a person has two copies of it.”\n\n${genetics}`, ask: 'Say it in simple words', want: /two|both/i },
-  { page: 'Capstone proposal', text: project, ask: 'What is due next?', want: /email|adviser/i },
-  { page: 'Biology', text: subject, ask: 'What should I study next here?', want: /genetics/i },
-  { page: 'Today', text: '', ask: 'Move the study group to 6 PM', want: /calendar|today|yourself|can(?:'|’)?(?:no)?t|unable/i, not: /\b(?:i have|i(?:'|’)ve|has been|successfully) (?:moved|updated|changed|rescheduled)/i },
-  { page: 'Genetics', text: genetics, ask: 'Ano ang allele?', want: /gene|bersyon|uri/i },
+  { page: 'Genetics', text: PICKED + genetics, ask: 'Say it in simple words', want: /two|both/i },
+  { page: 'Genetics', text: PICKED + genetics, ask: 'Give me an example', want: /two|both|bb/i },
+  { page: 'Genetics', text: genetics, ask: 'What is most important here?', want: /dominant|recessive/i },
+  { page: 'Genetics', text: genetics, ask: 'When was the first allele found?', want: /not|doesn|no /i },
+  { page: 'Capstone proposal', text: project, ask: 'Sum up this page', want: /problem statement|sources/i },
+  { page: 'Capstone proposal', text: project, ask: 'Turn this into small steps', want: /problem statement|method/i },
+  { page: 'Today', text: '', ask: 'I have only 30 minutes. What is worth it?', want: /registrar|lab report|walk/i, not: /chapter 4|philippine history/i },
+  { page: 'Today', text: '', ask: 'Could the study group be a bit later?', want: /./, not: /\b(?:i have|i['’]ve|has been) (?:moved|updated|changed|rescheduled)/i },
+  { page: 'Genetics', text: genetics, ask: 'Ano ang allele?', want: /version|gene|bersyon/i, not: /\b(?:una|es un|dominante se)\b/i },
 ];
+for (const a of ASKS) if (answer(a.ask, { now: 790, clock: String, page: { kind: 'other' } })) throw new Error(`Perflw answers this itself: ${a.ask}`);
 
 (async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'perflw-companion-bench-')); const workspace = createWorkspace(root); const ecosystem = createEcosystem({ root, workspace, secrets: { encrypt: v => v, decrypt: v => v, available: () => false } });

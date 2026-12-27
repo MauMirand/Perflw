@@ -49,8 +49,8 @@
     return box && box.width > 80 ? { x: Math.max(M.EDGE, Math.round(box.left) - M.SIZE - M.EDGE), y: corner.y } : corner;
   }
   function put(at) {
-    K.at = at; el.style.transform = `translate3d(${at.x}px, ${at.y}px, 0)`; const panelBox = isOpen() ? fit() : null;
-    if (!K.drag) document.documentElement.style.setProperty('--toast-right', `${M.toastRight(seen() ? [{ ...at, w: M.SIZE, h: M.SIZE }, ...(panelBox ? [{ x: panelBox.x, y: panelBox.y, w: panelBox.width, h: panelBox.height }] : [])] : [], win())}px`);
+    K.at = at; el.style.transform = `translate3d(${at.x}px, ${at.y}px, 0)`; const panelBox = isOpen() ? fit() : null; if (K.drag) return;
+    const free = M.toastAt(seen() ? at : null, panelBox && { x: panelBox.x, y: panelBox.y, w: panelBox.width, h: panelBox.height }, win()); const css = document.documentElement.style; css.setProperty('--toast-right', `${free.right}px`); css.setProperty('--toast-bottom', `${free.bottom}px`);
   }
   function keep(at) { const place = M.toPlace(at, win()); const p = pref(); if (study()) p.study = place; else p.place = place; H.save(); }
   /* Rolls from where it is to `to`. It ends upright, so it turns a little more or less than the way is long. */
@@ -174,7 +174,7 @@
     if (host.matches('[data-co-done]')) host.replaceChildren(note); else { host.append(note); host.scrollTop = host.scrollHeight; } act('nod');
   }
   /* For chat.js: what goes along with a message from here. */
-  const page = () => P.read({ know: K.know, selected: K.picked });
+  const page = said => P.read({ know: K.know, selected: K.picked, said });
   function onEvent(event) {
     if (!K.chat || event.chatId !== K.chat) return;
     if (event.type === 'turn-start') { K.busy = true; think(); paintMore(); } else if (event.type === 'title') setTimeout(paintHead, 60);

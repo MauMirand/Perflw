@@ -5,7 +5,7 @@
    page for one question. */
 (function () {
   'use strict';
-  const M = window.PerflwCompanionModel; let T = null; // from renderer.js: view, range, selected, isToday, dayName, viewTitle, learning, project, day
+  const M = window.PerflwCompanionModel; const A = window.PerflwCompanionAnswers; let T = null; // from renderer.js: view, range, selected, isToday, dayName, viewTitle, learning, project, day
   const $ = (selector, root = document) => root.querySelector(selector);
 
   /* { kind, title, id, topic, play, playing }: kind is one of the lists in companion-model.js */
@@ -42,9 +42,10 @@
     })(root);
     flush(root); return lines;
   }
-  /* What goes with one question. know: the student lets Rondo read the page. */
-  function read({ know = true, selected = '' } = {}) {
-    const day = T.day(); if (!know && !selected) return { title: '', text: '', day: day.now };
+  /* What goes with one question. know: the student lets Rondo read the page. said: the question; when Perflw knows the answer itself, only
+     that goes along and no AI is asked. */
+  function read({ know = true, selected = '', said = '' } = {}) {
+    const day = T.day(); const own = A.answer(said, { ...day.data(), page: here() }, { selected: Boolean(selected) }); if (own) return { title: here().title, text: '', day: '', answer: own }; if (!know && !selected) return { title: '', text: '', day: day.now };
     const at = here(); const whole = know && !(at.kind === 'today' && T.range() === 'day' && T.isToday()) ? M.pageText(linesOf($('#stage'))) : ''; // Today says the same as the day itself
     const text = [selected ? `The student has selected this text and means it:\n“${selected}”` : '', whole].filter(Boolean).join('\n\n');
     return { title: know ? at.title : '', text, day: know ? day.text : day.now };

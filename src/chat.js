@@ -70,7 +70,7 @@
   function footHtml(message) {
     const meta = message.meta || {}; const tags = [];
     if (meta.mode === 'workflow' && meta.workflow) tags.push(`Workflow: ${meta.workflow.title}`);
-    else if (meta.model) tags.push(meta.agent ? `${meta.agent.name}, ${meta.model}` : meta.model);
+    else if (meta.mode === 'own') tags.push('Answered by Perflw, without AI'); else if (meta.model) tags.push(meta.agent ? `${meta.agent.name}, ${meta.model}` : meta.model);
     for (const skill of (meta.skills || []).filter(item => item.status === 'loaded' || item.status === 'truncated')) tags.push(`Skill: ${skill.name}${skill.source === 'auto' ? ' (auto)' : ''}`);
     if (meta.mode === 'planned') tags.push(`Planned${meta.verification && VERIFY[meta.verification.status] ? `, ${VERIFY[meta.verification.status].toLowerCase()}` : ''}`);
     if (meta.toolCalls && meta.toolCalls.length) tags.push(`${meta.toolCalls.length} tool call${meta.toolCalls.length === 1 ? '' : 's'}`);
@@ -434,7 +434,7 @@
     closePop(); closeSuggest();
     startLive(chatId, 'Thinking…');
     repaintFoot(chatId, { keepPop: false }); syncMessages({ scroll: 'bottom' });
-    const co = beside(); const page = co ? co.page() : null; // the companion tells what is on the screen
+    const co = beside(); const page = co ? co.page(content) : null; // the companion tells what is on the screen, or the answer when Perflw knows it
     try { await api.send(chatId, content, page ? { ...options, page } : options || null); }
     catch (error) { H.toast(error.message || 'The message could not be sent.', { error: true }); }
     finally {

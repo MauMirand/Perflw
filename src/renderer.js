@@ -1767,9 +1767,15 @@
         view: () => S.view, range: () => prefs.range, isToday: () => S.selected === todayISO(), dayName: () => longDate(S.selected), viewTitle: () => (VIEWS[S.view] ? VIEWS[S.view].title : ''),
         learning: () => (LN ? LN.where() : { kind: 'learning', title: 'Learning' }), project: () => (PJ ? PJ.where() : null),
         day: () => {
-          const today = todayISO(); const events = SB ? SB.on(today).map(e => { const s = SB.spanOf(e); return { start: s.start, when: `${clock(s.start)}${s.end ? ` to ${clock(s.end)}` : ''}`, title: e.title, place: e.location }; }).sort((a, b) => a.start - b.start) : [];
-          const text = window.PerflwCompanionModel.dayText({ date: longDate(today), time: clock(nowMinutes()), events, todos: todosFor(today).map(t => ({ title: t.title, time: t.time ? fmtTime(t.time) : '', done: t.done })), routine: S.items.routine.map(r => ({ title: r.text, done: routineDone(r) })) });
-          return { now: now(), text };
+          const today = todayISO(); const minute = nowMinutes(); const eventsOn = day => (SB ? SB.on(day).map(e => ({ ...SB.spanOf(e), title: e.title, place: e.location })).sort((a, b) => a.start - b.start) : []);
+          const todosOn = day => todosFor(day).filter(t => t.tick).map(t => ({ title: t.title, time: t.time ? TL.minutesOf(t.time) : null, done: t.done })); const events = eventsOn(today); const todos = todosOn(today); const routine = S.items.routine.map(r => ({ title: r.text, done: routineDone(r) }));
+          const text = window.PerflwCompanionModel.dayText({ date: longDate(today), time: clock(minute), events: events.map(e => ({ title: e.title, place: e.place, when: `${clock(e.start)}${e.end ? ` to ${clock(e.end)}` : ''}`, over: Boolean(e.end) && e.end <= minute })), todos: todos.map(t => ({ ...t, time: t.time == null ? '' : clock(t.time) })), routine });
+          /* The facts as they are, for the answers that need no AI (companion-answers.js). Asked for only when a question is sent. */
+          const data = () => {
+            const soon = []; for (let days = -30; days <= 14; days += 1) { const day = addDays(today, days); for (const e of linkedFor(day)) if (!e.done && e.kind !== 'schedule') soon.push({ title: e.title, days, when: longDate(day), project: e.project, projectId: e.projectId }); if (days >= 0) for (const p of plansFor(day)) if (!p.doneOn) soon.push({ title: p.text, days, when: longDate(day), project: '', projectId: '' }); }
+            const next = addDays(today, 1); return { now: minute, clock, events: events.map(e => ({ ...e, end: e.end || e.start + 60 })), todos, routine, tomorrow: { events: eventsOn(next), todos: todosOn(next) }, soon, study: LN && LN.nexts ? LN.nexts() : [] };
+          };
+          return { now: now(), text, data };
         },
       },
     };
