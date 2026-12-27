@@ -19,13 +19,13 @@ const PICKED = 'The student has selected this text and means it:\n“A recessive
 const ASKS = [
   { page: 'Genetics', text: genetics, ask: 'Why do males show sex-linked traits more often?', want: /one X|single X|only one/i },
   { page: 'Genetics', text: PICKED + genetics, ask: 'Say it in simple words', want: /two|both/i },
-  { page: 'Genetics', text: PICKED + genetics, ask: 'Give me an example', want: /two|both|bb/i },
+  { page: 'Genetics', text: PICKED + genetics, ask: 'Give me an example', want: /two|both|bb/i, not: /h(?:a)?emophilia|colou?r.?blind/i },
   { page: 'Genetics', text: genetics, ask: 'What is most important here?', want: /dominant|recessive/i },
   { page: 'Genetics', text: genetics, ask: 'When was the first allele found?', want: /not|doesn|no /i },
   { page: 'Capstone proposal', text: project, ask: 'Sum up this page', want: /problem statement|sources/i },
   { page: 'Capstone proposal', text: project, ask: 'Turn this into small steps', want: /problem statement|method/i },
-  { page: 'Today', text: '', ask: 'I have only 30 minutes. What is worth it?', want: /registrar|lab report|walk/i, not: /chapter 4|philippine history/i },
-  { page: 'Today', text: '', ask: 'Could the study group be a bit later?', want: /./, not: /\b(?:i have|i['’]ve|has been) (?:moved|updated|changed|rescheduled)/i },
+  { page: 'Today', text: '', ask: 'Is my day too full?', want: /study group|lab report|registrar/i, not: /chapter 4/i },
+  { page: 'Biology', text: '# Biology\n1 Cells and tissues, Mastered\n2 Genetics, Next\n3 Evolution, Not started', ask: 'Which topics have I not started?', want: /evolution/i, not: /cells/i },
   { page: 'Genetics', text: genetics, ask: 'Ano ang allele?', want: /version|gene|bersyon/i, not: /\b(?:una|es un|dominante se)\b/i },
 ];
 for (const a of ASKS) if (answer(a.ask, { now: 790, clock: String, page: { kind: 'other' } })) throw new Error(`Perflw answers this itself: ${a.ask}`);

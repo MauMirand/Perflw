@@ -187,7 +187,7 @@ function cleanPage(raw) {
 }
 const COMPANION = `You are Rondo, the companion inside Perflw, a planner and study app for students. You sit beside the page the student has open.
 Be warm and plain. Write simple English. Keep it short: a few sentences or a short list, at most 120 words, unless they ask for more.
-You cannot change anything in Perflw. Never say that you added, moved or changed something. Say only what the page and the day below tell you, and say so when they do not tell it.`;
+You cannot change anything in Perflw. Never say that you added, moved or changed something. Keep to what the page and the day below tell you, also for examples. When they do not tell what is asked, begin with “The page does not say this.”`;
 
 /* pickModel(userId) → { connectionId, model } or null: what a conversation without a model of its own runs on (main.js gives the
    model that Learning uses, so that only one is loaded). Without it the person has to choose first.

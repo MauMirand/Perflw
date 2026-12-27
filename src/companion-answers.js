@@ -60,6 +60,12 @@
     if (day.routine[0]) return `Your to-dos are done. From your routine, **${safe(day.routine[0].title)}** is still open.`;
     return 'Everything for today is done.';
   }
+  /* "I have only 30 minutes": what is late or open, one thing, and what ends the time by itself. */
+  function short(d, minutes) {
+    const day = sortDay(d); const next = [...day.later, ...day.timed.map(t => ({ title: t.title, start: t.time }))].sort((a, b) => a.start - b.start)[0]; const one = day.late[0] || day.free[0] || day.timed[0]; const rest = day.routine.map(r => r.title);
+    const pick = one ? `Take one thing: **${safe(one.title)}**.${rest.length ? ` Or something small from your routine: ${some(rest, 2)}.` : ''}` : rest.length ? `Take something small from your routine: ${some(rest, 2)}.` : 'Nothing is open today, so a short round in Learning is a good use of it.';
+    return `${pick}${next && next.start - d.now < minutes ? ` You have only ${inTime(next.start - d.now)} until ${safe(next.title)}.` : ''}`;
+  }
   function open(d) {
     const todos = d.todos.filter(t => !t.done).map(t => `${safe(t.title)}${t.time != null ? `, ${d.clock(t.time)}` : ''}`); const day = sortDay(d); const to = day.later.map(e => `${safe(e.title)}, ${span(d, e)}`); const rest = day.routine.map(r => safe(r.title));
     const parts = [todos.length && `To do:\n${list(todos)}`, to.length && `Still to come:\n${list(to)}`, rest.length && `Routine:\n${list(rest)}`].filter(Boolean); return parts.length ? parts.join('\n\n') : 'Nothing is open today. Everything is done.';
@@ -90,13 +96,14 @@
     ['plan', new RegExp(`^(?:can you |could you |help me )?(?:to )?(?:plan|organi[sz]e) (?:out )?(?:(?:the rest of )?my (?:day|afternoon|evening|morning)|today)(?: (?:for me|please|${DAY_WORDS}))?$`)],
     ['first', new RegExp(`^what (?:should|do|can|must) i (?:do|start with|work on)(?: (?:first|next|now|right now))+(?: (?:here|${DAY_WORDS}))?$`)],
     ['tomorrow', /^(?:what(?:'s| is) (?:due|on|planned|happening|up)(?: for)?|what do i have(?: to do)?(?: on)?|what(?:'s| is) my plan(?: for)?) tomorrow$/],
+    ['short', /^i (?:only )?have (?:only |just )?(?:about )?(\d{1,3}) ?(?:minutes?|mins?)\b/],
     ['open', new RegExp(`^what(?:'s| is) (?:still )?(?:open|left|not done)(?: to do)?(?: (?:for |on )?${DAY_WORDS})?$|^what do i (?:still )?have to do(?: ${DAY_WORDS})?$`)],
     ['due', /^what(?:'s| is) (?:due|coming up)(?: (?:next|soon|this week|today))?(?: here| on this page)?$|^(?:what are )?my (?:next )?deadlines$/],
     ['neediest', /^which project needs me(?: (?:first|most|now))?$/],
     ['study', /^what (?:should|do|can) i (?:study|learn|review)(?: (?:first|next|now|today))+(?: here)?$/],
     ['about', /^(?:what can you do|who are you|help)(?: for me| here)?$/],
   ];
-  const WORK = { plan, first, open, tomorrow, due, neediest, study, about: () => ABOUT };
+  const WORK = { plan, first, short, open, tomorrow, due, neediest, study, about: () => ABOUT };
 
   // ───────── what it cannot do
   const MOVE = /^(?:move|reschedule|postpone|shift|push|delay)\b/; const ALTER = /^(?:delete|remove|cancel|rename|edit|change|update|mark|tick|check off|untick|finish|complete|set)\b/; const MAKE = /^(?:create|make|schedule|book|add|put|set up|plan)\b/;
@@ -106,9 +113,9 @@
   const bare = title => line(title).toLowerCase();
   /* "Move the study group to 6 PM", "delete my history class": nothing here may be done by an AI that only says so. → words, or null */
   function change(said, d) {
-    const ask = said.replace(/^(?:hey |hi )?(?:rondo[, ]+)?(?:please |can you |could you |would you |i want you to |i need you to )*/, ''); const verb = MOVE.test(ask) ? 'move' : ALTER.test(ask) ? 'alter' : MAKE.test(ask) ? 'make' : ''; if (!verb || WRITING.test(ask)) return null;
+    const ask = said.replace(/^(?:hey |hi )?(?:rondo[, ]+)?(?:please |can you |could you |would you |i want you to |i need you to )*/, ''); const other = /\b(?:later|earlier|another (?:time|day)|moved|cancell?ed|shorter|longer)\b/.test(ask); const verb = MOVE.test(ask) ? 'move' : ALTER.test(ask) ? 'alter' : MAKE.test(ask) ? 'make' : /^(?:could|can|should|would) (?:the |my )/.test(said) && other ? 'ask' : ''; if (!verb || WRITING.test(ask)) return null;
     const named = rows => rows.find(r => bare(r.title).length > 2 && ask.includes(bare(r.title))); const event = named([...d.events, ...d.tomorrow.events]); const todo = named([...d.todos, ...d.tomorrow.todos, ...d.routine]); const task = named(d.soon); const known = event || todo || task;
-    if (verb === 'make' ? !(THING.test(ask) && WHEN.test(ask)) : !(known || THING.test(ask))) return null;
+    if (verb === 'ask' && !event) return null; if (verb === 'make' ? !(THING.test(ask) && WHEN.test(ask)) : !(known || THING.test(ask))) return null;
     const how = verb === 'make' ? 'On Today, click an hour to make a schedule. For a to-do, write “add … to today”.' : event ? `On Today, drag **${safe(event.title)}** to its new time, or click it to change or delete it.` : todo ? `On Today, click **${safe(todo.title)}** to change it, or tick it when it is done.`
       : task && task.project ? `**${safe(task.title)}** is on the page of ${safe(task.project)}. You can change it there.` : /\b(?:theme|sound)\b/.test(ask) ? 'You find that in Settings.' : 'On Today, drag a schedule to move it, or click it to change it. Tasks and topics are changed on their own page.';
     return `I cannot do that for you, and nothing was changed. ${how}`;
@@ -121,7 +128,7 @@
     if (!hit) return change(said, d); let name = hit[0];
     if (d.page.kind === 'project' && name === 'first') name = d.soon.some(s => s.projectId === d.page.id) ? 'due' : ''; // on the page of a project "next" means the project
     else if (HERE.test(said) && ['study', 'subject'].includes(d.page.kind) && name !== 'study') name = name === 'about' ? name : '';
-    return name ? WORK[name](d) : null;
+    return name ? WORK[name](d, Number((hit[1].exec(said) || [])[1]) || 0) : null;
   }
 
   /* Whether an answer of the AI begins by saying that it changed something: it never can. */

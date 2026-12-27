@@ -25,6 +25,9 @@ test('what comes first: what goes on, what is about to start, what is late, then
   assert.match(answer('What should I do first?', { ...DAY, now: 1080 }), /^Start with \*\*Submit lab report\*\*\. You planned it for 5:00 PM and it is still open\./); assert.match(answer('What should I do first?', { ...DAY, soon: [{ ...DAY.soon[0], days: -2, when: 'Friday, December 25' }] }), /\*\*Email adviser\*\* in Capstone proposal\. It was due on Friday, December 25\./);
   assert.match(answer('What should I do first?', { now: 600, clock, routine: DAY.routine }), /From your routine, \*\*30 minute walk\*\*/); assert.equal(answer('What should I do first?', { now: 600, clock }), 'Everything for today is done.');
 });
+test('a short time gets one thing', () => {
+  assert.equal(answer('I have only 30 minutes. What is worth it?', DAY), 'Take one thing: **Call the registrar**. Or something small from your routine: 30 minute walk.'); assert.match(answer('I only have 60 min', DAY), /You have only 50 minutes until Study group\.$/); assert.match(answer('I have 20 minutes', { now: 1, clock }), /short round in Learning/);
+});
 test('open, tomorrow, due and the project that needs one first', () => {
   assert.match(answer('What is still open?', DAY), /^To do:\n- Submit lab report, 5:00 PM\n- Call the registrar\n\nStill to come:\n- Study group, 2:00 PM to 4:00 PM\n\nRoutine:\n- 30 minute walk$/); assert.match(answer("What's due tomorrow?", DAY), /- \*\*9:00 AM to 10:00 AM\*\* Genetics\n- Buy a ruler$/); assert.match(answer('What’s on tomorrow', { now: 1, clock }), /Nothing is planned/);
   assert.match(answer('What is due soon?', on('projects')), /^- Tomorrow: \*\*Email adviser\*\*, Capstone proposal\n- Tuesday, December 29: /); assert.equal(answer('What is due next?', on('project', { id: 'p2' })), '- Friday, January 1: **Slides**'); assert.match(answer('What is due next?', on('project', { id: 'p9' })), /^Nothing on this page is due/);
@@ -36,9 +39,9 @@ test('Learning says what comes next, and what it cannot know goes to the AI', ()
   assert.equal(answer('What should I do first?', DAY, { selected: true }), null); assert.match(answer('What can you do?', on('settings')), /cannot move, change or delete/);
 });
 test('it says at once that it cannot change anything, and where the student does it', () => {
-  for (const said of ['Move the study group to 6 PM', 'can you reschedule study group to tomorrow?', 'Please cancel my study group', 'Rondo, delete the study group']) assert.match(answer(said, DAY), /^I cannot do that for you, and nothing was changed\. On Today, drag \*\*Study group\*\*/, said);
+  for (const said of ['Move the study group to 6 PM', 'can you reschedule study group to tomorrow?', 'Please cancel my study group', 'Rondo, delete the study group', 'Could the study group be a bit later?']) assert.match(answer(said, DAY), /^I cannot do that for you, and nothing was changed\. On Today, drag \*\*Study group\*\*/, said);
   assert.match(answer('Mark call the registrar as done', DAY), /click \*\*Call the registrar\*\*/); assert.match(answer('Rename email adviser', DAY), /on the page of Capstone proposal/); assert.match(answer('Create an event at 3 pm', DAY), /click an hour/); assert.match(answer('change the theme', DAY), /Settings/);
-  for (const said of ['Change this sentence to passive voice', 'Make a study plan for this week', 'Create a quiz about my class', 'Move on', 'Set theory explained', 'Update me on photosynthesis', 'Make a table of my tasks', 'Finish the paragraph about the class']) assert.equal(answer(said, DAY), null, said);
+  for (const said of ['Change this sentence to passive voice', 'Make a study plan for this week', 'Create a quiz about my class', 'Move on', 'Set theory explained', 'Update me on photosynthesis', 'Make a table of my tasks', 'Finish the paragraph about the class', 'Could the exam be later?', 'Can the reaction be longer?']) assert.equal(answer(said, DAY), null, said);
 });
 test('titles stay as they were typed', () => { assert.match(answer('What is still open?', { now: 1, clock, todos: [{ title: 'Read *Noli* [ch. 1]', time: null, done: false }] }), /Read \\\*Noli\\\* \\\[ch\. 1\\\]/); });
 test('a claim to have changed something is seen', () => {
