@@ -26,6 +26,7 @@ A Punnett square shows every pair of alleles a child can get from two parents. B
 Genes on the X chromosome are called sex-linked. Males have one X chromosome, so a single recessive allele is enough for the trait to show.
 `);
 const gate = path.join(root, 'read-now'); // the file is read once this exists (slow-files.js)
+const memory = path.join(root, 'memory.json'); const free = ram => fs.writeFileSync(memory, JSON.stringify({ ram, vram: 2000, card: 4096 })); free(2048); // in MB (free-memory.js)
 const shots = process.env.PERFLW_SCREENSHOT_DIR;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let child; let socket; let model; let nextId = 0; let diagnostics = ''; const pending = new Map(); const pageErrors = []; const outside = [];
@@ -55,8 +56,8 @@ const still = () => waitFor("!document.getAnimations().some(a => a.id.startsWith
 
 async function launch() {
   const number = await new Promise(resolve => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
-  child = spawn(require('electron'), ['-r', path.join(__dirname, 'quiet-window.js'), '-r', path.join(__dirname, 'slow-files.js'), '.', `--remote-debugging-port=${number}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], {
-    cwd: path.join(__dirname, '..'), env: { ...process.env, PERFLW_TEST_USER_DATA: root, PERFLW_TEST_TOPIC_PATH: file, PERFLW_TEST_READ_GATE: gate, PERFLW_TEST_START_MS: '600', PERFLW_TEST_OLLAMA_URL: model.url }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+  child = spawn(require('electron'), ['-r', path.join(__dirname, 'quiet-window.js'), '-r', path.join(__dirname, 'slow-files.js'), '-r', path.join(__dirname, 'free-memory.js'), '.', `--remote-debugging-port=${number}`, '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', ...(process.platform === 'linux' ? ['--no-sandbox', '--password-store=basic'] : [])], {
+    cwd: path.join(__dirname, '..'), env: { ...process.env, PERFLW_TEST_USER_DATA: root, PERFLW_TEST_TOPIC_PATH: file, PERFLW_TEST_READ_GATE: gate, PERFLW_TEST_FREE: memory, PERFLW_TEST_START_MS: '600', PERFLW_TEST_OLLAMA_URL: model.url }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
   child.stderr.on('data', chunk => { diagnostics += chunk.toString().slice(0, 2000); });
   let endpoint;
   for (let i = 0; i < 200 && !endpoint; i += 1) {
@@ -227,7 +228,7 @@ async function run() {
   step('Brick by brick: it falls, lands and closes');
 
   // Again, by keys only. Esc on the last page goes back to the path.
-  await click('.lr-foot [data-lr="close"]'); await waitFor("!document.querySelector('.lr') && document.querySelector('.lp-card .lp-play')?.textContent.trim() === 'Play'", 'back on the path, where Play leads now'); await still();
+  await click('.lr-foot [data-lr="close"]'); await waitFor("!document.querySelector('.lr') && /^(Play|Teach it)$/.test(document.querySelector('.lp-card .lp-play')?.textContent.trim())", 'back on the path, where Play or Teach it leads now'); await still();
   assert.ok(await evaluate("!document.body.classList.contains('focus-study')"), 'the sidebar is back');
   await click('.lp-card [data-ln="play"]'); await waitFor("!!document.querySelector('[data-lr-prompt]')", 'the next round'); await still();
   await play(known, { keys: true }); await waitFor("!!document.querySelector('.lr-end')", 'played by keys'); await still(); await sleep(2300); assert.equal(await count('.bricks'), 0, 'one brick a day'); await key('Escape');
@@ -318,8 +319,25 @@ async function run() {
   await waitFor("!!document.querySelector('.qz-gen-done') && !document.querySelector('.qz-gen.running')", 'the bank is filled', 60000); await still(); await shot('6-bank');
   assert.match(await text('.qz-gen-done'), /^\d+ new questions from your files\./); assert.ok(await ready() > before && (await questions()).own > lot, 'more slots are filled'); assert.equal(await count('.qs-panel[open]'), 1, 'the panel stays open');
   assert.equal(await evaluate("window.learningData.subjects('study').then(s => window.learningData.questionsList({ subjectId: s[0].id })).then(all => all.some(x => x.origin === 'generated' && x.review === 'approved'))"), false, 'what the model wrote waits for the student');
-  await click('.back-btn[data-qz="collapse"]'); await waitFor("!!document.querySelector('.lp-card')", 'back to the path'); await still();
   step('one button fills the question bank by topic and skill');
+
+  // A larger model that the graphics card cannot take whole waits until enough memory is free. Then the writer thinks up whole questions, one
+  // at a time; Stop ends it and keeps what is there (ADR-032).
+  const again = async () => { await click('.qz-sections [data-qz="home"]'); await still(); await click('.qz-sections [data-qz="bank"]'); }; model.add(fakeOllama.LARGER); model.asked.length = 0; await again();
+  await waitFor("/A larger AI on this computer writes better questions\\. It starts when about 4\\.0 GB of memory is free\\. Now it is 2\\.0 GB\\./.test(document.querySelector('.qp-more')?.textContent || '')", 'the card says what it waits for'); await still(); await evaluate("document.querySelector('.qp-more').open = true"); await shot('7-waits');
+  free(6000); model.delay(400); await again(); await waitFor("/one question at a time/.test(document.querySelector('.qp-more')?.textContent || '')", 'the card says how it works'); await still();
+  const mine = "window.learningData.subjects('study').then(s => window.learningData.questionsList({ subjectId: s[0].id })).then(all => all.filter(x => x.provenance?.model === 'test-model:4b'))";
+  await evaluate("document.querySelector('.qp-more').open = true"); assert.equal(await evaluate("document.querySelector('[data-qz-ai-count]').value"), '5'); await fill('[data-qz-ai-count]', '3'); await click('[data-qz="ai-generate"]');
+  await waitFor("/^Writing question 2 of 3 about Genetics notes\\. About 1 minute left\\./.test(document.querySelector('[data-qz-gen-status]')?.textContent || '')", 'how far it is'); await shot('7-writing'); await usable('while it writes'); await click('[data-qz="ai-stop"]');
+  await waitFor("!!document.querySelector('.qz-gen-done') && !document.querySelector('.qz-gen.running')", 'stopped', 5000); assert.match(await text('.qz-gen-done'), /^1 written with AI, waiting for your check\./); assert.equal(await count('.qz-gen-done [data-qz="bank-review"]'), 1);
+  const [own] = await evaluate(mine); assert.equal(own.type, 'choice'); assert.ok(['understanding', 'application'].includes(own.dimension)); assert.equal(own.review, 'unreviewed'); assert.ok(own.source[0].quote.length > 20);
+  await sleep(700); assert.equal((await evaluate(mine)).length, 1, 'nothing comes after Stop'); assert.deepEqual(model.unloaded.map(x => [x.model, x.keep_alive]), [[fakeOllama.LARGER, 0]], 'the memory is given back at once');
+  assert.ok(model.asked.length > 2 && model.asked.every(x => x.model === fakeOllama.LARGER && x.keep === '30s' && x.context === 4096 && x.rules === 'whole questions'), JSON.stringify(model.asked));
+  await click('[data-qz="ai-generate"]'); await waitFor("/^Writing question 2 of/.test(document.querySelector('[data-qz-gen-status]')?.textContent || '')", 'it writes again'); free(300);
+  await waitFor("/^1 written with AI, waiting for your check\\. Stopped so that your computer stays fast: only 0\\.3 GB of memory is free\\. What is written so far is saved\\./.test(document.querySelector('.qz-gen-done')?.textContent || '')", 'the computer runs low', 8000); assert.equal(model.unloaded.length, 2); await shot('7-low');
+  model.delay(30); await click('[data-qz="bank-review"]'); await waitFor("!!document.querySelector('.qp-deck')", 'to check'); await still(); await shot('7-written'); await usable('to check');
+  await click('.back-btn[data-qz="collapse"]'); await waitFor("!!document.querySelector('.lp-card')", 'back to the path'); await still();
+  step('a larger model writes whole questions when there is room, one at a time, with a Stop');
 
   assert.deepEqual(pageErrors, [], 'no page errors'); assert.deepEqual(outside, [], 'nothing left the computer');
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.toast.error')].map(t => t.textContent)"), [], 'no error toasts');

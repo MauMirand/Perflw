@@ -1,0 +1,31 @@
+title: Acids and Bases
+set: fresh
+style: slides
+head: CHEM 101 | General Chemistry
+# Lesson Outline
+~ What acids and bases are
+~ The pH scale
+~ Neutralization and buffers
+# Acids and Bases Defined
+- ^An acid is a substance that donates protons
+- ^A base is a substance that accepts protons
+- ^Arrhenius acid: a substance that releases hydrogen ions in water
+- ^Litmus paper turns red in an acid and blue in a base
+# Strong and Weak Acids
+- ^A strong acid ionizes completely in water, while a weak acid ionizes only partly
+- ^Hydrochloric acid is a strong acid
+- ^Acetic acid, found in vinegar, is a weak acid
+- ^Strong acids conduct electricity better because they release more ions
+# The pH Scale
+- ^The pH scale runs from 0 to 14
+- ^A solution with a pH of 7 is neutral
+- ^A lower pH means a higher concentration of hydrogen ions
+- ^Each step on the scale stands for a tenfold change in acidity
+# Neutralization
+- ^Neutralization: the reaction of an acid with a base that forms a salt and water
+- ^Antacids relieve heartburn because they neutralize stomach acid
+- ^Farmers add lime to acidic soil to raise its pH
+# Buffers
+- ^A buffer is a solution that resists changes in pH
+- ^Blood is buffered by carbonic acid and bicarbonate
+- ^When blood pH falls below 7.35, a person has acidosis

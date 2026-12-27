@@ -7,7 +7,7 @@ const http = require('node:http');
 const { DatabaseSync } = require('node:sqlite');
 const { createWorkspace } = require('../src/workspace');
 const { createEcosystem } = require('../src/automation/ecosystem');
-const { createProviders, redact } = require('../src/automation/providers');
+const { redact } = require('../src/automation/providers');
 const { runWorkflow } = require('../src/automation/engine');
 const { assembleContext } = require('../src/automation/context');
 const { createToolbox } = require('../src/automation/tools');
@@ -132,22 +132,23 @@ test('provider failures are reported clearly without crashing or leaking the key
   const { eco } = setup(t);
   const { connection, agent } = await customAgent(eco, server.baseUrl);
   await assert.rejects(run(eco, agent, 'hi'), error => /rejected the API key/.test(error.message) && !error.message.includes('testsecret'));
-  // Connection test: valid list, missing model, unreachable endpoint, missing key.
+  // Connection test: valid list, missing model, unreachable endpoint, an address outside this computer.
   const ok = await eco.testConnection(USER, { id: connection.id });
   assert.equal(ok.ok, true); assert.deepEqual(ok.models, ['local-model', 'other-model']);
   const unknownModel = await eco.testConnection(USER, { id: connection.id, model: 'ghost' });
   assert.match(unknownModel.message, /not in its model list/);
   const down = await eco.testConnection(USER, { type: 'openai-compatible', baseUrl: 'http://127.0.0.1:1/v1' });
   assert.equal(down.ok, false); assert.match(down.message, /refused|reached/);
-  const noKey = await eco.testConnection(USER, { type: 'openai', apiKey: '' });
-  assert.equal(noKey.ok, false); assert.match(noKey.message, /needs an API key/);
-  assert.throws(() => eco.saveConnection(USER, { type: 'anthropic', apiKey: '' }), /needs an API key/);
-  assert.throws(() => eco.saveConnection(USER, { type: 'openai-compatible', baseUrl: 'http://example.com/v1' }), /Use https/);
+  const away = await eco.testConnection(USER, { type: 'openai-compatible', baseUrl: 'https://example.com/v1' });
+  assert.equal(away.ok, false); assert.match(away.message, /talks only to this computer/);
+  assert.throws(() => eco.saveConnection(USER, { type: 'anthropic', apiKey: 'k' }), /Choose a provider type/);
+  for (const baseUrl of ['http://example.com/v1', 'https://example.com/v1', 'http://localhost.example.com/v1', 'http://192.168.1.5:1234/v1', 'ftp://localhost/v1', 'nonsense'])
+    assert.throws(() => eco.saveConnection(USER, { type: 'openai-compatible', baseUrl }), /talks only to this computer/, baseUrl);
   assert.throws(() => eco.removeConnection(USER, connection.id), /used by Researcher/);
   assert.throws(() => eco.removeConnection(USER, 'ollama-local'), /built in/);
   // Removing the provider of an agent is blocked; a manually broken config gives an actionable run error.
   eco.writeAgentFile(USER, agent.id, 'configuration.json', JSON.stringify({ provider: { connectionId: 'deleted-conn', model: 'x' } }));
-  await assert.rejects(run(eco, agent, 'hi'), /provider connection .* was removed/);
+  await assert.rejects(run(eco, agent, 'hi'), /Researcher uses a provider connection that no longer exists/);
 });
 
 test('skills: progressive loading, references on demand, disabled skills skipped, shared across agents', async t => {
@@ -342,50 +343,23 @@ test('local Ollama keeps working through the built-in connection', async t => {
   assert.equal(seen[0].model, 'qwen2.5:1.5b'); assert.equal(seen[0].stream, true);
   assert.match(seen[0].messages[0].content, /Answer in Spanish/);
   assert.equal(seen[0].options, undefined, 'no num_ctx override unless the agent sets a budget');
-  assert.deepEqual(diagnostics.usage, { inputTokens: 30, outputTokens: 2, cachedTokens: 0, source: 'provider-reported' });
+  assert.deepEqual(diagnostics.usage, { inputTokens: 30, outputTokens: 2, source: 'provider-reported' });
   assert.equal(legacy.model, 'qwen2.5:1.5b');
   const models = await eco.listModels(USER, 'ollama-local');
   assert.deepEqual(models.models.map(model => model.id), ['qwen2.5:1.5b']);
 });
 
-test('Anthropic and Gemini adapters speak their wire formats (stream, tools, usage, errors)', async () => {
-  const calls = [];
-  const sse = events => new Response(events.map(([event, data]) => `${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(data)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
-  const fetchImpl = async (url, init) => {
-    const body = init.body ? JSON.parse(init.body) : null; calls.push({ url, headers: init.headers, body });
-    if (url.endsWith('/v1/models?limit=100')) return Response.json({ data: [{ id: 'claude-opus-5-5', max_input_tokens: 1000000 }] });
-    if (url.includes('api.anthropic.com/v1/messages') && body.stream) return sse([['message_start', { type: 'message_start', message: { usage: { input_tokens: 11, cache_read_input_tokens: 4 } } }], ['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Hi ' } }], ['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'there' } }], ['message_delta', { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 3 } }]]);
-    if (url.includes('api.anthropic.com/v1/messages')) return Response.json({ content: [{ type: 'text', text: 'Checking.' }, { type: 'tool_use', id: 'tu1', name: 'read_file', input: { path: '/x' } }], stop_reason: 'tool_use', usage: { input_tokens: 5, output_tokens: 6 } });
-    if (url.includes('streamGenerateContent')) return sse([[null, { candidates: [{ content: { parts: [{ text: 'Gem' }] } }] }], [null, { candidates: [{ content: { parts: [{ text: 'ini' }] } }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 2 } }]]);
-    if (url.includes(':generateContent')) return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: 'fetch_url', args: { url: 'https://example.com' } } }] } }] });
-    if (url.includes('generativelanguage') && url.includes('/models?')) return new Response(JSON.stringify({ error: { message: 'API key not valid. key=AIzaSyDUMMYDUMMYDUMMY123' } }), { status: 403 });
-    throw new Error(`unexpected ${url}`);
-  };
-  const providers = createProviders({ fetchImpl });
-  const anthropic = providers.adapterFor('anthropic');
-  const connection = { type: 'anthropic', label: 'Anthropic' };
-  const deltas = [];
-  const streamed = await anthropic.chat({ connection, apiKey: 'sk-ant-key', model: 'claude-opus-5-5', system: 'S'.repeat(10), messages: [{ role: 'user', content: 'hi' }], maxTokens: 4096, cache: true, onDelta: piece => deltas.push(piece) });
-  assert.equal(streamed.text, 'Hi there'); assert.deepEqual(deltas, ['Hi ', 'there']);
-  assert.deepEqual(streamed.usage, { inputTokens: 15, outputTokens: 3, cachedTokens: 4 });
-  assert.equal(calls[0].headers['x-api-key'], 'sk-ant-key'); assert.equal(calls[0].headers['anthropic-version'], '2026-10-21');
-  assert.deepEqual(calls[0].body.system, [{ type: 'text', text: 'S'.repeat(10), cache_control: { type: 'ephemeral' } }]);
-  const tooled = await anthropic.chat({ connection, apiKey: 'k', model: 'm', system: '', maxTokens: 100, tools: [{ name: 'read_file', description: 'd', parameters: { type: 'object', properties: {} } }],
-    messages: [{ role: 'user', content: 'go' }, { role: 'assistant', content: '', toolCalls: [{ id: 'a', name: 'read_file', arguments: {} }] }, { role: 'tool', toolCallId: 'a', content: 'r1' }, { role: 'user', content: 'more' }] });
-  assert.deepEqual(tooled.toolCalls, [{ id: 'tu1', name: 'read_file', arguments: { path: '/x' } }]);
-  const sent = calls.at(-1).body;
-  assert.deepEqual(sent.messages.map(message => message.role), ['user', 'assistant', 'user']);
-  assert.deepEqual(sent.messages[2].content.map(block => block.type), ['tool_result', 'text']);
-  assert.equal(sent.tools[0].input_schema.type, 'object');
-  assert.deepEqual(await providers.contextWindow({ type: 'anthropic' }, 'claude-opus-5-5', { apiKey: 'k' }), { tokens: 1000000, source: 'provider model list' });
-
-  const gemini = providers.adapterFor('gemini');
-  const g = await gemini.chat({ connection: { type: 'gemini' }, apiKey: 'g-key', model: 'gemini-x', system: 'sys', messages: [{ role: 'user', content: 'hi' }] });
-  assert.equal(g.text, 'Gemini'); assert.deepEqual(g.usage, { inputTokens: 9, outputTokens: 2, cachedTokens: null });
-  assert.equal(calls.at(-1).headers['x-goog-api-key'], 'g-key'); assert.match(calls.at(-1).url, /models\/gemini-x:streamGenerateContent\?alt=sse/);
-  const gt = await gemini.chat({ connection: { type: 'gemini' }, apiKey: 'g', model: 'gemini-x', system: '', messages: [{ role: 'user', content: 'hi' }], tools: [{ name: 'fetch_url', description: 'd', parameters: { type: 'object', properties: { url: { type: 'string' } }, additionalProperties: false } }] });
-  assert.equal(gt.toolCalls[0].name, 'fetch_url');
-  assert.equal('additionalProperties' in calls.at(-1).body.tools[0].functionDeclarations[0].parameters, false);
-  const test = await providers.testConnection({ type: 'gemini', label: 'Gemini' }, 'AIzaSyDUMMYDUMMYDUMMY123');
-  assert.equal(test.ok, false); assert.match(test.message, /rejected the API key/); assert.equal(test.message.includes('AIzaSyDUMMY'), false);
+test('online services saved by an older version are listed to be deleted, and nothing uses them (ADR-031)', async t => {
+  const { eco, root } = setup(t); const db = new DatabaseSync(path.join(root, 'workspace.sqlite')); const at = new Date().toISOString();
+  const add = (id, type, label, base, secret) => db.prepare('INSERT INTO provider_connections (id,user_id,type,label,base_url,model,context_window,supports_tools,secret,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id, USER, type, label, base, 'm', null, 0, secret, at, at);
+  add('old-1', 'anthropic', 'Anthropic', '', Buffer.from('v1:key')); add('old-2', 'openai-compatible', 'My server', 'https://example.com/v1', null); add('here', 'openai-compatible', 'LM Studio', 'http://localhost:1234/v1', null); db.close();
+  assert.deepEqual(eco.listConnections(USER).map(c => c.id), ['ollama-local', 'here']);
+  assert.deepEqual(eco.retiredConnections(USER), [{ id: 'old-1', label: 'Anthropic', hasKey: true }, { id: 'old-2', label: 'My server', hasKey: false }]);
+  const agent = eco.createAgent(USER, { name: 'Researcher', connectionId: 'ollama-local', model: 'm' });
+  eco.writeAgentFile(USER, agent.id, 'configuration.json', JSON.stringify({ provider: { connectionId: 'old-1', model: 'm' }, permissions: { web: true, externalApi: false, fileRead: true } }));
+  const { problems, config } = eco.getAgent(USER, agent.id); assert.equal(problems.length, 2); assert.match(problems[0].message, /web access is ignored/); assert.match(problems[1].message, /uses an online service, and Perflw works offline/); assert.equal('web' in config.permissions, false); assert.equal(config.permissions.fileRead, true);
+  await assert.rejects(run(eco, agent, 'hi'), /Researcher uses an online service, and Perflw works offline\. Choose a model on this computer/);
+  assert.throws(() => eco.updateAgentConfig(USER, agent.id, { provider: { connectionId: 'old-2' } }), /does not exist/);
+  assert.throws(() => eco.saveConnection(USER, { id: 'old-2', baseUrl: 'http://localhost:1/v1' }), /not found/);
+  eco.removeConnection(USER, 'old-1'); assert.deepEqual(eco.retiredConnections(USER).map(c => c.id), ['old-2']);
 });

@@ -9,9 +9,10 @@ const { randomBytes } = require('node:crypto');
 const rounds = require('./learning-rounds');
 
 const fail = message => { throw new Error(message); };
+const list = v => (Array.isArray(v) ? v : []);
 const TITLE = { topic: 'Round', review: 'Reviews', missed: 'Missed ones', mix: 'Mixed round', sprint: 'Sprint', teach: 'Teach it' };
 
-function registerRounds({ on, store, workspace, sectionsFor, supply, lessons = null, coach, topicLevels, updateReviews, moveTo, present, now, today, lines }) {
+function registerRounds({ on, store, workspace, sectionsFor, supply, lessons = null, coach, topicLevels, reviews, updateReviews, moveTo, present, now, lines }) {
   const { topicsOf, readFile, isBarren, stock } = supply; // question-supply.js
 
   // ───────── the cycle a round belongs to: made on the first round, and every new topic joins it
@@ -40,12 +41,13 @@ function registerRounds({ on, store, workspace, sectionsFor, supply, lessons = n
     for (const x of s.listAssessments(u, { subjectId: a.subjectId, kind: 'practice' })) if (x.status === 'in_progress' && x.config && x.config.round) closeRound(u, x.id);
     const about = kind === 'topic' && a.part && lessons ? lessons.asksAbout(u, a.subjectId, topic.id, a.part) : null; // the round after a part of a lesson asks about that part
     if (about) stock(u, a.subjectId, [topic], { about });
-    const kept = ['topic', 'teach', 'sprint'].includes(kind) ? stock(u, a.subjectId, topic ? [topic] : rows) : { waiting: 0, failed: 0 };
+    const begun = kind === 'mix' ? new Set(s.countQuestions(u, { subjectId: a.subjectId }).map(c => String(c.topicId))) : null; // without new ones a mixed round would ask the same few again and again
+    const kept = ['topic', 'teach', 'sprint', 'mix'].includes(kind) ? stock(u, a.subjectId, topic ? [topic] : begun ? rows.filter(r => begun.has(String(r.id))) : rows) : { waiting: 0, failed: 0 };
     const levels = new Map(topicLevels(u, journey).map(t => [String(t.topicId), t.level]));
     const pool = s.listQuestions(u, { subjectId: a.subjectId, status: 'active' }).filter(q => q.review !== 'rejected');
     const from = questions => rounds.compose({
       kind, topicId: topic && topic.id, only: a.only, size: Number.isInteger(a.size) && a.size > 0 ? Math.min(a.size, 40) : null, levels, seed: randomBytes(6).toString('hex'),
-      pool: questions, due: s.dueReviews(u, { subjectId: a.subjectId, today: today() }).map(r => r.questionId), seen: s.lastAnswers(u, { subjectId: a.subjectId }),
+      pool: questions, due: kind === 'teach' ? reviews.dueOf(u, a.subjectId).teach : reviews.dueOf(u, a.subjectId).play, seen: s.lastAnswers(u, { subjectId: a.subjectId }),
     });
     const own = about ? from(pool.filter(about)) : []; const chosen = own.length >= 3 ? own : from(pool); // a part with too few sentences to ask about: the whole topic
     // The file is still being read: the page says so and asks again until there is something to play.
@@ -122,15 +124,17 @@ function registerRounds({ on, store, workspace, sectionsFor, supply, lessons = n
   function pathOf(u, subjectId) {
     const s = store(); const rows = topicsOf(u, subjectId); const journey = cycleOf(u, subjectId); const levels = new Map((journey ? topicLevels(u, journey) : []).map(t => [String(t.topicId), t]));
     const counts = new Map(); for (const c of s.countQuestions(u, { subjectId })) { const k = String(c.topicId); const row = counts.get(k) || { play: 0, teach: 0 }; if (['choice', 'truefalse', 'matching'].includes(c.type)) row.play += c.n; else if (c.type === 'explain') row.teach += c.n; counts.set(k, row); }
+    const seen = s.lastAnswers(u, { subjectId }); const back = reviews.dueOf(u, subjectId); const open = reviews.unasked(u, subjectId, seen);
+    const taught = new Set(s.listAssessments(u, { subjectId, kind: 'practice' }).filter(x => x.config && x.config.round === 'teach' && x.status !== 'abandoned' && x.startedAt && localDay(Date.parse(x.startedAt)) === localDay(now())).flatMap(x => list(x.config.topicIds).map(String)));
     const topics = rows.map(r => {
       const l = levels.get(String(r.id)) || { level: 'not_assessed', items: 0, dimensions: {} }; const n = counts.get(String(r.id)) || { play: 0, teach: 0 }; const file = Boolean(r.fileId) && !isBarren(u, r);
       const t = { id: r.id, title: r.title, level: l.level, items: l.items, dimensions: l.dimensions, questions: n.play, teachable: n.teach > 0 || file, ready: n.play > 0 || file, file: Boolean(r.fileId), lesson: file && lessons ? lessons.stateOf(u, subjectId, r) : null };
-      return { ...t, way: rounds.wayUp(t), learn: rounds.toLearn(t) };
+      return { ...t, taught: taught.has(String(r.id)), open: open.get(String(r.id)) || 0, way: rounds.wayUp(t), learn: rounds.toLearn(t) };
     });
-    const due = s.dueReviews(u, { subjectId, today: today() }).length;
+    const due = back.play.length; const retell = topics.find(t => back.teach.some(id => back.topicOf.get(id) === String(t.id))) || null;
     const finalDone = Boolean(journey && s.listAssessments(u, { subjectId, journeyId: journey.id, kind: 'final' }).some(x => ['submitted', 'graded'].includes(x.status)));
     const soon = s.listSchedule(u, { subjectId }).find(x => Date.parse(x.startsAt) >= now() - 3600e3) || null;
-    return { subjectId, topics, due, finalDone, soon: soon ? { kind: soon.kind, startsAt: soon.startsAt } : null, next: rounds.nextUp({ topics, due, finalDone }) };
+    return { subjectId, topics, due, finalDone, soon: soon ? { kind: soon.kind, startsAt: soon.startsAt } : null, next: rounds.nextUp({ topics, due, retell, finalDone }) };
   }
   on('learning:pulse', ['subjectIds'], (u, a) => {
     const days = daysOf(u); const day = localDay(now()); const subjects = [];

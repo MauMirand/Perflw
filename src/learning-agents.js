@@ -8,8 +8,10 @@
                                    excerpts only, or says NOT_IN_FILE (skill: learning-grounded-answers).
 
    If a person deletes one, it is created again the next time the workflow needs it. Edits to their files are kept. */
+const os = require('node:os');
 const path = require('node:path');
 const { writeFileAtomic, readJsonFile } = require('./safe-file');
+const { able } = require('./question-draft');
 
 const QUESTION_WRITING = `---
 name: Learning question writing
@@ -39,6 +41,41 @@ Afterwards Perflw answers your question blind from the same excerpt; a question 
 ## Output format (exactly)
 One JSON object and nothing else, in the shape of the example in the request:
 {"type","prompt","dimension","difficulty","explanation","payload","source":{"section","quote"}}
+`;
+/* The same for a larger model (ADR-032). A small one keeps the rules above: with these
+   qwen2.5:3b wrote 10 of 16 questions, with its own 14 of 16. */
+const WHOLE_QUESTIONS = `---
+name: Learning whole questions
+description: Write study questions from a part of a student's own file or notes, each proven by that part, as strict JSON.
+version: 1
+enabled: true
+activation: always
+triggers: question, quiz, test, exam, write questions
+outcome: One JSON object per request whose question only a student who understood the idea can answer, with a right answer the file proves.
+---
+
+# Learning whole questions
+
+These rules take the place of "Learning question writing".
+
+Perflw asks for ONE question at a time, about ONE sentence of the student's file or notes, and gives you the part it stands in.
+Afterwards Perflw answers your question from the same part without seeing the right answer. If it comes to another answer, the question is thrown away.
+
+## Steps
+1. Find the idea behind the sentence: what does a student have to understand, not just remember?
+2. Ask for the skill in the request. recognition = pick the right answer; recall = know it without help; understanding = why, how, what if, or what the difference is; application = use the idea in a new, concrete situation.
+3. Use your own short words. A sentence of the file with a question mark is not a question.
+4. The right answer is proven by the file, and it is the only right one.
+5. Each wrong answer is a mistake a real student makes: the direction turned around, two ideas of the file mixed up, the result taken for the reason. By the file it is clearly false. Never use another true fact as a wrong answer, and no "all of the above".
+6. All answers have the same form and about the same length, so that none stands out.
+7. The question stands on its own: it never mentions a file, a text, a slide or a page.
+8. Facts come only from the file. A situation you make up for an application question may have its own names, things and numbers.
+
+True or false: one sentence; about half the time make it false by changing one clear fact.
+Explain: 2 or 3 rubric criteria, 1 point each, each a fact the file states.
+
+## Output format (exactly)
+One JSON object and nothing else, with exactly the fields the request shows.
 `;
 const ANSWER_GRADING = `---
 name: Learning answer grading
@@ -116,6 +153,7 @@ KEY POINTS:
   },
   // The AI question and grading helpers are made on first use (only when the student asks for them), not with the core agents.
   'learning-question-writing': { name: 'Learning question writing', file: QUESTION_WRITING, references: {}, optional: true },
+  'learning-whole-questions': { name: 'Learning whole questions', file: WHOLE_QUESTIONS, references: {}, optional: true },
   'learning-answer-grading': { name: 'Learning answer grading', file: ANSWER_GRADING, references: {}, optional: true },
   'learning-image-reading': {
     name: 'Learning image reading',
@@ -250,6 +288,7 @@ const AGENTS = {
     name: 'Learning Question Writer',
     description: 'Drafts study questions from your own files, each quoting its source. Drafts wait for your review.',
     skills: ['learning-question-writing'],
+    larger: ['learning-whole-questions'], // instead of it, while a larger model writes
     identity: `You are the Learning Question Writer in Perflw. You turn the excerpts of a student's own study file into exam-style questions, and you never test anything the excerpts do not say.
 `,
     instructions: `# How you work
@@ -360,13 +399,23 @@ function pickModel(models, { vision = false, vram = null } = {}) {
   const sized = ids.filter(id => size(id) !== null && size(id) <= 14).sort((a, b) => size(b) - size(a));
   if (!vision && vram) {
     const bytesOf = id => { const m = (models || []).find(x => (typeof x === 'string' ? x : x.id) === id); return m && typeof m === 'object' ? Number(m.bytes) || 0 : 0; };
-    const fits = sized.filter(id => bytesOf(id) && bytesOf(id) <= vram * 1024 * 1024 * GPU_SHARE);
-    if (fits.length) return fits[0];
+    const fit = id => bytesOf(id) && bytesOf(id) <= vram * 1024 * 1024 * GPU_SHARE;
+    const fits = sized.find(fit) || ids.filter(fit).sort((a, b) => bytesOf(b) - bytesOf(a))[0]; // a name without a size ("llama3.2:latest") can fit as well
+    if (fits) return fits;
   }
   return sized[0] || ids[0];
 }
 
-function createLearningAgents({ ecosystem, root }) {
+/* A larger model for the Question Writer (ADR-032): one that can write whole questions but does not fit the graphics card with room to spare. It
+   works only while the computer has enough free memory; the writer's own model does the rest. */
+const MB = 1024 * 1024; const LARGER_SHARE = 0.9; const SPARE = 500 * MB; const LOW = 600 * MB; const inGb = bytes => `${(Math.max(0, bytes) / 1024 / MB).toFixed(1)} GB`;
+const largerOf = (models, vram) => (vram ? (models || []).filter(m => m && m.bytes && able(m.id) && !VISION.test(m.id) && !/embed|:cloud\b/i.test(m.id) && m.bytes > vram * MB * GPU_SHARE && m.bytes <= vram * MB * LARGER_SHARE).sort((a, b) => b.bytes - a.bytes)[0] || null : null);
+/* How much memory it needs free: what the graphics card cannot take whole needs about its full size in the normal memory as well. qwen3.5:4b
+   (3.3 GB) with 2 GB free on the card took 2.9 GB until nothing was left (measured on 2026-12-26). */
+const needOf = (bytes, vram = 0) => (bytes * 1.15 <= vram ? 0 : bytes * 1.15) + SPARE;
+
+/* memory: () => { ram, vram }, the bytes that are free now (ram null: not known), and card: () => all of the graphics memory in MB; for tests. */
+function createLearningAgents({ ecosystem, root, memory = null, card = null }) {
   const registryFile = userId => path.join(root, 'learning-files', userId, 'intel', 'agents.json');
   // A held registry throws (it is never read as empty, so the agent ids in it are not overwritten).
   function readRegistry(userId) { const value = readJsonFile(registryFile(userId), {}); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; }
@@ -390,31 +439,49 @@ function createLearningAgents({ ecosystem, root }) {
     }
   }
 
-  // GPU memory (MB) from nvidia-smi, asked once; null when there is no NVIDIA GPU or the tool is missing.
+  // GPU memory (MB) from nvidia-smi: 'total' is asked once, 'free' each time. null when there is no NVIDIA GPU or the tool is missing.
   let vramMb;
-  async function gpuMemory() {
-    if (vramMb !== undefined) return vramMb;
-    vramMb = await new Promise(resolve => {
-      try {
-        require('node:child_process').execFile('nvidia-smi', ['--query-gpu=memory.total', '--format=csv,noheader,nounits'], { timeout: 4000, windowsHide: true },
-          (error, out) => resolve(error ? null : Math.max(0, ...String(out).split('\n').map(Number).filter(Number.isFinite)) || null));
-      } catch { resolve(null); }
-    });
-    return vramMb;
+  const smi = what => new Promise(resolve => {
+    try {
+      require('node:child_process').execFile('nvidia-smi', [`--query-gpu=memory.${what}`, '--format=csv,noheader,nounits'], { timeout: 4000, windowsHide: true },
+        (error, out) => resolve(error ? null : Math.max(0, ...String(out).split('\n').map(Number).filter(Number.isFinite)) || null));
+    } catch { resolve(null); }
+  });
+  async function gpuMemory() { if (vramMb === undefined) vramMb = await (card ? card() : smi('total')); return vramMb; }
+  const freeRam = () => (process.platform === 'darwin' ? null : os.freemem()); // macOS counts memory it can give back as used
+  const freeMemory = memory || (async () => ({ ram: freeRam(), vram: ((await smi('free')) || 0) * MB }));
+  /* What the Question Writer works with now, when its own model is `model`: { model, whole: it writes whole questions, waits: why the larger one
+     does not, problem: why it cannot start at all }. A model that a person picked is kept. */
+  async function writerModel(userId, model) {
+    const models = (await installed(userId)) || []; const own = models.find(m => m.id === model); const registry = readRegistry(userId); const picked = registry.models && registry.models.writer && registry.models.writer !== model;
+    if (able(model)) {
+      if (!own || !own.bytes) return { model, whole: true }; const { ram, vram } = await freeMemory(); const need = needOf(own.bytes, vram);
+      return { model, whole: true, problem: ram == null || ram >= need ? '' : `This AI model needs about ${inGb(need)} of free memory, and ${inGb(ram)} is free now. Close some programs, or choose a smaller model for the Learning Question Writer on the Agents page.` };
+    }
+    const larger = own && !picked ? largerOf(models, await gpuMemory()) : null; if (!larger) return { model, whole: false };
+    const { ram, vram } = await freeMemory(); const need = needOf(larger.bytes, vram); if (ram == null) return { model, whole: false };
+    return ram >= need ? { model: larger.id, whole: true } : { model, whole: false, waits: `A larger AI on this computer writes better questions. It starts when about ${inGb(need)} of memory is free. Now it is ${inGb(ram)}.` };
   }
+  /* Is so little memory left that a larger model has to stop? → how much, or ''. Asked every other second, so it does not look at the graphics card. */
+  async function runningLow() { const ram = memory ? (await memory()).ram : freeRam(); return ram != null && ram < LOW ? inGb(ram) : ''; }
   let modelCache = null;
-  async function chooseModel(userId, vision = false) {
+  /* The models Ollama has, or null; asked at most once a minute. */
+  async function installed(userId) {
     if (!modelCache || Date.now() - modelCache.at > 60000) {
       let models = null;
       try { const listed = await ecosystem.listModels(userId, 'ollama-local'); if (listed.available) models = listed.models; } catch { models = null; }
       modelCache = { at: Date.now(), models };
     }
-    return modelCache.models ? pickModel(modelCache.models, { vision, vram: vision ? null : await gpuMemory() }) : null;
+    return modelCache.models;
+  }
+  async function chooseModel(userId, vision = false) {
+    const models = await installed(userId);
+    return models ? pickModel(models, { vision, vram: vision ? null : await gpuMemory() }) : null;
   }
 
   /* Returns { analyzer, assistant, reader } agent ids, creating whatever is missing. */
   async function ensure(userId, roles = []) {
-    ensureSkills(userId, roles.flatMap(role => (AGENTS[role] && AGENTS[role].skills) || []));
+    ensureSkills(userId, roles.flatMap(role => (AGENTS[role] ? [...AGENTS[role].skills, ...(AGENTS[role].larger || [])] : [])));
     const registry = readRegistry(userId);
     const present = new Set(ecosystem.listAgents(userId).map(a => a.id));
     let changed = false;
@@ -444,7 +511,7 @@ function createLearningAgents({ ecosystem, root }) {
       if (agent.config.provider.connectionId !== 'ollama-local') return { missing: `Choose a model for ${agent.name} on the Agents page.`, id: agent.id, name: agent.name };
       modelCache = null;
       model = await chooseModel(userId, vision);
-      if (!model) return { missing: vision ? `No vision model is available for ${agent.name}. Run "ollama pull qwen2.5vl:7b", or choose a provider that reads images on the Agents page.` : `No AI model is available for ${agent.name}. Start Ollama with a model, or choose a provider on the Agents page.`, id: agent.id, name: agent.name };
+      if (!model) return { missing: vision ? `No vision model is available for ${agent.name}. Run "ollama pull qwen2.5vl:7b", or choose a model that reads images on the Agents page.` : `No AI model is available for ${agent.name}. Start Ollama with a model, or choose one of another AI app on the Agents page.`, id: agent.id, name: agent.name };
       ecosystem.updateAgentConfig(userId, agent.id, { provider: { connectionId: 'ollama-local', model } });
       { const registry = readRegistry(userId); writeRegistry(userId, { ...registry, models: { ...(registry.models || {}), [role]: model } }); }
     }
@@ -465,12 +532,21 @@ function createLearningAgents({ ecosystem, root }) {
         } else if (!registry.models || !registry.models[role]) writeRegistry(userId, { ...registry, models: { ...(registry.models || {}), [role]: model } });
       }
     }
-    const blocking = agent.problems.filter(p => /provider connection|no longer exists/i.test(p.message));
+    const blocking = agent.problems.filter(p => /provider connection|online service|no longer exists/i.test(p.message));
     if (blocking.length) return { missing: blocking[0].message, id: agent.id, name: agent.name };
     return { id: agent.id, name: agent.name, model, ocr: OCR.test(model) && agent.config.provider.connectionId === 'ollama-local' };
   }
 
-  return { ensure, ready, readRegistry };
+  /* The model for a conversation that has none of its own: the one the study assistant uses, else the best fit on this computer. It
+     makes no agent, so opening the chat leaves the Agents page as it is. */
+  async function chatModel(userId) {
+    const id = readRegistry(userId).assistant; const row = id && ecosystem.listAgents(userId).find(a => a.id === id);
+    if (row) { const { provider } = ecosystem.getAgent(userId, id).config; if (provider.connectionId === 'ollama-local' && provider.model && provider.model !== 'unset') return { connectionId: provider.connectionId, model: provider.model }; }
+    let model = await chooseModel(userId); if (!model) { modelCache = null; model = await chooseModel(userId); } // Ollama may have been started a moment ago
+    return model ? { connectionId: 'ollama-local', model } : null;
+  }
+
+  return { ensure, ready, readRegistry, writerModel, runningLow, chatModel };
 }
 
-module.exports = { createLearningAgents, pickModel, VISION, OCR, AGENTS, SKILLS };
+module.exports = { createLearningAgents, pickModel, largerOf, VISION, OCR, AGENTS, SKILLS };

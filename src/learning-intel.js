@@ -13,7 +13,9 @@
    Everything here is deterministic, so the notes panel works without any AI model; agents add an overview and
    answer questions on top of it (learning-workflow.js). */
 const { readZip } = require('./learning-import');
-const { goesOn, isWholeThought } = require('./sentence-ends');
+const { sentencesOf, isWholeThought } = require('./sentence-ends');
+const { pdfBlocks } = require('./pdf-reader');
+const { normKey } = require('./pdf-layout');
 
 const LIMITS = Object.freeze({ blocks: 6000, sectionPoints: 4, listPoints: 8, mainPoints: 6, keywords: 10, chunk: 1400, chunks: 600, heading: 160 });
 const MAX_LEVEL = 2; // numbered levels: topic 1, subtopic 1.1 (the same as the topic list)
@@ -55,12 +57,8 @@ function stem(word) {
 }
 function words(text) { return (String(text).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').match(/[a-z0-9][a-z0-9+'-]*/g) || []).map(w => w.replace(/'s$|'$/g, '')); }
 const terms = text => words(text).filter(w => w.length > 1 && !STOP.has(w) && !/^\d+$/.test(w)).map(stem);
-function sentences(text) {
-  const out = [];
-  const parts = String(text).replace(/\s+/g, ' ').match(/[^.!?]+(?:[.!?]+(?=\s+[A-Z0-9"“(]|\s*$)|$)/g) || [];
-  for (const raw of parts) { const s = raw.trim(); if (s) out.push(s); }
-  // A stop after an abbreviation ("Sec. 21", "e.g. The") does not end a sentence, and a tiny piece belongs to what follows.
-  return out.reduce((acc, s) => { const last = acc[acc.length - 1]; if (acc.length && (last.length < 18 || goesOn(last, s))) acc[acc.length - 1] += ` ${s}`; else acc.push(s); return acc; }, []);
+function sentences(text) { // a tiny piece belongs to what follows it
+  return sentencesOf(text).reduce((acc, s) => { if (acc.length && acc[acc.length - 1].length < 18) acc[acc.length - 1] += ` ${s}`; else acc.push(s); return acc; }, []);
 }
 const firstSentence = text => { const s = sentences(text)[0] || ''; return s.length > 240 ? `${s.slice(0, 237).trimEnd()}…` : s; };
 
@@ -188,193 +186,6 @@ function pptxBlocks(buffer) {
   return { blocks, pages: order.length, images };
 }
 
-let pdfjsModule = null;
-async function loadPdfjs() {
-  if (!pdfjsModule) pdfjsModule = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  return pdfjsModule;
-}
-/* PDF: text lines with their font size. Headings come from the PDF's bookmarks when a line matches one, otherwise
-   from font size (sizes clearly above the body size, largest first). Repeated page headers/footers are dropped. */
-async function pdfBlocks(buffer) {
-  const pdfjs = await loadPdfjs();
-  const task = pdfjs.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0, stopAtErrors: false });
-  const doc = await task.promise;
-  try {
-    // Bookmarks are the author's own structure. When a PDF has them they decide its topics and sections: a line that
-    // matches one becomes that heading, a bookmark with no matching line is placed at its destination, and headings
-    // found only by font size stay inside their section as sub-headings.
-    const marks = new Map(); const bookmarks = [];
-    try {
-      const where = async dest => {
-        try {
-          const d = typeof dest === 'string' ? await doc.getDestination(dest) : dest;
-          if (!Array.isArray(d)) return { page: null, top: null };
-          const index = Number.isInteger(d[0]) ? d[0] : await doc.getPageIndex(d[0]);
-          return { page: index + 1, top: d[1] && d[1].name === 'XYZ' && typeof d[3] === 'number' ? d[3] : null };
-        } catch { return { page: null, top: null }; }
-      };
-      const walk = async (items, depth) => {
-        for (const item of items || []) {
-          const title = clean(item.title);
-          if (depth < 3 && title) { const key = normKey(title); if (!marks.has(key)) marks.set(key, depth + 1); bookmarks.push({ key, title, level: depth + 1, ...(await where(item.dest)) }); }
-          if (bookmarks.length < 600) await walk(item.items, depth + 1);
-        }
-      };
-      await walk(await doc.getOutline(), 0);
-    } catch { /* no outline */ }
-    // PowerPoint's own PDF export adds one "Slide N: …" bookmark per slide: not an outline, so the deck rules apply.
-    if (bookmarks.length && bookmarks.every(b => /^slide\s*\d+\b/i.test(b.title))) { bookmarks.length = 0; marks.clear(); }
-    const bookmarked = bookmarks.length > 0;
-    const lines = []; const viewports = []; const imagePages = [];
-    const PICTURE_OPS = new Set([pdfjs.OPS.paintImageXObject, pdfjs.OPS.paintInlineImageXObject, pdfjs.OPS.paintJpegXObject, pdfjs.OPS.paintImageXObjectRepeat].filter(n => typeof n === 'number'));
-    const pageCount = Math.min(doc.numPages, 1500);
-    for (let n = 1; n <= pageCount; n++) {
-      const page = await doc.getPage(n);
-      const content = await page.getTextContent({ includeMarkedContent: false });
-      // How much of the page its pictures cover (each picture is the unit square under the current transform), and
-      // how much real text the page has: a logo in a corner is not worth reading, a full-page slide picture is.
-      try {
-        const ops = await page.getOperatorList(); const O = pdfjs.OPS;
-        let ctm = [1, 0, 0, 1, 0, 0]; const stack = []; let area = 0;
-        const mul = (m, k) => [m[0] * k[0] + m[2] * k[1], m[1] * k[0] + m[3] * k[1], m[0] * k[2] + m[2] * k[3], m[1] * k[2] + m[3] * k[3], m[0] * k[4] + m[2] * k[5] + m[4], m[1] * k[4] + m[3] * k[5] + m[5]];
-        for (let i = 0; i < ops.fnArray.length; i++) {
-          const fn = ops.fnArray[i];
-          if (fn === O.save) stack.push(ctm); else if (fn === O.restore) ctm = stack.pop() || ctm;
-          else if (fn === O.transform) ctm = mul(ctm, ops.argsArray[i]);
-          else if (PICTURE_OPS.has(fn)) area += Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]);
-        }
-        if (area > 0) {
-          const textChars = content.items.reduce((sum, it) => sum + (typeof it.str === 'string' ? it.str.trim().length : 0), 0);
-          const box = page.getViewport({ scale: 1 }); // the page size
-          imagePages.push({ page: n, cover: Math.min(1, area / Math.max(1, box.width * box.height)), textChars });
-        }
-      } catch { /* no picture check */ }
-      const viewport = page.getViewport({ scale: 1 });
-      let current = null;
-      for (const item of content.items) {
-        if (typeof item.str !== 'string') continue;
-        const size = Math.round(Math.hypot(item.transform[2], item.transform[3]) * 10) / 10 || item.height || 0;
-        const x = item.transform[4]; const y = item.transform[5];
-        const font = content.styles[item.fontName] || {};
-        if (current && Math.abs(current.y - y) <= Math.max(2, size * 0.35)) {
-          const gap = x - current.endX;
-          current.text += (gap > size * 0.15 && !/\s$/.test(current.text) && !/^\s/.test(item.str) ? ' ' : '') + item.str;
-          current.endX = x + (item.width || 0);
-          if (item.str.trim()) { current.size = Math.max(current.size, size); current.chars += item.str.length; }
-        } else {
-          if (current) lines.push(current);
-          current = { page: n, y, x, endX: x + (item.width || 0), size, text: item.str, chars: item.str.length, bold: /bold|black|heavy/i.test(`${item.fontName} ${font.fontFamily || ''}`), height: viewport.height };
-        }
-        if (item.hasEOL && current) { lines.push(current); current = null; }
-      }
-      if (current) lines.push(current);
-      viewports.push({ width: viewport.width, height: viewport.height });
-      page.cleanup();
-    }
-    for (const line of lines) line.text = clean(line.text);
-    const kept = lines.filter(line => line.text);
-    // Running headers/footers: a short line repeated on many pages (anywhere on the page: slide decks put their
-    // running title mid-height). Kept on page 1, where it is usually the real title. Bare page numbers go too.
-    const repKey = text => text.toLowerCase().replace(/\d+/g, '#').replace(/[^a-z#]+/g, ' ').trim();
-    if (pageCount >= 3) {
-      const pagesOf = new Map();
-      for (const line of kept) { if (line.text.length > 90) continue; const key = repKey(line.text); if (!pagesOf.has(key)) pagesOf.set(key, new Set()); pagesOf.get(key).add(line.page); }
-      const repeated = new Set([...pagesOf].filter(([key, pages]) => key && pages.size >= Math.max(3, Math.ceil(pageCount * 0.4))).map(([key]) => key));
-      for (let i = kept.length - 1; i >= 0; i--) {
-        const line = kept[i];
-        if ((line.page !== 1 && line.text.length <= 90 && repeated.has(repKey(line.text))) || /^(page\s*)?\d+(\s*(of|\/)\s*\d+)?$/i.test(line.text)) kept.splice(i, 1);
-      }
-    } else for (let i = kept.length - 1; i >= 0; i--) if (/^(page\s*)?\d+(\s*(of|\/)\s*\d+)?$/i.test(kept[i].text)) kept.splice(i, 1);
-    // Bookmarks with no matching line are placed on their page, above the first line below their destination.
-    for (const mark of bookmarks) {
-      if (kept.some(line => normKey(line.text) === mark.key)) continue;
-      const page = mark.page && mark.page <= pageCount ? mark.page : 1;
-      let at = kept.findIndex(line => line.page > page || (line.page === page && mark.top != null && line.y < mark.top - 1));
-      if (at < 0 && mark.top == null) at = kept.findIndex(line => line.page >= page);
-      const spot = at < 0 ? kept.length : at;
-      kept.splice(spot, 0, { page, y: mark.top == null ? Infinity : mark.top, x: 0, endX: 0, size: 0, text: mark.title, chars: mark.title.length, bold: false, bookmark: mark.level });
-    }
-    // Slide decks (landscape pages, little text per page) are structured like presentations: one title per slide.
-    const landscape = viewports.filter(v => v.width > v.height).length > viewports.length / 2;
-    const deck = !bookmarked && landscape && kept.reduce((n, line) => n + line.text.length, 0) / Math.max(1, pageCount) < 1200;
-    // Body size = the size carrying the most characters.
-    const weight = new Map();
-    for (const line of kept) weight.set(line.size, (weight.get(line.size) || 0) + line.text.length);
-    const body = [...weight].sort((a, b) => b[1] - a[1])[0]?.[0] || 10;
-    const total = kept.reduce((n, line) => n + line.text.length, 0) || 1;
-    const big = [...weight].filter(([size, chars]) => size >= body * 1.12 && chars / total < 0.25).map(([size]) => size).sort((a, b) => b - a);
-    const levelOf = size => { const i = big.findIndex(s => Math.abs(s - size) < 0.6); return i < 0 ? 0 : Math.min(i + 1, 3); };
-    const blocks = []; let para = null; let titleTaken = false;
-    const flush = () => { if (para) { blocks.push(para); para = null; } };
-    kept.forEach((line, index) => {
-      const key = normKey(line.text);
-      const markLevel = line.bookmark || marks.get(key);
-      const fontLevel = !line.bookmark && line.text.length <= LIMITS.heading && !/[,;]$/.test(line.text) ? levelOf(line.size) : 0;
-      // With bookmarks, a heading found only by its font is a sub-heading inside the bookmarked section.
-      const sizeLevel = fontLevel;
-      const boldHeading = !sizeLevel && line.bold && line.size >= body - 0.2 && line.text.length <= 90 && !/[.,;:]$/.test(line.text) && /^[A-Z0-9]/.test(line.text) && !line.text.includes('  ');
-      if (bookmarked && !markLevel && (sizeLevel || boldHeading)) { flush(); blocks.push({ kind: 'sub', text: line.text, page: line.page }); return; }
-      if (markLevel || sizeLevel || boldHeading) {
-        flush();
-        const previous = blocks[blocks.length - 1];
-        // A heading wrapped over two lines arrives as two lines of the same size.
-        if (previous && previous.kind !== 'p' && previous.kind !== 'li' && previous.page === line.page && previous._size === line.size && !markLevel && kept[index - 1] && levelOf(kept[index - 1].size) === sizeLevel && sizeLevel) { previous.text = `${previous.text} ${line.text}`; return; }
-        if (!titleTaken && line.page === 1 && fontLevel === 1 && !markLevel && big.length >= 2 && blocks.every(b => b.kind !== 'h')) { blocks.push({ kind: 'title', text: line.text, page: line.page, _size: line.size }); titleTaken = true; return; }
-        blocks.push({ kind: 'h', level: markLevel || sizeLevel || 3, text: line.text, page: line.page, _size: line.size });
-        return;
-      }
-      const bullet = line.text.match(/^([•●▪■◦\-–*]|\d{1,2}[.)]|[a-z][.)])\s+(.+)$/);
-      if (bullet) { flush(); blocks.push({ kind: 'li', text: bullet[2], page: line.page, depth: 0 }); return; }
-      const prev = kept[index - 1];
-      const continues = para && prev && prev.page === line.page && Math.abs(prev.size - line.size) < 0.6 && Math.abs(prev.y - line.y) < line.size * 2.2;
-      const lastLi = blocks[blocks.length - 1];
-      if (!para && lastLi && lastLi.kind === 'li' && prev && prev.page === line.page && Math.abs(prev.y - line.y) < line.size * 1.8 && line.x > prev.x + 2) { lastLi.text += ` ${line.text}`; return; }
-      if (continues) { para.text = /[A-Za-z]-$/.test(para.text) ? `${para.text}${line.text}` : `${para.text} ${line.text}`; para.lines.push(line.text); }
-      else { flush(); para = { kind: 'p', text: line.text, page: line.page, lines: [line.text] }; }
-    });
-    flush();
-    if (deck) deckLevels(blocks);
-    splitNumberedItems(blocks);
-    for (const block of blocks) delete block._size;
-    // A page's picture is read as a whole page and its text goes after that page's own text.
-    const images = imagePages.map(({ page, cover, textChars }) => ({ page, cover, textChars, at: blocks.reduce((n, b, i) => ((b.page || 0) <= page ? i + 1 : n), 0) }));
-    return { blocks, pages: doc.numPages, images };
-  } finally { await doc.destroy().catch(() => {}); }
-}
-/* Deck PDFs: on each page the largest heading is the slide title (level 1), other headings level 2. Page 1's largest
-   line is the document title; its other headings are cover text. */
-function deckLevels(blocks) {
-  const pages = new Map();
-  for (const b of blocks) if (b.kind === 'h' || b.kind === 'title') { if (!pages.has(b.page)) pages.set(b.page, []); pages.get(b.page).push(b); }
-  const sentence = h => h.text.length > 90 || /[.:;,]$/.test(h.text);
-  const asText = h => { h.kind = 'p'; delete h.level; };
-  let hasTitle = false;
-  for (const [page, heads] of pages) {
-    const usable = heads.filter(h => !sentence(h));
-    for (const h of heads) if (sentence(h)) asText(h);
-    if (!usable.length) continue;
-    const top = Math.max(...usable.map(h => h._size || 0));
-    let main = usable.find(h => (h._size || 0) >= top - 0.6);
-    // A big decorative word ("technē") does not take the slide title from a real multi-word title.
-    if (main.text.split(/\s+/).length <= 2) { const words = h => h.text.split(/\s+/).length; const worded = usable.find(h => h !== main && words(h) > words(main) && (h._size || 0) >= top * 0.4); if (worded) main = worded; }
-    for (const h of usable) {
-      if (page === 1 && !hasTitle && h === main) { h.kind = 'title'; delete h.level; continue; }
-      if (page === 1) { asText(h); continue; }
-      h.kind = 'h'; h.level = h === main ? 1 : 2;
-    }
-    if (page === 1) hasTitle = true;
-  }
-}
-/* "01 Explain … 02 Distinguish …" run together on a slide: one list item each. */
-function splitNumberedItems(blocks) {
-  for (let i = blocks.length - 1; i >= 0; i--) {
-    const b = blocks[i];
-    if (b.kind !== 'p' || !/^0?\d{1,2}[.)]?\s+\S/.test(b.text)) continue;
-    const parts = b.text.split(/\s+(?=0\d[.)]?\s+[A-Z])/).map(t => t.replace(/^0?\d{1,2}[.)]?\s+/, '').trim()).filter(Boolean);
-    blocks.splice(i, 1, ...parts.map(text => ({ kind: 'li', text, page: b.page, depth: 0 })));
-  }
-}
-const normKey = text => clean(text).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 function markdownBlocks(buffer) {
   const blocks = []; let para = []; let fence = false;
@@ -673,7 +484,8 @@ const RULE = /^(when|if|whenever|as|unless|once|below|above|without|with)\b[^,]{
 // Facts that look like exam material: dates, quantities with units, named laws and acts.
 const FACTUAL = /\b(1[0-9]{3}|20[0-9]{2})\b|\d+(\.\d+)?\s?(%|°\s?[cf]?|percent|kg|g|mg|km|m|cm|mm|ml|l|s|ms|hours?|days?|years?|people|ions?|electrons?)\b|[A-Z][a-z]+ (Act|Law|Theory|Treaty|Revolution|Rule|Principle|Effect|Cycle|Scale)\b/;
 // Talk about the lesson, the reader or the writer, opinions and anecdotes: never a key point.
-const META = /^(in this (part|section|lecture|chapter|unit|topic)|let(’|')?s\b|let us\b|now\b|next\b|first,? we|we (will|shall|now|can|are going)|you (will|should|need|can|may)|remember to|don(’|')?t forget|read this|see (also|below|above)|note:)|\b(we will (see|look|return|discuss)|we'll|you('ll| will) need|this lecture|this course|the seminar|in class|exam answers?|check your notes|students (often|usually|tend|find)|many students|read (it|this) twice|(a|very) (fascinating|interesting) (story|topic)|deserves a|my (grandfather|grandmother|father|mother|teacher|own)|historians (still )?debate|for exactly this reason|it is worth (noting|mentioning))\b/i;
+// Captions of pictures, sources and what a lesson wants to reach belong here too.
+const META = /^((figure|fig\.|table|chart|diagram|exhibit)\s*\d|(sources?|references?|photo|image)\s*:|in this (part|section|lecture|chapter|unit|topic)|let(’|')?s\b|let us\b|now\b|next\b|first,? we|we (will|shall|now|can|are going)|you (will|should|need|can|may)|remember to|don(’|')?t forget|read this|see (also|below|above)|note:)|\b((at|by|after) the end of (this|the) (lesson|chapter|unit|module|lecture|topic|session|course)|(after|upon) (this|completing this) (lesson|chapter|unit|module)|should be able to|before our next (meeting|class)|we will (see|look|return|discuss)|we'll|you('ll| will) need|this lecture|this course|the seminar|in class|exam answers?|check your notes|students (often|usually|tend|find)|many students|read (it|this) twice|(a|very) (fascinating|interesting) (story|topic)|deserves a|my (grandfather|grandmother|father|mother|teacher|own)|historians (still )?debate|for exactly this reason|it is worth (noting|mentioning))\b/i;
 const PERSON = /\b(I|me|my|we|our|us|you|your)\b/;
 const isTalk = text => META.test(text); // also read by the lesson maker, which leaves such sentences out
 

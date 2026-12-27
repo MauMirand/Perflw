@@ -32,11 +32,17 @@ const MIX = /\b(confus(e|ed|ing)|mix(ed)? up|mistake[ns]?|misconception|wrongly|
 const GO_ON = Object.freeze(['Go on.', 'What else?', 'Tell me more.', 'And then?']);
 
 /* Is it "are"? "Genes", "mitochondria" and "cristae", but not "genetics", "osmosis" or "nucleus". */
-const many = word => (/(?<!s|u|i|ic)s$/i.test(word) && !/(bias|gas|series|lens|atlas)$/i.test(word)) || /(chondri|bacteri|criteri|medi|dat|phenomen|strat)a$|[^aeiou]ae$|people$/i.test(word);
+const many = word => (/(?<!s|u|i|ic)s$/i.test(word) && !/(bias|gas|series|lens|atlas)$/i.test(word)) || /(chondri|bacteri|criteri|medi|dat|phenomen|strat)a$|[^aeiou]ae$|(vill|fung|nucle|stimul|bacill|cocc|alveol|radi)i$|people$/i.test(word) && !/\s\p{Lu}\p{Ll}/u.test(word);
 const whatIs = (word, art = '') => `What ${many(word) ? 'are' : 'is'} ${many(word) ? '' : art}${word}?`;
+/* What Rondo asks before a list: its caption is a title ("Kinds of cost") or a sentence that opens it ("An obligation has four elements"). */
+function aboutList(caption) {
+  if (/\b(are|is|include|includes|follow|follows|following)$/i.test(caption)) return 'Which ones?'; if (/\?$/.test(caption)) return caption;
+  if (/\s(is|are|was|were|has|have|had|can|may|must|should|includes?|consists? of|needs?|contains?)\s/i.test(caption) || (/\b(two|three|four|five|six|seven|eight|ten|several|\d+)\b/i.test(caption) && caption.split(' ').length >= 6 && !/^(the )?(two|three|four|five|six|seven|eight|ten|several|\d+)\b/i.test(caption))) return `${cap(caption)}. Which ones?`;
+  return `What about ${/\s\p{Lu}\p{Ll}/u.test(caption) ? caption : low(caption)}?`;
+}
 /* A title as something one asks for: "Punnett squares" → "Tell me about Punnett squares." */
 function about(said) {
-  if (/\?$/.test(said)) return said; if (/^(how|why|what|when|where|who|which)\b/i.test(said)) return `Tell me ${low(said)}.`;
+  if (/^(the )?(introduction|overview|background|basics|general (provisions|information))$/i.test(said)) return 'Where do we start?'; if (/\?$/.test(said)) return cap(said); if (/^(how|why|what|when|where|who|which)\b/i.test(said)) return `Tell me ${low(said)}.`;
   return `Tell me about ${said}.`;
 }
 /* 25% → { what: 'share', part: 0.25 }, 1769 → a year, everything else a count. */
@@ -59,10 +65,10 @@ function beatsOf(page, fields = null) {
       const saidLow = word ? (text.startsWith(word.k) || own ? low(word.k) : word.k) : '';
       beats.push({ kind: 'talk', ask: word ? whatIs(saidLow, own ? own[0].toLowerCase() : '') : opens() ? first() : next(), at: [i], pic: pic(text, word ? word.k : opens() ? page.title : ''), size: text.length }); return;
     }
-    if (b.kind === 'words' && b.items.length === 1) { const w = b.items[0]; beats.push({ kind: 'talk', word: true, ask: `${opens() ? 'What' : 'And what'} ${many(w.word) ? 'are' : 'is'} ${many(w.word) ? '' : w.art || ''}${low(w.word)}?`, at: [i], pic: pic(w.meaning, w.word) }); return; }
-    if (b.kind === 'words') { beats.push({ kind: 'board', ask: b.caption ? `What about ${low(b.caption)}?` : 'What do these words mean?', at: [i], pics: distinct(b.items.map(w => [w.meaning, w.word]), fields) }); return; }
+    if (b.kind === 'words' && b.items.length === 1) { const w = b.items[0]; beats.push({ kind: 'talk', word: true, ask: w.art == null ? `${opens() ? 'What' : 'And what'} ${many(w.word) ? 'do' : 'does'} “${low(w.word)}” mean?` : `${opens() ? 'What' : 'And what'} ${many(w.word) ? 'are' : 'is'} ${many(w.word) ? '' : w.art}${low(w.word)}?`, at: [i], pic: pic(w.meaning, w.word) }); return; }
+    if (b.kind === 'words') { beats.push({ kind: 'board', ask: b.caption ? aboutList(b.caption) : 'What do these words mean?', at: [i], pics: distinct(b.items.map(w => [w.meaning, w.word]), fields) }); return; }
     if (b.kind === 'compare') { beats.push({ kind: 'sides', ask: `How are ${b.items.map(w => low(w.word)).join(' and ')} different?`, at: [i], pics: distinct(b.items.map(w => [w.meaning, w.word]), fields) }); return; }
-    if (b.kind === 'points') { beats.push({ kind: 'board', ask: b.caption ? `What about ${low(b.caption)}?` : opens() ? first() : 'What should I remember?', at: [i], pics: distinct(b.items.map(t => [flat(t), '']), fields) }); return; }
+    if (b.kind === 'points') { beats.push({ kind: 'board', ask: b.caption ? aboutList(b.caption) : opens() ? first() : 'What should I remember?', at: [i], pics: distinct(b.items.map(t => [flat(t), '']), fields) }); return; }
     if (b.kind === 'steps') { beats.push({ kind: 'path', ask: 'How does it go, step by step?', at: [i], pics: distinct(b.items.map(t => [flat(t), '']), fields) }); return; }
     if (b.kind === 'why') { beats.push({ kind: 'why', ask: `${cap(b.what)}. But why?`, at: [i], pic: pic(b.what) || pic(b.because) }); return; }
     if (b.kind === 'number') { const own = amountOf(b.value); beats.push({ kind: 'amount', ask: own.what === 'year' ? `What happened in ${b.value}?` : `What does ${b.value} mean here?`, at: [i], ...own }); return; }

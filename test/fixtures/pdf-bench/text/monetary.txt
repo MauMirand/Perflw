@@ -1,0 +1,24 @@
+title: Money, Banking and Monetary Policy
+set: held
+style: word
+head: ECON 201 Macroeconomics
+foot: Second Semester
+# What money does
+^Money has three functions: it is a medium of exchange, a unit of account and a store of value. ^Barter is the direct exchange of goods without money. Imagine a dentist who wants bread but meets a baker with healthy teeth. ^Barter is inefficient because both sides must want what the other offers.
+^Commodity money has value of its own, whereas fiat money has value only because the government declares it legal tender.
+# The central bank
+## Tasks
+^The Bangko Sentral ng Pilipinas is the central bank of the Philippines. ^Its main task is to keep prices stable. ^A central bank also acts as lender of last resort when banks run short of cash.
+## Tools
+^The central bank controls the money supply with three main tools:
+- ^Open market operations are purchases and sales of government securities by the central bank.
+- ^The reserve requirement is the share of deposits that banks must keep and may not lend.
+- ^The policy rate is the interest rate at which the central bank lends to commercial banks.
+^When the central bank buys securities, the money supply increases. ^A higher reserve requirement reduces the amount that banks can lend.
+# Monetary policy at work
+^Expansionary policy lowers interest rates to encourage borrowing and spending. ^Contractionary policy raises interest rates in order to slow inflation. ^Inflation is a sustained rise in the general price level. ^High interest rates discourage investment because borrowing becomes more expensive.
+^A liquidity trap occurs when interest rates are close to zero and people still prefer to hold cash. ^In 2022, the Bangko Sentral raised its policy rate to 5.5% to fight rising prices.
+~ Figure 2. Policy rate and inflation, 2015 to 2022
+# Money and output
+^The quantity theory of money states that the money supply times its velocity equals the price level times real output. ^If output and velocity stay constant, a larger money supply leads to higher prices.
+~ Sources: Mankiw, N. G. (2020). Principles of Economics. Cengage.

@@ -1,0 +1,8 @@
+under | Separation of powers divides | Why is the work of government divided among three branches? | *So that no single person holds all power | So that laws are made faster | So that the President can appoint judges | So that elections are cheaper
+apply | override a veto | The President vetoes a bill. How can it still become a law? | *Two-thirds of all members of each house vote for it | The Supreme Court signs it | The Senate alone approves it again | The Vice President signs it
+apply | Judicial review | A new law takes away a right that the Constitution gives. Which power can stop it? | *Judicial review | Impeachment | Martial law | The veto of the Senate
+under | Justices hold office until | How does a fixed retirement age protect the justices? | *They need not please politicians to keep their office | They earn more | They can become President | They may start impeachment cases
+recall | exclusive power to start impeachment | Who starts an impeachment case, and who tries it? | *The House of Representatives starts it, the Senate tries it | The Senate starts it, the House tries it | The President starts it, the Supreme Court tries it | The Supreme Court starts and tries it
+apply | Vice President becomes President | The President resigns. Who takes over? | *The Vice President | The Chief Justice | The Senate President | The commander-in-chief
+recall | It is vested in the Congress | Which two houses make up the Congress? | *The Senate and the House of Representatives | The Senate and the Supreme Court | The House and the Cabinet | The Court and the Cabinet
+apply | martial law | Martial law was declared on 1 March. By when must that first period end? | *Within 60 days | Within six years | Within 24 days | Within 14 days

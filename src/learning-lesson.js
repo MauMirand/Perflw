@@ -31,7 +31,12 @@
   }
 
   // ───────── text with words that open their meaning
-  const rich = t => (typeof t === 'string' ? esc(t) : (t || []).map(x => (typeof x === 'string' ? esc(x) : x.k ? `<b class="ll-key">${esc(x.k)}</b>` : `<button class="ll-word" type="button" data-ll="word" data-v="${x.w}" aria-haspopup="dialog">${esc(x.t)}</button>`)).join(''));
+  const wordButton = x => `<button class="ll-word" type="button" data-ll="word" data-v="${x.w}" aria-haspopup="dialog">${esc(x.t)}</button>`;
+  /* The comma after a word that opens stays with it: a line may break after a button. */
+  const rich = t => (typeof t === 'string' ? esc(t) : (t || []).map((x, i, all) => {
+    if (typeof x === 'string') return esc(i && all[i - 1].w != null ? x.replace(/^[\p{P}]+/u, '') : x); if (x.k) return `<b class="ll-key">${esc(x.k)}</b>`;
+    const mark = typeof all[i + 1] === 'string' && /^\p{P}+/u.exec(all[i + 1]); return mark ? `<span class="ll-keep">${wordButton(x)}${esc(mark[0])}</span>` : wordButton(x);
+  }).join(''));
 
   // ───────── the blocks of an idea
   const BLOCK = {

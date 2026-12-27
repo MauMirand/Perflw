@@ -1,0 +1,34 @@
+title: The Human Digestive System
+set: tuned
+style: word
+head: BIO 102 Anatomy and Physiology
+foot: Prepared by the Biology Department
+# Introduction
+~ At the end of this lesson, you should be able to name the organs of the digestive system and explain what each one does.
+^The digestive system breaks food down into nutrients that the body can absorb. Every cell in your body depends on this work. ^Mechanical digestion breaks food into smaller pieces, while chemical digestion uses enzymes to change its molecules.
+# The upper digestive tract
+## Mouth and esophagus
+Digestion begins before you swallow. ^The teeth grind food into smaller pieces, which gives enzymes more surface to work on. ^Saliva contains amylase, an enzyme that begins to break down starch. The tongue rolls the food into a ball called a bolus.
+^The esophagus moves the bolus to the stomach by peristalsis. ^Peristalsis is a wave of muscle contractions that pushes food through the digestive tract.
+## Stomach
+^The stomach stores food and mixes it with gastric juice. ^Gastric juice contains hydrochloric acid and the enzyme pepsin. ^Pepsin breaks proteins into shorter chains. ^A layer of mucus protects the stomach wall because hydrochloric acid would otherwise digest it. Have you ever felt a burning feeling after a heavy meal? ^When acid flows back into the esophagus, a person feels heartburn. After two to four hours, the food has become a thick liquid called chyme.
+# The lower digestive tract
+## Small intestine
+^The small intestine is the main site of digestion and absorption. ^It is about 6 meters long in an adult. ^The small intestine has three parts:
+- Duodenum
+- Jejunum
+- Ileum
+^Villi are tiny folds that increase the surface area of the small intestine. ^Because of the villi, nutrients pass into the blood quickly.
+## Large intestine
+^The large intestine absorbs water and salts from what remains of the food. ^Bacteria in the large intestine produce vitamin K. ^Diarrhea happens when the large intestine absorbs too little water.
+# Accessory organs
+Food never passes through the accessory organs, but digestion would fail without them.
+- ^The liver produces bile, which breaks large drops of fat into small ones.
+- ^The gallbladder stores bile and releases it into the duodenum.
+- ^The pancreas releases enzymes that digest starch, proteins and fats, and it also makes bicarbonate, which neutralizes the acid that arrives from the stomach.
+~ Figure 1. The digestive system seen from the front.
+# Common disorders
+^A peptic ulcer is an open sore in the lining of the stomach or the duodenum. ^Most peptic ulcers are caused by the bacterium Helicobacter pylori. ^People with celiac disease cannot tolerate gluten, a protein in wheat, barley and rye. ^Lactose intolerance results from a lack of the enzyme lactase.
+# References
+~ Santos, M. (2021). Basic Human Physiology. Manila: Academic Press.
+~ World Health Organization. (2020). Digestive health. https://www.who.int

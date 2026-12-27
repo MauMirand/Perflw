@@ -19,6 +19,7 @@
   const SPRINT = Object.freeze({ seconds: 60, min: 8 });
   const LEVELS = Object.freeze(['not_assessed', 'emerging', 'developing', 'proficient', 'mastered']);
   const NEED = mastery ? mastery.DEFAULT_MASTERY_CONFIG.proficient : { recall: 0.7, understanding: 0.6, minItems: 6 };
+  const WIDE = 4; // sentences nobody was asked about: worth a round of their own
   const at = level => Math.max(0, LEVELS.indexOf(level));
   const list = v => (Array.isArray(v) ? v : []);
 
@@ -56,12 +57,13 @@
     }
     return out;
   }
-  /* due, new, missed, then the longest unseen. `seen` = Map(question id → { at, right }), `due` = Set of ids. */
+  /* due, new, missed, then the longest unseen. `seen` = Map(question id → { at, right }), `due` = Set of ids. Of the new ones, those about
+     something that was never asked come first: a second question about a known fact can wait until every fact had its turn. */
   function ranked(rows, { due, seen, seed }) {
     const rank = q => { const s = seen.get(String(q.id)); return due.has(String(q.id)) ? 0 : !s ? 1 : s.right ? 3 : 2; };
-    const fresh = q => (String(q.id).startsWith('mk-') ? 1 : 0); // the student's own questions come before the made ones
+    const met = new Set(rows.filter(q => seen.has(String(q.id))).map(factOf)); const fresh = q => (!String(q.id).startsWith('mk-') ? 0 : met.has(factOf(q)) ? 2 : 1); // the student's own questions come before the made ones
     return mixed(rows, seed).map(q => ({ q, r: rank(q), at: (seen.get(String(q.id)) || {}).at || '' }))
-      .sort((a, b) => a.r - b.r || (a.r === 1 ? fresh(a.q) - fresh(b.q) || (rows.indexOf(a.q) - rows.indexOf(b.q)) * fresh(a.q) : a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).map(x => x.q);
+      .sort((a, b) => a.r - b.r || (a.r === 1 ? fresh(a.q) - fresh(b.q) || (fresh(a.q) ? rows.indexOf(a.q) - rows.indexOf(b.q) : 0) : a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).map(x => x.q);
   }
   /* → the questions of a round, in order. */
   function compose({ kind = 'topic', pool = [], topicId = null, only = null, due = [], seen = new Map(), levels = new Map(), seed = '', size = null }) {
@@ -100,8 +102,10 @@
     return l.parts > 0 && (l.done > 0 || l.begun) ? l.done < l.parts : !t.items;
   }
   /* The next thing on a path. `topics` in path order: { id, title, level, items, dimensions, questions, teachable, ready, learn, lesson }.
-     ready = the topic has questions or a file they can be made from. */
-  function nextUp({ topics = [], due = 0, finalDone = false }) {
+     ready = the topic has questions or a file they can be made from. `due`: reviews a round can ask; `retell`: a topic with something to explain again.
+     `open`: sentences
+     of a topic that have a question and were never asked about. `taught`: it was explained today, and explaining it a second time on one day tires more than it helps. */
+  function nextUp({ topics = [], due = 0, retell = null, finalDone = false }) {
     const rows = list(topics); const can = rows.filter(t => t.ready || t.questions > 0);
     if (!rows.length) return { kind: 'add' };
     if (!can.length) return { kind: 'write', topicId: rows[0].id, title: rows[0].title };
@@ -111,8 +115,10 @@
     if (begin && begin.learn) return { kind: 'learn', topicId: begin.id, title: begin.title, part: begin.lesson.done + 1, of: Math.max(1, begin.lesson.parts), first: !begin.lesson.done };
     if (begin) return { kind: 'topic', topicId: begin.id, title: begin.title, first: !begin.items, ...(begin.lesson && begin.lesson.ask ? { part: begin.lesson.ask } : {}) };
     if (due > 0) return { kind: 'review', due };
+    if (retell) return { kind: 'teach', topicId: retell.id, title: retell.title, first: false };
+    const wide = can.filter(t => t.open >= WIDE).sort((a, b) => b.open - a.open)[0]; if (wide) return { kind: 'topic', topicId: wide.id, title: wide.title, first: false }; // every sentence once, before a few of them again and in depth
     const climb = first(t => at(t.level) < 3);
-    if (climb) return { kind: wayUp(climb) === 'teach' ? 'teach' : 'topic', topicId: climb.id, title: climb.title, first: false };
+    if (climb) return { kind: wayUp(climb) === 'teach' && !climb.taught ? 'teach' : 'topic', topicId: climb.id, title: climb.title, first: false };
     return finalDone ? { kind: 'mix' } : { kind: 'final' };
   }
 
@@ -129,5 +135,5 @@
     return ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, i) => { const day = dayAt(today, i - back); return { letter, day, on: on.has(day), today: day === today, later: day > today }; });
   }
 
-  return Object.freeze({ KINDS, SIZE, SPRINT, LEVELS, playable, quick, written, compose, wayUp, toLearn, nextUp, spent, streak, week, step: at });
+  return Object.freeze({ KINDS, SIZE, SPRINT, LEVELS, playable, quick, written, factOf, compose, wayUp, toLearn, nextUp, spent, streak, week, step: at });
 });

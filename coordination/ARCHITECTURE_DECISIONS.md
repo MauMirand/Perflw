@@ -756,6 +756,116 @@ every key point (more to look at, says less).
 
 **Consequences:** A new subject is explained mostly by words in boxes. Pictures for a subject the owner studies often can still be added, each with its words, and they are used at once.
 
+### ADR-028 — A PDF is read by its layout, and every line of it can be asked about
+
+**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/pdf-question-bench` · **Task:** PF-050 · Builds on ADR-021
+
+**Context:** The owner asked for a full benchmark of the way from an uploaded PDF to its questions, and for a better way. There was none: `bench:questions` starts from clean text. On eight new PDFs with marked facts the app asked about 56% of the facts, 8% of the questions were broken or did not match the file, and 9% were about headers, captions or references. Two causes. A PDF only says where each piece of text stands, so tables, two columns, running heads and words cut at the end of a line arrived as wrong sentences. And the maker only asked about whole sentences with a verb, while slides and reviewers mostly have half sentences, lists and "word: meaning".
+
+**Decision:**
+1. The PDF part leaves `learning-intel.js`. `pdf-reader.js` talks to pdf.js, `pdf-layout.js` is pure: columns, tables, running heads and feet, footnotes, cut words, headings by size, weight, number or bookmark.
+2. A row of a table is kept as one line with the head of each column: `Partnership: Owners = Two or more persons; Liability = Unlimited`. `said` in `study-guide.js` writes it for reading.
+3. `question-lines.js` (pure) turns lines into statements: a word and its meaning, a member of a list, a step, a row, a half sentence that gets its subject from the heading. The text of the source stays the file's own line.
+4. `question-lists.js` holds the kinds for them: what belongs to a list and what does not, what comes next, what a table says for a thing. Two things that fit are never offered next to each other.
+5. Wrong answers are words of the same kind from the file. A false statement only swaps a word the file explains, a name, a number or a word with a clear opposite, and is dropped when the file says it elsewhere.
+6. Files read before are read again (`ANALYSIS_VERSION` 4), and unused questions of earlier versions make room (`VERSION` 3). Answered, edited and thrown-away ones stay.
+7. `npm run bench:pdf` measures the whole way on 16 PDFs. Eight are for tuning, eight are held back. `test/pdf-questions.test.js` keeps the numbers from falling.
+
+**Not chosen:** letting the local model read or structure the PDF (minutes per file, and it changes words), another PDF library (pdf.js gives all that is needed), and more questions per fact instead of more facts.
+
+**Consequences:** About twice as many questions from the same file. The first start after the update reads the uploaded files once more, and the short version by AI is written again for files whose text changed. Application questions still come almost only from the AI writer (ADR-022). A scan without text is still read by the Image Reader and is not part of this benchmark.
+
+### ADR-029 — Better wrong answers offline, and Claude Opus 5.6 as a writer the student turns on
+
+**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word; parts 2 to 4 (the Opus writer) superseded by ADR-031 · **Branch:** `feature/question-quality` · **Task:** PF-051 · Builds on ADR-021, ADR-022, ADR-028
+
+**Context:** The owner asked for questions at the level of Claude Opus 5.6. The bar was set first: Opus 5.6 wrote eight questions for each of ten files (`test/fixtures/pdf-bench/model/`). Then 108 questions (42 old, 42 new, 24 of Opus) were mixed and graded without their origin on five marks: true by the file, worth asking, clear, wrong answers a student could believe, needs thinking. The rules without a model reach the level of a careful worksheet, not that of Opus: they can turn a sentence, not think of a new situation.
+
+**Decision:**
+1. Wrong answers come from rivals: words of the same group, part or head in the file (`question-rivals.js`). A sentence can be asked from its other side ("Which one loses value when prices rise?", `question-turns.js`).
+2. Opus 5.6 writes only when the student chooses it on the Question bank. Two ways: their own Anthropic key ("Written by"), or a chat of their own by copy and paste, which needs no key and sends nothing by itself (`question-author.js`, `question-writer.js`).
+3. It gets every line of the topic with a number and must name the line that proves each answer. What it returns is checked: a line that exists, four different answers, none much longer, not a repeated line, not a question the bank has. With a key a second request answers the questions without the key and drops those where it disagrees.
+4. Everything it writes waits for the student. One press approves a set.
+5. Unused questions of earlier versions make room (`VERSION` 4).
+6. `npm run bench:quality` counts what a program can count: how many ask for more than recall, how many repeat the file word for word, how many wrong answers are rivals.
+
+**Not chosen:** Opus as the default (it costs money and sends the text of a file to Anthropic, who keeps requests for up to 30 days), a larger local model (A1's computer writes whole questions badly already, ADR-022), and an automatic grade shown to the student.
+
+**Consequences:** Without Opus the questions are a little better than before, with it much better. A set for a whole file costs roughly 10 to 30 US cents with a key; that is an estimate from the length of the files, no paid request was made. The request and the reading of the answer were tested against a stand-in server and with a real answer of Opus 5.6 pasted by hand.
+
+### ADR-030 — Learning is measured: lessons against marked facts, practice with a made-up student
+
+**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/question-quality` · **Task:** PF-052 · Builds on ADR-015, ADR-018, ADR-023
+
+**Context:** The owner asked for a benchmark on learning. Nothing measured whether a lesson teaches what a file says, or whether the path makes it stay.
+
+**Decision:**
+1. `npm run bench:lesson` has two parts. Lessons: 22 PDFs with 462 marked facts and key words written down before the lessons were looked at (`words.json`). Is each fact in the lesson, is each line a lesson and not a footnote, does each key word get its meaning, is a word used before it is explained, is each goal a goal, is each fact asked about.
+2. Practice: a made-up student (`test/learning-student.js`) learns seven files for two weeks, ten minutes a day, through the app's own handlers. What it remembers follows a forgetting curve fitted to two published experiments (Roediger and Karpicke 2006; Larsen, Butler and Roediger 2009); `test/learning-student.test.js` keeps it near their numbers. It is compared with rereading for the same minutes and with asking every fact at the best moment.
+3. What it showed and what changed. (a) The path offered reviews that no round can play and stopped there: due written answers now lead to "Teach it", and only playable ones count (`review-queue.js`). (b) A mixed round never made new questions and a topic was called done with half of its facts unasked: new facts come first, and a topic with four or more of them is asked before its last steps. (c) Of two questions about one sentence, one known answer is enough. (d) Half of the key words had no meaning in the lesson: `lesson-words.js` finds the sentence that explains a word also where it does not say "X is a …". (e) Footnotes, sources, captions, tasks and notices stay out of a lesson (`lesson-lines.js`). (f) What Rondo asks and the goals are whole sentences.
+4. `test/learning-lesson-bench.test.js` holds the limits.
+
+**Not chosen:** showing the student a predicted memory score (a made-up student is no proof about a real one), and changing the review intervals to please the model.
+
+**Consequences:** More of each file is asked and reviewed, so two weeks take the full ten minutes a day; before, the path often had nothing left. For short, dense one-page files rereading them many times is about as good in the model; it takes the same time and nobody measured whether a student would do it. Real students have not been measured.
+
+### ADR-031 — Perflw works without the internet, through one door that knows only this computer
+
+**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/fully-offline` · **Task:** PF-053 · Supersedes parts 2 to 4 of ADR-029 and the online providers of the agent system
+
+**Context:** The owner wants the app to rely on online sources for none of its own functions. A list of everything that could leave the computer was made by reading the code and by watching the running app. Found: the online AI services with their keys, two agent tools (`fetch_url`, `call_api`), cloud models that Ollama itself passes on to its online service, the Opus writer of ADR-029, a spelling dictionary that Electron fetched from a Google server without being asked, and calls between browsers (WebRTC), which a generated visual could have used to get out.
+
+**Decision:**
+1. `src/offline.js` is the only file that may open a connection. `localFetch` accepts `localhost`, `127.0.0.1` and `[::1]` and treats a redirect as an error.
+2. The browser half of Electron gets no web at all: names are not looked up, a proxy that does not exist takes whatever still wants to leave, web requests are cancelled, the spell check has no language to download, WebRTC may only use the proxy.
+3. Removed: Anthropic, OpenAI, Gemini and every address outside this computer; the web and external API permissions and tools; the Opus option with both of its ways. Cloud models of Ollama are not offered and are refused.
+4. Kept: Ollama and other AI apps on this computer (LM Studio, llama.cpp). A link the student clicks still opens in their browser after a question, because that is the student going online, not the app.
+5. Data of an older version is not touched: a saved online service stays in the database, is listed under "Not used any more" and is never contacted. Only the student removes it. An agent that used one says so and asks for another model. An old web permission is ignored and leaves the agent's file when the settings are saved.
+6. Two guards. `test/offline.test.js` reads all files of `src` and fails when another one uses the network or a page loads something from a website. `npm run test:offline` starts the app, uses it, and reads what it tried to reach in Electron's own network log and at every connection of the main process.
+
+**Not chosen:** a switch "offline / online" (then the app would still rely on a setting being right), only hiding the online services, and blocking the app in the firewall of Windows (needs administrator rights and does not travel with the app).
+
+**Consequences:** Spelling is no longer underlined in red. Questions at the level of Opus 5.6 are not possible any more: 14% of the offline questions had all five marks, 88% of those by Opus (ADR-029); a larger local model is the next thing to try. Installing Ollama and pulling a model need the internet once. A script inside a skill that the student wrote or imported and approves for each run is a program of its own and could open a connection.
+
+### ADR-032 — A larger local model writes whole questions, only while the computer has room for it
+
+**Date:** 2026-12-26 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/local-question-writer` · **Task:** PF-054 · Builds on ADR-022, ADR-031
+
+**Context:** Without the internet the questions are far from those of Claude Opus 5.6 (ADR-029, ADR-031). The owner chose "Newer local AI plus Opus examples": qwen3.5:4b (3.3 GB), with example questions written by Opus 5.6 built into Perflw. Measured on the owner's laptop (4 GB of graphics memory with about 2 GB free, 15 GB of normal memory with 1.8 to 4 GB free), the model writes usable questions but takes about 2.9 GB of normal memory until almost nothing is left. The owner then chose "New local AI, only with free memory".
+
+**Decision:**
+1. Understanding: the model writes the whole question about one sentence, with the part of the file around it and two of 24 examples by Opus 5.6 (`question-models.js`). It names the idea first, then the question, the right answer, and three mistakes with their answers. A question has to pass the checks of its form, then the model answers it twice without knowing the key (`question-draft.js`).
+2. Application: the model writes only the case, as in ADR-022. Whole application questions were good about half the time.
+3. Only a model with 4 billion parameters or more in its name does this. A smaller one keeps the old way and the old rules (skill `learning-question-writing`); the larger one has its own (`learning-whole-questions`).
+4. A model that the graphics card cannot take whole is never an agent's own model. The Question Writer borrows it while enough memory is free: 1.15 times its size plus 500 MB, about 4.0 GB for qwen3.5:4b. Otherwise the small model writes, and the page says what the larger one waits for. A model that a person picked for the writer is kept.
+5. While it writes, the free memory is read every other second. Below 600 MB the request ends, the model leaves the memory at once and the student is told. Stop does the same. Otherwise it leaves after 30 seconds.
+6. One question per request, saved at once, with the time left on the page.
+
+**Not chosen:** the larger model as the writer's own model (it made the laptop slow), an update of Ollama (needs its own yes), letting the model think first (not needed for usable questions), whole questions by a 3B model (three of four were of no use), and question packs written by Opus outside the app (offered, the owner chose this one).
+
+**Consequences:** Better questions come only when programs are closed: on the owner's laptop 1.8 to 4 GB were free during the measurements, so there the larger model will rarely start by itself. The quality is below that of Opus. macOS does not say how much memory it can give back, so the larger model is not borrowed there.
+
+### ADR-033 — The companion: Rondo on every page, with a small chat beside it
+
+**Date:** 2026-12-27 · **Status:** Submitted, waits for the owner's word · **Branch:** `feature/companion` · **Task:** PF-055 · Builds on ADR-019, ADR-025, ADR-031
+
+**Context:** The owner asked for the chat as "a circle mascot which we can move around and drag where ever we go and if we click it opens a chat box panel similar to notion its like a personal assistant or companion". Chat was a page of its own that knew nothing of the page the student came from. Read on the owner's laptop, the small model (qwen2.5:3b) got 4 of 8 questions about the day wrong: it began a plan with a to-do that was done, invented a due date, and answered "Move the study group to 6 PM" with "Ok, changed", although it cannot change anything.
+
+**Decision:**
+1. Rondo is a ball of 52 px on every page, at first in the empty margin at the bottom right. It can be put anywhere and stays there, as a share of the window, so it fits another size too. Near an edge it goes to the edge. The study page has its own place for it, because it has a chat of its own on the right. Arrow keys move it, Ctrl+J opens it, Settings switches it off.
+2. It steps aside where the work is the student's own: tests, rounds, lessons, "brick by brick", the sign-in, and on the Chat page, where the whole page is the talk.
+3. A click opens a bubble of 300 px, never higher than 300 px: the line to write in, two suggestions, and only the last question with its answer, shown from its first line. It closes with a press anywhere on the page, on another page and with Escape, and keeps what was typed. An answer from before does not come back by itself. The whole talk, earlier talks and the switch for the page are in a large panel that opens only from a button in the bubble. The first version opened that panel at once (380×420 to 560 px, open across pages); the owner found it annoying and wants the page to stay clear.
+   Both hold an ordinary conversation of the Chat page. `chat.js` draws and sends it, only one of the two is ever on screen, and a button opens the same talk in Chat. After midnight it starts a new one.
+4. What Perflw knows, Perflw answers itself, without the AI (`companion-answers.js`): plan the day, what comes first, what is open, due or on tomorrow, a short time, the next step in Learning, and what the companion can do. "Add … to today" makes a to-do, with Undo. These answers are exact, come at once and work without any AI.
+5. A request to move, delete or change something gets fixed words: nothing was changed, and where the student does it. When an answer of the AI still begins with such a claim, the engine corrects it under the answer.
+6. Everything else goes to the AI on this computer, with the text of the open page or the selected text, cut to 4,200 letters around what is on screen. It is sent with one question and not stored. The student can leave the page out. The page is marked as material, not as an instruction. An answer of the AI says that it can be wrong.
+7. A conversation without a model takes the one that Learning uses, so only one is in memory. Skills of Learning's own helpers no longer load themselves into conversations.
+8. Movement has an end: nothing runs while nobody touches Rondo, and with Reduce motion it stands still.
+
+**Not chosen:** replacing the Chat page (long talks, workflows and settings need the room), letting the AI change the plan by tools (a 3B model does not call them reliably, and a wrong change costs more than a missing one), a second kind of saved chat, and a mascot that walks around by itself (it would be in the way and cost power).
+
+**Consequences:** The free questions still depend on a small model, and its answers are of mixed quality (HO-078). The phrases that Perflw answers itself are English. A page whose text is drawn as a picture gives the companion nothing to read.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

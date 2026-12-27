@@ -23,7 +23,8 @@ function setup() {
 }
 const made = (file, id, fileId) => maker.questionsFor({ subjectId: 's1', topic: { id, title: file.title, fileId, whole: true }, file });
 /* A question as the first version of the maker left it: no number in its id. */
-const first = (q, over = {}) => ({ ...q, id: maker.oldId(q.id), ...over });
+const first = (q, over = {}) => ({ ...q, id: maker.oldIds(q.id).at(-1), ...over });
+const second = q => ({ ...q, id: maker.oldIds(q.id)[1] });
 
 test('fill: what the skills and the exam lack, saved ready to use, and what the files could not give', () => {
   const t = setup(); const out = t.supply.fill('u', { subjectId: 's1' }); const bank = t.bank();
@@ -40,14 +41,14 @@ test('fill: a file that is still being read is waited for, one that failed is na
 });
 
 test('a question that was thrown away is not made again, also when the first version made it', () => {
-  const t = setup(); const all = made(stakeholders, 't2', 'f2'); const [a, b] = all.filter(q => /-truth2-/.test(q.id));
-  t.store.saveQuestions('u', { questions: [a, first(b)] }); for (const id of [a.id, maker.oldId(b.id)]) t.store.retireQuestion('u', { questionId: id });
-  const left = t.supply.drafts('u', 's1').drafts.map(q => q.id); assert.ok(left.length > 20); assert.ok(!left.includes(a.id) && !left.includes(b.id));
+  const t = setup(); const all = made(stakeholders, 't2', 'f2'); const [a, b, c] = all.filter(q => /-truth4-/.test(q.id));
+  t.store.saveQuestions('u', { questions: [a, first(b), second(c)] }); for (const id of [a.id, first(b).id, second(c).id]) t.store.retireQuestion('u', { questionId: id });
+  const left = t.supply.drafts('u', 's1').drafts.map(q => q.id); assert.ok(left.length > 20); assert.ok(![a, b, c].some(q => left.includes(q.id)));
   t.supply.fill('u', { subjectId: 's1', topicId: 't2' }); assert.ok(!t.bank().some(q => q.id === b.id));
 });
 
 test('unused questions of the first version make room for as many better ones; used, edited and retired ones stay', () => {
-  const t = setup(); const old = made(stakeholders, 't2', 'f2').filter(q => q.type === 'truefalse').slice(0, 9).map(q => first(q)); assert.equal(old.length, 9);
+  const t = setup(); const old = made(stakeholders, 't2', 'f2').slice(0, 9).map(q => first(q)); assert.equal(old.length, 9);
   t.store.saveQuestions('u', { questions: old }); const [used, edited, retired] = old;
   t.store.createAssessment('u', { subjectId: 's1', kind: 'practice', title: 'Practice', questionIds: [used.id] });
   t.db.prepare("UPDATE question_items SET updated_at='2099-01-01T00:00:00.000Z' WHERE id=?").run(edited.id); t.store.retireQuestion('u', { questionId: retired.id });
@@ -56,8 +57,14 @@ test('unused questions of the first version make room for as many better ones; u
   const fresh = bank.filter(q => !maker.isOld(q)); assert.ok(fresh.some(q => q.dimension === 'understanding') && fresh.some(q => q.dimension === 'recall')); assert.equal(t.supply.refresh('u', 's1'), 0, 'once');
 });
 
+test('a file that is being read again is waited for: its questions stay, and no new ones come from the poorer reading', () => {
+  const t = setup(); const old = made(stakeholders, 't2', 'f2').slice(0, 5).map(second); t.store.saveQuestions('u', { questions: old });
+  t.files.f2.stale = true; assert.equal(t.supply.refresh('u', 's1'), 0); assert.equal(t.supply.fill('u', { subjectId: 's1', topicId: 't2' }).waiting, 1); assert.equal(t.bank().length, 5);
+  t.files.f2.stale = false; assert.ok(t.supply.refresh('u', 's1') >= 5); assert.ok(!t.bank().some(maker.isOld));
+});
+
 test('the first version stays when its file cannot be read or gives too little', () => {
-  const t = setup(); const old = made(stakeholders, 't2', 'f2').filter(q => q.type === 'truefalse').slice(0, 5).map(q => first(q)); t.store.saveQuestions('u', { questions: old });
+  const t = setup(); const old = made(stakeholders, 't2', 'f2').slice(0, 5).map(q => first(q)); t.store.saveQuestions('u', { questions: old });
   t.files.f2 = null; assert.equal(t.supply.refresh('u', 's1'), 0); t.files.f2 = { status: 'ready', sections: [] }; assert.equal(t.supply.refresh('u', 's1'), 0); assert.equal(t.bank().length, 5);
   t.files.f2 = { status: 'ready', ...stakeholders }; assert.ok(t.supply.refresh('u', 's1') >= 5, 'and is renewed once the file is there');
 });

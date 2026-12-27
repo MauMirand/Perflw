@@ -1,0 +1,31 @@
+title: LABOR STANDARDS IN THE PHILIPPINES
+set: held
+style: outline
+head: HRM 3 Labor Law
+foot: Do not reproduce
+# I. BASIC PRINCIPLES
+^The Labor Code of the Philippines, or P.D. No. 442, took effect on November 1, 1974. ^Under Art. 4, all doubts in the interpretation of the Labor Code shall be resolved in favor of labor. ^Security of tenure means that an employee may be dismissed only for a just or authorized cause and after due process.
+# II. EMPLOYER-EMPLOYEE RELATIONSHIP
+^The four-fold test determines whether a person is an employee. ^Its elements are:
+a) ^the selection and engagement of the employee;
+b) ^the payment of wages;
+c) ^the power of dismissal; and
+d) ^the power to control the employee's conduct, which is the most important element.
+# III. WORKING CONDITIONS
+1. ^The normal hours of work of an employee shall not exceed eight hours a day (Art. 83).
+2. ^Every employee is entitled to a meal break of at least 60 minutes.
+3. ^Overtime work is paid with an additional 25% of the regular wage.
+4. ^A night shift differential of 10% is paid for work between 10 p.m. and 6 a.m.
+5. ^An employer must give each employee a rest day of 24 consecutive hours after six days of work.
+# IV. TERMINATION OF EMPLOYMENT
+A. Just Causes (Art. 297)
+1. ^Serious misconduct or willful disobedience
+2. ^Gross and habitual neglect of duties
+3. ^Fraud or willful breach of trust
+4. ^Commission of a crime against the employer
+B. Authorized Causes (Art. 298)
+1. ^Installation of labor-saving devices
+2. ^Redundancy
+3. ^Retrenchment to prevent losses
+4. ^Closure of the business
+^Redundancy exists when the services of an employee are in excess of what the company needs. ^Retrenchment is the reduction of personnel to cut costs or prevent losses. ^An employee dismissed for an authorized cause receives separation pay, but one dismissed for a just cause generally does not. ^Under R.A. No. 11210, a mother is entitled to 105 days of paid maternity leave.

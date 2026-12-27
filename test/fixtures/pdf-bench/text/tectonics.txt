@@ -1,0 +1,23 @@
+title: Plate Tectonics
+set: tuned
+style: columns
+head: Chapter 4 Plate Tectonics
+foot: Earth Science for College Students
+# 4.1 The structure of the Earth
+^The Earth is made of three main layers: the crust, the mantle and the core. ^The crust is the thin and rigid outer layer on which we live. ^Oceanic crust is thinner but denser than continental crust. ^The lithosphere consists of the crust and the uppermost part of the mantle. ^Below it lies the asthenosphere, a hot and partly molten layer that flows slowly (Reyes, 2018).
+^The lithosphere is broken into about 15 large and small plates. ^These plates move only a few centimeters per year, roughly as fast as fingernails grow.
+# 4.2 The theory and its evidence
+In 1912, the German scientist Alfred Wegener noticed that the coasts of South America and Africa fit together like pieces of a puzzle. ^Wegener proposed that all continents were once joined in a supercontinent called Pangaea. ^Many scientists rejected his idea because he could not explain what force moved the continents.
+~ Figure 4.2 The supercontinent Pangaea about 250 million years ago.
+^In the 1960s, the discovery of seafloor spreading gave the missing explanation. ^Seafloor spreading is the process in which new oceanic crust forms at mid-ocean ridges and moves away from them. ^Rocks near a ridge are younger than rocks far from it.[3]
+# 4.3 Plate boundaries
+^A plate boundary is the place where two plates meet. Geologists distinguish three kinds of boundaries.
+^At a divergent boundary, two plates move apart and magma rises to fill the gap. ^The Mid-Atlantic Ridge is an example of a divergent boundary.
+^At a convergent boundary, two plates move toward each other. ^When oceanic crust meets continental crust, the denser oceanic crust sinks into the mantle. ^This process is called subduction. ^Subduction produces deep trenches and chains of volcanoes. ^The Philippine Trench was formed by subduction.
+^At a transform boundary, two plates slide past each other. ^Transform boundaries cause strong earthquakes but rarely volcanoes. ^The San Andreas Fault in California is a well-known transform boundary.
+# 4.4 What moves the plates
+^Convection currents in the mantle carry heat from the core toward the surface. ^Hot rock rises because it is less dense than the cooler rock around it. ^Slab pull is the force that a sinking plate exerts on the rest of the plate. ^Most geologists consider slab pull the strongest of these forces.
+~ [3] The age of rocks is measured with radiometric dating.
+~ Review questions
+~ 1. What evidence did Wegener present for continental drift?
+~ 2. Why do transform boundaries rarely have volcanoes?

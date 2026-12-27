@@ -1,0 +1,27 @@
+title: Microbiology Quick Reviewer
+set: held
+style: terms
+# Kinds of Microbes
+**Bacteria:** ^single-celled organisms without a nucleus
+**Virus:** ^a particle of genetic material in a protein coat that needs a host cell to multiply
+**Fungi:** ^organisms such as yeasts and molds that absorb food from their surroundings
+**Protozoa:** ^single-celled organisms with a nucleus that often live in water
+**Prion:** ^an infectious protein that causes other proteins to fold wrongly
+# Shapes of Bacteria
+**Coccus:** ^a round bacterium
+**Bacillus:** ^a rod-shaped bacterium
+**Spirillum:** ^a spiral bacterium
+# Growth and Control
+**Binary fission:** ^the way in which one bacterium divides into two identical cells
+**Sterilization:** ^the removal of all living microbes, including spores
+**Disinfection:** ^reduces the number of harmful microbes on a surface
+**Pasteurization:** ^heating a liquid for a short time to kill harmful microbes without boiling it
+**Antibiotic:** ^a drug that kills bacteria or stops their growth
+# Defense
+**Antigen:** ^a molecule that the immune system recognizes as foreign
+**Antibody:** ^a protein that binds to a specific antigen
+**Vaccine:** ^a harmless form of a microbe or a part of it that trains the immune system
+Remember:
+- ^Antibiotics do not work against viruses because viruses have no cell wall or metabolism of their own.
+- ^Gram-positive bacteria stain purple, and gram-negative bacteria stain pink.
+- ^Resistance spreads when antibiotics are used too often or stopped too early.

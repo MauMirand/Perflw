@@ -1,0 +1,17 @@
+title: Energy and Matter in Ecosystems
+set: fresh
+style: columns
+head: Environmental Science
+foot: Module 4
+# Who eats whom
+^An ecosystem consists of all the organisms in an area together with their nonliving surroundings. ^Producers make their own food from sunlight, and consumers must eat other organisms. ^Decomposers break down dead matter and return nutrients to the soil. Without them, dead leaves would pile up year after year.
+^A food chain shows the path of energy from one organism to the next. ^A food web is a set of connected food chains.
+# Energy
+^Only about 10% of the energy at one trophic level passes to the next. ^The rest is lost mostly as heat. ^Food chains rarely have more than five levels because so little energy is left at the top. ^Energy flows in one direction, but matter is recycled.
+# Limits to growth
+^A limiting factor is anything that keeps a population from growing. ^Carrying capacity is the largest population that an environment can support over time. ^When a population exceeds its carrying capacity, food runs short and the death rate rises. ^A keystone species has an effect on its ecosystem that is much larger than its numbers suggest. ^In the 1960s, Robert Paine removed sea stars from a rocky shore, and mussels crowded out most other species.
+# Human impact
+^Eutrophication occurs when fertilizer washes into a lake and algae grow out of control. ^As the algae decay, bacteria use up the oxygen in the water and fish die. ^An invasive species spreads quickly because it has no natural predators in its new home. ^Mangroves protect the coast from storm waves and serve as a nursery for young fish.
+# Discussion questions
+~ Why are there fewer eagles than mice in a field?
+~ What would happen to a forest without decomposers?

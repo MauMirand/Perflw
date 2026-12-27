@@ -244,6 +244,13 @@ function createLearningStore(db) {
     return all("SELECT topic_id, type, count(*) AS n FROM question_items WHERE user_id=? AND subject_id=? AND status='active' AND review<>'rejected' GROUP BY topic_id, type", userId, subject.id)
       .map(r => ({ topicId: r.topic_id, type: r.type, n: r.n }));
   }
+  /* The questions in use, only with what says which sentence each is about: quick enough to read whenever a path is shown. */
+  function listFacts(userId, input) {
+    const subject = subjectOf(userId, args(input).subjectId);
+    return all(`SELECT id, topic_id, type, source, json_extract(payload,'$.multiple') AS multiple, json_extract(payload,'$.requireJustification') AS reasons FROM question_items
+      WHERE user_id=? AND subject_id=? AND status='active' AND review<>'rejected' ORDER BY created_at, rowid`, userId, subject.id)
+      .map(r => ({ id: r.id, topicId: r.topic_id, type: r.type, source: parse(r.source, []), payload: { multiple: Boolean(r.multiple), requireJustification: Boolean(r.reasons) } }));
+  }
   /* The newest graded answer to each question of a subject: Map(question id → { at, right }). */
   function lastAnswers(userId, input) {
     const subject = subjectOf(userId, args(input).subjectId); const out = new Map();
@@ -751,7 +758,7 @@ function createLearningStore(db) {
 
   return {
     createJourney, getJourney, listJourneys, updateJourney,
-    saveQuestion, saveQuestions, getQuestion, listQuestions, countQuestions, lastAnswers, learnedAt, retireQuestion, deleteQuestion, setReview, dropUnanswered,
+    saveQuestion, saveQuestions, getQuestion, listQuestions, countQuestions, listFacts, lastAnswers, learnedAt, retireQuestion, deleteQuestion, setReview, dropUnanswered,
     createAssessment, startAssessment, getAssessment, assessmentOfItem, listAssessments, abandonAssessment,
     saveAnswer, setAnswerAttempt, submitAssessment, gradeOpenAnswer, setAiGrade, acceptAiGrade,
     startSession, endSession, markVisited, addMaterial, getMaterial, listMaterials,

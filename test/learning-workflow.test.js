@@ -7,7 +7,7 @@ const { createWorkspace } = require('../src/workspace');
 const { createEcosystem } = require('../src/automation/ecosystem');
 const { createLearningWorkflow } = require('../src/learning-workflow');
 const intel = require('../src/learning-intel');
-const { pickModel } = require('../src/learning-agents');
+const { pickModel, largerOf } = require('../src/learning-agents');
 
 const USER = 'user-a';
 const FIXTURES = path.join(__dirname, 'fixtures', 'learning');
@@ -92,6 +92,9 @@ test('markdown and plain text structure, similar names, and lookup rules', async
   assert.ok(intel.isOverviewQuestion('Can you summarize this file?'));
   assert.ok(!intel.isOverviewQuestion('What is ATP?'));
   assert.equal(pickModel([{ id: 'nomic-embed-text' }, { id: 'qwen2.5:1.5b' }, { id: 'qwen2.5:7b' }, { id: 'llama3:70b' }]), 'qwen2.5:7b');
+  // A model that the graphics card cannot take whole is never an agent's own model (ADR-032). The Question Writer borrows one while there is room.
+  const local = [{ id: 'qwen2.5:7b', bytes: 4.7e9 }, { id: 'qwen3.5:4b', bytes: 3.3e9 }, { id: 'qwen2.5vl:7b', bytes: 3.4e9 }, { id: 'qwen2.5:3b', bytes: 1.9e9 }]; assert.equal(pickModel(local, { vram: 4096 }), 'qwen2.5:3b'); assert.equal(pickModel([local[1], { id: 'llama3.2:latest', bytes: 2e9 }], { vram: 4096 }), 'llama3.2:latest');
+  assert.equal(largerOf(local, 4096).id, 'qwen3.5:4b', 'not the 7B, which is larger than the card'); assert.equal(largerOf(local.slice(3), 4096), null); assert.equal(largerOf(local, null), null, 'no graphics card: too slow');
 });
 
 test('upload creates the file .md and the information center; a similar name updates it; another file creates a new one', async t => {
@@ -484,9 +487,9 @@ test('questions about a page or slide use that page; files analyzed before pictu
   // An entry written by the previous analysis version is read again when the notes panel asks for it.
   const statePath = path.join(root, 'learning-files', USER, 'intel', subject.id, 'state.json');
   const state = JSON.parse(fs.readFileSync(statePath, 'utf8')); delete state.files[fileId].version; fs.writeFileSync(statePath, JSON.stringify(state));
-  assert.equal(flow.fileAnalysis(USER, fileId).status, 'ready', 'still shown while it is read again');
-  await idle(flow);
-  assert.equal(JSON.parse(fs.readFileSync(statePath, 'utf8')).files[fileId].version, 3);
+  const shown = flow.fileAnalysis(USER, fileId); assert.equal(shown.status, 'ready', 'still shown while it is read again'); assert.equal(shown.stale, true, 'and says so, for the questions wait');
+  await idle(flow); assert.equal(flow.fileAnalysis(USER, fileId).stale, false);
+  assert.equal(JSON.parse(fs.readFileSync(statePath, 'utf8')).files[fileId].version, 4);
 });
 
 test('OCR models read pictures directly: plain text becomes panels, labels, bullets and table rows', async t => {
@@ -537,6 +540,14 @@ test('a Reader the app put on a general vision model moves to an OCR model once 
   ecosystem.updateAgentConfig(USER, ids.reader, { provider: { connectionId: 'ollama-local', model: 'qwen2.5vl:7b' } });
   const again = await (require('../src/learning-agents').createLearningAgents({ ecosystem, root })).ready(USER, 'reader');
   assert.equal(again.model, 'qwen2.5vl:7b');
+  // The Question Writer borrows a larger model while enough memory is free, as measured on a laptop with 4 GB of graphics memory (ADR-032).
+  const gb = 1024 ** 3; const free = { ram: 2.9 * gb, vram: 2 * gb }; models.push({ id: 'qwen3.5:4b', bytes: 3.3e9 }, { id: 'qwen2.5:3b', bytes: 1.9e9 }); const fresh = require('../src/learning-agents').createLearningAgents({ ecosystem, root, memory: async () => free, card: async () => 4096 });
+  const small = await fresh.writerModel(USER, 'qwen2.5:3b'); assert.deepEqual([small.model, small.whole], ['qwen2.5:3b', false]); assert.equal(small.waits, 'A larger AI on this computer writes better questions. It starts when about 4.0 GB of memory is free. Now it is 2.9 GB.');
+  free.ram = 4.5 * gb; assert.deepEqual(await fresh.writerModel(USER, 'qwen2.5:3b'), { model: 'qwen3.5:4b', whole: true }); free.ram = null; assert.deepEqual(await fresh.writerModel(USER, 'qwen2.5:3b'), { model: 'qwen2.5:3b', whole: false }, 'not known: not tried');
+  assert.equal(await fresh.runningLow(), ''); free.ram = 0.4 * gb; assert.equal(await fresh.runningLow(), '0.4 GB'); assert.match((await fresh.writerModel(USER, 'qwen3.5:4b')).problem, /^This AI model needs about 4\.0 GB of free memory, and 0\.4 GB is free now/, 'picked by hand: it needs room as well');
+  free.vram = 4 * gb; free.ram = 0.9 * gb; assert.equal((await fresh.writerModel(USER, 'qwen3.5:4b')).problem, '', 'all of it on the graphics card'); assert.equal((await fresh.writerModel(USER, 'not-installed:4b')).problem, undefined);
+  const file = path.join(root, 'learning-files', USER, 'intel', 'agents.json'); const registry = JSON.parse(fs.readFileSync(file, 'utf8')); fs.writeFileSync(file, JSON.stringify({ ...registry, models: { ...registry.models, writer: 'qwen2.5:7b' } }));
+  free.ram = 8 * gb; assert.deepEqual(await fresh.writerModel(USER, 'qwen2.5:3b'), { model: 'qwen2.5:3b', whole: false }, 'a small model that a person picked is kept');
 });
 
 test('picture structure: Title Case and capital headings, box labels, table rows, chart columns and one point per panel', () => {

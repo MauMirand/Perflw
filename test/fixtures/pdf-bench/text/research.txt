@@ -1,0 +1,29 @@
+title: Research Methods Reviewer
+set: tuned
+style: terms
+# Variables
+**Variable** – ^any characteristic that can change or differ between people or things
+**Independent variable** – ^the variable that the researcher changes
+**Dependent variable** – ^the variable that is measured
+**Confounding variable** – ^an outside factor that affects both the independent and the dependent variable
+**Hypothesis** – ^a testable prediction about how variables are related
+# Types of Research
+**Quantitative research** – ^collects numbers and analyzes them with statistics
+**Qualitative research** – ^collects words, images or observations to understand experiences
+**Descriptive research** – ^describes a situation without changing it
+**Experimental research** – ^changes one variable to see its effect on another
+**Case study** – ^an in-depth study of one person, group or event
+# Sampling
+**Population** – ^the whole group that the researcher wants to study
+**Sample** – ^the part of the population that takes part in the study
+**Random sampling** – ^every member of the population has an equal chance of being chosen
+**Convenience sampling** – ^chooses the people who are easiest to reach
+**Stratified sampling** – ^divides the population into groups and takes a random sample from each
+# Quality of Data
+**Reliability** – ^the degree to which a measure gives the same result again
+**Validity** – ^the degree to which an instrument measures what it claims to measure
+**Sampling error** – ^the difference between a sample and its population; it becomes smaller when the sample becomes larger
+Ethics:
+- ^Informed consent means that participants know what the study is about before they agree to join.
+- ^Researchers must keep the names of participants confidential.
+- ^Participants may leave a study at any time without a penalty.

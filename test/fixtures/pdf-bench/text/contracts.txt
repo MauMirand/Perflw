@@ -1,0 +1,27 @@
+title: LAW ON OBLIGATIONS AND CONTRACTS
+set: tuned
+style: outline
+head: BUSLAW 1
+foot: For classroom use only
+# I. GENERAL PROVISIONS
+^Article 1156 of the Civil Code of the Philippines defines an obligation as a juridical necessity to give, to do or not to do. ^An obligation has four essential elements:
+a) ^the active subject or creditor, who can demand performance;
+b) ^the passive subject or debtor, who is bound to perform;
+c) ^the prestation, which is the conduct that must be performed; and
+d) ^the juridical tie, which binds the parties to the obligation.
+# II. SOURCES OF OBLIGATIONS
+^Under Art. 1157, obligations arise from law, contracts, quasi-contracts, crimes and quasi-delicts. ^A quasi-contract is a lawful, voluntary and unilateral act that binds a person so that no one is unjustly enriched at the expense of another. ^A quasi-delict is an act or omission that causes damage to another through fault or negligence, without any contract between the parties.
+# III. CONTRACTS
+^A contract is a meeting of minds between two persons whereby one binds himself, with respect to the other, to give something or to render some service (Art. 1305).
+A. Essential Requisites (Art. 1318)
+1. ^Consent of the contracting parties
+2. ^Object certain, which is the subject matter of the contract
+3. ^Cause of the obligation that is established
+B. Defective Contracts
+1. ^Rescissible contracts are valid until they are rescinded because one party suffers economic damage.
+2. ^Voidable contracts are valid until they are annulled because consent was defective.
+3. ^Unenforceable contracts cannot be enforced in court unless they are ratified.
+4. ^Void contracts have no legal effect from the beginning.
+^Consent given through mistake, violence, intimidation, undue influence or fraud makes a contract voidable. ^A sale of real property must be in writing to be enforceable under the Statute of Frauds. ^R.A. No. 6809 lowered the age of majority from 21 to 18 years.
+# IV. BREACH OF OBLIGATIONS
+^A debtor is in delay when he fails to perform after the creditor has made a demand. ^As a rule, no person is responsible for a fortuitous event. ^A fortuitous event is an event that could not be foreseen or that was inevitable, such as an earthquake or a typhoon. e.g. a ship that sinks in a storm.

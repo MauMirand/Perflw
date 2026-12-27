@@ -982,7 +982,7 @@ body.motion-off *, body.motion-off *::before, body.motion-off *::after { animati
 .af-runtime .link-btn { font-size: 12px; margin-left: 4px; }
 .chat-empty .af-runtime { max-width: 380px; }
 
-/* Agent ecosystem: agents, LLM APIs, skills */
+/* Agent ecosystem: agents, AI on this computer, skills */
 .eco-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .eco-head-actions .btn.active { background: var(--raised); color: var(--text); }
 .eco-pane .chat-head { gap: 8px; }
@@ -1254,6 +1254,7 @@ textarea.eco-editor { width: 100%; min-height: 360px; resize: vertical; padding:
 .chat-v2 .chat-pane { min-height: 0; height: 100%; background: transparent; border-radius: 0; }
 .chat-v2 .chat-head { padding: 0 0 12px; }
 .chat-v2 .chat-messages { padding: 20px 8px 20px 0; }
+.chat-v2 .msg.assistant + .msg.user { margin-top: 14px; }
 
 /* composer card */
 .chat-v2 .chat-foot { border-top: 0; padding: 0; }
@@ -1277,6 +1278,7 @@ textarea.eco-editor { width: 100%; min-height: 360px; resize: vertical; padding:
 /* empty / start state */
 .chat-start { justify-content: space-between; }
 .chat-start-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 32px 0 24px; }
+.chat-rondo { width: 92px; margin: 0 0 6px; }
 .chat-hello { font-size: 28px; font-weight: 600; letter-spacing: -0.01em; }
 .chat-hello-sub { color: var(--muted); font-size: 15px; }
 .chat-recent { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 10px; }

@@ -1,18 +1,19 @@
 'use strict';
-/* Agent Ecosystem screens: Agents (overview + file editor), LLM APIs (provider connections) and Skills.
+/* Agent Ecosystem screens: Agents (overview + file editor), AI on this computer (provider connections) and Skills.
    Created by automation.js, which owns the shared agent list and the workflow editor.
    Every control calls the main process through window.automationData; nothing here is display-only.
    API keys are typed into a password field and sent once to be encrypted; they are never read back. */
 (() => {
   function createEcosystemUI({ H, ic, esc, api, getAgents, setAgents, getSkills, setSkills }) {
     let root = null; let kind = null;
+    const LOCAL_APP = 'openai-compatible'; // the one kind of AI app a person can add
     const S = {
-      meta: null, providers: [], loaded: false, ollama: null,
+      meta: null, providers: [], retired: [], loaded: false, ollama: null,
       // agents
       mode: 'agents', agentSel: null, agent: null, tab: 'overview', settings: null, settingsDirty: false, models: {},
       file: null, draft: null, saved: null, newFile: false,
       // providers
-      providerSel: null, providerType: 'openai', providerTest: null, testing: false,
+      providerSel: null, providerTest: null, testing: false,
       // skills
       skillSel: null, skill: null, skillFile: null, skillDraft: null, skillSaved: null, skillNewFile: false, scriptOut: null, running: false
     };
@@ -32,9 +33,10 @@
       return ok;
     }
 
+    async function loadProviders() { [S.providers, S.retired] = await Promise.all([api.providers(), api.retiredProviders()]); }
     async function loadShared() {
-      const [meta, providers, skills, agents] = await Promise.all([S.meta ? S.meta : api.meta(), api.providers(), api.skills(), api.agents()]);
-      S.meta = meta; S.providers = providers; setSkills(skills); setAgents(agents); S.loaded = true;
+      const [meta, skills, agents] = await Promise.all([S.meta ? S.meta : api.meta(), api.skills(), api.agents(), loadProviders()]);
+      S.meta = meta; setSkills(skills); setAgents(agents); S.loaded = true;
     }
     /* Local Ollama status (kept from the original Agents page). */
     async function refreshOllama() {
@@ -91,12 +93,12 @@
           <button class="btn" type="button" data-eco="new-agent">${ic('plus')}New agent</button></div></div>`;
       return `<header class="page-head"><div><h1 tabindex="-1">Agents</h1><p class="subtitle">Editable agents with their own files, model, skills and permissions.</p></div>
           <div class="eco-head-actions"><button class="btn btn-ghost" type="button" data-eco="import-agent">${ic('upload')}Import</button>
-          <button class="btn btn-ghost${S.mode === 'providers' ? ' active' : ''}" type="button" data-eco="providers" aria-pressed="${S.mode === 'providers'}">LLM APIs</button>
+          <button class="btn btn-ghost${S.mode === 'providers' ? ' active' : ''}" type="button" data-eco="providers" aria-pressed="${S.mode === 'providers'}">AI on this computer</button>
           <button class="btn" type="button" data-eco="new-agent">${ic('plus')}New agent</button></div></header>
         <div class="chat-layout"><aside class="chat-list" aria-label="Agents">${list}</aside>${pane}</div>`;
     }
     function providerOptions(selected) {
-      return S.providers.map(item => `<option value="${esc(item.id)}"${item.id === selected ? ' selected' : ''}>${esc(item.label)}${item.capabilities && !item.capabilities.local ? ' (cloud)' : ''}</option>`).join('');
+      return S.providers.map(item => `<option value="${esc(item.id)}"${item.id === selected ? ' selected' : ''}>${esc(item.label)}</option>`).join('');
     }
     function modelField(connectionId, model, name = 'model') {
       const state = S.models[connectionId];
@@ -115,7 +117,7 @@
           <label class="af-field"><span class="af-label">Name</span><input class="field" name="name" maxlength="80" placeholder="e.g. Researcher" required data-autofocus></label>
           <label class="af-field"><span class="af-label">Description <span class="optional">optional</span></span><input class="field" name="description" maxlength="300" placeholder="What this agent is for"></label>
           <label class="af-field"><span class="af-label">Provider</span><select class="field af-select" name="connectionId" data-eco-change="new-provider">${providerOptions(connectionId)}</select>
-            <span class="af-help">Add OpenAI, Anthropic, Gemini or a custom endpoint under <button class="link-btn af-link" type="button" data-eco="providers">LLM APIs</button>.</span></label>
+            <span class="af-help">Add another AI app under <button class="link-btn af-link" type="button" data-eco="providers">AI on this computer</button>.</span></label>
           <div class="af-field"><span class="af-label">Model</span>${modelField(connectionId, '')}</div>
           <p class="af-help">New agents start with no tool permissions and no skills. You can edit everything after creating it.</p>
           <div class="af-agent-actions"><button class="btn btn-sm" type="submit">Create agent</button><button class="btn btn-sm btn-ghost" type="button" data-eco="cancel-new">Cancel</button></div>
@@ -135,7 +137,7 @@
       const agent = S.agent; const settings = S.settings; const provider = providerById(settings.connectionId);
       const problems = agent.problems.length ? `<div class="af-note error" role="alert"><strong>Needs attention</strong><ul class="eco-problems">${agent.problems.map(item => `<li>${esc(item.file)}: ${esc(item.message)}</li>`).join('')}</ul></div>` : '';
       const caps = provider?.capabilities;
-      const capLine = caps ? `<span class="af-help">${caps.local ? 'Runs on this computer.' : 'Prompts are sent to this online service.'} Tools: ${caps.tools === true ? 'supported' : caps.tools === 'model' ? 'depends on the model' : provider.supportsTools ? 'enabled for this endpoint' : 'not enabled'}. Streaming: yes.</span>` : '<span class="af-help eco-error">This provider no longer exists. Choose another one.</span>';
+      const capLine = caps ? `<span class="af-help">Runs on this computer. Tools: ${caps.tools === 'model' ? 'depends on the model' : provider.supportsTools ? 'enabled for this endpoint' : 'not enabled'}. Streaming: yes.</span>` : '<span class="af-help eco-error">Choose a model on this computer.</span>';
       const skills = getSkills();
       const skillRows = skills.length ? skills.map(skill => `<label class="eco-check"><input type="checkbox" name="skill" value="${esc(skill.id)}"${settings.skills.includes(skill.id) ? ' checked' : ''}>
           <span><strong>${esc(skill.name)}</strong>${skill.enabled ? '' : ' <span class="eco-tag">Disabled</span>'}${skill.valid ? '' : ' <span class="eco-tag warn">Invalid</span>'}<span class="af-help">${esc(skill.description)}</span></span></label>`).join('')
@@ -235,46 +237,47 @@
       await refreshAgents(); paint(); H.toast(`${S.file} saved.`);
     }
 
-    // ───────────────────────── providers (LLM APIs)
+    // ───────────────────────── providers (AI on this computer)
+    /* Online services saved in an older version: Perflw does not use them any more, the person can delete them and their keys. */
+    function retiredHtml() {
+      return S.retired.length ? `<div class="eco-section"><h3 class="eco-h">Not used any more</h3><p class="af-help">Online services from an older version. Perflw works offline and does not contact them.</p>
+        <ul class="af-links">${S.retired.map(item => `<li><span>${esc(item.label)}${item.hasKey ? ', key saved' : ''}</span><button class="icon-btn sm" type="button" data-eco="remove-provider" data-id="${esc(item.id)}" aria-label="Remove ${esc(item.label)}" title="Remove">${ic('x')}</button></li>`).join('')}</ul></div>` : '';
+    }
     function providersHtml() {
       const rows = S.providers.map(item => `<li><button class="eco-provider${item.id === S.providerSel ? ' active' : ''}" type="button" data-eco="open-provider" data-id="${esc(item.id)}">
-          <span><strong>${esc(item.label)}</strong><span class="af-help">${esc(S.meta.providerTypes[item.type].label)}${item.builtIn ? ' · built in' : item.hasKey ? ' · key saved' : ''}${item.usedBy.length ? ` · used by ${esc(item.usedBy.join(', '))}` : ''}</span></span></button></li>`).join('');
+          <span><strong>${esc(item.label)}</strong><span class="af-help">${item.builtIn ? 'Built in' : `${esc(item.baseUrl)}${item.hasKey ? ', key saved' : ''}`}${item.usedBy.length ? `, used by ${esc(item.usedBy.join(', '))}` : ''}</span></span></button></li>`).join('');
       const selected = S.providerSel === 'new' ? null : providerById(S.providerSel);
       let form = '';
       if (S.providerSel === 'new' || (selected && !selected.builtIn)) {
-        const type = selected ? selected.type : S.providerType; const info = S.meta.providerTypes[type];
-        const types = Object.entries(S.meta.providerTypes).filter(([key]) => key !== 'ollama').map(([key, value]) => `<option value="${key}"${key === type ? ' selected' : ''}>${esc(value.label)}</option>`).join('');
         const test = S.providerTest ? `<p class="af-note${S.providerTest.ok ? '' : ' error'}" role="status">${esc(S.providerTest.message)}</p>` : '';
         const models = S.providerTest?.models?.length ? `<datalist id="eco-provider-models">${S.providerTest.models.map(model => `<option value="${esc(model)}"></option>`).join('')}</datalist>` : '';
-        form = `<form class="eco-section" data-eco-form="provider" data-id="${esc(selected ? selected.id : '')}"><h3 class="eco-h">${selected ? `Edit ${esc(selected.label)}` : 'Add LLM API'}</h3>
-          <label class="af-field"><span class="af-label">Provider</span><select class="field af-select" name="type" data-eco-change="provider-type"${selected ? ' disabled' : ''}>${types}</select></label>
-          <label class="af-field"><span class="af-label">Name</span><input class="field" name="label" maxlength="60" value="${esc(selected ? selected.label : info.label)}"></label>
-          ${type === 'openai-compatible' ? `<label class="af-field"><span class="af-label">Base URL</span><input class="field" name="baseUrl" value="${esc(selected ? selected.baseUrl : '')}" placeholder="http://localhost:1234/v1" required><span class="af-help">https:// for remote servers; http:// only for localhost.</span></label>` : `<p class="af-help">Endpoint: ${esc(info.fixedBase)}</p>`}
-          <label class="af-field"><span class="af-label">API key${info.needsKey ? '' : ' <span class="optional">optional</span>'}</span><input class="field" type="password" name="apiKey" autocomplete="off" spellcheck="false" placeholder="${selected && selected.hasKey ? 'Saved — leave blank to keep it' : 'Paste the key'}">
+        form = `<form class="eco-section" data-eco-form="provider" data-id="${esc(selected ? selected.id : '')}"><h3 class="eco-h">${selected ? `Edit ${esc(selected.label)}` : 'Add another AI app'}</h3>
+          <label class="af-field"><span class="af-label">Name</span><input class="field" name="label" maxlength="60" value="${esc(selected ? selected.label : '')}" placeholder="${esc(S.meta.providerTypes[LOCAL_APP].label)}"></label>
+          <label class="af-field"><span class="af-label">Base URL</span><input class="field" name="baseUrl" value="${esc(selected ? selected.baseUrl : '')}" placeholder="http://localhost:1234/v1" required><span class="af-help">The address the app gives you, such as LM Studio or llama.cpp. It must run on this computer and offer the OpenAI-compatible protocol.</span></label>
+          <label class="af-field"><span class="af-label">Key <span class="optional">optional</span></span><input class="field" type="password" name="apiKey" autocomplete="off" spellcheck="false" placeholder="${selected && selected.hasKey ? 'Saved — leave blank to keep it' : 'Only if the app asks for one'}">
             <span class="af-help">Encrypted with your system’s credential protection. It is never shown again, exported or logged.</span>
-            ${selected && selected.hasKey && !info.needsKey ? '<label class="eco-inline"><input type="checkbox" name="clearKey"> Remove the saved key</label>' : ''}</label>
+            ${selected && selected.hasKey ? '<label class="eco-inline"><input type="checkbox" name="clearKey"> Remove the saved key</label>' : ''}</label>
           <label class="af-field"><span class="af-label">Default model <span class="optional">optional</span></span><input class="field" name="model" list="eco-provider-models" value="${esc(selected ? selected.model : '')}" placeholder="Type a model name or test to list models">${models}</label>
           <label class="af-field"><span class="af-label">Context window <span class="optional">optional</span></span><input class="field" type="number" name="contextWindow" min="512" step="1" value="${selected && selected.contextWindow ? selected.contextWindow : ''}" placeholder="Use the provider-reported limit"></label>
-          ${type === 'openai-compatible' ? `<label class="eco-inline"><input type="checkbox" name="supportsTools"${selected && selected.supportsTools ? ' checked' : ''}> This endpoint supports tool (function) calls</label>` : ''}
+          <label class="eco-inline"><input type="checkbox" name="supportsTools"${selected && selected.supportsTools ? ' checked' : ''}> Its models can call tools (functions)</label>
           ${test}
           <div class="af-agent-actions"><button class="btn btn-sm btn-ghost" type="button" data-eco="test-provider"${S.testing ? ' disabled' : ''}>${S.testing ? 'Testing…' : 'Test connection'}</button>
-            <button class="btn btn-sm" type="submit">${selected ? 'Save' : 'Add provider'}</button>
+            <button class="btn btn-sm" type="submit">${selected ? 'Save' : 'Add'}</button>
             ${selected ? `<button class="btn btn-sm btn-ghost" type="button" data-eco="remove-provider" data-id="${esc(selected.id)}">${ic('trash')}Remove</button>` : ''}</div></form>`;
       } else if (selected && selected.builtIn) {
         const test = S.providerTest ? `<p class="af-note${S.providerTest.ok ? '' : ' error'}" role="status">${esc(S.providerTest.message)}</p>` : '';
         form = `<div class="eco-section"><h3 class="eco-h">${esc(selected.label)}</h3><p class="af-help">Built in. Runs models installed in Ollama on this computer (${esc(selected.baseUrl)}). No key needed.</p>${test}
           <div class="af-agent-actions"><button class="btn btn-sm btn-ghost" type="button" data-eco="test-provider"${S.testing ? ' disabled' : ''}>${S.testing ? 'Testing…' : 'Test connection'}</button></div></div>`;
       }
-      return `<div class="chat-pane eco-pane"><div class="chat-head"><span class="chat-title">LLM APIs</span><button class="btn btn-sm" type="button" data-eco="new-provider">${ic('plus')}Add LLM API</button></div>
-        <div class="eco-pane-body"><div class="af-agent-fields"><p class="af-help">Connections agents can use. Choose a provider and model for each agent in its Overview.</p>
-        <ul class="eco-provider-list">${rows}</ul>${form}</div></div></div>`;
+      return `<div class="chat-pane eco-pane"><div class="chat-head"><span class="chat-title">AI on this computer</span><button class="btn btn-sm" type="button" data-eco="new-provider">${ic('plus')}Add another AI app</button></div>
+        <div class="eco-pane-body"><div class="af-agent-fields"><p class="af-help">Agents use the AI apps that run here. Perflw never sends anything to the internet.</p>
+        <ul class="eco-provider-list">${rows}</ul>${form}${retiredHtml()}</div></div></div>`;
     }
     function providerPayload(form) {
       const fields = form.elements; const id = form.dataset.id || undefined;
       const payload = { id, label: fields.label.value, model: fields.model.value.trim(), contextWindow: fields.contextWindow.value.trim() === '' ? null : Number(fields.contextWindow.value) };
-      if (!id) payload.type = fields.type.value;
-      if (fields.baseUrl) payload.baseUrl = fields.baseUrl.value.trim();
-      if (fields.supportsTools) payload.supportsTools = fields.supportsTools.checked;
+      if (!id) payload.type = LOCAL_APP;
+      payload.baseUrl = fields.baseUrl.value.trim(); payload.supportsTools = fields.supportsTools.checked;
       if (fields.apiKey.value.trim()) payload.apiKey = fields.apiKey.value.trim();
       else if (fields.clearKey && fields.clearKey.checked) payload.apiKey = '';
       return payload;
@@ -296,7 +299,7 @@
     async function saveProvider(form) {
       const saved = await guard(() => api.saveProvider(providerPayload(form))).catch(() => null);
       if (!saved) return;
-      S.providers = await api.providers(); S.providerSel = saved.id; S.providerTest = null; delete S.models[saved.id];
+      await loadProviders(); S.providerSel = saved.id; S.providerTest = null; delete S.models[saved.id];
       paint(); H.toast('Provider saved.');
     }
 
@@ -371,14 +374,14 @@
         case 'cancel-new': S.agentSel = null; paint(); break;
         case 'open-agent': await openAgent(id).catch(() => {}); break;
         case 'agent-tab': { const form = q('[data-eco-form="agent-settings"]'); if (form) captureSettings(form); S.tab = button.dataset.value; paint(); break; }
-        case 'providers': if (await confirmDiscard()) { S.mode = S.mode === 'providers' ? 'agents' : 'providers'; S.providerSel = S.providerSel || 'ollama-local'; S.providerTest = null; S.providers = await api.providers(); paint(); } break;
+        case 'providers': if (await confirmDiscard()) { S.mode = S.mode === 'providers' ? 'agents' : 'providers'; S.providerSel = S.providerSel || 'ollama-local'; S.providerTest = null; await loadProviders(); paint(); } break;
         case 'new-provider': S.providerSel = 'new'; S.providerTest = null; paint(); break;
         case 'open-provider': S.providerSel = id; S.providerTest = null; paint(); break;
         case 'test-provider': await testProvider(); break;
         case 'remove-provider': {
-          const item = providerById(id);
+          const item = providerById(id) || S.retired.find(r => r.id === id);
           if (!item || !await H.confirmDialog({ title: 'Remove this provider?', text: `“${item.label}” and its saved key will be removed.` })) break;
-          await guard(() => api.removeProvider(id)).then(async () => { S.providers = await api.providers(); S.providerSel = null; paint(); H.toast('Provider removed.'); }).catch(() => {});
+          await guard(() => api.removeProvider(id)).then(async () => { await loadProviders(); S.providerSel = null; paint(); H.toast('Provider removed.'); }).catch(() => {});
           break;
         }
         case 'load-models': await loadModels(id); break;
@@ -489,7 +492,6 @@
       const change = event.target.dataset.ecoChange;
       if (change === 'agent-provider') { S.settingsDirty = true; const form = q('[data-eco-form="agent-settings"]'); captureSettings(form); paint(); if (!S.models[S.settings.connectionId]) loadModels(S.settings.connectionId); }
       else if (change === 'new-provider') { S.newConnection = event.target.value; paintKeepingForm(); if (!S.models[S.newConnection]) loadModels(S.newConnection); }
-      else if (change === 'provider-type') { S.providerType = event.target.value; S.providerTest = null; paint(); }
       else if (event.target.closest('[data-eco-form="agent-settings"]')) onInput(event);
     }
     function bind() {

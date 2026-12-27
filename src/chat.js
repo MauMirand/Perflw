@@ -30,7 +30,10 @@
   const call = async (task, quiet = false) => { try { return await task(); } catch (error) { if (!quiet) H.toast(error.message || 'Something went wrong.', { error: true }); throw error; } };
   const seconds = ms => (ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s` : `${(ms / 1000).toFixed(1)}s`);
   const count = value => Number(value || 0).toLocaleString('en-US');
-  const activeId = () => { const S = H.state(); return S.view === 'chat' ? S.activeChat : null; };
+  /* The conversation on the screen: the one of the Chat page, on every other page the one in the companion's panel (companion.js). Only one
+     of the two is ever in the page, so everything below finds its places by name. */
+  const beside = () => (H.state().view !== 'chat' && window.PerflwCompanion) || null;
+  const activeId = () => { const S = H.state(); const co = beside(); return S.view === 'chat' ? S.activeChat : co ? co.chatId() : null; };
   const messagesOf = chatId => { const S = H.state(); return S.messages[chatId] || []; }; // reading never stores a list: a missing one means "not loaded"
   const q = selector => document.querySelector(selector);
 
@@ -40,26 +43,26 @@
     return `<ol class="af-steps cs-steps">${steps.map(step => {
       const state = step.status === 'done' ? 'done' : step.status === 'failed' ? 'error' : step.status;
       const mark = step.status === 'running' ? '<span class="af-spin" aria-hidden="true"></span>' : step.status === 'done' ? ic('check') : step.status === 'failed' ? ic('alert') : step.status === 'skipped' || step.status === 'cancelled' ? ic('minus') : '';
-      const who = kind === 'workflow' ? [step.agent, step.model].filter(Boolean).join(' · ') : step.owner && step.owner !== 'model' ? step.owner : '';
-      const meta = [who, step.status === 'skipped' ? 'skipped' : step.status === 'cancelled' ? 'stopped' : '', step.durationMs ? seconds(step.durationMs) : ''].filter(Boolean).join(' · ');
+      const who = kind === 'workflow' ? [step.agent, step.model].filter(Boolean).join(', ') : step.owner && step.owner !== 'model' ? step.owner : '';
+      const meta = [who, step.status === 'skipped' ? 'skipped' : step.status === 'cancelled' ? 'stopped' : '', step.durationMs ? seconds(step.durationMs) : ''].filter(Boolean).join(', ');
       return `<li class="af-step is-${esc(state)}"><div class="af-step-line"><span class="af-step-mark">${mark}</span><span class="af-step-name">${esc(kind === 'workflow' ? step.name : step.title)}</span><span class="af-step-meta">${esc(meta)}</span></div>${step.skills && step.skills.length ? `<div class="cs-step-note">Skills: ${esc(step.skills.join(', '))}</div>` : ''}${step.note ? `<div class="cs-step-note">${esc(step.note)}</div>` : ''}${step.preview ? `<button class="af-step-preview" type="button" data-chat="toggle-preview" aria-expanded="false" title="Show more">${esc(step.preview)}</button>` : ''}${step.error ? `<div class="af-step-error">${esc(step.error)}</div>` : ''}</li>`;
     }).join('')}</ol>`;
   }
-  const VERIFY = { passed: 'Checked', revised: 'Checked · revised once', issues: 'Checked · gaps remain', unavailable: 'Not checked', off: '' };
+  const VERIFY = { passed: 'Checked', revised: 'Checked, revised once', issues: 'Checked, gaps remain', unavailable: 'Not checked', off: '' };
   function detailsHtml(meta) {
     const rows = []; const row = (label, value) => { if (value) rows.push(`<div class="cs-row"><span class="cs-key">${esc(label)}</span><div class="cs-val">${value}</div></div>`); };
-    if (meta.model) row('Model', `${esc(meta.model)} on ${esc(meta.provider ? meta.provider.label : '')}${meta.agent ? ` · as ${esc(meta.agent.name)}` : ''}`);
-    if (meta.workflow) row('Workflow', `${esc(meta.workflow.title)}${meta.workflow.once ? ' (run once for this message)' : ''} · ${esc(meta.workflow.status)}${meta.workflow.durationMs ? ` in ${seconds(meta.workflow.durationMs)}` : ''}${meta.workflow.historyMessages ? ` · ${meta.workflow.historyMessages} earlier message${meta.workflow.historyMessages === 1 ? '' : 's'} passed in` : ''}${stepsHtml(meta.workflow.steps, 'workflow')}`);
+    if (meta.model) row('Model', `${esc(meta.model)} on ${esc(meta.provider ? meta.provider.label : '')}${meta.agent ? `, as ${esc(meta.agent.name)}` : ''}`);
+    if (meta.workflow) row('Workflow', `${esc(meta.workflow.title)}${meta.workflow.once ? ' (run once for this message)' : ''}, ${esc(meta.workflow.status)}${meta.workflow.durationMs ? ` in ${seconds(meta.workflow.durationMs)}` : ''}${meta.workflow.historyMessages ? `, ${meta.workflow.historyMessages} earlier message${meta.workflow.historyMessages === 1 ? '' : 's'} passed in` : ''}${stepsHtml(meta.workflow.steps, 'workflow')}`);
     if (meta.plan) row('Plan', stepsHtml(meta.plan.steps, 'plan'));
     if (meta.verification && meta.verification.status !== 'off') row('Result check', `${esc(meta.verification.detail)}${meta.verification.issues && meta.verification.issues.length ? `<ul class="cs-list">${meta.verification.issues.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}`);
-    if (meta.skills && meta.skills.length) row('Skills', `<ul class="cs-list">${meta.skills.map(skill => `<li><strong>${esc(skill.name)}</strong> — ${esc(skill.status === 'loaded' ? (skill.source === 'auto' ? 'loaded automatically' : skill.source === 'agent' ? 'loaded from the agent' : 'active in this conversation') : skill.status)}. ${esc(skill.reason || '')}</li>`).join('')}</ul>`);
-    if (meta.toolCalls && meta.toolCalls.length) row('Tools', `<ul class="cs-list">${meta.toolCalls.map(item => `<li>${esc(item.tool)} — ${esc(item.outcome)}${item.detail ? `: ${esc(item.detail)}` : ''}</li>`).join('')}</ul>`);
+    if (meta.skills && meta.skills.length) row('Skills', `<ul class="cs-list">${meta.skills.map(skill => `<li><strong>${esc(skill.name)}</strong>: ${esc(skill.status === 'loaded' ? (skill.source === 'auto' ? 'loaded automatically' : skill.source === 'agent' ? 'loaded from the agent' : 'active in this conversation') : skill.status)}. ${esc(skill.reason || '')}</li>`).join('')}</ul>`);
+    if (meta.toolCalls && meta.toolCalls.length) row('Tools', `<ul class="cs-list">${meta.toolCalls.map(item => `<li>${esc(item.tool)}: ${esc(item.outcome)}${item.detail ? `, ${esc(item.detail)}` : ''}</li>`).join('')}</ul>`);
     if (meta.delegations && meta.delegations.length) row('Agents asked', `<ul class="cs-list">${meta.delegations.map(item => `<li>${esc(item.agent)} (${seconds(item.durationMs)}): ${esc(item.task)}</li>`).join('')}</ul>`);
     if (meta.context) {
       const c = meta.context; const h = c.history;
       row('Context', `About ${count(c.estimatedTokens)} of ${count(c.available)} tokens used (estimate); window ${count(c.contextWindow)} (${esc(c.contextSource)}).<br>History: ${h.included} earlier message${h.included === 1 ? '' : 's'} sent${h.omitted ? `, ${h.omitted} older left out` : ''}${h.excerpts ? `, ${h.excerpts} relevant older one${h.excerpts === 1 ? '' : 's'} brought back as excerpts` : ''}.${c.parts.some(part => part.status === 'omitted' || part.status === 'truncated') ? `<br>Shortened or left out to fit: ${esc(c.parts.filter(part => part.status === 'omitted' || part.status === 'truncated').map(part => `${part.section} (${part.status})`).join(', '))}.` : ''}`);
     }
-    if (meta.usage) row('Tokens', `${count(meta.usage.inputTokens)} in · ${count(meta.usage.outputTokens)} out${meta.usage.cachedTokens ? ` · ${count(meta.usage.cachedTokens)} cached` : ''} (reported by the provider)`);
+    if (meta.usage) row('Tokens', `${count(meta.usage.inputTokens)} in, ${count(meta.usage.outputTokens)} out${meta.usage.cachedTokens ? `, ${count(meta.usage.cachedTokens)} cached` : ''} (reported by the provider)`);
     if (meta.durationMs) row('Time', seconds(meta.durationMs));
     if (meta.notes && meta.notes.length) row('Notes', `<ul class="cs-list">${meta.notes.map(note => `<li>${esc(note)}</li>`).join('')}</ul>`);
     return rows.join('');
@@ -67,9 +70,9 @@
   function footHtml(message) {
     const meta = message.meta || {}; const tags = [];
     if (meta.mode === 'workflow' && meta.workflow) tags.push(`Workflow: ${meta.workflow.title}`);
-    else if (meta.model) tags.push(meta.agent ? `${meta.agent.name} · ${meta.model}` : meta.model);
+    else if (meta.mode === 'own') tags.push('Answered by Perflw, without AI'); else if (meta.model) tags.push(meta.agent ? `${meta.agent.name}, ${meta.model}` : meta.model);
     for (const skill of (meta.skills || []).filter(item => item.status === 'loaded' || item.status === 'truncated')) tags.push(`Skill: ${skill.name}${skill.source === 'auto' ? ' (auto)' : ''}`);
-    if (meta.mode === 'planned') tags.push(`Planned${meta.verification && VERIFY[meta.verification.status] ? ` · ${VERIFY[meta.verification.status].toLowerCase()}` : ''}`);
+    if (meta.mode === 'planned') tags.push(`Planned${meta.verification && VERIFY[meta.verification.status] ? `, ${VERIFY[meta.verification.status].toLowerCase()}` : ''}`);
     if (meta.toolCalls && meta.toolCalls.length) tags.push(`${meta.toolCalls.length} tool call${meta.toolCalls.length === 1 ? '' : 's'}`);
     if (meta.partial) tags.push(meta.cancelled ? 'Stopped early' : 'Incomplete');
     if (meta.truncated) tags.push('Reached the length limit');
@@ -78,7 +81,7 @@
     if (meta.suggestedWorkflow) offers.push(`<button class="cs-offer" type="button" data-chat="run-workflow" data-id="${esc(meta.suggestedWorkflow.id)}" title="Answer this message again by running the workflow">Run with workflow: ${esc(meta.suggestedWorkflow.title)}</button>`);
     if (meta.truncated) offers.push('<button class="cs-offer" type="button" data-chat="continue">Continue</button>');
     const details = detailsHtml(meta);
-    return `<div class="msg-foot"><span class="msg-tags">${tags.map(tag => `<span class="msg-tag">${esc(tag)}</span>`).join('')}</span><span class="msg-acts"><button class="msg-act" type="button" data-chat="copy-msg" data-id="${esc(message.id)}">Copy</button>${details ? `<button class="msg-act" type="button" data-chat="toggle-details" aria-expanded="false">Details</button>` : ''}</span></div>${offers.length ? `<div class="cs-offers">${offers.join('')}</div>` : ''}${details ? `<div class="cs-details" hidden>${details}</div>` : ''}`;
+    return `<div class="msg-foot"><span class="msg-tags">${tags.map(tag => `<span class="msg-tag">${esc(tag)}</span>`).join('')}</span><span class="msg-acts"><button class="msg-act" type="button" data-chat="copy-msg" data-id="${esc(message.id)}">Copy</button>${beside() && meta.model ? '<span class="msg-ai">AI answer, it can be wrong</span>' : ''}${details ? `<button class="msg-act" type="button" data-chat="toggle-details" aria-expanded="false">Details</button>` : ''}</span></div>${offers.length ? `<div class="cs-offers">${offers.join('')}</div>` : ''}${details ? `<div class="cs-details" hidden>${details}</div>` : ''}`;
   }
   function visualsOn(chatId) { const session = C.sessions.get(chatId); return !session || session.settings.prefs.visuals !== false; }
   function bodyOf(message, chatId) {
@@ -91,7 +94,7 @@
     const meta = message.meta || {};
     if (message.role === 'user') {
       el.className = 'msg user';
-      el.innerHTML = `${esc(message.content)}<span class="msg-time">${esc(H.stamp(message.createdAt))}</span>`;
+      el.innerHTML = `${esc(message.content)}${meta.page && meta.page.title && !beside() ? `<span class="msg-about">Asked on ${esc(meta.page.title)}</span>` : ''}<span class="msg-time">${esc(H.stamp(message.createdAt))}</span>`;
     } else if (message.role === 'system') {
       const error = meta.kind === 'error';
       el.className = `msg-note${error ? ' is-error' : ''}${meta.kind === 'command' ? ' is-command' : ''}`;
@@ -117,6 +120,7 @@
   function liveHtml(live) {
     return `<div role="status">${AG.thinking({ running: true, label: live.status, steps: liveSteps(live), hooks: true })}</div><div class="md" data-live-text></div>`;
   }
+  const still = box => 'still' in box.dataset; // the bubble of the companion shows one answer from its first line on, so it does not follow the end
   /* Brings the message list in line with state, touching only what changed so running visuals keep their state. */
   function syncMessages({ scroll = 'keep' } = {}) {
     const chatId = activeId(); const box = q('[data-chat-messages]');
@@ -144,7 +148,7 @@
     if (!live) { const bar = q('[data-chat-taskbar]'); if (bar && bar.innerHTML) bar.innerHTML = ''; }
     if (empty && (list.length || live)) empty.remove();
     if (!list.length && !live && !box.querySelector('.chat-empty')) box.innerHTML = '<div class="chat-empty"><p>No messages yet. Write the first one below.</p></div>';
-    if (scroll === 'bottom' || (scroll === 'keep' && nearBottom)) box.scrollTop = box.scrollHeight;
+    if (!still(box) && (scroll === 'bottom' || (scroll === 'keep' && nearBottom))) box.scrollTop = box.scrollHeight;
     paintOutput(chatId);
   }
   let liveFrame = 0;
@@ -164,7 +168,7 @@
       live.stepsDirty = false;
     }
     if (full || live.textDirty) { el.querySelector('[data-live-text]').innerHTML = live.text ? R.markdown(live.text, { streaming: true, visuals: visualsOn(chatId) }).html : ''; live.textDirty = false; }
-    if (nearBottom) box.scrollTop = box.scrollHeight;
+    if (nearBottom && !still(box)) box.scrollTop = box.scrollHeight;
   }
   const scheduleLive = chatId => { if (liveFrame) return; liveFrame = requestAnimationFrame(() => { liveFrame = 0; paintLive(chatId); }); };
 
@@ -177,11 +181,11 @@
       const p = session.provider; const wf = session.workflow;
       const item = (label, value, pop) => `<button class="out-row" type="button" data-chat="pop" data-pop="${pop}"${live ? ' disabled' : ''}><span class="out-key">${esc(label)}</span><span class="out-val">${esc(value)}</span></button>`;
       return `<div class="out-sec"><div class="out-label">Session</div>
-        ${item('Model', !p ? 'Not chosen' : p.missing ? 'Provider removed' : `${p.model}${p.label ? ` · ${p.label}` : ''}`, 'model')}
+        ${item('Model', !p ? 'Not chosen' : p.missing ? 'Provider removed' : `${p.model}${p.label ? ` on ${p.label}` : ''}`, 'model')}
         ${item('Workflow', wf ? wf.title : 'None', 'workflow')}
         ${item('Skills', session.skills.length ? session.skills.map(skill => skill.name).join(', ') : 'None', 'skills')}
         ${item('Agent', session.agent ? session.agent.name : 'None', 'settings')}
-        <div class="out-stat"><span>${list.filter(message => message.role === 'user').length}</span> sent · <span>${list.filter(message => message.role === 'assistant').length}</span> replies</div></div>`;
+        <div class="out-stat"><span>${list.filter(message => message.role === 'user').length}</span> sent, <span>${list.filter(message => message.role === 'assistant').length}</span> replies</div></div>`;
     })() : '<div class="out-sec"><p class="out-empty">Loading session…</p></div>';
     if (live) {
       const steps = live.workflow ? stepsHtml(live.workflow.steps, 'workflow') : live.plan ? stepsHtml(live.plan, 'plan') : '';
@@ -201,11 +205,12 @@
   // ───────────────────────── the conversation pane (called by renderer.js)
   function sessionOf(chatId) { return C.sessions.get(chatId) || null; }
   function barHtml(chatId) {
+    const co = beside(); if (co) return co.bar(C.live.has(chatId));
     const session = sessionOf(chatId);
     if (!session) return '<div class="chat-bar"><span class="chat-bar-note">Loading session…</span></div>';
     const p = session.provider; const busy = C.live.has(chatId);
-    const modelText = !p ? 'Model Switch' : p.missing ? 'Provider removed' : p.model;
-    const modelWarn = !p || p.missing || p.keyMissing;
+    const modelText = !p ? 'Model' : p.missing ? 'Provider removed' : p.model;
+    const modelWarn = !p || p.missing;
     const wf = session.workflow; const skills = session.skills;
     const chip = (pop, label, text, warn, iconName, title) => `<button class="chat-chip${warn ? ' is-warn' : ''}${C.pop === pop ? ' is-open' : ''}" type="button" data-chat="pop" data-pop="${pop}" aria-haspopup="dialog" aria-expanded="${C.pop === pop}" title="${esc(title)}"${busy ? ' disabled' : ''}>${ic(iconName)}<span class="chat-chip-text"><span class="sr-only">${esc(label)}: </span>${esc(text)}</span>${ic('down')}</button>`;
     const active = skills.length ? `<div class="chat-skills" aria-label="Active skills">${skills.map(skill => `<span class="chat-skill${skill.missing || skill.enabled === false || skill.valid === false ? ' is-warn' : ''}" title="${esc(skill.missing ? 'This skill no longer exists.' : skill.enabled === false ? 'Disabled on the Skills page, so it is not loaded.' : skill.valid === false ? 'This skill has a problem and is not loaded.' : skill.description || '')}">${esc(skill.name)}<button class="chat-skill-x" type="button" data-chat="remove-skill" data-id="${esc(skill.id)}" aria-label="Remove skill ${esc(skill.name)}"${busy ? ' disabled' : ''}>${ic('x')}</button></span>`).join('')}</div>` : '';
@@ -214,10 +219,10 @@
       : `<button class="icon-btn solid chat-send" type="submit" aria-label="Send message" title="Send (Enter)">${ic('send')}</button>`;
     return `<div class="chat-bar">
         <button class="chat-plus${C.pop === 'add' ? ' is-open' : ''}" type="button" data-chat="pop" data-pop="add" aria-haspopup="dialog" aria-expanded="${C.pop === 'add'}" aria-label="Add skills, commands or session settings" title="Skills, commands and session settings"${busy ? ' disabled' : ''}>${ic('plus')}</button>
-        ${skills.length ? chip('skills', 'Skills', `Skills · ${skills.length}`, false, 'skill', `Active: ${skills.map(skill => skill.name).join(', ')}`) : ''}
+        ${skills.length ? chip('skills', 'Skills', `${skills.length} ${skills.length === 1 ? 'skill' : 'skills'}`, false, 'skill', `Active: ${skills.map(skill => skill.name).join(', ')}`) : ''}
         <span class="chat-bar-space"></span>
-        ${chip('workflow', 'Workflow', wf ? wf.title : 'Set Workflow', Boolean(wf && wf.missing), 'flow', wf ? (wf.missing ? 'This workflow was deleted. Choose another or remove it.' : `Every message runs through ${wf.title}`) : 'Run every message through one of your workflows')}
-        ${chip('model', 'Model', modelText, modelWarn, 'model', !p ? 'Choose the model for this conversation' : p.missing ? 'The provider was removed. Choose another model.' : `${p.model} · ${p.label}${p.inherited ? ' (from the agent)' : ''}${p.keyMissing ? ' — no API key saved' : ''}`)}
+        ${chip('workflow', 'Workflow', wf ? wf.title : 'Workflow', Boolean(wf && wf.missing), 'flow', wf ? (wf.missing ? 'This workflow was deleted. Choose another or remove it.' : `Every message runs through ${wf.title}`) : 'Run every message through one of your workflows')}
+        ${chip('model', 'Model', modelText, modelWarn, 'model', !p ? 'Choose the model for this conversation' : p.missing ? 'This model is no longer available. Choose another one.' : `${p.model} on ${p.label}${p.inherited ? ' (from the agent)' : ''}`)}
         ${sendBtn}
       </div>${active}`;
   }
@@ -226,7 +231,7 @@
       <div class="chat-pop" data-chat-pop role="dialog" hidden></div>
       <div class="chat-suggest" data-chat-suggest role="listbox" aria-label="Commands" hidden></div>
       <div class="ag-taskbar-host" data-chat-taskbar></div>
-      <form class="chat-composer chat-card" data-form="chat"><textarea class="field field-area chat-card-input" id="chat-input" name="content" rows="2" maxlength="8000" placeholder="Make impactful sessions with our chat" aria-label="Message" aria-describedby="chat-hint"></textarea>
+      <form class="chat-composer chat-card" data-form="chat"><textarea class="field field-area chat-card-input" id="chat-input" name="content" rows="2" maxlength="8000" placeholder="Ask anything, or type / for commands" aria-label="Message" aria-describedby="chat-hint"></textarea>
         <div data-chat-bar-host>${barHtml(chatId)}</div></form>
       <span class="sr-only" id="chat-hint">Enter sends, Shift+Enter adds a line, / opens commands.</span>
     </div>`;
@@ -295,7 +300,7 @@
     if (!session || !C.resources) return '';
     if (C.pop === 'model') {
       const provider = C.resources.providers.find(item => item.id === C.popProvider);
-      if (!provider) return '<p class="pop-empty">Add a provider under Agents → LLM APIs.</p>';
+      if (!provider) return '<p class="pop-empty">Add an AI app under Agents, AI on this computer.</p>';
       const entry = C.models.get(provider.id) || { loading: true, models: [] };
       const current = session.provider && session.provider.connectionId === provider.id && !session.provider.inherited ? session.provider.model : null;
       const names = entry.models.map(model => model.id);
@@ -306,7 +311,7 @@
       const rows = shown.map(name => { const info = entry.models.find(model => model.id === name); return `<button class="pop-row" type="button" role="option" aria-selected="${name === current}" data-chat="pick-model" data-id="${esc(name)}"><span class="pop-row-main">${esc(name)}</span><span class="pop-row-meta">${info && info.contextWindow ? `${count(info.contextWindow)} tokens` : ''}</span>${name === current ? ic('check') : ''}</button>`; }).join('');
       const custom = typed && /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,159}$/.test(typed) && !names.includes(typed) ? `<button class="pop-row" type="button" role="option" aria-selected="false" data-chat="pick-model" data-id="${esc(typed)}"><span class="pop-row-main">Use “${esc(typed)}”</span><span class="pop-row-meta">typed name</span></button>` : '';
       const state = entry.loading ? '<p class="pop-empty"><span class="af-spin" aria-hidden="true"></span> Loading models…</p>' : entry.error ? `<p class="pop-empty is-error">${esc(entry.error)}</p>` : !rows && !custom ? `<p class="pop-empty">${names.length ? 'No model matches.' : 'This provider lists no models. Type a model name above.'}</p>` : '';
-      const note = provider.needsKey && !provider.hasKey ? 'No API key is saved for this provider. Add one under Agents → LLM APIs.' : `Tool calls: ${provider.tools === true ? 'supported' : provider.tools === 'model' ? 'depends on the model' : provider.tools ? 'enabled' : 'not available'}${provider.local ? ' · runs on this computer' : ''}`;
+      const note = `Runs on this computer. Tool calls: ${provider.tools === 'model' ? 'depends on the model' : provider.tools ? 'enabled' : 'not available'}.`;
       return `${rows}${custom}${state}<p class="pop-hint pop-foot">${esc(note)}</p>`;
     }
     if (C.pop === 'workflow') {
@@ -344,7 +349,7 @@
       const row = (attrs, main, meta) => `<button class="pop-row pop-row-tall" type="button" role="option" ${attrs}><span class="pop-row-main">${esc(main)}</span><span class="pop-row-meta">${esc(meta)}</span></button>`;
       html = `<div class="pop-head"><span>Add to this conversation</span></div>
         <div class="pop-list" role="listbox" aria-label="Add">
-          ${row('data-chat="pop" data-pop="skills"', 'Skills', session.skills.length ? `${session.skills.length} active · turn skills on or off` : 'Give the assistant extra abilities')}
+          ${row('data-chat="pop" data-pop="skills"', 'Skills', session.skills.length ? `${session.skills.length} active. Turn skills on or off` : 'Give the assistant extra abilities')}
           ${row('data-chat="insert-command"', 'Commands', 'Type / for model, skill, workflow and memory commands')}
           ${row('data-chat="pop" data-pop="settings"', 'Session settings', 'Agent, instructions, context and saved memory')}
           ${row('data-chat="go" data-view="automation"', 'Build a workflow', 'Open the workflow editor')}
@@ -360,7 +365,7 @@
       html = `<div class="pop-head"><span>Session settings</span><span class="pop-saved" data-pop-saved aria-live="polite"></span></div>
         <div class="pop-scroll">
           <label class="pop-label" for="cs-agent">Agent</label>
-          <select class="field af-select" id="cs-agent" data-chat-setting="agentId" data-key="agentId"><option value="">None — the model answers as itself</option>${C.resources.agents.map(item => `<option value="${esc(item.id)}"${item.id === session.settings.agentId ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}${session.agent && session.agent.missing ? '<option value="" selected>Deleted agent — choose another</option>' : ''}</select>
+          <select class="field af-select" id="cs-agent" data-chat-setting="agentId" data-key="agentId"><option value="">None, the model answers as itself</option>${C.resources.agents.map(item => `<option value="${esc(item.id)}"${item.id === session.settings.agentId ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}${session.agent && session.agent.missing ? '<option value="" selected>Deleted agent, choose another</option>' : ''}</select>
           <p class="pop-hint">An agent brings its identity, instructions, skills and permitted tools. The model chosen below the message box stays in charge.</p>
           <label class="pop-label" for="cs-instructions">Session instructions</label>
           <textarea class="field field-area" id="cs-instructions" rows="3" maxlength="8000" data-chat-setting="instructions" data-key="instructions" placeholder="How the assistant should behave in this conversation">${esc(session.settings.instructions)}</textarea>
@@ -412,7 +417,7 @@
     if (!items.length) { closeSuggest(); return; }
     const index = C.suggest ? Math.min(C.suggest.index, items.length - 1) : 0;
     C.suggest = { items, index };
-    el.innerHTML = items.map((item, i) => `<button class="pop-row${i === index ? ' is-active' : ''}" type="button" role="option" id="cs-sg-${i}" aria-selected="${i === index}" data-chat="suggest" data-index="${i}" tabindex="-1"><span class="pop-row-main">${esc(item.label)}</span><span class="pop-row-meta">${esc(item.hint)}</span></button>`).join('') + '<p class="pop-hint pop-foot">Tab to complete · Enter to send</p>';
+    el.innerHTML = items.map((item, i) => `<button class="pop-row${i === index ? ' is-active' : ''}" type="button" role="option" id="cs-sg-${i}" aria-selected="${i === index}" data-chat="suggest" data-index="${i}" tabindex="-1"><span class="pop-row-main">${esc(item.label)}</span><span class="pop-row-meta">${esc(item.hint)}</span></button>`).join('') + '<p class="pop-hint pop-foot">Tab completes, Enter sends</p>';
     el.hidden = false; input.setAttribute('aria-activedescendant', `cs-sg-${index}`);
   }
   function acceptSuggest(index) {
@@ -430,7 +435,8 @@
     closePop(); closeSuggest();
     startLive(chatId, 'Thinking…');
     repaintFoot(chatId, { keepPop: false }); syncMessages({ scroll: 'bottom' });
-    try { await api.send(chatId, content, options || null); }
+    const co = beside(); const page = co ? co.page(content) : null; // the companion tells what is on the screen, or the answer when Perflw knows it
+    try { await api.send(chatId, content, page ? { ...options, page } : options || null); }
     catch (error) { H.toast(error.message || 'The message could not be sent.', { error: true }); }
     finally {
       // The main process normally ends the turn with an event; this covers a refused or failed call.
@@ -575,5 +581,5 @@
   function reset() { for (const timer of C.saveTimers.values()) clearTimeout(timer); C = fresh(); }
   function forget(chatId) { C.sessions.delete(chatId); C.live.delete(chatId); }
 
-  window.PerflwChat = { init, reset, forget, pane, mount, open, submit, send, openPop, outputHtml, isBusy: chatId => C.live.has(chatId), ready: () => Boolean(api && R) };
+  window.PerflwChat = { init, reset, forget, pane, mount, open, submit, send, openPop, outputHtml, isBusy: chatId => C.live.has(chatId), closePop: () => { closePop(); closeSuggest(); }, ready: () => Boolean(api && R) };
 })();

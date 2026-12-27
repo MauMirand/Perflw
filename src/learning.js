@@ -205,7 +205,9 @@
       ${n ? `<ul class="ln-missed-list">${shown.map(q => `<li><h3>${esc(q.prompt.replace('_____', '…'))}</h3>${answerPair(q)}${q.explanation ? `<p class="why">${esc(q.explanation)}</p>` : ''}${sourceLink(s.id, q.source)}</li>`).join('')}</ul>${n > shown.length ? `<button class="link-btn" type="button" data-ln="missed-all">Show ${n - shown.length} more</button>` : ''}` : ''}`;
     return LP.topicCard(pathTopic(s.id, t.id), t, { more, friend, ai: aiOn, writing: writing.has(t.id), reading: Boolean(hold && hold.subjectId === s.id && [null, t.id].includes(hold.arg.topicId || null)), busy: starting });
   }
-  const friend = (who, move) => window.PerflwGuide.figure({ pictures: () => H.pictures.get() }, who, move);
+  /* On the page of a subject Rondo is already there as the companion, so Strata stands on the card of the topic: nobody is there twice. */
+  const FOR_TELL = { wonder: 'point', look: 'point', aha: 'show', fetch: 'show', cheer: 'cheer', clap: 'clap', nod: 'nod', wave: 'wave', read: 'read' };
+  const friend = (who, move) => { const co = window.PerflwCompanion; const twice = who === 'ask' && L.page && co && co.on(); return window.PerflwGuide.figure({ pictures: () => H.pictures.get() }, twice ? 'tell' : who, twice ? FOR_TELL[move] || 'wait' : move); };
   let aiOn = null; // ai:status: { available, reason }. With it the Question Writer and the other helpers are offered
   const writing = new Set(); // topics the Question Writer works on now
   /* The levels and the missed questions of a subject, read together; the parts of the page that show them are patched in place. */
@@ -317,6 +319,7 @@
     if (DR) DR.show(!L.viewer, own ? H.toneOf(own) : 0); // the floating shapes; an open file is read without them
     document.body.classList.toggle('focus-study', Boolean(L.viewer) || Boolean(playing && playing.playing())); // the study page, a lesson and a round fill the window (styles.css); when it is over, the sidebar is back
     if (!quiz) document.body.classList.remove('focus-quiz');
+    if (window.PerflwCompanion) window.PerflwCompanion.sync(); // from the study page to a lesson no class of the body changes
     if (playing) { playing.mount(); return; }
     if (L.focus) { const el = $(L.focus, root); if (el) el.focus(); L.focus = null; }
     if (L.viewer) { const box = $('[data-ln-doc]', root); if (box && PDFV) paintDoc(box); else annotate(); syncStudy(); mountSession(); if (!missed.has(L.viewer.subjectId)) loadProgress(L.viewer.subjectId); }
@@ -1323,6 +1326,14 @@
     profile: () => L.profile,
     list: () => L.subjects.slice(),
     open: id => { if (subject(id)) { aimAt(id); ensureTopics(id); } }, // from Today, a shortcut or a link in a project
+    /* For the companion: what is open, in words. play: the path has a round to go on with. */
+    nexts: () => L.subjects.map(s => ({ id: s.id, name: s.name, next: LP.nextWords(paths.get(s.id)), empty: ['add', 'write'].includes((nextOf(s.id) || {}).kind) })), // empty: nothing to learn from yet
+    where: () => {
+      const on = player(); const playing = Boolean(on && on.playing()); const titleOf = (id, topicId) => { const d = topicsOf(id); const row = d && d.rows ? d.rows.find(r => r.id === topicId) : null; return row ? row.title : ''; };
+      if (L.viewer) return { kind: 'study', id: L.viewer.subjectId, title: titleOf(L.viewer.subjectId, L.viewer.topicId) || 'Study page', playing };
+      const s = L.page ? subject(L.page) : null; if (!s) return { kind: 'learning', title: 'Learning', playing };
+      const t = L.topic === 'final' ? null : chosenTopic(s.id); return { kind: 'subject', id: s.id, title: s.name, topic: t ? t.title : '', play: canPlay(s.id) === true, playing };
+    },
     openSide: () => toggleSide(true),
     toast: (text, error = false) => H.toast(text, error ? { error: true } : undefined),
     play: (id, at) => playNext(id, at),

@@ -112,6 +112,8 @@ Scripts must not execute automatically just because a skill is assigned or loade
 
 ## 5. Multi-provider LLM integration
 
+> **Changed on 2026-12-26 (ADR-031):** Perflw works offline. Online services (OpenAI, Anthropic, Google Gemini), web access and external API access were removed. Agents use Ollama or another AI app on the same computer. The text below is the original request.
+
 ### 5.1 Add LLM API action
 
 Add an **Add LLM API** action in the Agents area or the existing provider settings location, following the application's current UI conventions.

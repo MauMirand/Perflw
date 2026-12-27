@@ -1,0 +1,12 @@
+title: Newton's Laws of Motion
+set: fresh
+style: plain
+head: General Physics 1
+# Inertia
+^Newton published his three laws of motion in 1687. ^The first law states that an object stays at rest or moves at constant speed in a straight line unless a net force acts on it. ^Inertia is the tendency of an object to resist a change in its motion. ^A heavier object has more inertia than a lighter one. ^Seat belts save lives because the body keeps moving forward when a car stops suddenly.
+# Force and acceleration
+^The second law states that acceleration equals net force divided by mass. ^A larger force produces a larger acceleration. ^A larger mass reduces the acceleration that a given force can produce. ^Force is measured in newtons. ^Mass is the amount of matter in an object, whereas weight is the pull of gravity on it. ^An astronaut weighs less on the Moon because the Moon's gravity is weaker.
+# Action and reaction
+^The third law states that every action has an equal and opposite reaction. ^A rocket moves upward because it pushes hot gas downward. ^The two forces act on different objects, so they do not cancel each other.
+# Friction
+^Friction is a force that opposes motion between surfaces that touch. ^Static friction keeps an object from starting to move, and kinetic friction slows an object that is already sliding. ^Oil reduces friction between the moving parts of an engine. ^When a car brakes on a wet road, it needs a longer distance to stop because water reduces friction.

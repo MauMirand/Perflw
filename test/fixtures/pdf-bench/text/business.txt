@@ -1,0 +1,25 @@
+title: Forms of Business Organization
+set: held
+style: tables
+head: BA 101 Introduction to Business
+# Why the form matters
+^The legal form of a business decides who makes the decisions, who gets the profit and who pays the debts. ^Unlimited liability means that owners must pay business debts with their personal property.
+# The main forms
+| Form | Owners | Liability
+| ^Sole proprietorship | One person | Unlimited
+| ^Partnership | Two or more persons | Unlimited for general partners
+| ^Corporation | Shareholders | Limited to their shares
+| ^Cooperative | Members | Limited to their contributions
+~ Table 1. Forms of business in the Philippines
+# Sole proprietorship
+^A sole proprietorship is a business owned by one person. ^It is the easiest form to start because it needs only a few permits. ^A sole proprietorship ends when its owner dies.
+# Partnership
+^In a partnership, two or more persons contribute money, property or industry to a common fund. ^A limited partner risks only the amount he invested. ^Disagreements between partners are the most common reason why partnerships fail.
+# Corporation
+^A corporation is an artificial being created by operation of law. ^Shareholders elect a board of directors, which manages the corporation. ^A corporation can raise large amounts of capital by selling shares. ^Corporate income is taxed twice: first as profit of the corporation and then as dividends of the shareholders.
+Steps in setting up a corporation:
+1) ^Reserve a company name with the Securities and Exchange Commission.
+2) ^Prepare the articles of incorporation and the bylaws.
+3) ^Pay the registration fees.
+4) ^Register with the Bureau of Internal Revenue.
+^The Revised Corporation Code of 2019 allows a corporation with a single shareholder.

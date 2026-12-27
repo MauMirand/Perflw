@@ -1,0 +1,51 @@
+title: The Marketing Mix
+set: tuned
+style: slides
+head: MKT 101 | Principles of Marketing
+# Learning Objectives
+~ Define the marketing mix
+~ Explain each of the 4 Ps
+~ Apply the 4 Ps to a small business
+# What is the Marketing Mix?
+- ^Set of tools a company uses to sell its product to its target market
+- ^Introduced by E. Jerome McCarthy in 1960
+- Also known as the 4 Ps
+# The 4 Ps
+- ^Product
+- ^Price
+- ^Place
+- ^Promotion
+# Product
+- ^Anything that can be offered to a market to satisfy a want or need
+- Can be a good, a service or an idea
+- ^Packaging protects the product and communicates the brand
+- ^Product line: a group of related products sold by the same company
+# Product Life Cycle
+- ^Introduction: sales grow slowly and profit is low or negative
+- ^Growth: sales rise quickly and competitors enter the market
+- ^Maturity: sales reach their peak and competition is strongest
+- ^Decline: sales and profit fall
+# Price
+- ^The amount of money customers pay for a product
+- ^The only P that brings in revenue; the other three are costs
+- ^Penetration pricing: starting with a low price to win customers quickly
+- ^Price skimming: starting with a high price and lowering it over time
+# Place
+- ^How the product reaches the customer
+- ^Intensive distribution places a product in as many stores as possible
+- ^Exclusive distribution gives only one or a few dealers the right to sell a product
+- ^A wholesaler buys in bulk from producers and sells to retailers
+# Promotion
+- ^Activities that communicate the value of a product and persuade customers to buy it
+- Tools include:
+-- Advertising
+-- Sales promotion
+-- Personal selling
+-- Public relations
+- ^Advertising is paid communication through media such as television and social networks
+- ^Public relations builds a good image of the company without paying for space in the media
+# Case: Sari-sari Store
+- ^Selling shampoo in sachets lowers the price of one purchase, so customers with little cash can still buy it
+- A store near a school sells more snacks
+# Thank you!
+~ Any questions?

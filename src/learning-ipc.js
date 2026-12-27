@@ -17,6 +17,7 @@ const templates = require('./question-templates');
 const { definitionOf } = require('./question-facts');
 const { registerRounds } = require('./learning-round-ipc');
 const { createSupply } = require('./question-supply');
+const { createReviews } = require('./review-queue');
 const { registerLessons } = require('./lesson-ipc');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -67,7 +68,7 @@ const totals = assessment => assessment.items.reduce((t, i) => ({
 
 function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, analysisOf = null, textOf = null, coach = null, now = () => Date.now() }) {
   const store = () => workspace.learningStore();
-  const supply = createSupply({ store, workspace, analysisOf });
+  const supply = createSupply({ store, workspace, analysisOf: textOf || analysisOf }); // the questions come from the whole text
   const on = (channel, keys, work) => handle(channel, arg => {
     const user = requireUser();
     return work(user.id, pick(arg, keys, channel));
@@ -169,7 +170,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     let questions = pool; let due; let weakTopics;
     if (Array.isArray(c.only) && c.only.length) questions = pool.filter(q => c.only.includes(q.id));
     if (kind === 'practice') {
-      due = s.dueReviews(u, { subjectId: a.subjectId, today: today() }).map(r => r.questionId);
+      due = reviews.dueOf(u, a.subjectId).all;
       if (a.journeyId != null) weakTopics = topicLevels(u, s.getJourney(u, { journeyId: a.journeyId })).filter(t => insight.WEAK_LEVELS.includes(t.level)).map(t => t.topicId);
     }
     const base = { questions, topics, types: c.types, dimensions, seed, kind, due, weakTopics };
@@ -415,15 +416,19 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
   const sectionsFor = (u, subjectId, topicId) => {
     const { rows } = workspace.listTopics(u, subjectId); const row = rows.find(r => String(r.id) === String(topicId));
     if (!row || !row.fileId || !analysisOf) return { row, sections: [] };
-    try { const analysis = analysisOf(u, row.fileId); const ready = analysis && analysis.status === 'ready'; return { row, sections: ready ? templates.sectionsOf(templates.topicOf(row, rows), analysis) : [], file: ready ? analysis : null }; } catch { return { row, sections: [] }; }
+    try { const analysis = analysisOf(u, row.fileId); const ready = analysis && analysis.status === 'ready'; return { row, sections: ready ? templates.sectionsOf(templates.topicOf(row, rows), analysis) : [], file: ready ? analysis : null, topic: templates.topicOf(row, rows) }; } catch { return { row, sections: [] }; }
   };
   on('ai:status', [], async u => (coach ? coach.status(u) : { available: false, reason: 'AI is not available in this build.' }));
+  const fruitless = new Map(); // topic and skills → sentences that gave the writer no question since the app started: the next request takes others
+  const writing = new Map(); // account → what stops the writer
+  on('questions:stop', [], u => { const now = writing.get(u); if (now) now.abort(); return { stopped: Boolean(now) }; });
   on('questions:generate', ['subjectId', 'topicId', 'types', 'dimensions', 'count'], async (u, a) => {
     needCoach(); store().listQuestions(u, { subjectId: a.subjectId }); // ownership
-    const { row, sections: fileSections, file } = sectionsFor(u, a.subjectId, a.topicId);
+    const { row, sections: fileSections, file, topic } = sectionsFor(u, a.subjectId, a.topicId);
     if (!row) fail('Topic not found.');
     // Besides the file's sections and key points, the writer reads the student's own notes on the topic (owner, 2026-11-27).
-    const sections = [...(fileSections || []), ...noteSections(u, a.subjectId, row.id)];
+    const notes = noteSections(u, a.subjectId, row.id); const sections = [...(fileSections || []), ...notes];
+    const texts = file && Array.isArray(file.text) && file.text.length ? [...templates.sectionsOf(topic, { sections: file.text }), ...notes] : null; // every sentence, not only the key points
     const types = (Array.isArray(a.types) && a.types.length ? a.types : ['choice', 'truefalse']).filter(x => ['choice', 'truefalse', 'explain'].includes(x));
     const dimensions = (Array.isArray(a.dimensions) && a.dimensions.length ? a.dimensions : ['recognition', 'recall']).filter(x => model.DIMENSIONS.includes(x));
     const count = Math.min(25, Math.max(1, Number.isInteger(a.count) ? a.count : 5));
@@ -431,8 +436,11 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     // The ones question-maker.js wrote do not count: they cover every fact, and the writer asks about them in its own way.
     // An application question tells a case and does not use up its fact; its case only must not come again.
     const written = store().listQuestions(u, { subjectId: a.subjectId }).filter(q => String(q.topicId) === String(row.id) && q.status !== 'retired' && !String(q.id).startsWith('mk-')); const quotes = q => (q.source || []).map(x => x && x.quote).filter(Boolean);
-    const exclude = written.filter(q => q.dimension !== 'application').flatMap(quotes); const before = written.filter(q => q.dimension === 'application').map(q => ({ prompt: q.prompt, quotes: quotes(q) }));
-    const out = await coach.generateQuestions(u, { subjectId: a.subjectId, topic: { id: row.id, title: row.title }, fileId: row.fileId, file, sections, types, dimensions, count, exclude, before });
+    const key = `${u} ${row.id} ${dimensions}`; const exclude = [...written.filter(q => q.dimension !== 'application').flatMap(quotes), ...(fruitless.get(key) || [])]; const before = written.filter(q => q.dimension === 'application').map(q => ({ prompt: q.prompt, quotes: quotes(q) }));
+    const stop = new AbortController(); writing.set(u, stop); let out;
+    try { out = await coach.generateQuestions(u, { subjectId: a.subjectId, topic: { id: row.id, title: row.title }, fileId: row.fileId, file, sections, texts, types, dimensions, count, exclude, before, signal: stop.signal }); }
+    finally { if (writing.get(u) === stop) writing.delete(u); }
+    if (out.tried && out.tried.length) fruitless.set(key, [...(fruitless.get(key) || []), ...out.tried].slice(-200));
     const saved = out.questions.map(q => store().saveQuestion(u, { question: q })); // saved as 'unreviewed': practice only until a person approves (D3)
     return { saved, rejected: out.rejected, requested: count, exhausted: Boolean(out.exhausted), provenance: out.provenance };
   });
@@ -485,6 +493,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
 
   // ───────── review queue (Leitner): practice results move questions between boxes; mistakes anywhere enter box 1
   const today = () => new Date(now()).toISOString().slice(0, 10);
+  const reviews = createReviews({ store, today }); // review-queue.js
   function updateReviews(u, assessment) {
     const s = store();
     for (const item of assessment.items) {
@@ -498,7 +507,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
       } catch { /* a deleted question has no review row */ }
     }
   }
-  on('review:due', ['subjectId'], (u, a) => { const ids = store().dueReviews(u, { subjectId: a.subjectId, today: today() }); return { count: ids.length, items: ids }; });
+  on('review:due', ['subjectId'], (u, a) => { const own = new Set(reviews.dueOf(u, a.subjectId).all); const items = store().dueReviews(u, { subjectId: a.subjectId, today: today() }).filter(r => own.has(r.questionId)); return { count: items.length, items }; });
 
   // ───────── analysis of a submitted assessment: mistake categories, weak topics (spec §5.2, §5.3)
   const answerLine = (q, r) => {
@@ -617,7 +626,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     });
   }
   const lessons = dataDir && textOf ? registerLessons({ on, workspace, textOf, coach, dataDir, now }) : null;
-  registerRounds({ on, store, workspace, sectionsFor, supply, lessons, coach, topicLevels, updateReviews, moveTo, present, now, today, lines: { prompt: promptLine, answer: answerLine, correct: correctLine } });
+  registerRounds({ on, store, workspace, sectionsFor, supply, lessons, coach, topicLevels, reviews, updateReviews, moveTo, present, now, lines: { prompt: promptLine, answer: answerLine, correct: correctLine } });
   on('mastery:journey', ['journeyId'], (u, a) => {
     const journey = store().getJourney(u, a);
     return { journeyId: journey.id, cycle: journey.cycle, topics: topicLevels(u, journey) };
@@ -640,7 +649,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
       if (!journeys.length) continue;
       const journey = journeys[journeys.length - 1];
       const next = s.listSchedule(u, { subjectId }).find(x => Date.parse(x.startsAt) >= now() - 3600e3) || null;
-      rows.push({ subjectId, journeyId: journey.id, stage: journey.stage, cycle: journey.cycle, due: s.dueReviews(u, { subjectId, today: today() }).length, next: next ? { kind: next.kind, startsAt: next.startsAt } : null });
+      rows.push({ subjectId, journeyId: journey.id, stage: journey.stage, cycle: journey.cycle, due: reviews.dueOf(u, subjectId).all.length, next: next ? { kind: next.kind, startsAt: next.startsAt } : null });
     }
     return rows;
   });

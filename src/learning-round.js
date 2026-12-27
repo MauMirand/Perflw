@@ -145,7 +145,7 @@
     say(right ? 'Right.' : `Not quite. ${textOf(q, f)}`);
     if (R.kind === 'sprint') { R.auto = setTimeout(next, right ? 260 : 620); return; }
     const source = (f.source || [])[0]; const quote = source && source.quote ? source.quote : ''; const shownBy = q.type === 'choice' && q.prompt.includes(GAP); // the filled sentence is the quote
-    const why = right ? '' : f.explanation || (shownBy || q.type === 'matching' ? '' : quote && quote !== (q.payload && q.payload.statement) ? `Your file says: ${quote}` : '');
+    const why = right ? '' : f.explanation || (shownBy || q.type === 'matching' ? '' : quote && quote !== (q.payload && q.payload.statement) ? `Your file says: ${window.PerflwStudyGuide.said(quote)}` : '');
     const word = right ? YES[(R.right - 1) % YES.length] : response.dontKnow ? 'Now you know' : 'Not quite';
     const foot = $('[data-lr-foot]'); const last = R.at === R.queue.length - 1;
     foot.className = `lr-foot ${right ? 'right' : 'wrong'}`;

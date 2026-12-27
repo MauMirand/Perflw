@@ -27,12 +27,13 @@ const PERMISSIONS = Object.freeze({
   fileRead: { label: 'Read files', help: 'Read text files inside the folders listed in this agent’s file access.', risk: 'medium' },
   documents: { label: 'Process documents', help: 'Extract text from documents (.docx, .html, .csv, .json) inside allowed folders.', risk: 'medium' },
   fileWrite: { label: 'Write files', help: 'Create or overwrite files inside allowed folders. Every write asks for your approval.', risk: 'high' },
-  web: { label: 'Web access', help: 'Fetch public web pages (GET only, no local network addresses).', risk: 'medium' },
-  externalApi: { label: 'External API calls', help: 'Send HTTPS requests to external APIs. Anything other than GET asks for your approval.', risk: 'high' },
   workflow: { label: 'Workflow interaction', help: 'Read the original message and outputs of earlier steps in the same workflow run.', risk: 'low' },
   codeExecution: { label: 'Code execution', help: 'Required, together with skill scripts, before any script can run.', risk: 'high' },
   skillScripts: { label: 'Run skill scripts', help: 'Run scripts packaged in assigned skills. Every run asks for your approval.', risk: 'high' }
 });
+
+/* Permissions of older versions that reached the internet. Every agent file from then names them; they grant nothing (ADR-031). */
+const RETIRED = Object.freeze(['web', 'externalApi']);
 
 const AGENT_FILES = Object.freeze({
   'identity.md': 'Who the agent is: its role, perspective and tone.',
@@ -86,6 +87,7 @@ function validateConfig(raw) {
   if (raw.permissions !== undefined) {
     if (!raw.permissions || typeof raw.permissions !== 'object') problem('permissions must be an object of true/false values.');
     else for (const [key, value] of Object.entries(raw.permissions)) {
+      if (RETIRED.includes(key)) { if (value === true) problem('The permission for web access is ignored: Perflw works offline. Saving the settings removes it.'); continue; }
       if (!Object.hasOwn(PERMISSIONS, key)) { problem(`Unknown permission “${key}” was ignored.`); continue; }
       if (typeof value !== 'boolean') { problem(`permissions.${key} must be true or false; treated as false.`); continue; }
       config.permissions[key] = value;

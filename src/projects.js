@@ -1274,6 +1274,7 @@
     showHome: () => { flush(); if (P.tabs.active !== null) setTabs(M.activateTab(P.tabs, null)); },
     reset: () => { resetState(); P.user = null; },
     list: () => P.list,
+    where: () => (P.tabs.active ? { id: P.tabs.active, name: nameOf(P.tabs.active) } : null), // for the companion
     entriesFor: day => P.byDay.get(day) || [],
     hasUnsaved: () => [...P.pages.values()].some(page => page.dirty)
   };

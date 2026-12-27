@@ -1,0 +1,19 @@
+title: THE THREE BRANCHES OF GOVERNMENT
+set: fresh
+style: outline
+head: POLSCI 101
+foot: Handout No. 5
+# I. SEPARATION OF POWERS
+^Separation of powers divides the work of government among three independent branches so that no single person holds all power. ^Checks and balances allow each branch to limit the acts of the others.
+# II. THE LEGISLATIVE BRANCH
+^Legislative power is the power to make, amend and repeal laws. ^It is vested in the Congress of the Philippines, which consists of the Senate and the House of Representatives. ^The Senate has 24 senators, who are elected nationwide. ^A bill becomes a law when both houses approve it and the President signs it. ^Congress can override a veto by a vote of two-thirds of all the members of each house.
+# III. THE EXECUTIVE BRANCH
+^The President is elected by direct vote of the people for a single term of six years. ^The President has three main powers:
+a) ^to carry out and enforce the laws;
+b) ^to appoint the heads of the executive departments;
+c) ^to act as commander-in-chief of the armed forces.
+^The President may declare martial law for a period of not more than 60 days. ^The Vice President becomes President when the President dies, resigns or is removed from office.
+# IV. THE JUDICIAL BRANCH
+^Judicial power is the duty of the courts to settle disputes about rights and to decide whether an act of government is a grave abuse of discretion. ^The Supreme Court is composed of a Chief Justice and 14 Associate Justices. ^Judicial review is the power of the courts to declare a law unconstitutional. ^Justices hold office until they reach the age of 70, which protects them from political pressure.
+# V. IMPEACHMENT
+^Impeachment is the process of charging a high public official with a serious offense. ^The House of Representatives has the exclusive power to start impeachment cases, while the Senate has the sole power to try them.

@@ -2424,6 +2424,113 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
   Four new topics were uploaded in the app; key points looked at in black, lessons in black and paper at 1280 × 800 and 960 × 620.
 - **Known limits:** not looked at on Windows yet (unit tests pass there at `f338d78`). Real files have longer sentences than the test sets, so more sections can stay without a drawing.
 
+### HO-074 — Claude: from a PDF to its questions, measured and made better (branch `feature/pdf-question-bench`)
+
+**Date:** 2026-12-26 · **Task:** PF-050 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent
+
+- **Why:** the owner asked for a full benchmark of how questions are made from an uploaded PDF, and to make it better.
+- **What:** ADR-028. New: `pdf-reader.js`, `pdf-layout.js`, `question-lines.js`, `question-lists.js`, `question-frame.js`, `bench:pdf` with 16 PDFs and 344 marked facts (`test/fixtures/pdf-bench/`, written for this test, no real file of anyone). A table row is a card in a lesson. The key points show rows of tables readably and leave out the outline of a presentation, a bare title page and the references.
+- **Numbers** (`npm run bench:pdf`; "before" is `main` at `3ab7e6e` measured with the final benchmark):
+
+  | | Facts | Headings found | Facts asked about | Questions | Broken | Not from the lesson |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | Tuned files, before | 179 | 36 of 44 | 56% | 220 | 8% | 9% |
+  | Tuned files, after | 179 | 44 of 44 | 97% | 447 | 0% | 0% |
+  | Held files, before | 165 | 28 of 39 | 55% | 180 | 5% | 3% |
+  | Held files, first run after the change | 165 | 39 of 39 | **88%** | 337 | 1% | 0% |
+  | Held files, after fixing what that run showed | 165 | 39 of 39 | 98% | 335 | 0% | 0% |
+
+  The first run on the held files is the fair number for a new file. The last row is not: those files have been looked at since.
+- **Checks (Linux container, Node 22):** `npm test` 569 of 569. `test:learning`, `test:rounds`, `test:ml1`, `test:pdf` and `test:electron` pass (the last three before the changes to the key points and the words of one question). In `test/learning-round-smoke.js` the button after the first round may be Play or Teach it: with the new mix of questions a topic can reach that step sooner. Four of the PDFs were uploaded in the app and a round from a table was played in the black theme.
+  Speed: questions for a file of 115,000 characters 829 ms (577 before), for 12 ordinary topics 160 ms (291 before), a lesson from the long file 1,388 ms (899 before).
+- **Known limits:** the 16 PDFs come from Word and slides made for the test, so real files can hold layouts nobody thought of. What counts as broken is checked by the program against the marked text; whether a question is a good one was read by the author. Only one held question asks to apply something: that skill needs the AI writer. Scans were not measured. Not looked at on Windows yet.
+
+### HO-075 — Claude: questions nearer to Opus 5.6, and a benchmark on learning (branch `feature/question-quality`)
+
+**Date:** 2026-12-26 · **Task:** PF-051, PF-052 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent · starts from `feature/pdf-question-bench` (`5baf4d2`), so merging it merges both
+
+- **Why:** the owner asked for more benchmarking with questions at the level of Opus 5.6, and for a benchmark on learning.
+- **What:** ADR-029 and ADR-030. New: `question-rivals.js`, `question-turns.js`, `question-author.js`, `question-writer.js`, `review-queue.js`, `lesson-words.js`, `lesson-lines.js`, six more PDFs with marked facts, `bench:quality`, `bench:lesson`.
+- **Questions, graded mixed and without their origin (42 before, 42 now, 24 of Opus). Claude graded them, the same model that wrote the last group, so take that row as a direction:**
+
+  | | All five marks | Points of 5 |
+  | --- | --- | --- |
+  | Before (`5baf4d2`) | 7% | 3.43 |
+  | Now, without a model | 14% | 3.50 |
+  | Written by Opus 5.6 | 88% | 4.88 |
+
+  On the six files nothing was tuned for, 98% of the facts are asked about (98% before), 31% of the questions ask for more than recall (21%), 39% repeat the file's words (45%).
+- **Lessons** (before is `5baf4d2` with the final benchmark; the held files and the words missing on the six fresh files were looked at while improving, so the last numbers are no strict first look):
+
+  | | Facts taught | Key words with a meaning | Lines that are no lesson | Poor goals | Facts asked |
+  | --- | --- | --- | --- | --- | --- |
+  | Tuned, before / now | 100% / 100% | 51% / 99% | 4% / 2% | 3 of 31 / 0 of 30 | 97% / 98% |
+  | Held, before / now | 100% / 100% | 40% / 96% | 9% / 0% | 3 of 27 / 0 of 27 | 98% / 98% |
+  | Fresh, before / now | 100% / 100% | 45% / 82% | 4% / 2% | 1 of 18 / 0 of 18 | 95% / 96% |
+
+- **Practice, a made-up student, two weeks, ten minutes a day, three subjects of seven files:**
+
+  | | Facts asked | Minutes used of 140 | Remembered after a week | After a month | Rereading as long, after a week / a month |
+  | --- | --- | --- | --- | --- | --- |
+  | Before | 57, 50, 67% | 122, 86, 120 | 61, 62, 68% | 51, 52, 57% | 78, 75, 79% / 61, 58, 62% |
+  | Now | 87, 95, 94% | 147, 146, 145 | 71, 79, 78% | 58, 67, 65% | 80, 81, 81% / 62, 63, 63% |
+
+  The forgetting curve was fitted to one experiment first; with it rereading looked better than people do, so a second one was added before Perflw's result under it was read.
+- **Found on the way:** Opus through the chat first got only the key points of a topic, not its lines (fixed, `learning-ipc.js`). At `5baf4d2` `test:electron` stopped at "bookmarks are sections in the key points": the first section of a PDF of bare headings was taken for a title page (fixed, `study-guide.js`); HO-074 had run that suite before the change. "Art. 1157" showed a painter's palette and "can demand" a demand curve (fixed). A list with four long points pushed the characters' feet out of the window at 1440×900 (fixed; three lessons fit at four window sizes down to 960×620, where a few games still scroll).
+- **Checks (Linux container, Node 22):** `npm test` 592 of 592. `test:electron`, `test:learning`, `test:rounds`, `test:ml1` and `test:pdf` pass. The copy and paste way was tried in the app with 15 questions written by Opus 5.6 for the contracts file; all 15 were taken. Lessons of three files were looked at page by page at 1440×900 and 1100×680.
+  Speed: a lesson from a file of 153,000 characters 2.2 s (2.1 before), its questions 1.4 s (1.4), the path 5 ms for 22 topics and 611 questions (2 ms).
+- **Known limits:** no request was sent to Anthropic, so the key way was only tested against a stand-in server. Without Opus the offline questions are only a little better. Real students were not measured. Scans were not measured. Not looked at on Windows yet.
+
+### HO-076 — Claude: Perflw works without the internet (branch `feature/fully-offline`)
+
+**Date:** 2026-12-26 · **Task:** PF-053 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent · starts from `feature/question-quality` (`618c787`), so merging it merges that branch and `feature/pdf-question-bench` too
+
+- **Why:** the owner wants the app "0% reliant" on online sources for its own functions.
+- **What:** ADR-031. New: `src/offline.js`, `test/offline.test.js`, `test/offline-smoke.js` (`npm run test:offline`), `test/watch-net.js`. Deleted: `question-author.js`, `question-writer.js` and their test. The Question bank, the writer and the learning agents are back to their state before the Opus option.
+- **Found by watching the app (`618c787`):** during `test:rounds` it asked for one outside address, `redirector.gvt1.com` (Google), for a spelling dictionary. `spellcheck: false` alone did not stop that; an empty list of languages does. A visual made by a model could reach an outside address with WebRTC; it cannot any more.
+- **Checks (Linux container, Node 22), all run where no network exists except the computer itself:** `npm test` 588 of 588 (25 of them failed in the first run, 24 because that run had closed off the computer's own address too and 1 because of an old stand-in in `offline.test.js`; they pass since). `test:electron`, `test:learning`, `test:rounds`, `test:ml1`, `test:pdf`, `test:projects`, `test:calendar` and `test:startup` pass. `test:offline` needs a network to prove that it is watching (corrected on 2026-12-26, see HO-077); with one it passes and reads: main process 127.0.0.1, browser half 127.0.0.1, nothing else. The version before fails that test. The Agents page was looked at at 1366×860 and 960×620, with a saved online service and an agent that used it.
+- **Known limits:** `test:automation` was changed to the new texts but not run: it needs Ollama. Not looked at on Windows yet. Ollama is a program of its own: whether it looks for updates is its own setting. A skill script that the student approves could open a connection. The spelling is no longer underlined.
+
+### HO-077 — Claude: a larger local model as question writer, only with free memory (branch `feature/local-question-writer`)
+
+**Date:** 2026-12-26 · **Task:** PF-054 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent · starts from `feature/fully-offline` (`7ff234e`), so merging it merges that branch, `feature/question-quality` and `feature/pdf-question-bench` too
+
+- **Why:** the owner asked for an alternative to Opus that works offline, chose qwen3.5:4b with examples by Opus, and after the measurements chose to use it only with free memory.
+- **What:** ADR-032. New: `src/question-models.js`, `src/question-draft.js`, `test/question-draft.test.js`, `test/question-writer-bench.js` (`npm run bench:writer`), `test/free-memory.js`. Changed: `learning-coach.js` (which model writes, the stop when memory runs low), `learning-agents.js` (what fits, the second skill), `question-fill.js` and `learning-quiz.js` (one at a time, time left, Stop, what the larger model waits for), a model and its stay in memory per request in `ecosystem.js`.
+- **Measured on the owner's laptop with qwen3.5:4b (Ollama 0.40.26), four files of the benchmark, read by the author of the code, not blind:**
+  - 16 of 16 questions written, 39 s each: about 8 good, 4 bad, the rest in between.
+  - With one more check and one more field: 12 of 16, 57 s each, about 5 good. Both taken out again.
+  - Last form, memory given back after each question: 8 of 8, 79 to 95 s each, about 6 usable. Both bad ones were cases that do not fit the sentence.
+  - Least free memory: 14 to 98 MB in every run. Processor 85 to 92% (whole computer).
+- **The small model keeps its rules:** one run each with qwen2.5:3b on the same four files gave 10 of 16 questions with the new rules and 14 of 16 with its own (least free memory 0.7 and 1.6 GB, started from 1.7 and 2.7). The difference is in application (2 and 6 of 8); by reading, both hold weak ones. The bench asked with the same seed each time, so rejected drafts came again; it now changes the seed. The app sets none.
+- **Wrong guesses, corrected:** the memory peak was first put down to old prompts that the engine of Ollama keeps. Unloading the model after each question did not lower it; it is the size of the model. Fewer threads did not help either.
+- **The laptop was restarted by its user during one long run,** probably because it had become slow. No more runs of this model were made there.
+- **Correction to HO-076:** `test:offline` failed where no network exists at all, also at `7ff234e`: it proves that it is watching with a WebRTC call that the browser does not start without a network. It now says so and passes in both cases.
+- **Checks (Linux container, Node 22) at `8edc11a`:** `npm test` 596 of 596. `test:rounds` (with a stand-in model: waits for memory, writes, Stop, ends when memory runs low), `test:learning`, `test:ml1`, `test:offline`, `test:pdf`, `test:projects`, `test:calendar`, `test:startup` and `test:electron` pass.
+- **Not done:** the switch itself was not run with a real model on Windows; the limits of 4.0 GB and 600 MB come from the runs above. No blind grading and no run on the files that were kept apart (`--set fresh`): both need long runs on the laptop. `test:automation` needs Ollama and was not run.
+
+### HO-078 — Claude: the companion, Rondo on every page with a chat panel (branch `feature/companion`)
+
+**Date:** 2026-12-27 · **Task:** PF-055 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent · starts from `feature/local-question-writer` (`ab3d2b5`), so merging it merges that branch and the three before it too
+
+- **Why:** the owner asked to polish the app and to have the chat as a round mascot that can be dragged anywhere and opens a panel like in Notion, "like a personal assistant or companion".
+- **What:** ADR-033. New: `src/companion-model.js` and `src/companion-answers.js` (pure), `src/companion-page.js`, `src/companion.js`, `src/companion.css`, `test/companion.test.js`, `test/companion-answers.test.js`, `test/companion-smoke.js` (`npm run test:companion`), `test/companion-bench.js` (`npm run bench:companion`). Changed: `automation/chat.js` (page, own answers, a model by itself, the correction of false claims), `chat.js` (draws the talk in both places), `learning-agents.js` (`chatModel`), `renderer.js`, `learning.js`, `projects.js`.
+- **Chat page:** Rondo greets on the empty page, a first question needs no choice of a model, two skills of Learning no longer load themselves into every talk, clearer words, no "·" and no long dashes, more room between question and answer.
+- **Found by reading the small model's answers on the owner's laptop (qwen2.5:3b, made-up day and pages):** first run 4 of 8 without a fault, one answer claimed to have moved a schedule. The day, due dates, Learning's next step and requests for changes are answered by Perflw itself since. Second run, ten other questions: 7 of 10 by the marks, 5 of 10 by reading; wrong were an example, a date from its own memory, and an invented call. After that: "short time" and "could it be later" without the AI, examples only from the page, "AI answer, it can be wrong" under each. Third run, the same ten questions at `e6d109d` (the wording has not changed since): 7 of 10 by the marks; by reading 4 good, 3 partly (true but beside the selected sentence, a topic marked "Next" counted as not started, a Filipino question answered in English) and 3 bad ("The page does not say this" although it does, a due date turned into a start date with an invented task, nonsense about a full day).
+- **Faults found in the app check and fixed:** Escape in the panel also closed the study page; messages of the app covered the file on the study page (they come up above Rondo now); Rondo flew in from the side instead of coming up at its place, so a press right after the start missed it.
+- **Checks (Linux container, Node 22):** `npm test` 625 of 625. `test:companion` (12 steps, six runs at the same time under load after the last fix), `test:electron`, `test:learning`, `test:rounds`, `test:ml1`, `test:pdf`, `test:projects`, `test:calendar`, `test:startup` and `test:offline` pass. Looked at in all five themes, at 1366×820 and 960×620.
+- **Not done:** `test:automation` (needs Ollama), a look at the companion on Windows, a screen reader.
+
+### HO-079 — Claude: a small bubble instead of the chat panel (branch `feature/companion`)
+
+**Date:** 2026-12-27 · **Task:** PF-055 · **Status:** SUBMITTED, waits for the owner's word · not reviewed by a second agent
+
+- **Why:** the owner about HO-078: "I dont really like the chat box panel to be annoying" and "I still want pages clarity".
+- **What:** ADR-033, point 3. `companion-model.js` (`bubbleAt`), `companion.js`, `companion.css`; `chat.js` no longer jumps to the end of an answer inside the bubble. Rondo is 52 instead of 60 px and stands nearer to the side.
+- **Measured at 1366×820:** the open chat covered 14% of the window at first and 19% with an answer. The bubble covers under 4% at first and at most 8% with a long answer (the check fails above that).
+- **Checks (Linux container, Node 22):** `npm test` 626 of 626. `test:companion` (13 steps, new: closing with a press on the page and on another page, how much of the window the chat covers), `test:electron`, `test:learning`, `test:rounds`, `test:pdf`, `test:projects`, `test:calendar`, `test:startup` and `test:offline` pass. `test:ml1` failed once with five programs running at the same time (`Missing .qz-top [data-qz="resume"]`: the page was drawn again between waiting for the button and pressing it) and passed alone, 30 of 30 steps; the code it presses was not changed here. Looked at in the themes black, paper and daylight, at 1366×820 and 960×620.
+- **Not done:** as in HO-078.
+
 ---
 
 ## 5. Review Decision Definitions

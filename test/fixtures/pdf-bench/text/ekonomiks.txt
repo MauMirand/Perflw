@@ -1,0 +1,9 @@
+title: Ekonomiks: Demand at Supply
+set: held
+style: plain
+Ang konsepto ng demand
+^Ang demand ay ang dami ng produkto o serbisyo na gusto at kayang bilhin ng mamimili sa iba't ibang presyo. ^Ayon sa batas ng demand, bumababa ang dami ng demand kapag tumataas ang presyo. ^Ang kita ng mamimili ay nakaaapekto sa kanyang demand.
+Ang konsepto ng supply
+^Ang supply ay ang dami ng produkto o serbisyo na gusto at kayang ipagbili ng mga prodyuser. ^Tumataas ang dami ng supply kapag tumataas ang presyo. ^Bumababa ang supply kapag tumataas ang gastos sa produksiyon.
+Ang pamilihan
+^Ang ekwilibriyo ay ang kalagayan kung saan pantay ang dami ng demand at ang dami ng supply. ^May kakulangan kapag mas malaki ang demand kaysa sa supply. ^May labis kapag mas malaki ang supply kaysa sa demand. ^Itinatakda ng pamahalaan ang price ceiling upang protektahan ang mga mamimili.

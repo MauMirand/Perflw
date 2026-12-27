@@ -12,9 +12,10 @@ const model = require('./assessment-model');
 const TPL = require('./question-templates');
 const LANG = require('./question-language'); // reads what a sentence says, as question-maker.js does
 const CASES = require('./question-cases'); // application: the model writes a case, the file gives the rest (ADR-022)
+const DRAFT = require('./question-draft'); // understanding: a model that can writes the whole question (ADR-032)
 
 const MOVES = require('./mascot-moves').MEANS;
-const PROMPT_VERSION = 'coach-18';
+const PROMPT_VERSION = 'coach-19';
 const fail = message => { throw new Error(message); };
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const norm = text => String(text == null ? '' : text).toLowerCase().replace(/[\s ]+/g, ' ').replace(/[^\p{L}\p{N} ]/gu, '').trim();
@@ -264,7 +265,26 @@ async function writeApplication(run, { topicTitle, excerpts, file, count, ctx, c
   const made = parseQuestions(JSON.stringify({ questions: out.questions.map(({ fact, ...q }) => ({ ...q, explanation: `Your file says: "${fact.text}"`, source: { section: fact.section.ref, quote: fact.text } })) }), { ...ctx, excerpts });
   return { questions: made.questions, rejected: [...out.rejected, ...made.rejected], calls: out.calls, exhausted: !frames.length };
 }
-async function writeQuestions(run, { topicTitle, excerpts, file, types, dimensions: skills, count: wanted, ctx, check, exclude = [], before = [] }) {
+/* Whole questions by a model that can (question-draft.js), from the full sentences of the topic. */
+async function writeWhole(run, { topicTitle, sections, count, ctx, check, exclude, before }) {
+  const json = send => async (prompt, options) => extractJson(await send(prompt, options));
+  const got = await DRAFT.writeDrafts(json(run), json(check || run), { topicTitle, sections, count, exclude, before: before.map(b => b.prompt) }); const questions = []; const rejected = [...got.rejected];
+  for (const { line, section, idea: _idea, ...q } of got.questions) {
+    const quote = clip(line, 300); const page = Number.isInteger(section.page) && section.page >= 1 ? { page: section.page } : {};
+    const checked = model.validateQuestion({ ...q, id: `ai-${Date.now().toString(36)}-${questions.length}-${Math.random().toString(36).slice(2, 8)}`, subjectId: ctx.subjectId, topicId: ctx.topicId, explanation: `Your file says: "${quote}"`, origin: 'generated', review: 'unreviewed',
+      provenance: ctx.provenance, source: [{ ...(ctx.fileId == null ? {} : { fileId: ctx.fileId }), section: clip(String(section.number || section.title || ''), 200), quote, ...page }] });
+    if (checked.ok) questions.push(checked.value); else rejected.push({ reason: checked.errors[0] });
+  }
+  return { questions, rejected, calls: got.calls, tried: got.tried, exhausted: got.exhausted };
+}
+/* `whole`: the sections with their full text, for a model that can write whole questions. */
+async function writeQuestions(run, { topicTitle, excerpts, file, types, dimensions: skills, count: wanted, ctx, check, exclude = [], before = [], whole = null }) {
+  if (whole && types.includes('choice') && skills.includes('understanding')) {
+    const rest = skills.filter(d => d !== 'understanding'); const first = await writeWhole(run, { topicTitle, sections: whole, count: Math.max(1, Math.round(wanted / skills.length)), ctx, check, exclude, before });
+    const left = wanted - first.questions.length; if (!rest.length || left < 1) return first;
+    const then = await writeQuestions(run, { topicTitle, excerpts, file, types, dimensions: rest, count: left, ctx, check, exclude: [...exclude, ...first.questions.flatMap(q => q.source.map(s => s.quote))], before });
+    return { questions: [...first.questions, ...then.questions], rejected: [...first.rejected, ...then.rejected], calls: first.calls + then.calls, tried: first.tried, exhausted: first.exhausted && then.exhausted };
+  }
   const verify = check || run; // the blind answer check can use a faster model (owner: faster generation, 2026-11-27)
   const dimensions = skills.filter(d => d !== 'application'); let count = wanted; let cases = null;
   if (skills.includes('application') && types.includes('choice')) {
@@ -429,16 +449,35 @@ function cleanProse(text, max) {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
-function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
+function createLearningCoach({ ecosystem, agents, now = () => Date.now(), lookEvery = 2000 }) {
+  let warm = null; // { userId, model, until }: the larger model while it is still in memory from the question before (it leaves after 30 seconds)
+  async function writerNow(userId, model) {
+    if (warm && warm.userId === userId && now() < warm.until) return { model: warm.model, whole: true }; warm = null;
+    return agents.writerModel ? agents.writerModel(userId, model) : { model, whole: DRAFT.able(model) };
+  }
+  async function letGo(userId, agentId, model) { warm = null; if (ecosystem.releaseModel) await ecosystem.releaseModel(userId, agentId, model); }
+  /* Runs work(signal) with a larger model and ends it when the student stops it or the computer runs low on memory. In both cases the model
+     gives its memory back at once; otherwise it stays for the next question. */
+  async function withLarger(userId, agentId, model, signal, work) {
+    const low = new AbortController(); let left = ''; const end = signal ? AbortSignal.any([signal, low.signal]) : low.signal;
+    const look = async () => { const now = agents.runningLow ? await agents.runningLow().catch(() => '') : ''; if (now && !left) { left = now; low.abort(); } };
+    const timer = setInterval(look, lookEvery);
+    try { if (warm) await look(); if (left) throw new Error('low'); return await work(end); }
+    catch (error) { if (!left || (signal && signal.aborted)) throw error; fail(`Stopped so that your computer stays fast: only ${left} of memory is free. What is written so far is saved.`); }
+    finally { clearInterval(timer); if (end.aborted) await letGo(userId, agentId, model); else warm = { userId, model, until: now() + 25000 }; }
+  }
   async function ready(userId, role) {
     const agent = await agents.ready(userId, role);
     if (agent.missing) fail(`${agent.missing} You can still write your own questions and grade your own answers.`);
     return agent;
   }
-  /* { available, reason } for the buttons: AI buttons stay visible but disabled with the reason (spec §3.6). */
+  /* { available, reason } for the buttons: AI buttons stay visible but disabled with the reason (spec §3.6). whole: the writer has
+     a model that can write whole questions, one by one; waits: what keeps the larger model from it (ADR-032). */
   async function status(userId) {
-    try { const writer = await agents.ready(userId, 'writer'); return writer.missing ? { available: false, reason: writer.missing } : { available: true, reason: '', model: writer.model }; }
-    catch (error) { return { available: false, reason: error.message }; }
+    try {
+      const writer = await agents.ready(userId, 'writer'); if (writer.missing) return { available: false, reason: writer.missing };
+      const now = await writerNow(userId, writer.model); return { available: true, reason: '', model: now.model, whole: now.whole, waits: now.waits || '' };
+    } catch (error) { return { available: false, reason: error.message }; }
   }
   async function provenanceFor(userId, role, agent) {
     let provider = 'unknown';
@@ -446,14 +485,19 @@ function createLearningCoach({ ecosystem, agents, now = () => Date.now() }) {
     return { provider, model: agent.model || 'unknown', agentId: agent.id, promptVersion: PROMPT_VERSION, generatedAt: new Date(now()).toISOString() };
   }
 
-  async function generateQuestions(userId, { subjectId, topic, fileId, file, sections, types, dimensions, count, signal, exclude = [], before = [] }) {
+  async function generateQuestions(userId, { subjectId, topic, fileId, file, sections, texts = null, types, dimensions, count, signal, exclude = [], before = [] }) {
     const excerpts = excerptsOf(sections);
     if (!excerpts.length) fail('This topic has no analysed text to write questions from. Write your own, or wait until its file is analysed.');
     const agent = await ready(userId, 'writer');
-    const provenance = await provenanceFor(userId, 'writer', agent);
-    const run = (prompt, { temperature = 0.4, maxTokens, format, think } = {}) => ecosystem.runAgent(userId, { agent: { id: agent.id, name: agent.name }, prompt, signal, workflow: null, temperature, maxTokens, format, think });
-    const { questions, rejected, exhausted } = await writeQuestions(run, { topicTitle: topic.title, excerpts, file, types, dimensions, count, exclude, before, ctx: { subjectId, topicId: topic.id, fileId, provenance } });
-    return { questions, rejected, exhausted, provenance };
+    const { model: used, whole, problem } = await writerNow(userId, agent.model); if (problem) fail(problem);
+    const provenance = await provenanceFor(userId, 'writer', { ...agent, model: used });
+    // A larger model has rules of its own, and one part of a file at a time needs no large context.
+    const larger = whole ? { model: used, contextTokens: 4096, keepAlive: '30s', skills: (ecosystem.getAgent(userId, agent.id).config.skills || []).map(id => (id === 'learning-question-writing' ? 'learning-whole-questions' : id)) } : {};
+    const write = stop => writeQuestions((prompt, { temperature = 0.4, maxTokens, format, think } = {}) => ecosystem.runAgent(userId, { agent: { id: agent.id, name: agent.name }, prompt, signal: stop, workflow: null, temperature, maxTokens, format, think, ...larger }),
+      { topicTitle: topic.title, excerpts, file, types, dimensions, count, exclude, before, whole: whole ? texts || sections : null, ctx: { subjectId, topicId: topic.id, fileId, provenance } });
+    const out = await (whole ? withLarger(userId, agent.id, used, signal, write) : write(signal));
+    const { questions, rejected, exhausted, tried = [] } = out;
+    return { questions, rejected, exhausted, tried, provenance };
   }
 
   async function gradeOpenAnswer(userId, { question, answerText, sections, signal }) {

@@ -72,6 +72,8 @@ strict CSP in `index.html`, external links only via `shell.openExternal` after U
 | `npm run test:calendar` | The calendar with a real mouse and real keys: dragging, repeating, undo, a restart | ~15 s |
 | `npm run test:rounds` | Learning with a real mouse and keys: first file, rounds, second try, sprint, Teach it, the AI helpers with a stand-in model | ~20 s |
 | `npm run test:learning`, `test:pdf`, `test:automation` | Feature smoke runs. `test:learning` and `test:pdf` use the same port, so run them one after the other | varies |
+| `npm run test:companion` | The companion with a real mouse and real keys: dragging, the bubble and the panel in both window sizes, closing with a press on the page, a to-do, own answers, the AI (a stand-in) with the page and selected text, Chat, a lesson, Settings, Reduce motion | ~50 s |
+| `npm run test:offline` | Starts the app, uses it with a stand-in model and reads in Electron's own network log and at the main process that nothing but this computer was reached (ADR-031) | ~15 s |
 | `bench:*`, `diag:*` | Quality benchmarks, not pass/fail gates | varies |
 
 Do not pipe a test command into `tail`/`head` when you need its result; the pipe hides the exit code. Use
@@ -179,12 +181,22 @@ instruction.
    `question-reading.js` (a whole file, read once), `question-kinds.js` (one function per kind of question), `question-maker.js` (which of them,
    in which order). A new kind is one function in `question-kinds.js` and one line in `SHARE`/`WORTH`. `question-plan.js` says what a bank
    lacks per topic and skill (`WANT`), in the page and in the main process. `question-supply.js` is the only place that saves what the
-   maker made. When a rule changes the questions so much that old ones should go, raise `VERSION` in `question-maker.js`: unused questions of
+   maker made. `question-lines.js` turns a line of a file into statements (word and meaning, list, step, row of a table, half sentence), `question-lists.js` has
+   the kinds of question for them (ADR-028). When a rule changes the questions so much that old ones should go, raise `VERSION` in `question-maker.js`: unused questions of
    an older version are replaced, used, edited and thrown-away ones are left alone. Which sections belong to a topic is asked with
    `topicOf(row, rows)` and `sectionsOf`: the only topic of a file has all of it.
+   A PDF is read in `pdf-reader.js` (pdf.js) and `pdf-layout.js` (pure: columns, tables, running heads, cut words, headings). After a change to any of these
+   run `npm run bench:pdf`; `-- --why` lists what was missed, `-- --list` every question. Read the questions, not only the numbers. For a fair number on a new
+   file add one to `test/fixtures/pdf-bench` that the change was not made for.
+   Wrong answers come from `question-rivals.js`, sentences asked from their other side from `question-turns.js` (ADR-029).
+   Which reviews are needed and which sentences nobody asked about is `review-queue.js` (ADR-030). A lesson reads a section through `lesson-lines.js`
+   and gets its words from `lesson-words.js`. After a change to any of these run `npm run bench:lesson` and `npm run bench:quality`.
 22. **What the AI writer may do (ADR-022).** For recognition, recall and understanding `learning-coach.js` asks for a whole question and checks it. For
    application `question-cases.js` asks for a case only; what is asked and all answers come from the file. After a change to a prompt or a check run
    `npm run bench:questions -- --ai qwen2.5:3b` where Ollama is, and read the questions: the count of accepted ones says nothing about their quality.
+   A model of 4B or more writes understanding questions whole (`question-draft.js`, examples in `question-models.js`, ADR-032; `npm run bench:writer`).
+   `writerModel` in `learning-agents.js` decides which model writes: one that the graphics card cannot take whole only while enough memory is free, and
+   `withLarger` in `learning-coach.js` ends it when memory runs low. A check sets the free memory with `test/free-memory.js`.
 23. **The study page and its guide (ADR-023).** `viewerView` in `learning.js` draws the page: the file, one row under it (`[data-ann-bar]`, `[data-pdfv-page]`,
    `[data-pdfv-zoom]`, filled by `learning-annotate.js` and `learning-pdf.js`), and the panel of `learning-study.js`. `study-guide.js` (pure) decides what the
    guide says, `learning-guide.js` draws it. `figure(ctx, who, move)` there puts a character on any page of Learning and gives nothing when the pictures are off, so a

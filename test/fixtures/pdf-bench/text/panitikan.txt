@@ -1,0 +1,12 @@
+title: Panitikan ng Pilipinas
+set: tuned
+style: word
+head: FIL 101
+# Ano ang panitikan?
+^Ang panitikan ay ang pagpapahayag ng damdamin, karanasan at kaisipan ng tao sa masining na paraan. ^Nahahati ang panitikan sa dalawang anyo: tuluyan at patula. ^Ang tuluyan ay nakasulat sa mga talata, samantalang ang patula ay nakasulat sa mga taludtod at saknong.
+# Panahon bago dumating ang mga Espanyol
+^Ang alamat ay isang kuwento tungkol sa pinagmulan ng isang bagay o pook. ^Ang epiko ay mahabang tulang pasalaysay tungkol sa kabayanihan ng isang tao. ^Ang Biag ni Lam-ang ay epiko ng mga Ilokano. ^Ang bugtong ay isang palaisipan na may sukat at tugma.
+# Panahon ng mga Espanyol
+^Ang Doctrina Christiana ang unang aklat na nalimbag sa Pilipinas noong 1593. ^Ang korido ay may walong pantig sa bawat taludtod, at ang awit ay may labindalawa. ^Isinulat ni Francisco Balagtas ang Florante at Laura noong 1838.
+# Panahon ng Propaganda
+^Isinulat ni Jose Rizal ang Noli Me Tangere at El Filibusterismo upang ilantad ang mga pang-aabuso ng mga prayle. ^Itinatag ni Graciano Lopez Jaena ang La Solidaridad noong 1889. ^Ginamit ni Marcelo H. del Pilar ang sagisag na Plaridel.
