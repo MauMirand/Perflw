@@ -22,6 +22,22 @@ Data: %APPDATA%\Perflw  (SQLite DBs, learning-files/<account>/..., encrypted ses
 Generated visuals: perflw-sandbox: scheme, iframe sandbox="allow-scripts", no-network CSP
 ```
 
+### The Tauri shell (ADR-036, branch `feature/tauri`)
+The same rules and pages with another shell around them:
+
+```
+Page (WebView2)      src/* copied by scripts/tauri-prepare.js into src-tauri/page
+   bridge.js         runs src/preload.js as it is; one request = [channel][JSON][bytes] to the command `ask`
+   reader.mjs        a worker: src/pdf-reader.js with pdf.js, for the back end
+Window (Rust)        src-tauri/app: main.rs (requests, schemes), host.rs (window, dialogs, offline lock), system.rs (Windows)
+Rules (QuickJS)      src-tauri/engine: src/main.js and all it needs, unchanged, on a thread of its own
+   js/*.js           what Node and Electron would give them: fs, sqlite, crypto, fetch, `electron`
+   src/*.rs          what does the work: db, files, secrets, pictures, process, net
+```
+The rules reach the computer only through the functions in `native.rs`. When a file in `src/` needs something of Node or Electron
+that no file used before, it has to be added in `engine/js`; `npm run tauri:test` shows it. `PERFLW_TEST_…` works only in a build
+with the feature `test-hooks`.
+
 ### Layer rules
 - **Domain rules are pure modules** with unit tests: `project-model.js`, `topic-model.js`, `home-layout.js`,
   `chat-render.js`. New business rules go in a pure module first, UI second.
@@ -88,6 +104,12 @@ others, never takes the focus and gets no mouse or keys from the person at the c
 `node_modules`, but the renderer loads pdf.js by URL from `<app>/node_modules` (`src/learning-pdf.js:23`), so a
 worktree without its own install fails in the PDF viewer. Since PF-004 the smoke test stops at start with that
 instruction.
+
+**Tauri.** `npm run tauri:prepare`, then in `src-tauri`: `cargo build --release -p perflw -p perflw-engine --features perflw/test-hooks`.
+`npm run tauri:test` runs the unit tests inside the engine (all but the six files that need `node:vm`). The smoke tests start whatever
+`electron` stands for: put the built `perflw.exe` as `electron.exe` in a folder and name it in `ELECTRON_OVERRIDE_DIST_PATH`.
+`node test/tauri-smoke.js` checks what only this shell has, `node test/tauri-smoke.js memory` measures. GitHub Actions does all of
+it on Windows for both shells on each push to `feature/tauri`; "installer" in the commit message also builds the installer.
 
 ## 4. Recommended conventions (proposed by Claude A; `CLAUDE.md` §7 is the approved standard)
 

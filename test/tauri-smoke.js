@@ -11,10 +11,13 @@ const env = { ...process.env, PERFLW_TEST_USER_DATA: data, PERFLW_TEST_IMAGE_PAT
 const cdp = (method, params = {}) => new Promise((resolve, reject) => { const id = ++next; pending.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params })); });
 async function run(expression) { const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; }
 async function until(expression, label, ms = 20000) { const end = Date.now() + ms; while (Date.now() < end) { try { if (await run(expression)) return; } catch { /* not yet */ } await sleep(50); } throw new Error(`Timed out: ${label}`); }
-async function launch() {
+async function launch(as = env) {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => resolve(n)); }); });
-  child = spawn(exe, ['.', `--remote-debugging-port=${port}`], { cwd: app, env, stdio: ['ignore', 'ignore', 'pipe'] }); child.stderr.on('data', d => { said += d; });
-  let url; for (let i = 0; i < 300 && !url; i += 1) { if (child.exitCode !== null) throw new Error(`It ended: ${child.exitCode} ${said}`); try { url = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(p => p.type === 'page' && p.url.includes('index.html'))?.webSocketDebuggerUrl; } catch { /* not yet */ } if (!url) await sleep(100); }
+  child = spawn(exe, [...(as === env ? ['.'] : []), `--remote-debugging-port=${port}`], { cwd: app, env: as, stdio: ['ignore', 'ignore', 'pipe'] }); child.stderr.on('data', d => { said += d; });
+  await reach(port); return port;
+}
+async function reach(port) {
+  let url; for (let i = 0; i < 300 && !url; i += 1) { if (child && child.exitCode !== null) throw new Error(`It ended: ${child.exitCode} ${said}`); try { url = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(p => p.type === 'page' && p.url.includes('index.html'))?.webSocketDebuggerUrl; } catch { /* not yet */ } if (!url) await sleep(100); }
   socket = new WebSocket(url); await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
   socket.onmessage = event => { const d = JSON.parse(event.data); const p = pending.get(d.id); if (!p) return; pending.delete(d.id); if (d.error) p.reject(new Error(d.error.message)); else p.resolve(d.result); };
   await cdp('Runtime.enable'); await until("document.readyState === 'complete' && ['login','register','profile','main'].some(p => !document.getElementById(p + '-page').hidden)", 'the first page');
@@ -55,6 +58,15 @@ async function check() {
   assert.match(await run("learningData.importDroppedTopics(sub.id, new File([new Uint8Array(27 * 1024 * 1024)], 'large.pdf')).then(() => 'taken', e => e.message)"), /25 MB or smaller/); step('a file that is too large is refused in the same words');
   await until("learningData.analysis(fid).then(a => a && a.status === 'ready')", 'the analysis of the PDF', 40000); step('the page reads the PDF for the back end');
 
+  // The reader in the page and the one the Electron app has must say the same, block by block.
+  const { pdfBlocks } = require('../src/pdf-reader'); const plain = v => JSON.parse(JSON.stringify(v)); let same = 0;
+  for (const file of fs.readdirSync(path.join(__dirname, 'fixtures'), { recursive: true }).filter(f => f.endsWith('.pdf')).slice(0, 25)) {
+    const b = fs.readFileSync(path.join(__dirname, 'fixtures', file)); const here = plain(await pdfBlocks(b));
+    const there = await run(`new Promise((resolve, reject) => { const w = window.testReader = window.testReader || new Worker(new URL('reader.mjs', document.baseURI), { type: 'module' }); w.onmessage = ({ data }) => (data.failed ? reject(new Error(data.failed)) : resolve(data.value)); w.postMessage({ id: 1, op: 'read', bytes: Uint8Array.from(atob('${b.toString('base64')}'), c => c.charCodeAt(0)) }); })`);
+    assert.deepEqual(there, here, file); same += 1;
+  }
+  step(`the page reads ${same} PDFs exactly as Node does`);
+
   // One app for one folder of data.
   const second = spawn(exe, ['.'], { cwd: app, env, stdio: 'ignore' }); assert.equal(await ended(second), 0, 'the second one ends by itself'); assert.equal(child.exitCode, null); step('a second start ends and leaves the first one running');
   // A skill script: the app stands in for Node.
@@ -63,6 +75,14 @@ async function check() {
   // The end: the window closes, the databases are closed, the session is kept, encrypted.
   const file = fs.readFileSync(path.join(data, 'session.bin')); assert.ok(file.length > 20); run('windowControls.close()').catch(() => {}); assert.equal(await ended(child), 0); assert.ok(!fs.existsSync(path.join(data, 'workspace.sqlite-wal')) || fs.statSync(path.join(data, 'workspace.sqlite-wal')).size === 0, 'the database is closed'); step('it closes by itself');
   await launch(); await until("!document.getElementById('main-page').hidden", 'still signed in'); step('the next start is still signed in');
+  run('windowControls.close()').catch(() => {}); await ended(child);
+
+  // Taking a copy back starts the app again by itself: the new one waits for the old one, and puts the copy in place. As people get it: its own folder of data.
+  const { PERFLW_TEST_USER_DATA: _folder, ...people } = env; const stick = path.join(root, 'stick'); fs.mkdirSync(stick); const from = path.join(root, 'from');
+  const port = await launch({ ...people, APPDATA: root, PERFLW_TEST_COPY_INTO: stick, PERFLW_TEST_COPY_FROM: from }); await signUp(); assert.ok(fs.existsSync(path.join(root, 'Perflw Tauri', 'data', 'accounts.sqlite')), 'its own folder of data');
+  await run("workspaceData.createProject('Before the copy', {})"); await run('dataCopy.save()'); fs.renameSync(path.join(stick, fs.readdirSync(stick)[0]), from); await run("workspaceData.createProject('After the copy', {})");
+  await run('dataCopy.choose()'); await run('dataCopy.restore()'); assert.equal(await ended(child), 0); child = null; socket.close(); pending.clear();
+  await reach(port); assert.deepEqual(await run("account.login('t@example.com', 'Tauri-test-12').then(() => workspaceData.projects()).then(l => l.map(p => p.name))"), ['Before the copy']); run('windowControls.close()').catch(() => {}); await sleep(3000); step('a copy that is taken back starts the app again by itself');
 }
 const finish = async code => { if (child && child.exitCode === null) { run('windowControls.close()').catch(() => {}); if (await ended(child, 10000) === 'still there') child.kill(); } try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 500 }); } catch { /* left behind */ } process.exit(code); };
 (process.argv[2] === 'memory' ? measure() : check()).then(() => finish(0), error => { console.error(error, said.slice(-1500)); finish(1); });

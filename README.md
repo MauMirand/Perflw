@@ -28,6 +28,16 @@ npm run build
 
 Open `dist\Perflw-win32-x64\Perflw.exe` after building. Run `npm run setup:windows` to refresh the desktop shortcut.
 
+**The Tauri version** (branch `feature/tauri`) is the same app without a browser of its own, so it is much smaller. It needs [Rust](https://rustup.rs) to build:
+
+```powershell
+npm run tauri:prepare
+cd src-tauri\app
+npx @tauri-apps/cli@2 build
+```
+
+It keeps its data in `%APPDATA%\Perflw Tauri`. To bring your data over, use *Settings, Your data, Save a copy* in one version and *Take back a copy* in the other.
+
 ## Your data
 
 Nothing you create is stored in this repository or sent anywhere by default. Accounts, study files, notes, chats and settings stay in the app's data folder on your computer (`%APPDATA%\Perflw`); API keys are encrypted with Windows' own protection (Electron `safeStorage`). Study files are only sent to an AI provider you choose; with the default local Ollama they never leave the computer.
@@ -130,6 +140,7 @@ The renderer is sandboxed with Node integration disabled and a strict Content-Se
 - `src/automation/store.js`: account-scoped storage for agents and workflows.
 - `assets/fonts`: Inter (OFL) and Roboto.
 - `test/`: unit tests (`auth`, `workspace`, `planner`, `learning`, `learning-workflow`, `topics`, `projects`, `chat`, `chat-render`, `automation`, `ecosystem`, `ecosystem-intelligence`), the Electron end-to-end check (`electron-smoke.js`), the project page check (`project-page-smoke.js`, `npm run test:projects`), the workflow check (`automation-smoke.js`) and the Learning document workflow check (`learning-study-smoke.js`, `npm run test:learning`; fixtures in `test/fixtures/learning/`).
+- `src-tauri/`: the Tauri version. `engine/` is the native back end in Rust and runs the files of `src/` unchanged; `app/` is the window. See `docs/ARCHITECTURE.md`.
 - `scripts/build.js`: Windows packaging (`npm run build`): leaves out tests, docs and unused pdf.js builds, keeps only the en-US Chromium locale, and unpacks the `@napi-rs/canvas` native module from the asar. `scripts/setup-windows.ps1`: desktop shortcut and folder icon. `scripts/launch-prototype.vbs`: starts the development app with separate prototype data.
 - `docs/`: product concepts, specifications and research notes.
 

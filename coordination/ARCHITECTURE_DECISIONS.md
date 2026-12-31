@@ -906,6 +906,22 @@ every key point (more to look at, says less).
 
 **Consequences:** The settings of the page (theme, sounds) are not in the copy. Keys of local AI apps are, encrypted for this Windows account, so another computer cannot read them. A forgotten password still cannot be reset; that needs a decision (a recovery code, for example). `before-restore-…` folders stay until the student deletes them.
 
+### ADR-036 — A second shell on Tauri, with the native back end in Rust (2026-12-31)
+
+**Status:** PROPOSED on `feature/tauri`. The owner asked: "could we rebuilt everything on tauri and possibly try to check if everything is kept intact? properly rewrite the back end, make sure everything works".
+
+**Context:** The Electron app carries a whole browser: 294 MB as a folder, about 103 MB compressed. The owner wants a public release that is small and runs well on weak computers. Windows already has a browser part (WebView2) that Tauri uses. The back end is 78 files with 17,197 lines and 673 unit tests that say what it must do.
+
+**Decision:**
+1. *Everything native is written anew in Rust* (`src-tauri/engine`, `src-tauri/app`): databases, files, encryption, pictures, other programs, the connection to a local AI, the window, dialogs, the offline lock.
+2. *The rules stay the one source they are.* `src/*.js`, `main.js` included, runs unchanged inside the Rust program, in QuickJS, on a thread of its own. Rewriting 17,197 lines of rules by hand would mean two versions that drift apart, and no test could say that nothing was lost. This way the same unit tests and the same page checks hold for both shells. A rule that turns out to be slow can move to Rust one by one.
+3. *The pages are the same files.* `scripts/tauri-prepare.js` copies them and changes four things in the copies (the addresses Windows gives to our own schemes, the folder of pdf.js, the icon, spell checking). It stops when a text it changes is gone. `src/preload.js` runs as it is, on a bridge (`app/js/bridge.js`).
+4. *PDFs are read by the page*, in a worker, with the same `pdf-reader.js`: pdf.js is about ten times slower in QuickJS.
+5. *Its own folder of data*, `%APPDATA%\Perflw Tauri`, so that the two never open the same databases. *Save a copy* and *Take back a copy* (ADR-035) carry the data over.
+6. *The locks of ADR-031 hold.* The engine can connect to this computer only, below the rules. The browser half gets the same switches as before. Calls between browsers needed one more (`--webrtc-ip-handling-policy`); without it a call in the page reached the internet.
+
+**Consequences:** The installer is about 6 MB and needs WebView2, which Windows 11 has and Windows 10 usually has; the installer fetches it if not, which needs the internet once. The browser part is updated by Windows and not by us: no more waiting for Electron versions, but a page can meet a newer browser than it was tested with. Making questions takes about twice as long as in Electron. The sign-in, the keys of local AI apps, and the settings of the page (theme, sounds) do not move over. Two shells have to be checked until the owner chooses one.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

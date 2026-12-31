@@ -106,6 +106,7 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-055 | The companion: Rondo as a ball that can be dragged anywhere, with a small chat bubble beside it; the Chat page polished (ADR-033) | P1 | **INTEGRATED** (`f781246`, 2026-12-27, owner request; HO-078, HO-079), not reviewed | PF-054 | Branch `feature/companion` |
 | PF-056 | Coding lab in Learning: write, run and fix JavaScript in the app, with 31 puzzles (ADR-034) | P1 | **SUBMITTED** (HO-080 to HO-082), not reviewed, not merged | PF-055 | Branch `feature/coding-lab`. The owner tries it, then decides on the merge |
 | PF-057 | Save and take back a copy of all data; change the password (ADR-035) | P1 | **SUBMITTED** (HO-083), not reviewed, not merged | PF-056 | Branch `feature/coding-lab`. The owner tries it, then decides on the merge |
+| PF-058 | Perflw on Tauri: the native back end in Rust, the same rules and pages, checked against the Electron app (ADR-036) | P1 | **SUBMITTED** (HO-084), not reviewed, not merged | PF-057 | Branch `feature/tauri`. The owner tries it, then decides |
 | PF-035 | Play right after adding a file waits for the file and does not show an error | P1 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `07cdc15` |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.
