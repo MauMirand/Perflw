@@ -2589,6 +2589,21 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ---
 
+### HO-085 — Claude: Perflw on Tauri (branch `feature/tauri`)
+
+**Date:** 2026-12-31 · **Task:** PF-058 · **Status:** SUBMITTED, not merged, not reviewed by a second agent · follows HO-084 · Decision: ADR-036
+
+- **What:** A native back end and a window in Rust (`src-tauri/`), with the rules and pages of `src/` unchanged in it. A workflow on GitHub (`tauri-windows.yml`) builds it on Windows and runs every page check against both versions.
+- **Changes that both versions get:** In Learning, a save that came back closed the name that was being typed. In the lab, the next run waits until a stopped loop is gone. Includes `feature/coding-lab` up to `ab01a87`.
+- **Found on the way:** On Windows, Tauri puts its functions into every frame, so a generated visual could have asked the back end. Each request now carries a key that only the page's own bridge has; `tauri-smoke.js` tries it with forged requests.
+- **Checks on Windows (GitHub, `b4154f1`):** All 13 page checks pass in both versions. `tauri-smoke.js` passes: sealed frame, no way out of the page, 24 PDFs read exactly as Node reads them, second start, skill script, close and stay signed in, taking a copy back. A file dragged with the mouse is added. The main walk also passes with the files inside the program.
+- **Unit tests:** `npm test` 693 of 693. In the engine 555 of 555, from 66 files; six files need `node:vm` and test page code only.
+- **Measured on the same kind of Windows server, Tauri / Electron:** installer 5.8 MB / none (294 MB folder, about 103 MB compressed); memory 263 to 283 MB / 216 to 279 MB, so no gain; start 0.8 to 1.2 s / 0.5 to 0.6 s; most pages the same; starting a round 0.36 / 0.13 s; Benchmarks 0.12 / 0.05 s.
+- **Not done:** Nobody has used it on a real computer, weak or not. Not checked: a real local AI model (`test:automation`), exact Office previews, Windows 10, the installer itself. The installer is not signed, so Windows may warn. No updater.
+- **Known fault in the Electron version on Windows:** After a loop without end, its process can go on for a while and the next run then says "The sealed frame did not open". Waiting 1.5 s did not cure it there. In the Tauri version the process is gone.
+
+---
+
 ## 5. Review Decision Definitions
 
 ### APPROVED

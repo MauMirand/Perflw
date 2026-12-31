@@ -926,8 +926,9 @@ every key point (more to look at, says less).
 4. *PDFs are read by the page*, in a worker, with the same `pdf-reader.js`: pdf.js is about ten times slower in QuickJS.
 5. *Its own folder of data*, `%APPDATA%\Perflw Tauri`, so that the two never open the same databases. *Save a copy* and *Take back a copy* (ADR-035) carry the data over.
 6. *The locks of ADR-031 hold.* The engine can connect to this computer only, below the rules. The browser half gets the same switches as before. Calls between browsers needed one more (`--webrtc-ip-handling-policy`); without it a call in the page reached the internet.
+7. *Each request of the page carries a key*, new at each start. On Windows Tauri puts its functions into every frame, also the sealed one for generated visuals; without the key such a frame gets no answer.
 
-**Consequences:** The installer is about 6 MB and needs WebView2, which Windows 11 has and Windows 10 usually has; the installer fetches it if not, which needs the internet once. The browser part is updated by Windows and not by us: no more waiting for Electron versions, but a page can meet a newer browser than it was tested with. Making questions takes about twice as long as in Electron. The sign-in, the keys of local AI apps, and the settings of the page (theme, sounds) do not move over. Two shells have to be checked until the owner chooses one.
+**Consequences:** The installer is about 6 MB and needs WebView2, which Windows 11 has and Windows 10 usually has; the installer fetches it if not, which needs the internet once. The browser part is updated by Windows and not by us: no more waiting for Electron versions, but a page can meet a newer browser than it was tested with. It does not need less memory (about 270 MB in both), and it starts 0.3 to 0.6 s later. Making questions takes two to three times as long as in Electron (starting a round 0.36 instead of 0.13 s). The sign-in, the keys of local AI apps, and the settings of the page (theme, sounds) do not move over. Two shells have to be checked until the owner chooses one.
 
 ## 8. Deprecated and Superseded Decisions
 
