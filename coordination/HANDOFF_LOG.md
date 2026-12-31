@@ -2622,7 +2622,9 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 **Date:** 2027-01-01 · **Task:** PF-060 · **Status:** SUBMITTED, not merged, not reviewed by a second agent · follows HO-086 · Decision: ADR-037
 
 - **What:** other ways that work are accepted, ideas from other languages are explained, and students make worlds, pages and programs of their own. New channels `lab:own` and `lab:ownRemove`. The unit tests of the lab delete their temporary folders now.
-- **Checks (Linux container, Electron version):** the five parts of `test/lab-smoke.js` (`own` is new) and the unit tests. The Windows workflow also runs for this branch; see its runs for both versions.
+- **Checks (Linux container, Electron version):** the five parts of `test/lab-smoke.js` (`own` is new) and the unit tests, 700 of 700.
+- **Checks (Windows server, both versions, `3a605bc`, run 53001916842):** the lab, the units and the installer pass. Tauri `electron-smoke` (waiting for a drop highlight) and `speed-bench` ("Perflw did not open") failed once and passed when repeated and in run 52999572914, which has the same app code. `startup-error-smoke` passed in that run, then stopped twice while deleting its own folder; it now goes on with a warning (that change itself has only run on Linux).
+- **Found, not from this work:** `calendar-smoke` fails in Electron shortly after midnight Manila time, also on `feature/tauri`: pulling the end of a block by half an hour gives a quarter. It passes at noon, and in Tauri. Not looked into.
 - **Not done:** not tried by a student. No sharing, no own maps with several runs, no own bars.
 
 ---

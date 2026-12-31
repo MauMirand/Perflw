@@ -34,7 +34,7 @@ child.on('exit', code => {
     const left = fs.readdirSync(root).filter(name => name !== 'workspace.sqlite' && !name.startsWith('accounts.sqlite'));
     assert.deepEqual(left.filter(name => /\.(bak|tmp)/.test(name)), [], 'no backup or temp file was made for the damaged file');
   } catch (error) { failure = error; }
-  fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); // the browser of Windows lets go of its files a moment later
+  try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } catch (error) { console.warn(`Test folder left behind: ${error.message}`); } // the browser of Windows lets go of its files a moment later
   if (failure) { console.error(`FAIL: ${failure.message}`); process.exit(1); }
   console.log('Startup error check passed.');
 });
