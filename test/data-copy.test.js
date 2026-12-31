@@ -50,8 +50,9 @@ test('a copy is not put into the data folder, and a failed one leaves nothing be
   } finally { o.close(); }
 });
 test('the password changes only with the right old one, and other sign-ins end', t => {
-  const p = place(t); const auth = createAuth(p.root); t.after(() => auth.close()); const { token } = auth.register('ana@example.com', PASS, PASS); const other = auth.login('ana@example.com', PASS).token; const next = 'Second-password-2';
+  const p = place(t); const auth = createAuth(p.root); try { const { token } = auth.register('ana@example.com', PASS, PASS); const other = auth.login('ana@example.com', PASS).token; const next = 'Second-password-2';
   assert.throws(() => auth.changePassword(token, 'Wrong-password-1', next, next), /current password is not right/); assert.throws(() => auth.changePassword(token, PASS, 'short', 'short'), /12.128/); assert.throws(() => auth.changePassword(token, PASS, next, `${next}x`), /do not match/); assert.throws(() => auth.changePassword(token, PASS, PASS, PASS), /differs/); assert.throws(() => auth.changePassword('x', PASS, next, next), /expired/);
   assert.equal(auth.changePassword(token, PASS, next, next), true); assert.ok(auth.session(token)); assert.equal(auth.session(other), null); assert.throws(() => auth.login('ana@example.com', PASS), /Invalid/); assert.ok(auth.login('ana@example.com', next).token);
   for (let i = 0; i < 5; i += 1) assert.throws(() => auth.changePassword(token, 'Wrong-password-1', PASS, PASS), /not right/); assert.throws(() => auth.changePassword(token, next, PASS, PASS), /Too many/);
+  } finally { auth.close(); } // before the folder goes: Windows deletes no open file
 });

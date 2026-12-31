@@ -2574,7 +2574,8 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 - **What:** ADR-035. New: `src/data-copy.js`, `test/data-copy.test.js`, `test/data-copy-smoke.js` (`npm run test:copy`). Changed: `auth.js`, `workspace.js` (`copyTo`), `main.js`, `preload.js`, `renderer.js` (Settings).
 - **Checks (Linux container):** `npm test` 673 of 673; `test:copy`, `test:lab`, `test:electron`, `test:startup`, `test:offline`, `test:learning` and `test:companion` pass. The exchange was stopped at every move in turn, for good and once, and the data was whole each time.
-- **Not done:** not run on Windows, where a held file can refuse a move (it is tried again for half a second, then everything goes back). In the test the app is started again by the test, not by itself. No reminder to make a copy.
+- **On Windows (owner's laptop, trial copy, `7d06cd1`):** 87 of 88 tests of the lab, learning channels, accounts and copy pass. The one failure was the test's own cleanup, which deleted an open database; fixed after it.
+- **Not done:** the app itself was not tried in a window on Windows, where a held file can refuse a move (it is tried again for half a second, then everything goes back). In the test the app is started again by the test, not by itself. No reminder to make a copy.
 
 ---
 
