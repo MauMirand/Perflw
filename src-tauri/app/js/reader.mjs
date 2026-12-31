@@ -12,8 +12,8 @@ function __pdfjs() {
   ready = ready || (async () => {
     // The parser takes over every worker it is loaded in, unless it finds a window. Here it has to work beside this file.
     self.window = self;
-    try { await import('../node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs'); } finally { delete self.window; }
-    const lib = await import('../node_modules/pdfjs-dist/legacy/build/pdf.min.mjs');
+    try { await import('../parts/pdfjs-dist/legacy/build/pdf.worker.min.mjs'); } finally { delete self.window; }
+    const lib = await import('../parts/pdfjs-dist/legacy/build/pdf.min.mjs');
     return { OPS: lib.OPS, getDocument: o => lib.getDocument({ ...o, CanvasFactory, FilterFactory }) };
   })();
   return ready;

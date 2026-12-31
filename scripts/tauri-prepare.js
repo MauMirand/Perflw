@@ -26,11 +26,12 @@ for (const file of named) {
   if (!file.endsWith('.js')) { copy(`src/${file}`); continue; }
   let text = read(`src/${file}`);
   if (text.includes(FRAME)) { text = text.replaceAll(FRAME, 'window.perflwFrame'); frames += 1; }
+  if (file === 'learning-pdf.js') text = change(text, '../node_modules/pdfjs-dist/', '../parts/pdfjs-dist/', `src/${file}`); // Tauri refuses a folder with the name node_modules
   put(`src/${file}`, text);
 }
 if (frames !== 2) throw new Error(`The sandbox page is opened in ${frames} files; expected 2 (chat-render.js, lab.js).`);
 for (const file of ['Roboto-Variable.ttf', 'inter-latin-wght-normal.woff2', 'inter-latin-ext-wght-normal.woff2']) copy(`assets/fonts/${file}`);
-for (const file of ['build/pdf.min.mjs', 'build/pdf.worker.min.mjs', 'legacy/build/pdf.min.mjs', 'legacy/build/pdf.worker.min.mjs']) copy(`node_modules/pdfjs-dist/${file}`);
+for (const file of ['build/pdf.min.mjs', 'build/pdf.worker.min.mjs', 'legacy/build/pdf.min.mjs', 'legacy/build/pdf.worker.min.mjs']) put(`parts/pdfjs-dist/${file}`, fs.readFileSync(path.join(root, 'node_modules/pdfjs-dist', file)));
 
 // ── the reader of PDFs, in a worker of the page: src/pdf-reader.js and src/pdf-layout.js as they are, with pdf.js of the page
 const reader = change(read('src/pdf-reader.js'), "import('pdfjs-dist/legacy/build/pdf.mjs')", '__pdfjs()', 'src/pdf-reader.js');
