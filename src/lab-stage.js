@@ -54,11 +54,17 @@
   };
 
   // ───────── printed lines
+  const linesHtml = out => (out.length ? out.map(o => `<button type="button" data-lab-do="line" data-v="${o.line}"${o.line ? ` title="Printed by line ${o.line}"` : ''}>${esc(o.text) || ' '}</button>`).join('') : '');
   const print = {
-    html: () => '<div class="lab-print" data-print><p class="lab-none">What your code prints appears here.</p></div>',
-    begin() {}, fit() {}, trace: () => [], show() {},
+    html: () => '<div class="lab-print"><div class="lab-vars" data-vars role="group" aria-label="What the names hold" hidden></div><div class="lab-lines-out" data-print><p class="lab-none">What your code prints appears here.</p></div></div>',
+    begin() {}, fit() {}, trace: (p, report) => { for (const s of report.steps) s.said = report.out.slice(0, s.out); return report.steps; },
+    /* The names with what they hold, the one that just changed lit, and what is printed so far. */
+    show(root, p, trace, k) {
+      const now = k ? trace[k - 1] : null; const before = new Map(k > 1 ? trace[k - 2].vars : []); const box = root.querySelector('[data-vars]'); box.hidden = !now || !now.vars.length;
+      box.innerHTML = now ? now.vars.map(([name, value]) => `<span class="${before.get(name) === value ? '' : 'new'}"><code>${esc(name)}</code><b>${esc(value) || ' '}</b></span>`).join('') : ''; root.querySelector('[data-print]').innerHTML = now ? linesHtml(now.said) : '';
+    },
     done(root, p, report) {
-      const box = root.querySelector('[data-print]'); box.innerHTML = report.out.length ? report.out.map(o => `<button type="button" data-lab-do="line" data-v="${o.line}"${o.line ? ` title="Printed by line ${o.line}"` : ''}>${esc(o.text) || ' '}</button>`).join('') : '<p class="lab-none">It printed nothing.</p>';
+      const box = root.querySelector('[data-print]'); box.innerHTML = linesHtml(report.out) || '<p class="lab-none">It printed nothing.</p>';
       if (!MO.reduced()) [...box.children].slice(0, 14).forEach((b, i) => b.animate([{ opacity: 0, transform: 'translateX(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 200, delay: i * 60, fill: 'backwards', easing: 'ease-out' }));
     },
   };

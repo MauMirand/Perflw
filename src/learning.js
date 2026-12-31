@@ -613,6 +613,8 @@
     catch (error) { H.toast(error.message || 'The coding lab could not open.', { error: true }); }
     finally { starting = false; }
   }
+  /* From Search: to the Learning page first, then into the lab. */
+  function toLab() { if (!LAB || LAB.active()) return; L.page = null; L.viewer = null; forgetPlayers(); setTimeout(() => openLab(null), 0); }
   const labHooks = { leave: () => { L.focus = '[data-ln="lab"]'; window.PerflwMotion.change(paint, { kind: 'out' }); } };
   function paintLab() { const box = $('[data-lab-home]'); if (box) box.innerHTML = LAB.cardHtml(); }
   let starting = false;
@@ -1336,6 +1338,7 @@
     init, load, reset, render, mount, home, nextText, canPlay, loadNext, summaryText: sub => summaryText(sub),
     profile: () => L.profile,
     list: () => L.subjects.slice(),
+    lab: toLab,
     open: id => { if (subject(id)) { aimAt(id); ensureTopics(id); } }, // from Today, a shortcut or a link in a project
     /* For the companion: what is open, in words. play: the path has a round to go on with. */
     nexts: () => L.subjects.map(s => ({ id: s.id, name: s.name, next: LP.nextWords(paths.get(s.id)), empty: ['add', 'write'].includes((nextOf(s.id) || {}).kind) })), // empty: nothing to learn from yet

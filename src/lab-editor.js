@@ -1,6 +1,6 @@
 /* The editor of the coding lab (ADR-034): a plain text field over the same text in colors, with line numbers. No library.
 
-   PerflwLabEditor.create(host, { code, change }) draws it into `host` and gives { value, set, put, mark, focus, key, first }.
+   PerflwLabEditor.create(host, { code, change }) draws it into `host` (`fixed`: only to read) and gives { value, set, put, mark, focus, key, first }.
      put(snippet)      writes a piece of code at the cursor; `|` in it is where the cursor goes
      mark(line, kind)  lights a line: 'bad' (a mistake), 'now' (it runs) or 'from' (it printed this); 0 takes the light away
      key(event)        true when the editor took the key: brackets in pairs, lines moved in, Tab
@@ -12,8 +12,8 @@
   const insert = text => document.execCommand('insertText', false, text);
   const remove = () => document.execCommand('delete');
 
-  function create(host, { code, change, max }) {
-    host.innerHTML = `<div class="lab-edit"><div class="lab-lines" aria-hidden="true" data-lines></div><div class="lab-code"><span class="lab-light" data-light hidden></span><pre aria-hidden="true" data-paint></pre><textarea data-lab-input spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" maxlength="${max}" aria-label="Your code. Escape leaves the editor">${esc(`\n${code}`)}</textarea></div></div>`;
+  function create(host, { code, change, max, fixed = false }) {
+    host.innerHTML = `<div class="lab-edit"><div class="lab-lines" aria-hidden="true" data-lines></div><div class="lab-code"><span class="lab-light" data-light hidden></span><pre aria-hidden="true" data-paint></pre><textarea data-lab-input spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" maxlength="${max}"${fixed ? ' readonly aria-label="The code"' : ' aria-label="Your code. Escape leaves the editor"'}>${esc(`\n${code}`)}</textarea></div></div>`;
     const $ = s => host.querySelector(s); const input = $('textarea'); const lines = $('[data-lines]'); const colors = $('[data-paint]'); const light = $('[data-light]'); let lit = { line: 0, kind: '' }; let shown = 0;
     const HIGH = 26; const TOP = 14; // the height of a line and the space above the first one, as in lab.css
     function follow() { const { scrollLeft: x, scrollTop: y } = input; colors.style.transform = `translate(${-x}px, ${-y}px)`; lines.style.transform = `translateY(${-y}px)`; light.style.transform = `translateY(${(lit.line - 1) * HIGH - y}px)`; }
@@ -36,6 +36,7 @@
       insert(text.replace('|', '')); if (spot >= 0) input.setSelectionRange(at + spot, at + spot);
     }
     function key(event) {
+      if (fixed) return false;
       const { selectionStart: a, selectionEnd: b, value } = input; const before = value.slice(value.lastIndexOf('\n', a - 1) + 1, a); const next = value[b] || ''; const prev = value[a - 1] || '';
       if (event.key === 'Tab') {
         const many = value.slice(a, b).includes('\n'); if (!event.shiftKey && !many) { insert('  '); return true; }

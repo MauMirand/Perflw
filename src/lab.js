@@ -46,7 +46,7 @@
   const saveSoon = () => { clearTimeout(timer); timer = setTimeout(save, 900); };
   window.addEventListener('pagehide', () => save());
 
-  const fresh = at => ({ at, code: PZ.EVERY[at].code || '', order: [], state: 'ready', hint: 0, report: null, trace: [], k: 0, settled: false, solved: false, trouble: '', bad: 0, id: 0, frame: null, live: null, watch: 0, clock: 0, beat: 0 });
+  const fresh = at => ({ at, code: PZ.EVERY[at].code || '', order: [], state: 'ready', hint: 0, report: null, trace: [], k: 0, settled: false, solved: false, trouble: '', bad: 0, said: null, id: 0, frame: null, live: null, watch: 0, clock: 0, beat: 0 });
   function open(at) {
     halt(); const p = PZ.EVERY[at]; const kept = K.code[p.id]; S = fresh(at); if (typeof kept !== 'string') return; if (p.mode !== 'order') { S.code = kept; return; }
     try { const own = JSON.parse(kept); const n = pieces(p).length; if (Array.isArray(own) && own.every((x, i) => Number.isInteger(x) && x >= 0 && x < n && own.indexOf(x) === i)) S.order = own; } catch { /* begins empty */ }
@@ -73,37 +73,41 @@
   }
   /* The words of a puzzle, to put in with a click. A long one shows only its beginning. */
   const wordsHtml = p => (p.words ? `<div class="lab-words" role="group" aria-label="Code to put in">${p.words.map((w, i) => `<button type="button" data-lab-do="word" data-v="${i}" title="Put it in at the cursor"><code>${esc(w.includes('\n') ? `${w.split('\n')[0].replace('|', '…')} … }` : w.replace('|', '…'))}</code></button>`).join('')}</div>` : '');
+  /* What it prints, to choose before it runs. */
+  const guessHtml = p => `<div class="lab-guess" role="group" aria-label="What does it print?">${p.options.map((o, i) => `<button type="button" data-lab-do="say" data-v="${i}" aria-pressed="${S.said === i}"><code>${esc(o)}</code></button>`).join('')}</div>`;
   function checksHtml(p) {
     if (p.free) return ''; const r = S.settled ? S.report : null;
     return p.checks.map((c, i) => { const own = r && r.results[i]; const how = !own ? '' : own.ok ? 'ok' : 'no'; return `<li class="${how}"><i>${how === 'ok' ? ICON.check : how === 'no' ? ICON.x : ''}</i><span>${esc(c.say)}${own && !own.ok && own.got && c.call ? `<small>Yours gives ${esc(own.got)}</small>` : ''}<span class="sr-only">${how === 'ok' ? ', done' : how === 'no' ? ', not yet' : ''}</span></span></li>`; }).join('');
   }
   /* What Strata says. One place for everything that is said: a hint, a mistake, what was learned. */
   function coach(p) {
-    const r = S.settled ? S.report : null; const more = p.hints.length ? `<button class="link-btn" type="button" data-lab-do="hint">${S.hint ? (S.hint < p.hints.length ? 'Next hint' : 'First hint again') : 'Give me a hint'}</button>` : '';
+    const r = S.settled ? S.report : null; const more = p.hints.length ? `<button class="link-btn" type="button" data-lab-do="hint">${S.hint ? (S.hint < p.hints.length ? 'Next hint' : 'First hint again') : 'Give me a hint'}</button>${S.hint >= p.hints.length && p.mode !== 'predict' ? '<button class="link-btn" type="button" data-lab-do="solution">Show me a solution</button>' : ''}` : '';
     if (S.state === 'running') return { how: '', html: '<p>Running…</p>' };
     if (S.state === 'playing' || S.state === 'paused') return S.settled ? { how: '', html: '<p>Watch it again, or drag through it.</p>' } : { how: '', html: `<p>${S.state === 'paused' ? 'One step at a time. ' : ''}The lit ${p.mode === 'order' ? 'block' : 'line'} is the one that runs.</p>` };
     if (S.hint && S.asked) return { how: 'hint', html: `<p><b>Hint ${S.hint}</b>${words(p.hints[S.hint - 1])}</p>${more}` };
     if (S.trouble || (r && r.problem)) return { how: 'no', html: `<p>${S.bad ? `<b>Line ${S.bad}</b>` : ''}${esc(S.trouble || RUN.inWords(r.problem.message))}</p>${more}` };
     if (S.solved) return { how: 'ok', html: `<p><b>It works</b>${words(p.learned)}</p>` };
+    if (p.mode === 'predict') { if (!r) return { how: '', html: `<p>${S.said === null ? 'What does it print? Choose above the code, then run it.' : 'Now run it and see.'}</p>${more}` }; return { how: 'no', html: `<p><b>Not quite</b>It printed ${esc(r.out.map(o => o.text).join(', ') || 'nothing')}. Go through the lines again and find out why.</p>${more}` }; }
     if (p.free) return { how: '', html: `<p>${r ? 'Change something and run it again.' : 'This one is yours. Press Run and see.'}</p>` };
     if (r) { const open = p.checks[r.results.findIndex(x => !x.ok)]; return { how: 'no', html: `<p><b>Not yet</b>${esc(open.say)}: that is still open.</p>${more}` }; }
-    return { how: '', html: `<p>${p.kind === 'world' ? 'Run it all, or go step by step.' : 'Try something. Nothing can break here.'}</p>${more}` };
+    return { how: '', html: `<p>${p.kind !== 'page' ? 'Run it all, or go step by step.' : 'Try something. Nothing can break here.'}</p>${more}` };
   }
   const coachHtml = p => { const c = coach(p); return `<div class="lab-say ${c.how}">${c.html}</div>`; };
   function controlsHtml() {
     const n = S.trace.length; const at = S.k; const on = S.state === 'playing';
-    return `<button class="icon-btn" type="button" data-lab-do="play" aria-label="${on ? 'Pause' : 'Play it again'}" title="${on ? 'Pause' : 'Play it again'}"${n ? '' : ' disabled'}>${on ? ICON.pause : ICON.play}</button><input type="range" min="0" max="${Math.max(1, n)}" value="${at}" data-lab-seek aria-label="Step"${n ? '' : ' disabled'}><span class="lab-at" data-lab-at>${n ? `${at} of ${n}` : ''}</span><button class="lab-speed" type="button" data-lab-do="speed" aria-label="Speed, ${speed} times" title="Speed">${speed === 0.5 ? '½' : speed}×</button><button class="lab-step" type="button" data-lab-do="step"${S.state === 'running' ? ' disabled' : ''}>${ICON.step}Step</button>`;
+    return `<button class="icon-btn" type="button" data-lab-do="play" aria-label="${on ? 'Pause' : 'Play it again'}" title="${on ? 'Pause' : 'Play it again'}"${n ? '' : ' disabled'}>${on ? ICON.pause : ICON.play}</button><input type="range" min="0" max="${Math.max(1, n)}" value="${at}" data-lab-seek aria-label="Step"${n ? '' : ' disabled'}><span class="lab-at" data-lab-at>${n ? `${at} of ${n}` : ''}</span><button class="lab-speed" type="button" data-lab-do="speed" aria-label="Speed, ${speed} times" title="Speed">${speed === 0.5 ? '½' : speed}×</button><button class="lab-step" type="button" data-lab-do="step"${S.state === 'running' || (puzzle().mode === 'predict' && S.said === null) ? ' disabled' : ''}>${ICON.step}Step</button>`;
   }
   function footHtml() {
     const p = puzzle(); const busy = S.state === 'running'; const won = S.solved; const next = isDone(p) && !p.free;
-    return `<div class="lr-do"><button class="btn btn-quiet" type="button" data-lab-do="reset">${ICON.again}Start over</button></div><p class="lr-tip">${p.mode === 'order' ? 'Click a block to place it, click it again to take it out.' : 'Ctrl+Enter runs your code.'}</p>
-      <div class="lr-do"><button class="btn${won ? ' btn-quiet' : ''}" type="button" data-lab-do="run"${busy ? ' disabled' : ''}>${ICON.play}${busy ? 'Running…' : won ? 'Run again' : 'Run'}</button>${next ? `<button class="btn${won ? '' : ' btn-quiet'}" type="button" data-lab-do="next" data-lab-next>${p.n === p.of ? 'All puzzles' : 'Next puzzle'}${ICON.next}</button>` : ''}</div>`;
+    return `<div class="lr-do"><button class="btn btn-quiet" type="button" data-lab-do="reset">${ICON.again}Start over</button></div><p class="lr-tip">${p.mode === 'order' ? 'Click a block to place it, click it again to take it out.' : p.mode === 'predict' ? 'Decide first, then run it.' : 'Ctrl+Enter runs your code.'}</p>
+      <div class="lr-do"><button class="btn${won ? ' btn-quiet' : ''}" type="button" data-lab-do="run"${busy || (p.mode === 'predict' && S.said === null) ? ' disabled' : ''}>${ICON.play}${busy ? 'Running…' : won ? 'Run again' : 'Run'}</button>${next ? `<button class="btn${won ? '' : ' btn-quiet'}" type="button" data-lab-do="next" data-lab-next>${p.n === p.of ? 'All puzzles' : 'Next puzzle'}${ICON.next}</button>` : ''}</div>`;
   }
-  const dotsHtml = () => PZ.ALL.map((p, i) => `<button type="button" data-lab-do="to" data-v="${i}" class="${isDone(p) ? 'on' : ''}${i === S.at ? ' now' : ''}${p.n === 1 && i ? ' first' : ''}" aria-label="${esc(p.title)}${isDone(p) ? ', solved' : ''}" title="${esc(p.title)}"${i === S.at ? ' aria-current="step"' : ''}><i></i></button>`).join('');
+  /* The marks of this group; the page of all puzzles has the rest. */
+  const dotsHtml = () => PZ.ALL.map((p, i) => (p.group !== puzzle().group ? '' : `<button type="button" data-lab-do="to" data-v="${i}" class="${isDone(p) ? 'on' : ''}${i === S.at ? ' now' : ''}" aria-label="${esc(p.title)}${isDone(p) ? ', solved' : ''}" title="${esc(p.title)}"${i === S.at ? ' aria-current="step"' : ''}><i></i></button>`)).join('');
   function bodyHtml() {
     const p = puzzle();
-    return `<div class="lab-body k-${p.kind} m-${p.mode}" data-lab-body><div class="lab-left"><section class="lab-task" aria-label="The puzzle"><p class="lr-kicker">${esc(p.group)}${p.n ? `<span>${p.n} of ${p.of}</span>` : ''}</p><h1 tabindex="-1" data-lab-title>${esc(p.title)}</h1>${p.task.map(t => `<p>${words(t)}</p>`).join('')}</section>${wordsHtml(p)}<section class="lab-work" aria-label="Your code" data-lab-work>${p.mode === 'order' ? orderHtml(p) : ''}</section></div>
-      <section class="lab-scene" aria-label="What your code does"><ul class="lab-checks" data-lab-checks aria-label="To solve it">${checksHtml(p)}</ul><div class="lab-stage" data-lab-stage>${stage().html(p)}</div>${p.kind === 'world' ? `<div class="lab-controls" data-lab-controls>${controlsHtml()}</div>` : ''}<div class="lab-coach"><div class="lab-coach-who" data-lab-coach-who>${SC.actor('tell', 'show', { on: 'data-lab-do' })}</div><div data-lab-coach>${coachHtml(p)}</div></div></section></div>`;
+    return `<div class="lab-body k-${p.kind} m-${p.mode}" data-lab-body><div class="lab-left"><section class="lab-task" aria-label="The puzzle"><p class="lr-kicker">${esc(p.group)}${p.n ? `<span>${p.n} of ${p.of}</span>` : ''}</p><h1 tabindex="-1" data-lab-title>${esc(p.title)}</h1>${p.task.map(t => `<p>${words(t)}</p>`).join('')}</section>${p.mode === 'predict' ? guessHtml(p) : wordsHtml(p)}<section class="lab-work" aria-label="Your code" data-lab-work>${p.mode === 'order' ? orderHtml(p) : ''}</section></div>
+      <section class="lab-scene" aria-label="What your code does"><ul class="lab-checks" data-lab-checks aria-label="To solve it">${checksHtml(p)}</ul><div class="lab-stage" data-lab-stage>${stage().html(p)}</div>${p.kind !== 'page' ? `<div class="lab-controls" data-lab-controls>${controlsHtml()}</div>` : ''}${p.kind === 'print' ? '' : '<div class="lab-out" data-lab-out></div>'}<div class="lab-coach"><div class="lab-coach-who" data-lab-coach-who>${SC.actor('tell', 'show', { on: 'data-lab-do' })}</div><div data-lab-coach>${coachHtml(p)}</div></div></section></div>`;
   }
   function insideHtml() {
     const x = `<button class="icon-btn lr-x" type="button" data-lab-do="leave" aria-label="Close the coding lab" title="Close. Your code is kept (Esc)">${ICON.x}</button>`;
@@ -121,9 +125,9 @@
   /* Everything that runs or waits ends here. */
   function halt() { if (!S || S.hub) return; clearTimeout(S.watch); clearTimeout(S.clock); if (S.frame) S.frame.remove(); S.frame = null; dropLive(); S.id = 0; }
   function run({ stepping = false } = {}) {
-    if (!S || S.hub || S.state === 'running') return; const p = puzzle(); clearTimeout(S.clock); if (S.frame) S.frame.remove(); save(); runs += 1;
+    if (!S || S.hub || S.state === 'running') return; const p = puzzle(); if (p.mode === 'predict' && S.said === null) return; clearTimeout(S.clock); if (S.frame) S.frame.remove(); save(); runs += 1;
     Object.assign(S, { state: 'running', id: runs, stepping, report: null, trace: [], k: 0, settled: false, solved: false, trouble: '', bad: 0, asked: false }); light(0); stage().show($('[data-lab-stage]'), p, [], 0, { ms: 0 }); parts();
-    S.frame = frameOf($('[data-lab-sealed]'), RUN.documentOf(p, codeOf(p), { run: S.id }), 'Your code'); S.watch = setTimeout(() => late('The sealed frame did not open. Try again.'), SLOW);
+    S.frame = frameOf($('[data-lab-sealed]'), RUN.documentOf(p, codeOf(p), { run: S.id, said: p.options ? p.options[S.said] : null }), 'Your code'); S.watch = setTimeout(() => late('The sealed frame did not open. Try again.'), SLOW);
   }
   function late(text) { if (!S || S.state !== 'running') return; if (S.frame) S.frame.remove(); S.frame = null; Object.assign(S, { trouble: text, state: 'told', settled: false }); if (SND) SND.play('wrong'); react('wrong'); parts(); say(text); }
   window.addEventListener('message', event => {
@@ -136,7 +140,8 @@
     if (frame === S.live) { if (m.type === 'pong') frame.labWaits = 0; return; }
     if (m.type !== 'end' || m.lab !== S.id || S.state !== 'running') return;
     clearTimeout(S.watch); frame.remove(); S.frame = null; const p = puzzle(); S.report = RUN.cleaned(m, p); S.trace = stage().trace(p, S.report);
-    if (!S.trace.length) { settle(); return; } S.state = S.stepping ? 'paused' : 'playing'; parts(); if (S.stepping) moment(1); else tick();
+    // A printing program is through at once: its end counts, and its steps are there to go through.
+    if (!S.trace.length || (p.kind === 'print' && !S.stepping)) { S.k = S.trace.length; if (S.k) stage().show($('[data-lab-stage]'), p, S.trace, S.k, { ms: 0 }); settle(); return; } S.state = S.stepping ? 'paused' : 'playing'; parts(); if (S.stepping) moment(1); else tick();
   });
   /* The student's page, to use. It is asked now and then if it still answers, because a click in it can start a loop without end. */
   function live(host, { still = false } = {}) {
@@ -184,7 +189,7 @@
   // ───────── painting what changed
   function parts({ controls = true } = {}) {
     const p = puzzle(); const set = (name, text) => { const box = $(`[data-lab-${name}]`); if (box && box.innerHTML !== text) box.innerHTML = text; }; const el = document.activeElement; const held = el && root().contains(el) && el.dataset.labDo; const where = held && el.closest('[data-lab-foot], [data-lab-controls], [data-lab-coach]');
-    set('checks', checksHtml(p)); set('coach', coachHtml(p)); set('foot', footHtml()); if (controls) set('controls', controlsHtml());
+    set('checks', checksHtml(p)); set('coach', coachHtml(p)); set('foot', footHtml()); set('out', S.settled && p.kind !== 'print' && S.report.out.length ? `<span>Printed</span>${S.report.out.slice(-3).map(o => `<button type="button" data-lab-do="line" data-v="${o.line}"><code>${esc(o.text)}</code></button>`).join('')}` : ''); if (controls) set('controls', controlsHtml());
     if (where && !el.isConnected) { const b = $(`[data-lab-do="${held}"]:not(:disabled)`) || $('[data-lab-do="run"]:not(:disabled)'); if (b) b.focus({ preventScroll: true }); }
   }
   function marks() { const box = $('[data-lab-dots]'); if (box) box.innerHTML = dotsHtml(); const count = $('[data-lab-count]'); if (count) count.innerHTML = `<small>${doneCount()} of ${N}</small>`; }
@@ -195,8 +200,8 @@
   }
   function arrive() {
     editor = null; if (S.hub) { const b = $('[data-lab-next]') || $('[data-lab-title]'); if (b) b.focus({ preventScroll: true }); return; }
-    const p = puzzle(); if (p.mode !== 'order') editor = ED.create($('[data-lab-work]'), { code: S.code, max: RUN.LIMITS.code, change: code => { S.code = code; changed(); } });
-    stage().begin($('[data-lab-stage]'), p, { live }); if (editor) editor.first(); else $('[data-lab-title]').focus({ preventScroll: true });
+    const p = puzzle(); if (p.mode !== 'order') editor = ED.create($('[data-lab-work]'), { code: S.code, max: RUN.LIMITS.code, change: code => { S.code = code; changed(); }, fixed: p.mode === 'predict' });
+    stage().begin($('[data-lab-stage]'), p, { live }); if (editor && p.mode !== 'predict') editor.first(); else $('[data-lab-title]').focus({ preventScroll: true });
   }
   function repaint(way) { root().innerHTML = insideHtml(); arrive(); swapIn($('[data-lab-body]'), [{ opacity: 0, transform: way ? `translateX(${44 * way}px)` : 'scale(.985)' }, { opacity: 1, transform: 'none' }]); }
   function go(to) {
@@ -204,11 +209,18 @@
   }
   function hub(won = '') { save(); halt(); S = { hub: true, won }; repaint(0); if (SND) SND.play(won ? 'win' : 'flow'); say(won || 'All puzzles'); }
   function next() { const p = puzzle(); if (p.n < p.of) { go(S.at + 1); return; } const g = PZ.GROUPS[p.groupAt]; hub(PZ.ALL.filter(x => x.groupAt === p.groupAt).every(isDone) ? g.won : ''); }
-  /* Begins again, and what was written can come back. */
-  function reset() {
-    const p = puzzle(); const old = written(); const start = p.mode === 'order' ? '[]' : p.code || ''; const paint = code => { if (!S || S.hub || puzzle().id !== p.id) return; if (p.mode === 'order') sort(JSON.parse(code)); else { S.code = code; editor.set(code); changed(); editor.first(); } save(); };
-    if (old === start) { changed(); return; } paint(start); H.toast('Your code is back at the start.', { action: { label: 'Undo', run: () => paint(old) } });
+  /* Puts other code in place of the student's, which can come back. */
+  function replace(start, words) {
+    const p = puzzle(); const old = written(); const paint = code => { if (!S || S.hub || puzzle().id !== p.id) return; if (p.mode === 'order') sort(JSON.parse(code)); else { S.code = code; editor.set(code); changed(); editor.first(); } save(); };
+    if (old === start) { changed(); return; } paint(start); H.toast(words, { action: { label: 'Undo', run: () => paint(old) } });
   }
+
+  function reset() {
+    const p = puzzle();
+    if (p.mode === 'predict') { S.said = null; for (const x of root().querySelectorAll('[data-lab-do="say"]')) x.setAttribute('aria-pressed', 'false'); changed(); parts(); return; }
+    replace(p.mode === 'order' ? '[]' : p.code || '', 'Your code is back at the start.');
+  }
+  const solve = () => { const p = puzzle(); replace(p.mode === 'order' ? JSON.stringify(p.blocks.map((_, i) => i)) : p.solution, 'This is one way to do it. Read it, then run it.'); };
 
   // ───────── the blocks
   function sort(order, focus = null) { S.order = order; $('[data-lab-work]').innerHTML = orderHtml(puzzle()); changed(); if (SND) SND.play('snug'); if (focus !== null) { const b = $(`.lab-block[data-v="${focus}"]`); if (b) { b.focus({ preventScroll: true }); swapIn(b, [{ transform: 'scale(.94)' }, { transform: 'scale(1.03)' }, { transform: 'none' }], 220); } } }
@@ -234,12 +246,14 @@
       case 'next': next(); break;
       case 'to': go(v); break;
       case 'hub': hub(); break;
+      case 'say': S.said = v; for (const x of root().querySelectorAll('[data-lab-do="say"]')) x.setAttribute('aria-pressed', String(x === b)); changed(); parts(); if (SND) SND.play('snug'); break;
       case 'word': if (editor) editor.put(puzzle().words[v]); break;
       case 'line': light(v, 'from'); break;
       case 'hint': { const p = puzzle(); S.hint = S.hint < p.hints.length ? S.hint + 1 : 1; S.asked = true; parts(); say(spoken(p.hints[S.hint - 1])); swapIn($('.lab-say'), [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], 200); break; }
       case 'in': sort([...S.order, v], v); break;
       case 'out': sort(S.order.filter(i => i !== v), v); break;
       case 'reset': reset(); break;
+      case 'solution': solve(); break;
       case 'poke': SC.poke(b); break;
       case 'leave': close(); break;
       default: break;

@@ -2557,6 +2557,17 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ---
 
+### HO-082 — Claude: the missing basics in the coding lab (branch `feature/coding-lab`)
+
+**Date:** 2026-12-31 · **Task:** PF-056 · **Status:** SUBMITTED, not merged, not reviewed by a second agent · follows HO-081
+
+- **Asked:** whether the lab covers the fundamentals. It did not. On a card the owner chose "Both, lab first": the lab, then a copy of the data and changing the password.
+- **What:** ADR-034, points 12 and 13. 15 new puzzles (31 in all), predicting, watching names change, a solution to read after both hints, clearer words for more mistakes, a mistake inside a click is now said (it was silent), printed lines show in every kind of puzzle, Search finds the lab.
+- **Checks (Linux container):** unit tests of the lab pass; `test:lab` solves all 31 in the app and opens each at 960×620 and 1920×1080. It has two halves now, `node test/lab-smoke.js solve` and `looks`, which can run side by side.
+- **Still missing:** scope, `switch`, `break`, `map` and `filter`, waiting (`async`). Lab work does not count for the daily brick or the levels. No student has tried the puzzles.
+
+---
+
 ## 5. Review Decision Definitions
 
 ### APPROVED

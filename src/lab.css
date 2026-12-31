@@ -2,7 +2,7 @@
    and the code. Right: the scene, with what has to be solved above it and Strata below. */
 .lab-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 13fr); }
 .lab-left { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.lab code, .lab pre, .lab textarea, .lab-print button { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
+.lab code, .lab pre, .lab textarea, .lab-lines-out button { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
 .lab-task { flex: 0 1 auto; max-height: 48%; overflow: auto; padding: 20px 28px 18px 32px; }
 .lab-task h1 { margin-top: 6px; font-size: 27px; font-weight: 600; letter-spacing: -0.024em; line-height: 1.2; text-wrap: balance; }
 .lab-task > p:not(.lr-kicker) { margin-top: 9px; color: var(--text-2); font-size: 16px; line-height: 1.55; text-wrap: pretty; }
@@ -14,6 +14,12 @@
 .lab-words button:hover { background: rgb(from var(--tone) r g b / .3); }
 .lab-words button:active { transform: scale(.95); }
 .lab-words button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* ── What it prints, to choose first ── */
+.lab-guess { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0 28px 16px 32px; }
+.lab-guess button { all: unset; box-sizing: border-box; min-width: 84px; padding: 9px 18px; border-radius: 12px; background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--line); font-size: 17px; line-height: 24px; text-align: center; cursor: pointer; transition: box-shadow 120ms ease, background 120ms ease, transform 120ms var(--ease-out); }
+.lab-guess button:hover { box-shadow: inset 0 0 0 1.5px var(--tone); } .lab-guess button:active { transform: scale(.96); }
+.lab-guess button[aria-pressed="true"] { background: var(--tone-bg); box-shadow: inset 0 0 0 2px var(--tone); } .lab-guess button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 /* ── The editor: the text field is see-through and lies over the same text in colors. The height of a line and the space above the first
    one are also in lab-editor.js. ── */
@@ -89,9 +95,17 @@
 .lab-step { padding: 0 16px 0 12px; background: var(--chip); color: var(--text); } .lab-step svg { width: 16px; height: 16px; }
 :is(.lab-speed, .lab-step):hover { background: var(--chip-on); color: var(--text); } :is(.lab-speed, .lab-step):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; } .lab-step:disabled { opacity: .5; }
 
-.lab-print { min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 22px 24px; border-radius: 18px; background: var(--deep); box-shadow: inset 0 0 0 1px var(--hair); }
-.lab-print button { all: unset; box-sizing: border-box; max-width: 100%; padding: 3px 10px; margin-left: -10px; border-radius: 8px; font-size: 20px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
-.lab-print button:hover { background: var(--raised); } .lab-print button:focus-visible { outline: 2px solid var(--text); }
+.lab-print { min-height: 0; display: flex; flex-direction: column; border-radius: 18px; background: var(--deep); box-shadow: inset 0 0 0 1px var(--hair); overflow: hidden; }
+.lab-lines-out { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 22px 24px; }
+.lab-lines-out button { all: unset; box-sizing: border-box; max-width: 100%; padding: 3px 10px; margin-left: -10px; border-radius: 8px; font-size: 20px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
+.lab-lines-out button:hover { background: var(--raised); } .lab-lines-out button:focus-visible { outline: 2px solid var(--text); }
+/* What the names hold: one box per name, the one that just changed lit. */
+.lab-vars { flex: none; max-height: 55%; overflow: auto; display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 18px; border-bottom: 1px solid var(--hair); background: var(--card); } .lab-vars[hidden] { display: none; }
+.lab-vars span { display: grid; gap: 2px; min-width: 76px; max-width: 100%; padding: 8px 14px 9px; border-radius: 12px; background: var(--raised); transition: background 200ms ease; } .lab-vars code { color: var(--muted); font-size: 13px; }
+.lab-vars b { font: 600 18px/1.35 ui-monospace, 'Cascadia Code', Consolas, monospace; overflow-wrap: anywhere; } .lab-vars .new { background: var(--tone-bg); box-shadow: inset 0 0 0 1.5px var(--tone); }
+/* What a program prints that has something else to show. */
+.lab-out { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 6px 12px; color: var(--muted); font-size: 13.5px; } .lab-out:empty { display: none; }
+.lab-out button { all: unset; box-sizing: border-box; max-width: 100%; padding: 3px 10px; border-radius: 8px; background: var(--deep); box-shadow: inset 0 0 0 1px var(--hair); color: var(--text); font-size: 14px; cursor: pointer; overflow-wrap: anywhere; } .lab-out button:focus-visible { outline: 2px solid var(--text); }
 .lab-window { min-height: 0; display: flex; flex-direction: column; border-radius: 18px; background: var(--deep); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
 .lab-window-bar { flex: none; display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: 13px; } .lab-window-bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--rest); } .lab-window-bar span { margin-left: 8px; }
 .lab-window-in { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; margin: 0 1px 1px; } .lab-window-in .lab-none { max-width: 38ch; text-align: center; }
@@ -103,13 +117,13 @@
 .lab-coach > [data-lab-coach] { flex: 1; min-width: 0; align-self: center; }
 .lab-say { position: relative; width: fit-content; max-width: 100%; padding: 13px 18px 14px; border-radius: 18px; background: var(--card); font-size: 15.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .lab-say::before { content: ''; position: absolute; left: -11px; bottom: 18px; width: 14px; height: 18px; background: inherit; clip-path: polygon(100% 0, 100% 100%, 0 80%); }
-.lab-say b { margin-right: 8px; font-weight: 600; } .lab-say .link-btn { margin-top: 4px; font-size: 14.5px; }
+.lab-say b { margin-right: 8px; font-weight: 600; } .lab-say .link-btn + .link-btn { margin-left: 18px; } .lab-say .link-btn { margin-top: 4px; font-size: 14.5px; }
 .lab-say.no { background: var(--wrong-bg); } .lab-say.no b { color: var(--wrong); } .lab-say.ok { background: var(--right-bg); } .lab-say.ok b { color: var(--right); } .lab-say.hint { background: var(--tone-bg); } .lab-say.hint b { color: var(--tone-fg); }
 
 .lab-sealed { position: absolute; width: 0; height: 0; overflow: hidden; } .lab-sealed iframe { width: 1px; height: 1px; border: 0; }
 .lab .lr-foot-in { max-width: none; } .lab .ll-foot { min-height: 76px; padding: 12px 28px 14px 32px; }
 .lab-all { margin-left: -14px; } .lab-all svg { width: 18px; height: 18px; }
-.lab .ll-dots { width: min(720px, 100% - 520px); } .lab .ll-dots .now i { background: var(--text); } .lab .ll-dots .first { margin-left: 12px; }
+.lab .ll-dots { width: min(420px, 100% - 520px); } .lab .ll-dots .now i { background: var(--text); }
 
 /* ── All puzzles ── */
 .lab-hub { flex: 1; min-height: 0; overflow: auto; }
@@ -134,8 +148,8 @@
 .lab-card-d, .lab-card-d span { display: flex; gap: 4px; } .lab-card-d { gap: 10px; } .lab-card-d i { width: 12px; height: 6px; border-radius: 3px; background: var(--rest); } .lab-card-d i.on { background: var(--tone); }
 
 @media (max-width: 1240px), (max-height: 720px) {
-  .lab-task { padding: 12px 20px 12px 24px; } .lab-task h1 { margin-top: 3px; font-size: 22px; } .lab-task > p:not(.lr-kicker) { margin-top: 6px; font-size: 14.5px; line-height: 1.5; } .lab-words { padding: 0 20px 10px 24px; } .lab-words button { padding: 3px 9px; font-size: 12px; }
+  .lab-task { padding: 12px 20px 12px 24px; } .lab-task h1 { margin-top: 3px; font-size: 22px; } .lab-task > p:not(.lr-kicker) { margin-top: 6px; font-size: 14.5px; line-height: 1.5; } .lab-words { padding: 0 20px 10px 24px; } .lab-words button { padding: 3px 9px; font-size: 12px; } .lab-guess { padding: 0 20px 12px 24px; } .lab-guess button { padding: 6px 14px; font-size: 15px; }
   .lab-code :is(pre, textarea) { font-size: 14px; } .lab-scene { padding: 12px 20px 0; } .lab-checks li { min-height: 32px; font-size: 13.5px; } .lab-stage { margin: 10px 0; } .lab-controls { margin-bottom: 8px; } .lab-coach { min-height: 84px; padding-bottom: 8px; } .lab-coach-who .sc-who { width: 68px; } .lab-coach-who { --sc-size: 68px; } .lab-say { padding: 9px 14px 10px; font-size: 14.5px; }
-  .lab .ll-foot { min-height: 64px; padding: 8px 20px 10px 24px; } .lab .ll-dots { width: min(560px, 100% - 520px); gap: 4px; } .lab .ll-dots .first { margin-left: 6px; } .lab-print button { font-size: 17px; } .lab-hub-top h1 { font-size: 34px; }
+  .lab .ll-foot { min-height: 64px; padding: 8px 20px 10px 24px; } .lab .ll-dots { width: min(360px, 100% - 520px); } .lab-lines-out button { font-size: 17px; } .lab-lines-out { padding: 14px 18px; } .lab-vars { padding: 10px 14px; } .lab-vars b { font-size: 16px; } .lab-hub-top h1 { font-size: 34px; }
 }
 @media (prefers-reduced-motion: reduce) { .lab-rondo, .lab-way, .lab-tiles :is(b, .floor), .lab-block, .lab-stage, .lab-tile { transition: none; } .lab-map.won .cloth, .lab-checks li.ok i { animation: none; } }

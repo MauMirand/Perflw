@@ -885,6 +885,9 @@ every key point (more to look at, says less).
 10. The code runs once, complete, in the frame; what the student steps through is its record. The student can therefore not change a value in the middle of a run.
 11. Two pages of free play have no checks and are not counted. The page of the student is asked every 2.5 seconds if it still answers and is taken away if not.
 
+12. (Added after the owner asked for the gaps.) 31 puzzles in five groups, compared with MDN's JavaScript fundamentals: objects, list places, `push`, `length`, `&&`, `||`, `else if`, `%`, `===`, `const`, text methods, chance, own commands, nested loops and comments are new. A new way, `predict`: the student says what a program prints before it may run. The last puzzle begins with comments only.
+13. In printing puzzles the code gets a note after each statement of what its names hold (`traced()` in `lab-runner.js`), on the same line, so lines keep their numbers. Only lines that are surely one whole statement get one, and unusual code is run as it is. That shows names while they change, without a parser as a dependency.
+
 **Not chosen:** Monaco or CodeMirror (megabytes for sixteen short programs), Python first (its runtime has to be packed into the app), a model that grades code (the checks run the code and are exact).
 
 **Consequences:** Python needs a runtime inside the app and a new way to run it; the puzzles, checks and page can stay. Checks look at results, and in a few puzzles for one word such as `for`. A student can fool them, which harms nobody.

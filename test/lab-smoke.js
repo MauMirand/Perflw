@@ -1,7 +1,7 @@
 'use strict';
 /* Electron check of the coding lab (ADR-034): every puzzle is solved in the app the way a student does it, by typing, by the blocks and
    with the keys, and code that goes wrong or never ends does no harm. Throwaway data folder, never the real one.
-   Usage: node test/lab-smoke.js   (PERFLW_SCREENSHOT_DIR=<absolute folder> saves screenshots) */
+   Usage: node test/lab-smoke.js [solve | looks]   (one half of it; both without a word. PERFLW_SCREENSHOT_DIR=<absolute folder> saves screenshots) */
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -87,12 +87,16 @@ const signIn = async () => {
   await waitFor("!document.getElementById('profile-page').hidden", 'profile page'); await fill('#profile-name', 'Coder'); await evaluate("document.querySelector('#profile-form').requestSubmit()");
 };
 
+const part = process.argv[2] || '';
 async function run() {
   await launch(); await signIn(); await waitFor("!!document.querySelector('.nav-item[data-go=\"learning\"]') && !document.getElementById('main-page').hidden", 'workspace'); await click('.nav-item[data-go="learning"]');
-  await waitFor("document.querySelector('.lab-card small')?.textContent === '16 puzzles'", 'the card of the lab'); await still(); await usable('Learning'); await shot('lab-1-card');
+  await waitFor("document.querySelector('.lab-card small')?.textContent === '31 puzzles'", 'the card of the lab'); await still(); await usable('Learning'); await shot('lab-1-card');
   await click('.lab-card'); await waitFor("document.querySelector('[data-lab-input]') === document.activeElement", 'the lab opens with the editor ready'); await still(); assert.equal(await evaluate("document.querySelector('.co').hidden"), true, 'the companion steps aside');
   await usable('the lab'); await whole('the lab'); await shot('lab-2-open'); step('the lab opens from the Learning page');
 
+  if (part !== 'looks') await solving(); if (part !== 'solve') await looks(); assert.deepEqual(pageErrors, []); assert.deepEqual(outside, []);
+}
+async function solving() {
   // Wrong first, then a mistake in the writing, all with the keys.
   await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 2 }); await ran('Ctrl+Enter runs'); assert.equal((await at()).solved, false); assert.equal(await count('.lab-checks li.no'), 1);
   await write('move();\nmov();\n'); assert.equal((await at()).state, 'ready', 'an edit takes the old result away'); assert.equal(await count('.lab-checks li.no'), 0); await press('run'); await ran('an unknown word'); assert.match(await said(), /Line 2.*“mov”/); assert.equal(await lit('bad'), '2'); await shot('lab-2-error');
@@ -121,20 +125,29 @@ async function run() {
     const mine = () => { const all = fs.readdirSync('/proc').filter(d => /^\d+$/.test(d)).map(pid => [pid, stat(pid)]).filter(x => x[1]); const own = new Set([String(child.pid)]); for (let more = true; more;) { more = false; for (const [pid, f] of all) if (!own.has(pid) && own.has(f[1])) { own.add(pid); more = true; } } return new Map(all.filter(x => own.has(x[0])).map(([pid, f]) => [pid, Number(f[11]) + Number(f[12])])); };
     await sleep(500); const before = mine(); await sleep(1000); const now = mine(); const most = Math.max(...[...now].map(([pid, n]) => n - (before.get(pid) || 0))); assert.ok(now.size > 3, 'the processes of the app were found'); assert.ok(most < 60, `no process works on (${most} of 100)`);
   }; await quiet();
+  // What is printed while Rondo walks, a mistake inside a click, and a solution to read.
+  await write('move();\nconsole.log("here");'); await press('run'); await ran('printing in the world'); assert.match(await text('[data-lab-out]'), /here/);
+  await press('hint'); await press('hint'); while (!/Hint 2/.test(await said())) await press('hint'); await press('solution'); assert.equal(await evaluate("document.querySelector('[data-lab-input]').value"), solutionOf(ALL[0]));
+  await open('click-counter'); await write(solutionOf(ALL.find(p => p.id === 'click-counter')).replace('count = count + 1', 'cuont = count + 1; missing()')); await press('run'); await ran('a mistake in a click'); assert.match(await said(), /Line 6.*“missing”/); assert.equal(await lit('bad'), '6'); step('printed lines everywhere, a mistake inside a click is said, a solution can be read');
+  // Watch what the names hold.
+  await open('add-them-up'); await write(solutionOf(ALL.find(p => p.id === 'add-them-up')).replace('return sum', 'return 0')); await press('step'); const sum = () => evaluate("[...document.querySelectorAll('.lab-vars span')].find(b => b.querySelector('code').textContent === 'sum')?.querySelector('b').textContent"); const seen = []; for (let i = 0; i < 12 && (await at()).state !== 'told'; i += 1) { await waitFor(`window.PerflwLab.at()?.k === ${i + 1} || window.PerflwLab.at()?.state === 'told'`, `step ${i + 1}`); if ((await at()).state === 'told') break; seen.push(await sum()); if (i === 2) await shot('lab-3-watch-a-name'); if ((await at()).k === (await at()).of) break; await press('step'); }
+  assert.deepEqual(seen, ['0', '20', '55', '70', '70', undefined], 'the sum grows step by step'); await ran('all steps'); step('a name can be watched while it changes');
   // The sealed frame reaches nothing.
-  await open('make-a-function'); await write('let said = [];\ntry { said.push(typeof parent.learningData); } catch { said.push("closed"); }\ntry { localStorage.x = 1; said.push("open"); } catch { said.push("closed"); }\nconsole.log(said.join(" "), typeof window.learningData, typeof require);\nfunction area(a, b) { return 0; }'); await press('run'); await ran('the seal'); assert.equal(await text('.lab-print button'), 'closed closed undefined undefined'); await click('.lab-print button'); assert.equal(await lit('from'), '4', 'a printed line shows who printed it'); step('the code cannot reach the app, its data or files');
+  await open('make-a-function'); await write('let said = [];\ntry { said.push(typeof parent.learningData); } catch { said.push("closed"); }\ntry { localStorage.x = 1; said.push("open"); } catch { said.push("closed"); }\nconsole.log(said.join(" "), typeof window.learningData, typeof require);\nfunction area(a, b) { return 0; }'); await press('run'); await ran('the seal'); assert.equal(await text('.lab-lines-out button'), 'closed closed undefined undefined'); await click('.lab-lines-out button'); assert.equal(await lit('from'), '4', 'a printed line shows who printed it'); step('the code cannot reach the app, its data or files');
 
   // Every puzzle, in order.
   await open('first-steps');
   for (const [i, p] of ALL.entries()) {
     await waitFor(`window.PerflwLab.at()?.id === ${q(p.id)}`, p.id); await sleep(260); await usable(p.id); await whole(p.id); if (p.kind !== 'world' || p.mode === 'order') await shot(`lab-3-${p.id}`);
-    if (p.mode === 'order') { for (const n of p.blocks.keys()) await click(`.pile .lab-block[data-v="${n}"]`); } else await write(solutionOf(p));
+    if (p.mode === 'order') { for (const n of p.blocks.keys()) await click(`.pile .lab-block[data-v="${n}"]`); }
+    else if (p.mode === 'predict') { assert.equal(await evaluate("document.querySelector('[data-lab-do=run]').disabled"), true, 'say it first'); const wrong = (p.answer + 1) % 3; await click(`[data-lab-do=say][data-v="${wrong}"]`); await press('run'); await ran('a wrong guess'); assert.match(await said(), /Not quite/); await shot(`lab-3-${p.id}-wrong`); await click(`[data-lab-do=say][data-v="${p.answer}"]`); }
+    else await write(solutionOf(p));
     await press('run'); if (p.kind === 'world' && p.mode === 'order') { await waitFor("window.PerflwLab.at()?.k > 1 && document.querySelector('.program .lab-block.now')", 'the block that runs is lit'); await shot('lab-3-block-runs'); }
-    await waitFor("window.PerflwLab.at()?.solved", `${p.id} is solved`, 20000); assert.equal(await count('.lab-checks li.ok'), p.checks.length); assert.equal(await count('[data-lab-foot] .btn:not(.btn-quiet)'), 1, 'one primary button'); assert.equal(await count('[data-lab-dots] .on'), i + 1); assert.match(await said(), /^It works/);
+    await waitFor("window.PerflwLab.at()?.solved", `${p.id} is solved`, 20000); assert.equal(await count('.lab-checks li.ok'), p.checks.length); assert.equal(await count('[data-lab-foot] .btn:not(.btn-quiet)'), 1, 'one primary button'); assert.equal(await count('[data-lab-dots] .on'), p.n); assert.equal(await count('[data-lab-dots] button'), p.of); assert.match(await said(), /^It works/);
     if (p.kind === 'page') await waitFor("document.querySelector('.lab-window iframe')", 'the page of the student'); await whole(`${p.id} solved`); await shot(`lab-4-${p.id}`); await click('[data-lab-next]');
     if (p.n === p.of) { await waitFor('window.PerflwLab.at()?.hub', 'all puzzles after the last of a group'); await sleep(300); await usable('all puzzles'); await shot(`lab-4-group-${p.groupAt + 1}`); if (i < ALL.length - 1) await click('[data-lab-next]'); }
   }
-  assert.equal(await count('.lab-tile.done'), 16); step('all 16 puzzles are solved in the app');
+  assert.equal(await count('.lab-tile.done'), 31); step('all 31 puzzles are solved in the app');
 
   // Free play: the student's page, and a click in it that never ends.
   await open('free-world'); await press('run'); await ran('free play in the world'); assert.equal((await at()).solved, false); assert.equal(await count('[data-lab-next]'), 0); await shot('lab-5-free-world');
@@ -145,6 +158,10 @@ async function run() {
   await open('pick-the-star'); const drag = (from, to, top) => evaluate(`(() => { const el = document.querySelector(${q(from)}); const lane = document.querySelector(${q(to)}); const r = lane.getBoundingClientRect(); const data = new DataTransfer(); const go = (t, type) => t.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data, clientX: r.left + 20, clientY: ${top} ? r.top + 1 : r.bottom - 1 })); go(el, 'dragstart'); go(lane, 'dragover'); go(lane, 'drop'); return [...document.querySelectorAll('[data-lab-lane=program] .lab-block')].map(b => Number(b.dataset.v)); })()`);
   assert.deepEqual(await drag('[data-lab-lane=program] [data-v="3"]', '[data-lab-lane=pile]', false), [0, 1, 2, 4]); assert.deepEqual(await drag('[data-lab-lane=pile] [data-v="3"]', '[data-lab-lane=program]', true), [3, 0, 1, 2, 4]); assert.deepEqual(await drag('[data-lab-lane=program] [data-v="3"]', '[data-lab-lane=program]', false), [0, 1, 2, 4, 3]); step('blocks can be dragged');
 
+  await evaluate("document.querySelector('[data-lab-do=run]').focus()"); await key('Escape'); await waitFor("document.querySelector('.lab-card small')?.textContent === 'All puzzles solved'", 'Escape goes back'); assert.equal(await count('body.focus-study'), 0); await still(); step('Escape closes the lab and the card knows');
+  await click('.nav-item[data-go="whim"]'); await still(); await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true }))"); await waitFor("!document.querySelector('#search-overlay').hidden", 'the search'); await fill('#search-input', 'coding'); await evaluate("[...document.querySelectorAll('.search-result')].find(b => /Coding lab/.test(b.textContent)).click()"); await waitFor("window.PerflwLab.at()?.hub", 'Search opens the lab, all solved: on all puzzles'); await still(); await open('wrong-price'); assert.equal(await evaluate("document.querySelector('[data-lab-input]').value"), solutionOf(ALL.find(p => p.id === 'wrong-price')), 'the code is kept'); step('Search finds the lab and the code is kept');
+}
+async function looks() {
   // The smallest window, a large one, and every theme.
   const size = async (width, height) => { await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await sleep(300); };
   for (const [w, h, name] of [[960, 620, 'small'], [1920, 1080, 'large']]) { await size(w, h); for (const p of EVERY) { await open(p.id); await usable(`${p.id}, ${name}`); await whole(`${p.id}, ${name}`); if (['pick-the-star', 'only-if-a-star', 'to-do-list', 'first-steps'].includes(p.id)) await shot(`lab-6-${name}-${p.id}`); } await hub(); await sleep(300); await shot(`lab-6-${name}-hub`); }
@@ -152,8 +169,6 @@ async function run() {
   await size(1366, 820); const themes = await evaluate("[...new Set([...document.styleSheets].flatMap(s => [...s.cssRules]).map(r => /data-theme=.?([\\w-]+)/.exec(r.selectorText || '')?.[1]).filter(Boolean))]"); assert.ok(themes.length >= 4, themes.join());
   for (const theme of themes) { await evaluate(`document.documentElement.dataset.theme = ${q(theme)}; document.documentElement.dataset.mode = ${q(theme === 'paper' ? 'light' : 'dark')}`); await open('only-if-a-star'); await press('run'); await ran(theme); await shot(`lab-7-${theme}`); }
   await evaluate("document.documentElement.dataset.theme = 'paper'; document.documentElement.dataset.mode = 'light'"); await open('to-do-list'); await press('run'); await waitFor("document.querySelector('.lab-window iframe')", 'the page in a light theme'); await sleep(300); await shot('lab-7-paper-page');
-  await evaluate("document.querySelector('[data-lab-do=run]').focus()"); await key('Escape'); await waitFor("document.querySelector('.lab-card small')?.textContent === 'All puzzles solved'", 'Escape goes back'); assert.equal(await count('body.focus-study'), 0); await still(); step('Escape closes the lab and the card knows');
-  await click('.lab-card'); await waitFor("window.PerflwLab.at()?.hub", 'all solved: it opens on all puzzles'); await still(); await open('wrong-price'); assert.equal(await evaluate("document.querySelector('[data-lab-input]').value"), solutionOf(ALL.find(p => p.id === 'wrong-price')), 'the code is kept'); step('the code is kept');
-  assert.deepEqual(pageErrors, []); assert.deepEqual(outside, []);
+  step('every theme');
 }
 run().then(() => { console.log('The coding lab works.'); }, error => { console.error(error); if (pageErrors.length) console.error(pageErrors); process.exitCode = 1; }).finally(async () => { await stop(); fs.rmSync(root, { recursive: true, force: true }); });

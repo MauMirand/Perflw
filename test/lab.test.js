@@ -10,9 +10,9 @@ const STAGE = require('../src/lab-stage');
 const { registerLab } = require('../src/lab-ipc');
 
 /* The scripts of a run, one after the other, as the frame does it. */
-function run(puzzle, code) {
+function run(puzzle, code, said = puzzle.options ? puzzle.options[puzzle.answer] : null) {
   const sent = []; const box = { parent: { postMessage: m => sent.push(JSON.parse(JSON.stringify(m))) }, console: {}, addEventListener() {} }; box.window = box; vm.createContext(box);
-  for (const script of R.scriptsOf(puzzle, code)) { try { vm.runInContext(script, box, { timeout: 500 }); } catch (error) { if (error.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw error; box.window.onerror(`Uncaught ${error}`, '', 1); } }
+  for (const script of R.scriptsOf(puzzle, code, { said })) { try { vm.runInContext(script, box, { timeout: 500 }); } catch (error) { if (error.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw error; box.window.onerror(`Uncaught ${error}`, '', 1); } }
   const end = sent.find(m => m.type === 'end'); return R.cleaned(end, puzzle);
 }
 const all = r => r.results.every(x => x.ok); const byId = id => ALL.find(p => p.id === id); const plain = ALL.filter(p => p.kind !== 'page');
@@ -20,14 +20,14 @@ const all = r => r.results.every(x => x.ok); const byId = id => ALL.find(p => p.
 test('every puzzle has its words, its checks and two hints, and its own id', () => {
   assert.equal(new Set(ALL.map(p => p.id)).size, ALL.length);
   for (const p of ALL) {
-    assert.ok(p.title && p.task.length && p.checks.length && p.hints.length === 2 && p.learned, p.id); assert.ok(['world', 'print', 'page'].includes(p.kind) && ['write', 'fix', 'order'].includes(p.mode), p.id);
+    assert.ok(p.title && p.task.length && p.checks.length && p.hints.length === 2 && p.learned, p.id); assert.ok(['world', 'print', 'page'].includes(p.kind) && ['write', 'fix', 'order', 'predict'].includes(p.mode), p.id);
     if (p.map) { assert.equal(new Set(p.map.map(r => r.length)).size, 1, `${p.id}: the rows are as long as each other`); assert.equal(p.map.join('').replace(/[^SG]/g, '').length, 2, p.id); }
     assert.doesNotMatch(JSON.stringify([p.title, p.task, p.hints, p.checks.map(c => c.say)]), /[·—]/, p.id);
   }
 });
 for (const p of plain) test(`${p.id}: the solution solves it, the start does not`, () => {
   const good = run(p, solutionOf(p)); assert.deepEqual([good.problem, good.results.map(r => r.ok)], [null, p.checks.map(() => true)]);
-  assert.equal(all(run(p, p.code || '')), false);
+  if (p.mode === 'predict') { for (const [i, o] of p.options.entries()) assert.equal(all(run(p, p.code, o)), i === p.answer, `${p.id}: ${o}`); assert.equal(all(run(p, p.code, null)), false); } else assert.equal(all(run(p, p.code || '')), false);
 });
 test('every step knows its line, also inside a loop and a function', () => {
   assert.deepEqual(run(byId('say-it-once'), 'function go() {\n  move();\n}\nfor (let i = 0; i < 2; i++) {\n  go();\n}\nturnLeft();').steps.map(s => s.line), [2, 2, 7]);
@@ -38,6 +38,15 @@ test('a moment follows from the steps alone, so going back shows the same as pla
 });
 test('free play runs, has nothing to solve and can be kept', () => {
   assert.equal(EVERY.length, ALL.length + FREE.length); const p = FREE[0]; const r = run(p, p.code); assert.equal(r.problem, null); assert.equal(r.steps.at(-1).do, 'pick'); assert.deepEqual(r.results, []);
+});
+test('what the names hold is noted line by line, and the code stays the same code', () => {
+  const p = byId('add-them-up'); const r = run(p, solutionOf(p)); const sums = r.steps.map(s => (s.vars.find(v => v[0] === 'sum') || [])[1]).filter(Boolean); assert.deepEqual(sums, ['0', '20', '55', '70', '70']); assert.equal(r.steps.at(-1).line, 9);
+  assert.equal(R.traced('let a = 1;').startsWith('let a = 1; '), true); for (const odd of ['let a = 1;\ndo\n  a++;\nwhile (a < 3);', 'let t = `one;\ntwo;`;', '/* let a = 1;\nb; */ let c;']) assert.equal(R.traced(odd), odd);
+  const free = { kind: 'print', checks: [] }; const out = code => run(free, code).out.map(o => o.text); assert.deepEqual(out('let a = 1;\nif (a > 1) a = 5;\nelse a = 7;\nif (a)\n  a = a + 1;\nfor (let i = 0; i < 2; i++) a++;\nconsole.log(a);\nfunction f(x) {\n  if (x)\n    return 1;\n  return 2;\n}\nconsole.log(f(0), f(1));'), ['10', '2 1']);
+  for (const q of ALL.filter(x => x.kind === 'print')) assert.equal(R.traced(solutionOf(q)).split('\n').length, solutionOf(q).split('\n').length);
+});
+test('a word with a capital letter is explained', () => {
+  assert.match(R.inWords("Uncaught SyntaxError: Unexpected token '{'"), /small letters/); assert.match(R.inWords("Uncaught SyntaxError: Unexpected identifier 'name'"), /“name” was not expected/); assert.match(R.inWords("Uncaught SyntaxError: Unexpected token '}'"), /bracket/);
 });
 test('blocks in another order do not solve it', () => {
   for (const p of ALL.filter(x => x.mode === 'order')) { assert.equal(all(run(p, [...p.blocks].reverse().join('\n'))), false, p.id); if (p.extra.length) assert.equal(all(run(p, [...p.blocks.slice(0, 1), ...p.extra, ...p.blocks.slice(1)].join('\n'))), false, p.id); }
