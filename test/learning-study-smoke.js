@@ -165,7 +165,7 @@ async function run() {
   // 4c. Clicking a key point jumps to its page (PDF view) or highlights its text (text view)
   const before = await evaluate("document.querySelector('.ln-pdfv-hl') ? 'highlight' : ''");
   await evaluate("[...document.querySelectorAll('.ls-point')].find(b => /phospholipid|selectively permeable/i.test(b.textContent) || true).click(); true");
-  await sleep(600);
+  for (let i = 0; i < 160 && !(await evaluate("!!document.querySelector('.ln-pdfv-hl, .ln-reader .ln-spot')")); i += 1) await sleep(50); // a slow computer still draws the page
   const jump = await evaluate("({ src: document.querySelector('.ln-pdfv-hl') ? `#page=${document.querySelector('.ln-pdfv-hl').closest('.ln-pdfv-page').dataset.page}` : '', spot: document.querySelector('.ln-reader .ln-spot')?.textContent.slice(0, 80) || '', active: document.querySelector('.ln-nav-topic.active')?.textContent || '' })");
   report.push(`key point click: ${jump.src ? `PDF ${jump.src.replace(/^.*#/, '#')}` : `text highlighted: "${jump.spot}"`} (topic ${jump.active}; before ${before.replace(/^.*#/, '#')})`);
   assert.ok(jump.src.includes('#page=') || jump.spot, 'key point click lands on the file');
