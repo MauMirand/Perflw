@@ -717,7 +717,11 @@
     const section = $(`.ln-topics[data-ln-topics="${CSS.escape(subjectId)}"]`);
     if (section && L.page === subjectId) {
       const holder = document.createElement('div'); holder.innerHTML = topicsSection(s);
+      // A save that comes back must not close a name that is being typed: the field leaves the page here, which looks like the end of it.
+      const field = `[data-ln-topic-edit="${CSS.escape(TS.editing || '')}"]`; const held = TS.editing && section.querySelector(field); const typing = TS.editing;
+      if (held) TS.editing = null; const caret = held && [held.value, held.selectionStart, held.selectionEnd];
       section.replaceWith(holder.firstElementChild);
+      const again = held && $(field); if (again) { TS.editing = typing; TS.focus = null; [again.value] = caret; again.focus(); again.setSelectionRange(caret[1], caret[2]); }
       const box = $('[data-ln-missed]'); if (box) box.innerHTML = missedHtml(s);
       const line = $('[data-ln-line]'); if (line) line.textContent = standingLine(subjectId);
       const add = $('.ln-page-head [data-ln="upload"]'); if (add) { add.disabled = TS.uploading; add.textContent = TS.uploading ? 'Reading file…' : 'Add files'; }

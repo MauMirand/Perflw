@@ -64,7 +64,7 @@ public static class Drag {
 async function drag() {
   const file = path.join(root, 'Dragged – notes.md'); fs.writeFileSync(file, '# Limits\n# Series\n');
   await run("learningData.createSubject('study', { name: 'Dragging' })"); await cdp('Page.reload'); await sleep(1500); await until("!document.getElementById('main-page').hidden", 'the main page');
-  await run(`document.querySelector('.nav-item[data-go="learning"]').click()`); await until("!!document.querySelector('[data-ln-subject]')", 'the subject'); await run("(document.querySelector('[data-ln-subject] [data-ln=open], [data-ln-subject] button') || document.querySelector('[data-ln-subject]')).click()"); await until("!!document.querySelector('.ln-topics')", 'its page'); await sleep(1200);
+  await run(`document.querySelector('.nav-item[data-go="learning"]').click()`); await until("!!document.querySelector('[data-ln-subject]')", 'the subject'); await run("document.querySelector('[data-ln-subject]').click()"); await until("!!document.querySelector('.ln-topics')", 'its page'); await sleep(1200);
   await run("window.seen = []; for (const t of ['dragenter', 'drop']) addEventListener(t, e => seen.push(t + ' ' + e.dataTransfer.files.length), true)");
   const [x, y] = await run("(() => { const r = document.querySelector('.ln-topics').getBoundingClientRect(); return [(screenX + r.left + r.width / 2) * devicePixelRatio, (screenY + r.top + Math.min(r.height / 2, 200)) * devicePixelRatio].map(Math.round); })()");
   const end = execFileSync('powershell', ['-NoProfile', '-STA', '-Command', DRAG], { encoding: 'utf8', env: { ...process.env, DRAG_FILE: file, DRAG_X: String(x), DRAG_Y: String(y) } }).trim();

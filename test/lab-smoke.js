@@ -156,6 +156,10 @@ async function solving() {
   await waitFor("/did not come to an end/.test(document.querySelector('.lab-say')?.textContent)", 'the loop is stopped'); assert.equal(await frames(), 0); step(`a loop without end is stopped, the page went on (longest wait ${Math.round(slow)} ms)`);
   const stat = pid => { try { return fs.readFileSync(`/proc/${pid}/stat`, 'utf8').replace(/^.*\) /, '').split(' '); } catch { return null; } };
   const quiet = async () => { // and it is gone from the processor too
+    if (process.platform === 'win32') { // for the record: what works on after the frame is gone
+      const list = () => JSON.parse(require('node:child_process').execFileSync('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '--type=renderer' } | Select-Object ProcessId,KernelModeTime,UserModeTime | ConvertTo-Json -Compress"], { encoding: 'utf8' }) || '[]');
+      const a = [list()].flat(); await sleep(1000); const b = [list()].flat(); console.log('windows behind the pages, ms of work in about a second:', b.map(p => { const was = a.find(q => q.ProcessId === p.ProcessId); return was ? Math.round((p.UserModeTime - was.UserModeTime) / 10000) : 'new'; }).join(', '));
+    }
     if (process.platform !== 'linux') return;
     const mine = () => { const all = fs.readdirSync('/proc').filter(d => /^\d+$/.test(d)).map(pid => [pid, stat(pid)]).filter(x => x[1]); const own = new Set([String(child.pid)]); for (let more = true; more;) { more = false; for (const [pid, f] of all) if (!own.has(pid) && own.has(f[1])) { own.add(pid); more = true; } } return new Map(all.filter(x => own.has(x[0])).map(([pid, f]) => [pid, Number(f[11]) + Number(f[12])])); };
     await sleep(500); const before = mine(); await sleep(1000); const now = mine(); const most = Math.max(...[...now].map(([pid, n]) => n - (before.get(pid) || 0))); assert.ok(now.size > 3, 'the processes of the app were found'); assert.ok(most < 60, `no process works on (${most} of 100)`);
