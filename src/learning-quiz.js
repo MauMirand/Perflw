@@ -364,6 +364,8 @@
     S.overviewLoading = false;
     if (S.mode === 'home') paint(S); else paintEval(S).catch(() => {});
   }
+  /* Benchmarks after a load: one page, complete, instead of a loading line first. */
+  const showHome = S => (S.topics.length ? loadOverview(S) : paint(S));
 
   const SCHED_KIND = { session: 'Study session', practice: 'Practice', retention: 'Retention check', final: 'Final exam' };
   const pad2 = n => String(n).padStart(2, '0');
@@ -1115,7 +1117,7 @@
         const parent = S.journey; const next = await D().journeyCreate({ subjectId: S.subjectId, parentId: parent.id });
         S.journey = next; await load(S); S.journey = next; paint(S); H.toast(`Cycle ${next.cycle} started. Its statistics start at zero; cycle ${parent.cycle} stays as it was.`);
       }
-      else if (action === 'home') { stopTimer(S); S.mode = 'home'; paint(S); await load(S); if (S.mode === 'home') paint(S); } // switch first: a slow reload must not undo a later click
+      else if (action === 'home') { stopTimer(S); S.mode = 'home'; paint(S); await load(S); if (S.mode === 'home') await showHome(S); } // switch first: a slow reload must not undo a later click
       else if (action === 'start') {
         S.setup = { ...S.setup, count: pretestCount(S) }; S.mode = 'setup'; paint(S);
         if (S.journey && S.journey.stage === 'material') { try { await D().journeyUpdate({ journeyId: S.journey.id, stage: 'pretest_setup' }); S.journey.stage = 'pretest_setup'; } catch { /* informational */ } }
@@ -1140,7 +1142,7 @@
         await D().assessmentRetry({ assessmentId: S.quiz.assessment.id, itemId: item.id });
         delete S.quiz.checked[item.id]; paint(S); say('Second try: it counts half.');
       }
-      else if (action === 'leave') { stopTimer(S); await saveNow(S); S.mode = 'home'; paint(S); await load(S); if (S.mode === 'home') paint(S); }
+      else if (action === 'leave') { stopTimer(S); await saveNow(S); S.mode = 'home'; paint(S); await load(S); if (S.mode === 'home') await showHome(S); }
       else if (action === 'back-quiz') { S.quiz.confirm = false; paint(S); }
       else if (action === 'submit') {
         if (!(await saveNow(S))) { paint(S); return; }
@@ -1353,7 +1355,7 @@
       if (S.loading) { S.mode = 'home'; paint(S); }
       await load(S); S.loading = false; // rounds, files and questions change on the subject page while this one is closed
       if (['diagnostic', 'practice', 'final'].includes(what)) await resumeOrTake(S, what);
-      else if (what === 'home') { S.mode = 'home'; S.overview = null; if (S.topics.length) await loadOverview(S); else paint(S); } // one page, complete, instead of a loading line first
+      else if (what === 'home') { S.mode = 'home'; S.overview = null; await showHome(S); }
       else { S.mode = what; S.overview = null; paint(S); }
     });
   }

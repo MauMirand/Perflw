@@ -419,7 +419,12 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     if (!row || !row.fileId || !analysisOf) return { row, sections: [] };
     try { const analysis = analysisOf(u, row.fileId); const ready = analysis && analysis.status === 'ready'; return { row, sections: ready ? templates.sectionsOf(templates.topicOf(row, rows), analysis) : [], file: ready ? analysis : null, topic: templates.topicOf(row, rows) }; } catch { return { row, sections: [] }; }
   };
-  on('ai:status', [], async u => (coach ? coach.status(u) : { available: false, reason: 'AI is not available in this build.' }));
+  const asking = new Map(); // several parts of a page ask at the same time: one look answers them all
+  on('ai:status', [], async u => {
+    if (!coach) return { available: false, reason: 'AI is not available in this build.' };
+    if (!asking.has(u)) asking.set(u, Promise.resolve(coach.status(u)).finally(() => asking.delete(u)));
+    return asking.get(u);
+  });
   const fruitless = new Map(); // topic and skills → sentences that gave the writer no question since the app started: the next request takes others
   const writing = new Map(); // account → what stops the writer
   on('questions:stop', [], u => { const now = writing.get(u); if (now) now.abort(); return { stopped: Boolean(now) }; });

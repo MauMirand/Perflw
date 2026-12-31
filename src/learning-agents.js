@@ -421,16 +421,19 @@ function createLearningAgents({ ecosystem, root, memory = null, card = null }) {
   function readRegistry(userId) { const value = readJsonFile(registryFile(userId), {}); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; }
   function writeRegistry(userId, value) { writeFileAtomic(registryFile(userId), `${JSON.stringify(value, null, 2)}\n`); }
 
+  const looked = new Set(); // built-in skills whose version was compared since the start; the page asks often whether the AI is there
   function ensureSkills(userId, wanted = []) {
-    const existing = new Set(ecosystem.listSkills(userId).map(s => s.id));
+    const existing = new Set(ecosystem.skillIds(userId));
     const version = text => Number((String(text).match(/^version:\s*(\d+)/m) || [])[1] || 1);
     for (const [id, def] of Object.entries(SKILLS)) {
       if (def.optional && !wanted.includes(id) && !existing.has(id)) continue;
+      const mark = `${userId}/${id}`;
       if (existing.has(id)) {
+        if (looked.has(mark)) continue;
         // A newer built-in version replaces an older one (the previous file stays in the skill's .history).
         let current = ''; try { current = ecosystem.readSkillFile(userId, id, 'SKILL.md'); } catch { current = ''; }
         if (current && version(current) < version(def.file)) ecosystem.writeSkillFile(userId, id, 'SKILL.md', def.file);
-        continue;
+        looked.add(mark); continue;
       }
       const created = ecosystem.createSkill(userId, { name: def.name, description: def.file.match(/description: (.+)/)[1] });
       if (created.id !== id) { ecosystem.deleteSkill(userId, created.id); throw new Error(`The skill id ${id} is taken. Rename that skill on the Skills page.`); }
@@ -483,7 +486,7 @@ function createLearningAgents({ ecosystem, root, memory = null, card = null }) {
   async function ensure(userId, roles = []) {
     ensureSkills(userId, roles.flatMap(role => (AGENTS[role] ? [...AGENTS[role].skills, ...(AGENTS[role].larger || [])] : [])));
     const registry = readRegistry(userId);
-    const present = new Set(ecosystem.listAgents(userId).map(a => a.id));
+    const present = new Set(ecosystem.agentIds(userId));
     let changed = false;
     for (const [role, def] of Object.entries(AGENTS)) {
       if (def.optional && !roles.includes(role)) continue;

@@ -40,12 +40,13 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
     return { ...row, model: config.provider.model || row.model, provider: connectionSummary(userId, config.provider.connectionId), skills: config.skills, problems: problems.length };
   }
   function listAgents(userId) { return workspace.listAgents(userId).map(row => summary(userId, row)); }
+  const agentIds = userId => workspace.listAgents(userId).map(row => row.id);
   function getAgent(userId, agentId) {
     const row = workspace.getAgent(userId, agentId);
     agents.ensure(userId, row);
     const pack = agents.read(userId, agentId);
     const files = Object.fromEntries(Object.keys(AGENT_FILES).map(name => [name, agents.readFile(userId, agentId, name)]));
-    const known = new Set(skills.list(userId).map(skill => skill.id));
+    const known = new Set(skills.ids(userId));
     const problems = [...pack.problems];
     for (const id of pack.config.skills) if (!known.has(id)) problems.push({ file: 'configuration.json', message: `Assigned skill “${id}” does not exist.` });
     const others = new Set(workspace.listAgents(userId).map(item => item.id));
@@ -79,7 +80,7 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
   /* Structured edits from the Overview form; validated, then written to configuration.json. */
   function updateAgentConfig(userId, agentId, patch = {}) {
     workspace.getAgent(userId, agentId);
-    const known = new Set(skills.list(userId).map(skill => skill.id));
+    const known = new Set(skills.ids(userId));
     agents.updateConfig(userId, agentId, config => {
       if (patch.provider) {
         if (!connections.get(userId, patch.provider.connectionId)) fail('That provider connection does not exist.');
@@ -152,6 +153,7 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
     }
     return map;
   }
+  const skillIds = userId => skills.ids(userId);
   function listSkills(userId) { const used = usage(userId); return skills.list(userId).map(skill => ({ ...skill, usedBy: used.get(skill.id) || [] })); }
   function getSkill(userId, skillId) { return { ...skills.read(userId, skillId), usedBy: usage(userId).get(skillId) || [] }; }
   function deleteSkill(userId, skillId) {
@@ -413,9 +415,9 @@ function createEcosystem({ root, workspace, secrets, fetchImpl = fetch, provider
 
   return {
     paths: { base }, permissions: PERMISSIONS, agentFiles: AGENT_FILES, providerTypes: PROVIDER_TYPES,
-    listAgents, getAgent, createAgent, updateAgentMeta, writeAgentFile, updateAgentConfig, deleteAgentFile, duplicateAgent, deleteAgent, exportAgent, importAgent,
+    listAgents, agentIds, getAgent, createAgent, updateAgentMeta, writeAgentFile, updateAgentConfig, deleteAgentFile, duplicateAgent, deleteAgent, exportAgent, importAgent,
     readAgentFile: (userId, agentId, rel) => { workspace.getAgent(userId, agentId); return agents.readFile(userId, agentId, rel); },
-    listSkills, getSkill, deleteSkill, runSkillScript,
+    listSkills, skillIds, getSkill, deleteSkill, runSkillScript,
     /* Gives back the memory a model takes, where the AI app can do that (Ollama). */
     releaseModel: async (userId, agentId, model) => {
       const resolved = connections.resolve(userId, getAgent(userId, agentId).config.provider.connectionId); const adapter = resolved && provider.adapterFor(resolved.connection.type);

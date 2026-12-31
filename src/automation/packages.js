@@ -392,11 +392,14 @@ function createSkillPackages(baseDir) {
       resources: files.filter(item => item.path.startsWith('resources/')).map(item => item.path)
     };
   }
-  function list(userId) {
+  /* Which skills there are, without a look into them. */
+  function ids(userId) {
     const root = userRoot(userId);
     if (!fs.existsSync(root)) return [];
-    return fs.readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory() && SKILL_ID.test(entry.name) && fs.existsSync(path.join(root, entry.name, 'SKILL.md')))
-      .map(entry => meta(userId, entry.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    return fs.readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory() && SKILL_ID.test(entry.name) && fs.existsSync(path.join(root, entry.name, 'SKILL.md'))).map(entry => entry.name);
+  }
+  function list(userId) {
+    return ids(userId).map(id => meta(userId, id)).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
   }
   function read(userId, skillId) {
     if (!exists(userId, skillId)) fail('Skill not found.');
@@ -477,7 +480,7 @@ function createSkillPackages(baseDir) {
     if (!fs.existsSync(file)) fail('Script not found.');
     return { file, dir };
   }
-  return { list, read, create, readFile, writeFile, deleteFile, setEnabled, duplicate, remove, exportTo, importFrom, exists, meta, loadBody, scriptPath };
+  return { ids, list, read, create, readFile, writeFile, deleteFile, setEnabled, duplicate, remove, exportTo, importFrom, exists, meta, loadBody, scriptPath };
 }
 
 module.exports = { createAgentPackages, createSkillPackages, validateConfig, defaultConfig, parseSkill, PERMISSIONS, AGENT_FILES, TEXT_EXT, LIMITS };
