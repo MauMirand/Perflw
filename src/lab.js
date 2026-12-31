@@ -20,7 +20,7 @@
     step: svg('<path d="M5 4.8v10.4l7-5.2zM15 4.8v10.4"/>'), pause: '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="3.6" height="12" rx="1"/><rect x="11.4" y="4" width="3.6" height="12" rx="1"/></svg>',
     play: '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.6 4.2v11.6c0 .6.7 1 1.2.7l9-5.8a.8.8 0 0 0 0-1.4l-9-5.8c-.5-.3-1.2 0-1.2.7z"/></svg>',
   };
-  const LATE = 3000; const SLOW = 12000; const BEAT = 2500; // ms: the code may run so long; a frame may take so long to open; how often the student's page is asked if it still answers
+  const LATE = 3000; const SLOW = 12000; const BEAT = 2500; const ENDING = 1500; let stopped = 0; // ms: the code may run so long; a frame may take so long to open; how often the student's page is asked if it still answers; how long a stopped loop may take to be gone
   const PACE = 380; const SPEEDS = [1, 2, 0.5]; const N = PZ.ALL.length;
   let H = null; let after = null;
   let K = null; let owner = 0; // what is kept, { at, done, code }, and whose it is: a sign-out while it loads must not mix two accounts
@@ -128,13 +128,16 @@
   function frameOf(host, doc, title) { const frame = document.createElement('iframe'); frame.setAttribute('sandbox', 'allow-scripts'); frame.setAttribute('referrerpolicy', 'no-referrer'); frame.setAttribute('title', title); frame.src = 'perflw-sandbox://frame/'; frame.labDoc = doc; host.append(frame); return frame; }
   const dropLive = () => { if (!S) return; clearInterval(S.beat); if (S.live) S.live.remove(); S.live = null; };
   /* Everything that runs or waits ends here. */
-  function halt() { if (!S || S.hub) return; clearTimeout(S.watch); clearTimeout(S.clock); if (S.frame) S.frame.remove(); S.frame = null; dropLive(); S.id = 0; }
+  function halt() { if (!S || S.hub) return; clearTimeout(S.watch); clearTimeout(S.clock); if (S.frame) { S.frame.remove(); stopped = Date.now(); } S.frame = null; dropLive(); S.id = 0; }
   function run({ stepping = false } = {}) {
     if (!S || S.hub || S.state === 'running') return; const p = puzzle(); if (p.mode === 'predict' && S.said === null) return; clearTimeout(S.clock); if (S.frame) S.frame.remove(); save(); runs += 1;
     Object.assign(S, { state: 'running', id: runs, stepping, report: null, trace: [], k: 0, settled: false, solved: false, trouble: '', bad: 0, asked: false }); light(0); stage().show($('[data-lab-stage]'), p, [], 0, { ms: 0 }); parts();
-    S.frame = frameOf($('[data-lab-sealed]'), RUN.documentOf(p, codeOf(p), { run: S.id, said: p.options ? p.options[S.said] : null }), 'Your code'); S.watch = setTimeout(() => late('The sealed frame did not open. Try again.'), SLOW);
+    const doc = RUN.documentOf(p, codeOf(p), { run: S.id, said: p.options ? p.options[S.said] : null });
+    const begin = () => { S.frame = frameOf($('[data-lab-sealed]'), doc, 'Your code'); S.watch = setTimeout(() => late('The sealed frame did not open. Try again.'), SLOW); };
+    // A new frame can land in the process of a loop that was just stopped, and wait there for nothing: let that one end first.
+    const rest = stopped + ENDING - Date.now(); if (rest > 0) S.watch = setTimeout(begin, rest); else begin();
   }
-  function late(text) { if (!S || S.state !== 'running') return; if (S.frame) S.frame.remove(); S.frame = null; Object.assign(S, { trouble: text, state: 'told', settled: false }); if (SND) SND.play('wrong'); react('wrong'); parts(); say(text); }
+  function late(text) { if (!S || S.state !== 'running') return; if (S.frame) S.frame.remove(); S.frame = null; stopped = Date.now(); Object.assign(S, { trouble: text, state: 'told', settled: false }); if (SND) SND.play('wrong'); react('wrong'); parts(); say(text); }
   window.addEventListener('message', event => {
     if (!S || S.hub || !event.data || typeof event.data !== 'object') return; const m = event.data; const frame = [S.frame, S.live].find(f => f && f.contentWindow === event.source); if (!frame) return;
     if (m.type === 'ready' && frame.labDoc) {
@@ -153,7 +156,7 @@
     dropLive(); host.textContent = ''; const css = getComputedStyle(document.documentElement); const color = name => css.getPropertyValue(name).trim(); const p = puzzle(); const mine = S;
     const look = { scheme: document.documentElement.dataset.mode === 'light' ? 'light' : 'dark', back: color('--deep'), text: color('--text'), line: color('--edge'), card: color('--card'), main: color('--text'), ink: color('--ink') };
     const frame = frameOf(host, RUN.documentOf(p, still ? '' : codeOf(p), { run: 0, live: true, look }), 'Your page'); frame.labWaits = 0; S.live = frame;
-    S.beat = setInterval(() => { if (S !== mine || S.live !== frame) return; if (frame.labDoc || document.hidden) return; if (frame.labWaits >= 2) { dropLive(); host.innerHTML = '<p class="lab-none">Your page stopped answering. Does a loop go on forever? Press Run to begin again.</p>'; return; } frame.labWaits += 1; frame.contentWindow.postMessage('ping', '*'); }, BEAT);
+    S.beat = setInterval(() => { if (S !== mine || S.live !== frame) return; if (frame.labDoc || document.hidden) return; if (frame.labWaits >= 2) { dropLive(); stopped = Date.now(); host.innerHTML = '<p class="lab-none">Your page stopped answering. Does a loop go on forever? Press Run to begin again.</p>'; return; } frame.labWaits += 1; frame.contentWindow.postMessage('ping', '*'); }, BEAT);
   }
 
   // ───────── playing the steps
@@ -192,7 +195,7 @@
 
   /* The code changed: what was shown belongs to the old one. */
   function changed() {
-    saveSoon(); if (S.state === 'ready' && !S.asked) return; const p = puzzle(); clearTimeout(S.watch); clearTimeout(S.clock); if (S.frame) S.frame.remove(); const box = $('[data-lab-stage]'); const was = S.state;
+    saveSoon(); if (S.state === 'ready' && !S.asked) return; const p = puzzle(); clearTimeout(S.watch); clearTimeout(S.clock); if (S.frame) { S.frame.remove(); stopped = Date.now(); } const box = $('[data-lab-stage]'); const was = S.state;
     Object.assign(S, { frame: null, state: 'ready', report: null, trace: [], k: 0, settled: false, solved: false, trouble: '', bad: 0, id: 0, asked: was === 'ready' && S.asked }); if (p.kind === 'world' || p.kind === 'bars') { stage().show(box, p, [], 0, { ms: 0 }); stage().done(box, p, null, 'free'); } else box.classList.add('old'); if (!editor) light(0); if (was !== 'ready') parts();
   }
 

@@ -87,6 +87,8 @@ jobs:
           - { app: tauri, check: tauri-smoke }
           - { app: tauri, check: tauri-smoke memory }
           - { app: electron, check: tauri-smoke memory }
+          - { app: tauri, check: tauri-smoke drag }
+          - { app: electron, check: tauri-smoke drag }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

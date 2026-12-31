@@ -39,6 +39,38 @@ async function measure() {
   for (const page of ['learning', 'whim', 'chat', 'automation', 'home']) { await run(`document.querySelector('.nav-item[data-go="${page}"]').click()`); await sleep(1500); }
   console.log('after every page', JSON.stringify(memory(child.pid)));
 }
+/* A file is dragged with the mouse from another program's window and dropped on a subject: not a made-up event, but what Windows does. */
+const DRAG = `
+Add-Type -ReferencedAssemblies System.Windows.Forms,System.Drawing -TypeDefinition @'
+using System; using System.Drawing; using System.Runtime.InteropServices; using System.Threading; using System.Windows.Forms;
+public static class Drag {
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
+  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  public static string Go(string file, int x, int y) {
+    SetProcessDPIAware(); string end = "nothing was dragged";
+    var form = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Location = new Point(0, 0), Size = new Size(120, 60), TopMost = true, ShowInTaskbar = false };
+    form.MouseDown += (s, e) => { var d = new DataObject(); d.SetFileDropList(new System.Collections.Specialized.StringCollection { file }); end = form.DoDragDrop(d, DragDropEffects.Copy).ToString(); form.Close(); };
+    form.Shown += (s, e) => { var hand = new Thread(() => {
+      Thread.Sleep(500); SetCursorPos(50, 30); Thread.Sleep(200); mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(300);
+      for (int i = 1; i <= 30; i++) { SetCursorPos(50 + (x - 50) * i / 30, 30 + (y - 30) * i / 30); mouse_event(1, 0, 0, 0, IntPtr.Zero); Thread.Sleep(30); }
+      Thread.Sleep(600); mouse_event(4, 0, 0, 0, IntPtr.Zero);
+    }) { IsBackground = true }; hand.Start(); };
+    var late = new System.Windows.Forms.Timer { Interval = 15000 }; late.Tick += (s, e) => form.Close(); late.Start(); Application.Run(form); return end;
+  }
+}
+'@
+[Drag]::Go($env:DRAG_FILE, [int]$env:DRAG_X, [int]$env:DRAG_Y)`;
+async function drag() {
+  const file = path.join(root, 'Dragged – notes.md'); fs.writeFileSync(file, '# Limits\n# Series\n');
+  await run("learningData.createSubject('study', { name: 'Dragging' })"); await cdp('Page.reload'); await sleep(1500); await until("!document.getElementById('main-page').hidden", 'the main page');
+  await run(`document.querySelector('.nav-item[data-go="learning"]').click()`); await until("!!document.querySelector('[data-ln-subject]')", 'the subject'); await run("(document.querySelector('[data-ln-subject] [data-ln=open], [data-ln-subject] button') || document.querySelector('[data-ln-subject]')).click()"); await until("!!document.querySelector('.ln-topics')", 'its page'); await sleep(1200);
+  await run("window.seen = []; for (const t of ['dragenter', 'drop']) addEventListener(t, e => seen.push(t + ' ' + e.dataTransfer.files.length), true)");
+  const [x, y] = await run("(() => { const r = document.querySelector('.ln-topics').getBoundingClientRect(); return [(screenX + r.left + r.width / 2) * devicePixelRatio, (screenY + r.top + Math.min(r.height / 2, 200)) * devicePixelRatio].map(Math.round); })()");
+  const end = execFileSync('powershell', ['-NoProfile', '-STA', '-Command', DRAG], { encoding: 'utf8', env: { ...process.env, DRAG_FILE: file, DRAG_X: String(x), DRAG_Y: String(y) } }).trim();
+  await until("document.querySelectorAll('.ln-file').length === 1", 'the dragged file is listed').catch(async e => { throw new Error(`${e.message}: ${end}, at ${x},${y}, ${JSON.stringify(await run("[seen, screenX, screenY, innerWidth, innerHeight, document.querySelector('.toast')?.textContent]"))}`); });
+  assert.match(await run("document.querySelector('.ln-file').textContent"), /Dragged – notes\.md/); step(`a file dragged with the mouse is added (${end})`);
+}
 async function check() {
   await launch(); const image = await signUp();
   assert.deepEqual(await run(`new Promise(r => { const i = new Image(); i.onload = () => r([i.width, i.height]); i.onerror = () => r('no'); i.src = ${JSON.stringify(image)}; })`), [512, 512]); step('a picture of the account is shown');
@@ -88,4 +120,4 @@ async function check() {
   await reach(port); assert.deepEqual(await run("account.login('t@example.com', 'Tauri-test-12').then(() => workspaceData.projects()).then(l => l.map(p => p.name))"), ['Before the copy']); run('windowControls.close()').catch(() => {}); await sleep(3000); step('a copy that is taken back starts the app again by itself');
 }
 const finish = async code => { if (child && child.exitCode === null) { run('windowControls.close()').catch(() => {}); if (await ended(child, 10000) === 'still there') child.kill(); } try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 500 }); } catch { /* left behind */ } process.exit(code); };
-(process.argv[2] === 'memory' ? measure() : check()).then(() => finish(0), error => { console.error(error, said.slice(-1500)); finish(1); });
+(process.argv[2] === 'memory' ? measure() : process.argv[2] === 'drag' ? launch().then(signUp).then(drag) : check()).then(() => finish(0), error => { console.error(error, said.slice(-1500)); finish(1); });

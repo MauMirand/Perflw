@@ -652,6 +652,7 @@ async function run() {
   await cdp('Input.dispatchDragEvent', { type: 'dragOver', x: card.x, y: card.y, data: fileDrag });
   await waitFor("document.querySelector('.ln-topics')?.classList.contains('file-over')", 'drop highlight');
   await screenshot('06h0-learning-file-over');
+  for (let i = 0; i < 3; i += 1) { await sleep(60); await cdp('Input.dispatchDragEvent', { type: 'dragOver', x: card.x + i, y: card.y, data: fileDrag }); }
   await cdp('Input.dispatchDragEvent', { type: 'drop', x: card.x, y: card.y, data: fileDrag });
   await waitFor("document.querySelectorAll('.ln-file').length === 2", 'dropped file listed');
   assert.equal(await count('.ln-topics.file-over'), 0, 'highlight cleared after drop');
