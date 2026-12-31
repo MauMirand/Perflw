@@ -20,28 +20,33 @@
   const GREEN = ['<svg viewBox="0 0 40 40" aria-hidden="true"><rect class="b" x="18" y="24" width="4" height="12" rx="1.5"/><circle class="a" cx="20" cy="16" r="10"/><circle class="a" cx="12.5" cy="21" r="6.5"/><circle class="a" cx="27.5" cy="21" r="6.5"/></svg>', '<svg viewBox="0 0 40 40" aria-hidden="true"><path class="b" d="M8 32c0-7 5-11 10-11 4 0 5 3 8 4s6 3 6 7z"/></svg>', '<svg viewBox="0 0 40 40" aria-hidden="true"><circle class="a" cx="15" cy="27" r="6"/><circle class="a" cx="24" cy="25" r="8"/></svg>'];
 
   // ───────── the world: pure parts
-  const startOf = p => { const y = p.map.findIndex(row => row.includes('S')); return { x: p.map[y].indexOf('S'), y, way: 0 }; };
+  const mapOf = (p, run = 0) => (p.maps ? p.maps[run] : p.map); const startOf = (p, run = 0) => { const map = mapOf(p, run); const y = map.findIndex(row => row.includes('S')); return { x: map[y].indexOf('S'), y, way: 0 }; };
   /* Where everything is after k steps. `turn` counts on past a full circle, so Rondo never spins back the long way. */
   function stateAt(p, steps, k) {
-    const at = { ...startOf(p), turn: 0, picked: [], seen: [], last: null };
-    for (const s of steps.slice(0, k)) { let by = (s.way - at.way + 4) % 4; if (by === 3) by = -1; at.turn += by * 90; if (s.do === 'move') at.seen.push(`${at.x},${at.y}`); if (s.do === 'pick') at.picked.push(`${s.x},${s.y}`); Object.assign(at, { x: s.x, y: s.y, way: s.way, last: s.do }); }
+    const begin = run => ({ ...startOf(p, run), run, turn: 0, picked: [], seen: [], last: null }); let at = begin(0);
+    for (const s of steps.slice(0, k)) { if (s.do === 'start') { at = begin(s.run); continue; } let by = (s.way - at.way + 4) % 4; if (by === 3) by = -1; at.turn += by * 90; if (s.do === 'move') at.seen.push(`${at.x},${at.y}`); if (s.do === 'pick') at.picked.push(`${s.x},${s.y}`); Object.assign(at, { x: s.x, y: s.y, way: s.way, last: s.do }); }
     return at;
   }
   /* A narrow map gets land on every side, a wide one only above and below. */
-  const landOf = p => { const w = p.map[0].length; const side = w <= 7 ? 1 : 0; const none = '#'.repeat(w + side * 2); return { side, top: 1, rows: [none, ...p.map.map(r => `${'#'.repeat(side)}${r}${'#'.repeat(side)}`), none] }; };
+  const landOf = (p, run = 0) => { const map = mapOf(p, run); const w = map[0].length; const side = w <= 7 ? 1 : 0; const none = '#'.repeat(w + side * 2); return { side, top: 1, rows: [none, ...map.map(r => `${'#'.repeat(side)}${r}${'#'.repeat(side)}`), none] }; };
 
+  /* Which of several maps or rows this is. */
+  const which = (p, run, word) => { const n = (p.maps || p.lists || [0]).length; return n > 1 ? `${word} ${run + 1} of ${n}` : ''; };
+  const tilesOf = (p, run) => {
+      const { rows } = landOf(p, run); let n = 0;
+      const cell = (c, x, y) => { if (c === '#') { const pick = (x * 7 + y * 11 + x * y * 3) % 7; return `<i class="land">${pick < 3 ? GREEN[pick] : ''}</i>`; } n += 1; return `<i class="floor${c === 'G' ? ' goal' : ''}" data-at="${x - landOf(p).side},${y - 1}">${c === 'G' ? FLAG : c === '*' ? `<b>${STAR}</b>` : ''}</i>`; };
+      const html = rows.map((row, y) => row.split('').map((c, x) => cell(c, x, y)).join('')).join(''); return { html, n };
+  };
   const world = {
     html(p) {
-      const { rows } = landOf(p); let n = 0;
-      const cell = (c, x, y) => { if (c === '#') { const pick = (x * 7 + y * 11 + x * y * 3) % 7; return `<i class="land">${pick < 3 ? GREEN[pick] : ''}</i>`; } n += 1; return `<i class="floor${c === 'G' ? ' goal' : ''}" data-at="${x - landOf(p).side},${y - 1}">${c === 'G' ? FLAG : c === '*' ? `<b>${STAR}</b>` : ''}</i>`; };
-      const tiles = rows.map((row, y) => row.split('').map((c, x) => cell(c, x, y)).join('')).join('');
-      return `<div class="lab-world" data-world role="img" aria-label="Rondo on a map with ${n} tiles, a flag${p.map.join('').includes('*') ? ' and stars' : ''}"><div class="lab-map" data-map><div class="lab-tiles">${tiles}</div><div class="lab-rondo" data-rondo><span class="lab-way" data-way></span>${SC.actor('ask', 'wave', { on: 'data-lab-do' })}</div></div></div>`;
+      const { html: tiles, n } = tilesOf(p, 0);
+      return `<div class="lab-world" data-world role="img" aria-label="Rondo on a map with ${n} tiles, a flag${p.map.join('').includes('*') ? ' and stars' : ''}">${p.maps ? `<p class="lab-which" data-which>${which(p, 0, 'Map')}</p>` : ''}<div class="lab-map" data-map data-run="0"><div class="lab-tiles">${tiles}</div><div class="lab-rondo" data-rondo><span class="lab-way" data-way></span>${SC.actor('ask', 'wave', { on: 'data-lab-do' })}</div></div></div>`;
     },
     begin(root, p) { this.fit(root, p); this.show(root, p, [], 0, { ms: 0 }); },
     fit(root, p) { const box = root.querySelector('[data-world]'); const map = root.querySelector('[data-map]'); const { rows } = landOf(p); const size = Math.max(24, Math.min(124, Math.floor((box.clientWidth - 24) / rows[0].length), Math.floor((box.clientHeight - 24) / rows.length))); map.style.setProperty('--tile', `${size}px`); map.style.setProperty('--cols', rows[0].length); },
     trace: (p, report) => report.steps,
     show(root, p, trace, k, { ms = 0 } = {}) {
-      const map = root.querySelector('[data-map]'); const who = root.querySelector('[data-rondo]'); const at = stateAt(p, trace, k); const { side } = landOf(p); map.style.setProperty('--pace', `${Math.round(ms * 0.8)}ms`);
+      const map = root.querySelector('[data-map]'); const who = root.querySelector('[data-rondo]'); const at = stateAt(p, trace, k); const { side } = landOf(p); if (Number(map.dataset.run) !== at.run) { map.dataset.run = at.run; map.querySelector('.lab-tiles').innerHTML = tilesOf(p, at.run).html; root.querySelector('[data-which]').textContent = which(p, at.run, 'Map'); if (ms && !MO.reduced()) map.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 260 }); ms = 0; } map.style.setProperty('--pace', `${Math.round(ms * 0.8)}ms`);
       who.style.setProperty('--x', at.x + side); who.style.setProperty('--y', at.y + 1); root.querySelector('[data-way]').style.rotate = `${at.turn}deg`;
       for (const t of map.querySelectorAll('.floor')) { t.classList.toggle('seen', at.seen.includes(t.dataset.at)); t.classList.toggle('here', t.dataset.at === `${at.x},${at.y}`); const b = t.querySelector('b'); if (b) b.classList.toggle('gone', at.picked.includes(t.dataset.at)); }
       if (!ms || MO.reduced()) return; const art = who.querySelector('.sc-who'); const [dx, dy] = [[1, 0], [0, 1], [-1, 0], [0, -1]][at.way];
@@ -51,6 +56,31 @@
       else if (at.last === 'miss') art.animate([0, -7, 6, -3, 0].map(x => ({ transform: `translateX(${x}%)` })), { duration: Math.max(ms, 300) });
     },
     done(root, p, report, how) { const who = root.querySelector('[data-rondo] .sc-who'); root.querySelector('[data-map]').classList.toggle('won', how === 'win'); if (who && how !== 'free') SC.play(who, how === 'win' ? ['cheer', 'clap'] : ['scratch', 'wave']); },
+  };
+
+  // ───────── bars to sort or to search
+  /* The row after k steps: `order` says which bar stands in each place (bars keep their number while they move). */
+  function barsAt(p, steps, k) {
+    const begin = run => ({ run, order: p.lists[run].map((_, i) => i), seen: [], taken: -1, lit: [], last: null, compared: 0, swapped: 0 }); let at = begin(0);
+    for (const s of steps.slice(0, k)) {
+      if (s.do === 'start') { at = begin(s.run); continue; } const { order } = at; if (order[s.a] === undefined || order[s.b] === undefined) continue; at.last = s.do; at.lit = [order[s.a], order[s.b]];
+      if (s.do === 'compare') at.compared += 1; else if (s.do === 'swap') { at.swapped += 1; [order[s.a], order[s.b]] = [order[s.b], order[s.a]]; } else if (s.do === 'look') at.seen.push(order[s.a]); else if (s.do === 'take') at.taken = order[s.a];
+    }
+    return at;
+  }
+  const times = (n, word) => `${n} ${word}`;
+  const bars = {
+    html: p => `<div class="lab-bars${p.wanted ? ' covered' : ''}" data-bars role="img" aria-label="${p.lists[0].length} bars${p.wanted ? ', covered' : ''}"><p class="lab-which"><span data-which></span><span data-count></span></p><div class="lab-row" data-row></div></div>`,
+    begin(root, p) { this.show(root, p, [], 0, { ms: 0 }); }, fit() {}, trace: (p, report) => report.steps,
+    show(root, p, trace, k, { ms = 0 } = {}) {
+      const at = barsAt(p, trace, k); const row = root.querySelector('[data-row]'); const list = p.lists[at.run]; const most = Math.max(...list); const n = list.length;
+      if (row.dataset.run !== String(at.run)) { row.dataset.run = at.run; row.style.setProperty('--n', n); row.innerHTML = list.map(v => `<div class="lab-bar"><b>${v}</b><i></i></div>`).join('') + list.map((_, i) => `<small>${i}</small>`).join(''); [...row.querySelectorAll('.lab-bar')].forEach((b, i) => b.style.setProperty('--high', list[i] / most)); [...row.querySelectorAll('small')].forEach((b, i) => b.style.setProperty('--at', i)); ms = 0; }
+      row.style.setProperty('--pace', `${Math.round(ms * 0.8)}ms`); root.querySelector('[data-bars]').classList.remove('won');
+      [...row.querySelectorAll('.lab-bar')].forEach((b, i) => { b.style.setProperty('--at', at.order.indexOf(i)); b.classList.toggle('lit', at.lit.includes(i)); b.classList.toggle('open', !p.wanted || at.seen.includes(i) || at.taken === i); b.classList.toggle('taken', at.taken === i); });
+      root.querySelector('[data-which]').textContent = `${which(p, at.run, 'Row')}${p.wanted ? `, wanted: ${p.wanted[at.run]}` : ''}`; root.querySelector('[data-count]').textContent = p.wanted ? `${at.seen.length} of ${p.looks} looks` : `${times(at.compared, 'compared')}, ${times(at.swapped, 'swapped')}`;
+      if (ms && at.last === 'swap' && SND && ms > 150) SND.play('snug');
+    },
+    done(root, p, report, how) { root.querySelector('[data-bars]').classList.toggle('won', how === 'win'); },
   };
 
   // ───────── printed lines
@@ -75,5 +105,5 @@
     begin(root, p, tools) { tools.live(root.querySelector('[data-page]'), { still: !p.free }); }, fit() {}, trace: () => [], show() {},
     done(root, p, report, how, tools) { if (!report.problem) tools.live(root.querySelector('[data-page]')); },
   };
-  return Object.freeze({ kinds: { world, print, page }, stateAt, startOf, landOf });
+  return Object.freeze({ kinds: { world, print, page, bars }, stateAt, barsAt, startOf, landOf });
 });

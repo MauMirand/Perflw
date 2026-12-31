@@ -17,6 +17,7 @@ tauri = { version = "2", features = ["custom-protocol"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 flate2 = "1"
 tokio = { version = "1", features = ["sync"] }
+getrandom = "0.3"
 arboard = { version = "3", default-features = false }
 rfd = "0.15"
 

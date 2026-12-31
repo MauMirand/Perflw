@@ -104,7 +104,9 @@ jobs:
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);'
           [W.U]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3)
-      - run: node test/$("${{ matrix.check }}".Replace('smoke ', 'smoke.js '))$(if ("${{ matrix.check }}" -notmatch ' ') { '.js' })
+      - run: |
+          $what = -split "${{ matrix.check }}"
+          node "test/$($what[0]).js" @($what | Select-Object -Skip 1)
         timeout-minutes: 10
         env: { TZ: Asia/Manila, BENCH_LOG: 1, PERFLW_SCREENSHOT_DIR: "${{ github.workspace }}\\shots" }
       - name: The same check with the files inside the program

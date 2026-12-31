@@ -38,16 +38,16 @@ fn joined(text: &str, block: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(4 + text.len() + block.len());
     out.extend_from_slice(&(text.len() as u32).to_le_bytes()); out.extend_from_slice(text.as_bytes()); out.extend_from_slice(block); out
 }
-/// `[length][channel][length][JSON][bytes]` → `[length][JSON][bytes]`
+/// `[length][key][length][channel][length][JSON][bytes]` → `[length][JSON][bytes]`
 #[tauri::command]
 async fn ask(window: WebviewWindow, shell: tauri::State<'_, Arc<Shared>>, request: Request<'_>) -> Result<Response, String> {
-    // Only the app's own page. A frame has no way here (it gets no key from Tauri); this holds even if a page were to be replaced.
+    // Only the app's own page. The key below is known to its bridge alone: on Windows a frame has Tauri's functions too.
     if window.label() != "main" || !window.url().map(|u| host::own_page(&u)).unwrap_or(false) { return Err("Unauthorized request.".into()); }
     let all = match request.body() {
         InvokeBody::Raw(b) => std::borrow::Cow::Borrowed(b.as_slice()),
         InvokeBody::Json(v) => std::borrow::Cow::Owned(v.as_array().ok_or("That request is not valid.")?.iter().map(|n| n.as_u64().unwrap_or(0) as u8).collect()),
     };
-    let read = || { let (channel, at) = part(&all, 0)?; let (args, at) = part(&all, at)?; Some((String::from_utf8(channel.to_vec()).ok()?, String::from_utf8(args.to_vec()).ok()?, all[at..].to_vec())) };
+    let read = || { let (key, at) = part(&all, 0)?; if key != shell.key.as_bytes() { return None; } let (channel, at) = part(&all, at)?; let (args, at) = part(&all, at)?; Some((String::from_utf8(channel.to_vec()).ok()?, String::from_utf8(args.to_vec()).ok()?, all[at..].to_vec())) };
     let (channel, args, bytes) = read().ok_or("That request is not valid.")?;
     let shared = shell.inner().clone();
     if channel.starts_with("page:") { let (text, block) = shared.page_says(&channel, &args, bytes); return Ok(Response::new(joined(&text, &block))); }

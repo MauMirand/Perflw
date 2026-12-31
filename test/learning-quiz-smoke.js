@@ -119,7 +119,7 @@ async function main() {
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
   socket.onmessage = e => {
     const d = JSON.parse(e.data);
-    if (d.method === 'Network.requestWillBeSent' && /^https?:/i.test(d.params.request.url)) webRequests.push(d.params.request.url);
+    if (d.method === 'Network.requestWillBeSent' && /^https?:/i.test(d.params.request.url) && !/^http:\/\/(tauri|ipc|perflw-image|perflw-sandbox)\.localhost\//.test(d.params.request.url)) webRequests.push(d.params.request.url);
     else if (d.method === 'Runtime.exceptionThrown') pageErrors.push(d.params.exceptionDetails.text + ' ' + ((d.params.exceptionDetails.exception || {}).description || ''));
     else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') pageErrors.push(d.params.args.map(a => a.value || a.description || '').join(' '));
     const p = d.id && pending.get(d.id); if (!p) return; pending.delete(d.id); d.error ? p.reject(new Error(d.error.message)) : p.resolve(d.result);

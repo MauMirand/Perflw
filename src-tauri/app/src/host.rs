@@ -25,13 +25,16 @@ pub fn own_page(url: &Url) -> bool {
     (place == ("tauri", "localhost") || (cfg!(windows) && place == ("http", "tauri.localhost"))) && url.path() == format!("/{PAGE}")
 }
 pub struct Shared {
+    /// What every request of the page has to carry; new at each start.
+    pub key: String,
     args: Vec<String>, app: Mutex<Option<AppHandle>>, rules: Mutex<Option<Sender<Msg>>>, waiting: Mutex<Vec<Msg>>,
     jobs: Mutex<BTreeMap<u32, Job>>, next: AtomicU32, data: Mutex<Option<PathBuf>>, relaunch: AtomicBool, maximized: AtomicBool, pub browser: AtomicU32, lock: Mutex<Option<(String, Option<system::Only>)>>,
     ahead: Mutex<Option<(Value, std::thread::JoinHandle<Result<(), String>>)>>,
 }
 impl Shared {
     pub fn new(args: Vec<String>) -> Self {
-        Shared { args, app: Default::default(), rules: Default::default(), waiting: Default::default(), jobs: Default::default(), next: AtomicU32::new(1), data: Default::default(),
+        let mut key = [0u8; 24]; getrandom::fill(&mut key).expect("random numbers");
+        Shared { key: key.iter().map(|b| format!("{b:02x}")).collect(), args, app: Default::default(), rules: Default::default(), waiting: Default::default(), jobs: Default::default(), next: AtomicU32::new(1), data: Default::default(),
             relaunch: AtomicBool::new(false), maximized: AtomicBool::new(false), browser: AtomicU32::new(0), lock: Default::default(), ahead: Default::default() }
     }
     pub fn set_app(&self, app: AppHandle) { *self.app.lock().unwrap() = Some(app); }
@@ -133,7 +136,7 @@ impl Shared {
         // Never larger than what the screen leaves free, as in Electron.
         let (mut width, mut height) = (number("width"), number("height"));
         if let Ok(Some(m)) = self.app().primary_monitor() { let free = m.work_area().size.to_logical::<f64>(m.scale_factor()); width = width.min(free.width); height = height.min(free.height); }
-        let script = concat!("(()=>{'use strict';const box={};((globalThis)=>{", include_str!("../../engine/js/codec.js"), "\n})(box);const preload=(require)=>{", include_str!("../../../src/preload.js"), "\n};", include_str!("../js/bridge.js"), "\n})();");
+        let script = format!("(()=>{{'use strict';const KEY='{}';", self.key) + concat!("const box={};((globalThis)=>{", include_str!("../../engine/js/codec.js"), "\n})(box);const preload=(require)=>{", include_str!("../../../src/preload.js"), "\n};", include_str!("../js/bridge.js"), "\n})();");
         let window = WebviewWindowBuilder::new(&self.app(), "main", WebviewUrl::App(PAGE.into()))
             .title(o["title"].as_str().unwrap_or("Perflw")).inner_size(width, height).min_inner_size(number("minWidth"), number("minHeight")).center()
             .decorations(false).visible(false).background_color(color(o["color"].as_str().unwrap_or("#131313")))

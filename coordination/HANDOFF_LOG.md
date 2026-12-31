@@ -2579,6 +2579,16 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ---
 
+### HO-084 — Claude: harder mechanics in the coding lab (branch `feature/coding-lab`)
+
+**Date:** 2026-12-31 · **Task:** PF-056 · **Status:** SUBMITTED, not merged, not reviewed by a second agent · follows HO-083
+
+- **What:** ADR-034 points 14 and 15. 21 puzzles in five groups (52 in all): sharper code, one program on several maps, bars to sort and search, bug hunts, a project in six steps. Solved puzzles come back (`lab:again`). `goOn()` now leads on from where the student is, then to what was left out. The card on the Learning page has one mark per group.
+- **Checks (Linux container):** `npm test` 693 of 693; `test:learning`; all four parts of `test/lab-smoke.js`: every puzzle solved in the app, every one at 960×620 and 1920×1080, every theme. The start of each project step was run and does not solve it.
+- **Not done:** not run on Windows. No student tried whether the steps are too big. A puzzle comes back as the same puzzle. No waiting code (`setTimeout`, `fetch`), no classes, only one project.
+
+---
+
 ## 5. Review Decision Definitions
 
 ### APPROVED

@@ -99,6 +99,16 @@
 .lab-lines-out { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 22px 24px; }
 .lab-lines-out button { all: unset; box-sizing: border-box; max-width: 100%; padding: 3px 10px; margin-left: -10px; border-radius: 8px; font-size: 20px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
 .lab-lines-out button:hover { background: var(--raised); } .lab-lines-out button:focus-visible { outline: 2px solid var(--text); }
+/* Bars: every bar stands at its place (--at), so a swap is a slide. */
+.lab-which { position: absolute; z-index: 1; left: 0; top: 0; right: 0; display: flex; justify-content: space-between; gap: 16px; color: var(--text-2); font-size: 14.5px; font-variant-numeric: tabular-nums; } .lab-world:has(.lab-which) { position: relative; }
+.lab-bars { position: relative; min-width: 0; min-height: 0; display: grid; padding-top: 34px; }
+.lab-row { --n: 5; --pace: 0ms; position: relative; min-height: 0; width: min(100%, 84px * var(--n)); margin: 0 auto; }
+.lab-bar, .lab-row small { position: absolute; left: 0; width: calc(100% / var(--n)); transform: translateX(calc(100% * var(--at, 0))); }
+.lab-bar { top: 0; bottom: 26px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 5px; transition: transform var(--pace) var(--ease-out); }
+.lab-bar i { width: 78%; height: calc((100% - 28px) * var(--high, 0)); border-radius: 9px 9px 4px 4px; background: var(--chip-on); transition: background 160ms ease, height 200ms var(--ease-out); } .lab-bar b { color: var(--text-2); font-size: 15px; font-weight: 600; line-height: 23px; }
+.lab-row small { bottom: 0; color: var(--muted); font-size: 13px; line-height: 20px; text-align: center; }
+.lab-bar.lit { z-index: 1; } .lab-bar.lit i { background: var(--tone); } .lab-bar.lit b { color: var(--text); } .lab-bars.won .lab-bar i { background: color-mix(in oklab, var(--chip) 40%, var(--tone)); }
+.covered .lab-bar:not(.open) i { height: 34%; background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--line); } .covered .lab-bar:not(.open) b { visibility: hidden; } .lab-bars.covered.won .lab-bar:not(.taken) i { background: var(--raised); } .lab-bars .lab-bar.taken i { background: var(--right); }
 /* What the names hold: one box per name, the one that just changed lit. */
 .lab-vars { flex: none; max-height: 55%; overflow: auto; display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 18px; border-bottom: 1px solid var(--hair); background: var(--card); } .lab-vars[hidden] { display: none; }
 .lab-vars span { display: grid; gap: 2px; min-width: 76px; max-width: 100%; padding: 8px 14px 9px; border-radius: 12px; background: var(--raised); transition: background 200ms ease; } .lab-vars code { color: var(--muted); font-size: 13px; }
@@ -139,17 +149,20 @@
 .lab-tile i { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 11px; background: var(--chip); color: var(--text-2); font-size: 14.5px; font-style: normal; font-weight: 600; } .lab-tile svg { width: 17px; height: 17px; }
 .lab-tile.done i { background: var(--tone); color: var(--tone-ink, var(--ink)); } .lab-tile.next { box-shadow: inset 0 0 0 2px var(--tone); }
 
+.lab-deep { margin-top: 52px; padding-top: 22px; border-top: 1px solid var(--line); color: var(--text-2); font-size: 16.5px; } .lab-deep + .lab-group { margin-top: 20px; }
+.lab-again { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 32px; padding: 18px 20px 18px 22px; border-radius: 16px; background: var(--tone-bg); } .lab-again h2 { font-size: 17px; font-weight: 600; } .lab-again p { margin-top: 4px; color: var(--text-2); font-size: 14.5px; line-height: 1.5; text-wrap: pretty; } .lab-again .btn { flex: none; }
+
 /* ── Its card on the Learning page ── */
 .lab-card { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 16px; width: 100%; min-height: 84px; padding: 16px 20px 16px 16px; border-radius: 12px; background: var(--card); cursor: pointer; transition: background 140ms ease; }
 .lab-card:hover { background: var(--raised); } .lab-card:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .lab-card-i { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 10px; background: var(--tone-bg); color: var(--tone-fg); } .lab-card-i svg { width: 24px; height: 24px; }
 .lab-card-t { flex: 1; min-width: 0; display: grid; gap: 2px; color: var(--muted); font-size: 14px; line-height: 1.4; } .lab-card-t strong { color: var(--text); font-size: 15px; font-weight: 600; }
 .lab-card-n { flex: none; display: grid; gap: 8px; justify-items: end; } .lab-card-n small { color: var(--muted); font-size: 13px; }
-.lab-card-d, .lab-card-d span { display: flex; gap: 4px; } .lab-card-d { gap: 10px; } .lab-card-d i { width: 12px; height: 6px; border-radius: 3px; background: var(--rest); } .lab-card-d i.on { background: var(--tone); }
+.lab-card-d { display: flex; gap: 5px; } .lab-card-d i { width: 16px; height: 6px; border-radius: 3px; background: var(--rest); } .lab-card-d i.on { background: var(--tone); } .lab-card-d i.some { background: rgb(from var(--tone) r g b / .45); }
 
 @media (max-width: 1240px), (max-height: 720px) {
   .lab-task { padding: 12px 20px 12px 24px; } .lab-task h1 { margin-top: 3px; font-size: 22px; } .lab-task > p:not(.lr-kicker) { margin-top: 6px; font-size: 14.5px; line-height: 1.5; } .lab-words { padding: 0 20px 10px 24px; } .lab-words button { padding: 3px 9px; font-size: 12px; } .lab-guess { padding: 0 20px 12px 24px; } .lab-guess button { padding: 6px 14px; font-size: 15px; }
   .lab-code :is(pre, textarea) { font-size: 14px; } .lab-scene { padding: 12px 20px 0; } .lab-checks li { min-height: 32px; font-size: 13.5px; } .lab-stage { margin: 10px 0; } .lab-controls { margin-bottom: 8px; } .lab-coach { min-height: 84px; padding-bottom: 8px; } .lab-coach-who .sc-who { width: 68px; } .lab-coach-who { --sc-size: 68px; } .lab-say { padding: 9px 14px 10px; font-size: 14.5px; }
   .lab .ll-foot { min-height: 64px; padding: 8px 20px 10px 24px; } .lab .ll-dots { width: min(360px, 100% - 520px); } .lab-lines-out button { font-size: 17px; } .lab-lines-out { padding: 14px 18px; } .lab-vars { padding: 10px 14px; } .lab-vars b { font-size: 16px; } .lab-hub-top h1 { font-size: 34px; }
 }
-@media (prefers-reduced-motion: reduce) { .lab-rondo, .lab-way, .lab-tiles :is(b, .floor), .lab-block, .lab-stage, .lab-tile { transition: none; } .lab-map.won .cloth, .lab-checks li.ok i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .lab-bar, .lab-bar i, .lab-rondo, .lab-way, .lab-tiles :is(b, .floor), .lab-block, .lab-stage, .lab-tile { transition: none; } .lab-map.won .cloth, .lab-checks li.ok i { animation: none; } }

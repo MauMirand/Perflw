@@ -2520,6 +2520,7 @@ version = "0.1.0"
 dependencies = [
  "arboard",
  "flate2",
+ "getrandom 0.3.4",
  "libc",
  "perflw-engine",
  "rfd",

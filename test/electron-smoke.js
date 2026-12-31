@@ -116,6 +116,7 @@ async function waitFor(expression, label = expression, timeout = 20000) {
   }
   const seen = await evaluate("(document.querySelector('.ln-side')?.innerText || '').slice(0, 600)").catch(() => '');
   const viewer = await evaluate("(document.querySelector('.ln-viewer .ln-doc-state')?.innerText || '').slice(0, 300)").catch(() => '');
+  const toasts = await evaluate("[...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ')").catch(() => ''); if (toasts) console.error(`Toasts: ${toasts}`);
   throw new Error(`UI condition did not become true: ${label}${seen ? `
 Side panel: ${seen}` : ''}${viewer ? `
 Viewer: ${viewer}` : ''}`);
