@@ -59,6 +59,7 @@ mod here {
                 web.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move |_, args| {
                     let Some(args) = args else { return Ok(()) }; let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default(); args.ProcessFailedKind(&mut kind)?;
                     if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED { shared.signal("page-gone", "crashed"); }
+                    if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED { shared.close_asked(); } // nothing is left to show anything
                     Ok(())
                 })), &mut token)?;
                 Ok(())

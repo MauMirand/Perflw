@@ -4,6 +4,17 @@
   const N = __native; const define = (name, value) => Object.defineProperty(globalThis, name, { value, writable: true, configurable: true, enumerable: false });
   const whole = text => { const s = String(text); return s.isWellFormed() ? s : s.toWellFormed(); }; // half an emoji cannot be written down
   define('__whole', whole);
+  /* This engine compiles a pattern again for every `new RegExp(text)` and for every split by one; V8 remembers them. So does this. A copy
+     of a pattern shares what was compiled and has its own lastIndex. */
+  {
+    const Plain = RegExp; const known = new Map();
+    const make = (args, target) => {
+      const [p, f] = args; const again = p instanceof Plain; if (target !== Kept || !(again || typeof p === 'string') || !(f === undefined ? !again : typeof f === 'string')) return Reflect.construct(Plain, args, target === Kept ? Plain : target);
+      const key = `${f || ''}/${again ? p.source : p}`; let first = known.get(key); if (!first) { first = new Plain(p, f); if (known.size > 3000) known.clear(); known.set(key, first); } return new Plain(first);
+    };
+    const Kept = new Proxy(Plain, { construct: (_o, args, target) => make(args, target), apply: (_o, _this, args) => (args[0] instanceof Plain && args[1] === undefined ? args[0] : make(args, Kept)) });
+    Object.defineProperty(Plain.prototype, 'constructor', { value: Kept, writable: true, configurable: true }); define('RegExp', Kept);
+  }
 
   // ── language: sorting and numbers as Chromium has them
   String.prototype.localeCompare = function (that, _locales, options) { return N.compare(whole(this), whole(that), Boolean(options && (options.sensitivity === 'base'))); };

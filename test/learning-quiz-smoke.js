@@ -430,6 +430,7 @@ async function main() {
   await answerCurrent();
   // A quiz reveals the answer by itself when it is complete; only written answers need the Check button.
   await sleep(500);
+  await waitFor("!!document.querySelector('.qz-feedback, [data-qz=\"check\"]')", 'the answer, or the button for it'); // while it is checked there is neither
   if (!(await evaluate("!!document.querySelector('.qz-feedback')"))) await click('[data-qz=\"check\"]');
   await waitFor("!!document.querySelector('.qz-feedback')", 'feedback in the practice quiz');
   assert.ok(await evaluate("[...document.querySelectorAll('.qz-card input, .qz-card textarea, .qz-card select')].every(el => el.disabled) && [...document.querySelectorAll('.qz-card .qz-match')].every(el => el.disabled)"), 'a checked answer is locked');

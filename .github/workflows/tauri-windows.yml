@@ -95,8 +95,10 @@ jobs:
       - name: Use the Tauri app
         if: matrix.app == 'tauri'
         run: echo "ELECTRON_OVERRIDE_DIST_PATH=${{ github.workspace }}\out" >> $env:GITHUB_ENV
-      - name: Turn on the animations of Windows, which a server has off
+      - name: A screen of the usual size, and the animations of Windows, which a server has off
+        if: matrix.check != 'pdf-viewer-smoke'
         run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);'
           [W.U]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3)
       - run: node test/${{ matrix.check }}.js

@@ -41,10 +41,13 @@ const hostOf = address => { const t = String(address).replace(/^\w+:\/\//, '').s
 function browserHosts() {
   const text = fs.readFileSync(netLog, 'utf8'); let log; try { log = JSON.parse(text); } catch { log = JSON.parse(`${text.trimEnd().replace(/,$/, '')}]}`); } // cut off when the app stops
   const name = Object.fromEntries(Object.entries(log.constants.logEventTypes).map(([k, v]) => [v, k])); const asked = new Set(); const reached = new Set();
-  for (const { type, params } of log.events) {
+  // Chromium opens an IPv6 socket without sending anything, to see if the computer has a way there. Only a socket that sent something reached anyone.
+  const sent = new Set(log.events.filter(e => name[e.type] === 'UDP_BYTES_SENT' && e.source).map(e => e.source.id));
+  for (const { type, params, source } of log.events) {
     const kind = name[type] || ''; if (!params) continue;
     if (/^(https?|wss?|ftp):/.test(params.url || '')) asked.add(hostOf(params.url));
     if (/^HOST_RESOLVER_(SYSTEM_TASK|DNS_TASK|MANAGER_ATTEMPT_STARTED)$/.test(kind) && params.hostname) reached.add(hostOf(params.hostname));
+    if (kind === 'UDP_CONNECT' && !(source && sent.has(source.id))) continue;
     if (/^(TCP_CONNECT|TCP_CONNECT_ATTEMPT|UDP_CONNECT|UDP_BYTES_SENT)$/.test(kind)) for (const a of [params.address, ...(params.address_list || [])]) if (a) reached.add(hostOf(a));
   }
   return { events: log.events.length, asked: [...asked], reached: [...reached] };

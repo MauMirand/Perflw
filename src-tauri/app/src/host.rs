@@ -15,7 +15,7 @@ const HOOKS: bool = cfg!(feature = "test-hooks");
 const PAGE: &str = "src/index.html";
 /// Nothing leaves this computer (ADR-031): no name but its own is looked up, and anything else is sent to a closed port. `disable-features`
 /// is what wry sets by itself when no arguments are given. Calls between browsers (WebRTC) may only use that closed port too.
-const LOCKED: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --force-webrtc-ip-handling-policy=disable_non_proxied_udp --disable-background-networking --disable-component-update --autoplay-policy=no-user-gesture-required";
+const LOCKED: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --force-webrtc-ip-handling-policy=disable_non_proxied_udp --webrtc-ip-handling-policy=disable_non_proxied_udp --disable-background-networking --disable-component-update --autoplay-policy=no-user-gesture-required";
 
 type Later = Box<dyn FnOnce(Result<(String, Option<Vec<u8>>), String>) + Send>;
 struct Job { args: Value, bytes: Option<Vec<u8>>, reply: Later, taken: bool, tries: u8 }
