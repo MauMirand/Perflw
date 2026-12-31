@@ -347,8 +347,23 @@
       finally { submit.disabled = false; }
     });
   }
+  /* What is still being typed is written first, as before a sign-out. False: something could not be saved, and that was said. */
+  async function settled() { if (PJ && !(await PJ.settleAll())) return false; if (window.PerflwAnnotate) await window.PerflwAnnotate.flush(); return true; }
+  const copyDone = focus => { S.copying = false; if (S.view === 'settings') rerender({ focus }); };
+  async function saveCopy() {
+    if (S.copying || !(await settled())) return; S.copying = 'save'; rerender();
+    try { const made = await api(() => window.dataCopy.save()); if (made) { prefs.lastCopy = made.made; savePrefs(); toast(`Saved as “${made.name}”.`); } } catch { /* shown */ } finally { copyDone('copy-save'); }
+  }
+  async function takeCopyBack() {
+    if (S.copying) return; S.copying = 'back'; rerender();
+    try {
+      const about = await api(() => window.dataCopy.choose()); if (!about) return; const when = `${longDate(iso(new Date(about.made)))} ${new Date(about.made).getFullYear()}, ${clockOf(about.made)}`;
+      const yes = await confirmDialog({ title: 'Take back this copy?', ok: 'Take it back', text: `Perflw goes back to ${when}, for all accounts on this computer. What you have now is kept in its data folder. Perflw closes, starts again, and you sign in with the password of that day.${about.mine ? '' : ' Your account is NOT in this copy, so you could not sign in with it.'}` });
+      if (!yes || !(await settled())) return; await api(() => window.dataCopy.restore()); toast('Perflw starts again…');
+    } catch { /* shown */ } finally { copyDone('copy-restore'); }
+  }
   async function logout() {
-    closeLayers();
+    closeLayers(); S.changingPassword = false;
     if (PJ && !(await PJ.settleAll())) return;
     // Study marks still waiting to be saved are written while the account is still signed in.
     if (window.PerflwAnnotate) await window.PerflwAnnotate.flush();
@@ -1235,8 +1250,16 @@
         </section>
         <section class="settings-section" aria-label="Account"><h2>Account</h2>
           ${row('Email', 'Used to sign in on this computer', `<span class="setting-value">${esc(u.email)}</span>`)}
+          ${S.changingPassword ? `<form class="setting password-form" data-form="password" novalidate><div class="setting-text"><span class="setting-label">Change your password</span><span class="setting-desc">At least 12 characters, with a capital letter, a small letter and a number</span></div>
+            ${[['current', 'Current password', 'current-password'], ['next', 'New password', 'new-password'], ['confirmation', 'New password again', 'new-password']].map(([name, label, auto]) => `<label><span>${label}</span><input class="field" type="password" name="${name}" autocomplete="${auto}" maxlength="128" required></label>`).join('')}
+            <p class="form-feedback" role="alert" hidden></p><div class="password-form-do"><button class="btn btn-sm" type="submit">Save password</button><button class="btn btn-sm btn-ghost" type="button" data-action="password-close">Cancel</button></div></form>`
+            : row('Password', 'Write it down in a safe place. Perflw works offline, so nobody can send you a new one', `<button class="btn btn-sm btn-ghost" id="password-change" type="button" data-action="password-open">Change</button>`)}
           ${row('Profile photo', 'Shown in the sidebar', `<button class="btn btn-sm btn-ghost" type="button" data-action="change-photo">Change</button>`)}
           ${row('Sign out', 'Your data stays saved on this computer', `<button class="btn btn-sm btn-ghost" type="button" data-action="logout">${icon('logout')}Sign out</button>`)}
+        </section>
+        <section class="settings-section" aria-label="Your data"><h2>Your data</h2>
+          ${row('Save a copy', `Everything in Perflw on this computer, in a folder you choose. Anyone who has the folder can read it. ${prefs.lastCopy ? `Last copy: ${longDate(iso(new Date(prefs.lastCopy)))}` : 'No copy yet'}`, `<button class="btn btn-sm btn-ghost" id="copy-save" type="button" data-action="copy-save"${S.copying ? ' disabled' : ''}>${S.copying === 'save' ? 'Copying…' : 'Save a copy'}</button>`)}
+          ${row('Take back a copy', 'Perflw goes back to that day. What you have now is kept too', `<button class="btn btn-sm btn-ghost" id="copy-restore" type="button" data-action="copy-restore"${S.copying ? ' disabled' : ''}>Choose a copy</button>`)}
         </section>
         <section class="settings-section" aria-label="About"><h2>About</h2>
           ${row('Version', 'Perflw', `<span class="setting-value">${esc(S.version || '—')}</span>`)}
@@ -1537,6 +1560,10 @@
       case 'week-start': prefs.weekStart = Number(button.dataset.value); savePrefs(); rerender(); break;
       case 'time-format': prefs.timeFormat = button.dataset.value; savePrefs(); rerender(); break;
       case 'logout': await logout(); break;
+      case 'password-open': S.changingPassword = true; rerender(); $('.password-form [name=current]').focus(); break;
+      case 'password-close': S.changingPassword = false; rerender({ focus: 'password-change' }); break;
+      case 'copy-save': await saveCopy(); break;
+      case 'copy-restore': await takeCopyBack(); break;
       case 'new': startNew(button.dataset.value); break;
       case 'chat-cat': {
         prefs.chatCat = button.dataset.value; savePrefs();
@@ -1623,6 +1650,10 @@
       const name = String(data.get('displayName') || '').trim();
       if (!name) { form.displayName.focus(); return; }
       await saveProfile({ displayName: name, bio: String(data.get('bio') || '').trim() }, { closeEdit: true, focus: 'profile-edit-btn' });
+    } else if (kind === 'password') {
+      feedback(form, ''); busy(form, true);
+      try { await window.account.changePassword(form.current.value, form.next.value, form.confirmation.value); S.changingPassword = false; rerender({ focus: 'password-change' }); toast('Your password is changed.'); }
+      catch (error) { feedback(form, error.message); } finally { busy(form, false); }
     } else if (kind === 'rename-chat') {
       const title = String(data.get('title') || '').trim();
       if (!title) return;
@@ -1804,6 +1835,7 @@
     bindWorkspace();
     SD.init({ prefs: () => prefs, save: savePrefs, announce });
     if (!window.account) { showScene('login-page'); return; }
+    window.dataCopy.restored().then(last => { if (!last) return; if (last.restored) toast(`Your copy is back. What was here before is kept in “${last.kept}”.`); else toast(`The copy could not be taken back, so everything is as it was. ${last.reason}`, { error: true }); }).catch(() => {});
     try { await route(await window.account.state()); }
     catch (error) { showScene('login-page'); toast(error.message || 'Could not open your account.', { error: true }); }
   }

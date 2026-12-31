@@ -55,6 +55,7 @@ function createAuth(root, { migrations = ACCOUNT_MIGRATIONS } = {}) {
       coverTheme: row.cover_theme || 'aurora', coverPosition: row.cover_position || 'center 52%',
       profileCompleted: Boolean(row.profile_completed) };
   }
+  const hashOf = password => { const salt = randomBytes(16).toString('hex'); return `scrypt:${salt}:${scryptSync(password, Buffer.from(salt, 'hex'), 64, SCRYPT).toString('hex')}`; };
   function validateEmail(value) {
     if (typeof value !== 'string') fail('Enter a valid email address.');
     const email = value.trim().toLowerCase();
@@ -84,11 +85,9 @@ function createAuth(root, { migrations = ACCOUNT_MIGRATIONS } = {}) {
     if (password !== confirmation) fail('Passwords do not match.');
     if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) fail('This email is already registered.');
     const id = randomBytes(16).toString('hex');
-    const salt = randomBytes(16).toString('hex');
-    const encoded = scryptSync(password, Buffer.from(salt, 'hex'), 64, SCRYPT).toString('hex');
     try {
       db.prepare('INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)')
-        .run(id, email, `scrypt:${salt}:${encoded}`);
+        .run(id, email, hashOf(password));
     } catch (error) {
       if (String(error).includes('UNIQUE')) fail('This email is already registered.');
       throw error;
@@ -101,6 +100,12 @@ function createAuth(root, { migrations = ACCOUNT_MIGRATIONS } = {}) {
     if (typeof password !== 'string' || password.length > 128) fail('Invalid email or password.');
     const row = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     if (!row) fail('Invalid email or password.');
+    checkPassword(row, password, 'Invalid email or password.');
+    const token = makeSession(row.id);
+    return { token, user: session(token) };
+  }
+  /* Five wrong ones in a row lock the account for 15 minutes, at sign-in and in Settings alike. */
+  function checkPassword(row, password, wrong) {
     if (row.locked_until > Date.now()) fail('Too many attempts. Try again in 15 minutes.');
     const [, salt, encoded] = row.password_hash.split(':');
     const actual = scryptSync(password, Buffer.from(salt, 'hex'), 64, SCRYPT);
@@ -109,11 +114,17 @@ function createAuth(root, { migrations = ACCOUNT_MIGRATIONS } = {}) {
       const attempts = row.failed_attempts + 1;
       db.prepare('UPDATE users SET failed_attempts = ?, locked_until = ? WHERE id = ?')
         .run(attempts >= 5 ? 0 : attempts, attempts >= 5 ? Date.now() + 15 * 60 * 1000 : 0, row.id);
-      fail('Invalid email or password.');
+      fail(wrong);
     }
     db.prepare('UPDATE users SET failed_attempts = 0, locked_until = 0 WHERE id = ?').run(row.id);
-    const token = makeSession(row.id);
-    return { token, user: session(token) };
+  }
+  /* The other sign-ins of the account end, this one stays. */
+  function changePassword(token, current, next, confirmation) {
+    const user = session(token); if (!user) fail('Your session has expired. Log in again.');
+    if (typeof current !== 'string' || current.length > 128) fail('Your current password is not right.');
+    validatePassword(next); if (next !== confirmation) fail('The new passwords do not match.'); if (next === current) fail('Choose a password that differs from the current one.');
+    checkPassword(db.prepare('SELECT * FROM users WHERE id = ?').get(user.id), current, 'Your current password is not right.');
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashOf(next), user.id); db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').run(user.id, hashToken(token)); return true;
   }
   function saveProfile(token, displayName, bio, imageName, coverImageName = null, coverTheme = 'aurora', coverPosition = 'center 52%') {
     const user = session(token);
@@ -136,7 +147,7 @@ function createAuth(root, { migrations = ACCOUNT_MIGRATIONS } = {}) {
   }
   // A fresh install (no account yet) opens on Create account instead of "Welcome back".
   const hasAccounts = () => Boolean(db.prepare('SELECT 1 FROM users LIMIT 1').get());
-  return { register, login, session, saveProfile, logout, hasAccounts, close: () => db.close() };
+  return { register, login, session, saveProfile, logout, hasAccounts, changePassword, copyTo: to => { db.prepare('VACUUM INTO ?').run(to); }, close: () => db.close() };
 }
 
 module.exports = { createAuth, ACCOUNT_MIGRATIONS };

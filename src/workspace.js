@@ -994,6 +994,7 @@ function createWorkspace(root, { migrations = WORKSPACE_MIGRATIONS } = {}) {
     // Provider connections share this database; the caller supplies the secret codec (safeStorage in the app).
     connectionStore: secrets => createConnectionStore(db, secrets),
     learningStore: () => createLearningStore(db),
+    copyTo:to=>{db.prepare('VACUUM INTO ?').run(to);},
     close:()=>db.close() };
 }
 

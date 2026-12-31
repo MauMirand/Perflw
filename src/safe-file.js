@@ -67,4 +67,4 @@ function readJsonFile(file, fallback) {
   }
 }
 
-module.exports = { writeFileAtomic, readJsonFile, BUSY_CODES: [...BUSY], RETRY_MS: DELAYS_MS.reduce((a, b) => a + b, 0) };
+module.exports = { retryBusy, writeFileAtomic, readJsonFile, BUSY_CODES: [...BUSY], RETRY_MS: DELAYS_MS.reduce((a, b) => a + b, 0) };

@@ -645,6 +645,8 @@ body:not(.moves) .t-next-row:hover > svg { transform: none; }
 .setting-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .setting-label { font-size: 14.5px; font-weight: 500; color: var(--text); }
 .setting-desc { font-size: 13px; color: var(--muted); }
+.password-form { flex-wrap: wrap; align-items: flex-end; row-gap: 14px; padding: 16px 0 20px; } .password-form .setting-text { flex: 1 0 100%; }
+.password-form label { flex: 1 1 180px; display: grid; gap: 6px; font-size: 13px; color: var(--muted); } .password-form .field { width: 100%; } .password-form .form-feedback { flex: 1 0 100%; margin: 0; } .password-form-do { flex: 1 0 100%; display: flex; gap: 8px; }
 .setting-value { font-size: 13.5px; color: var(--muted); }
 /* A theme is chosen by its picture: a small page in the colors of that theme. */
 .setting.setting-wide { flex-wrap: wrap; row-gap: 14px; padding: 16px 0 20px; }

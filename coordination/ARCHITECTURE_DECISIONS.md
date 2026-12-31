@@ -892,6 +892,20 @@ every key point (more to look at, says less).
 
 **Consequences:** Python needs a runtime inside the app and a new way to run it; the puzzles, checks and page can stay. Checks look at results, and in a few puzzles for one word such as `for`. A student can fool them, which harms nobody.
 
+### ADR-035 — A copy of all data that the student can save and take back (2026-12-31)
+
+**Status:** PROPOSED on `feature/coding-lab`. The owner chose "Both, lab first" on a decision card (the lab, then a copy of the data and changing the password).
+
+**Context:** Everything lives in one folder on one computer. Automatic copies were made only before a change of the database format, and lie on the same disk. A password could not be changed.
+
+**Decision:**
+1. *Settings, Your data, Save a copy* writes a plain folder where the student chooses: both databases (`VACUUM INTO`, checked), the study files, the pictures, the agents. All accounts on the computer. Who is signed in is left out. A label file comes last, so an unfinished folder is never taken for a copy.
+2. *Take back a copy* checks the folder, asks, puts it beside the data and starts Perflw again. The exchange happens before a database is open. What was there before moves to `before-restore-<time>` in the data folder; nothing is deleted. Stopped at any move, it goes on at the next start or goes back; a test stops it at every single one.
+3. The copy is not encrypted, and Settings says so. A password for it would be one more thing to lose.
+4. *Settings, Account, Password* needs the present password, has the rules of a new account, counts wrong tries like the sign-in, and ends other sign-ins.
+
+**Consequences:** The settings of the page (theme, sounds) are not in the copy. Keys of local AI apps are, encrypted for this Windows account, so another computer cannot read them. A forgotten password still cannot be reset; that needs a decision (a recovery code, for example). `before-restore-…` folders stay until the student deletes them.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

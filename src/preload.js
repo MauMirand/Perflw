@@ -26,7 +26,14 @@ contextBridge.exposeInMainWorld('account', Object.freeze({
   saveImage: bytes => call('auth:saveImage', bytes), // a pasted or dropped picture
   saveProfile: (name, bio, imageName, coverImageName = null, coverTheme = 'aurora', coverPosition = 'center 52%') =>
     call('auth:saveProfile', name, bio, imageName, coverImageName, coverTheme, coverPosition),
-  logout: () => call('auth:logout')
+  logout: () => call('auth:logout'),
+  changePassword: (current, next, confirmation) => call('auth:changePassword', current, next, confirmation)
+}));
+contextBridge.exposeInMainWorld('dataCopy', Object.freeze({
+  save: () => call('data:save'),
+  choose: () => call('data:choose'),
+  restore: () => call('data:restore'),
+  restored: () => call('data:restored')
 }));
 contextBridge.exposeInMainWorld('windowControls', Object.freeze({
   minimize: () => call('window:minimize'),

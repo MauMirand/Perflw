@@ -4,8 +4,9 @@ const fs = require('node:fs');
 const { randomBytes } = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { createAuth } = require('./auth');
-const { createWorkspace } = require('./workspace');
+const { createAuth, ACCOUNT_MIGRATIONS } = require('./auth');
+const dataCopy = require('./data-copy');
+const { createWorkspace, WORKSPACE_MIGRATIONS } = require('./workspace');
 const { startupMessage } = require('./startup-error');
 const { describeError } = require('./ipc-errors');
 const { registerLearningIpc } = require('./learning-ipc');
@@ -229,6 +230,8 @@ app.whenReady().then(() => {
       return new Response(bytes, { headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     } catch { return new Response('', { status: 404 }); }
   });
+  // A copy that the student took back is put in place now, while no database is open (data-copy.js).
+  let restored = null; try { restored = dataCopy.applyPending(root); } catch (error) { console.error('The copy could not be taken back:', error.message); restored = { restored: false, reason: error.message }; }
   // If a database cannot be opened, backed up or migrated (PF-021), say so in plain language and quit. Nothing is deleted or moved.
   try {
     auth = createAuth(root);
@@ -314,6 +317,20 @@ app.whenReady().then(() => {
     auth.saveProfile(token, displayName, bio, imageName, coverImageName, coverTheme, coverPosition);
     return state();
   });
+  handle('auth:changePassword', (current, next, confirmation) => { requireUser(); return auth.changePassword(token, current, next, confirmation); });
+  // A copy of all data on this computer, and the way back. The folder is always chosen in a window of the system, never named by the page.
+  const newest = { 'accounts.sqlite': ACCOUNT_MIGRATIONS.length, 'workspace.sqlite': WORKSPACE_MIGRATIONS.length }; let chosenCopy = null; let copying = false;
+  const oneAtATime = async work => { if (copying) throw new Error('A copy is being made or taken back already.'); copying = true; try { return await work(); } finally { copying = false; } };
+  handle('data:save', () => oneAtATime(async () => {
+    requireUser(); const into = await pickFolder({ title: 'Choose where to put the copy', envVar: 'PERFLW_TEST_COPY_INTO', create: true }); if (!into) return null;
+    const { name, made } = await dataCopy.saveCopy({ root, into, app: app.getVersion(), copies: { 'accounts.sqlite': auth.copyTo, 'workspace.sqlite': workspace.copyTo } }); return { name, made };
+  }));
+  handle('data:choose', async () => { const user = requireUser(); chosenCopy = null; const folder = await pickFolder({ title: 'Choose a folder named “Perflw copy”', envVar: 'PERFLW_TEST_COPY_FROM' }); if (!folder) return null; const about = dataCopy.checkCopy(folder, newest); chosenCopy = folder; return { made: about.made, mine: about.accounts.includes(user.email) }; });
+  handle('data:restore', () => oneAtATime(async () => {
+    requireUser(); if (!chosenCopy) throw new Error('Choose a copy first.'); await dataCopy.stageCopy({ root, folder: chosenCopy, newest }); chosenCopy = null;
+    setTimeout(() => { if (app.isPackaged || !process.env.PERFLW_TEST_USER_DATA) app.relaunch(); app.quit(); }, 300); return true; // the answer reaches the page first
+  }));
+  handle('data:restored', () => { const last = restored; restored = null; return last && { restored: last.restored, made: last.made || null, reason: last.reason || '', kept: last.aside ? path.basename(last.aside) : '' }; });
   handle('auth:logout', () => {
     if (activeRun) activeRun.controller.abort();
     chatEngine.cancelAll();
