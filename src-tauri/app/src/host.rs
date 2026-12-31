@@ -15,7 +15,7 @@ const HOOKS: bool = cfg!(feature = "test-hooks");
 const PAGE: &str = "src/index.html";
 /// Nothing leaves this computer (ADR-031): no name but its own is looked up, and anything else is sent to a closed port. `disable-features`
 /// is what wry sets by itself when no arguments are given. Calls between browsers (WebRTC) may only use that closed port too.
-const LOCKED: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --force-webrtc-ip-handling-policy=disable_non_proxied_udp --webrtc-ip-handling-policy=disable_non_proxied_udp --disable-background-networking --disable-component-update --autoplay-policy=no-user-gesture-required";
+const LOCKED: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --force-webrtc-ip-handling-policy=disable_non_proxied_udp --webrtc-ip-handling-policy=disable_non_proxied_udp --proxy-server=127.0.0.1:9 --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1, EXCLUDE [::1]\" --disable-background-networking --disable-component-update --autoplay-policy=no-user-gesture-required";
 
 type Later = Box<dyn FnOnce(Result<(String, Option<Vec<u8>>), String>) + Send>;
 struct Job { args: Value, bytes: Option<Vec<u8>>, reply: Later, taken: bool, tries: u8 }
@@ -26,12 +26,13 @@ pub fn own_page(url: &Url) -> bool {
 }
 pub struct Shared {
     args: Vec<String>, app: Mutex<Option<AppHandle>>, rules: Mutex<Option<Sender<Msg>>>, waiting: Mutex<Vec<Msg>>,
-    jobs: Mutex<BTreeMap<u32, Job>>, next: AtomicU32, data: Mutex<Option<PathBuf>>, relaunch: AtomicBool, maximized: AtomicBool, pub browser: AtomicU32, lock: Mutex<Option<system::Only>>,
+    jobs: Mutex<BTreeMap<u32, Job>>, next: AtomicU32, data: Mutex<Option<PathBuf>>, relaunch: AtomicBool, maximized: AtomicBool, pub browser: AtomicU32, lock: Mutex<Option<(String, Option<system::Only>)>>,
+    ahead: Mutex<Option<(Value, std::thread::JoinHandle<Result<(), String>>)>>,
 }
 impl Shared {
     pub fn new(args: Vec<String>) -> Self {
         Shared { args, app: Default::default(), rules: Default::default(), waiting: Default::default(), jobs: Default::default(), next: AtomicU32::new(1), data: Default::default(),
-            relaunch: AtomicBool::new(false), maximized: AtomicBool::new(false), browser: AtomicU32::new(0), lock: Default::default() }
+            relaunch: AtomicBool::new(false), maximized: AtomicBool::new(false), browser: AtomicU32::new(0), lock: Default::default(), ahead: Default::default() }
     }
     pub fn set_app(&self, app: AppHandle) { *self.app.lock().unwrap() = Some(app); }
     pub fn set_rules(&self, tx: Sender<Msg>) { let mut rules = self.rules.lock().unwrap(); for m in self.waiting.lock().unwrap().drain(..) { let _ = tx.send(m); } *rules = Some(tx); }
@@ -54,6 +55,7 @@ impl Shared {
     }
     /// The rules are done and the databases closed. The browser half ends a moment after the window; waiting for it lets go of its files.
     pub fn ended(&self) {
+        if let Some((_, begun)) = self.ahead.lock().unwrap().take() { let _ = begun.join(); }
         if let Some(w) = self.window() { let _ = w.destroy(); }
         match self.browser.load(SeqCst) { 0 => {} pid => system::wait_for(pid, 5000) }
         if self.relaunch.load(SeqCst) {
@@ -108,9 +110,23 @@ impl Shared {
         let base = if cfg!(windows) { std::env::var_os("APPDATA").map(PathBuf::from) } else { std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))) };
         base.unwrap_or_else(std::env::temp_dir).join("Perflw Tauri")
     }
+    /// Is this the first Perflw with this folder of data? Asked once by `ahead`, and again by the rules.
+    fn first(self: &Arc<Self>, folder: &str) -> bool {
+        let mut lock = self.lock.lock().unwrap();
+        if lock.as_ref().is_none_or(|(known, _)| known != folder) { let shared = self.clone(); *lock = Some((folder.into(), system::only(folder, move || shared.signal("second-instance", "")))); }
+        lock.as_ref().is_some_and(|(_, held)| held.is_some())
+    }
+    /// The browser half takes the longest to start, so its window is made while the rules are still being read and the databases opened.
+    /// It is hidden, and what its page asks waits for the rules. main.js names the same size; if not, the window is made again.
+    pub fn begin(self: &Arc<Self>) {
+        if let Some(folder) = std::env::var_os("PERFLW_TEST_USER_DATA").filter(|_| HOOKS) { *self.data.lock().unwrap() = Some(std::path::absolute(folder).unwrap_or_default()); }
+        let folder = self.data.lock().unwrap().clone().unwrap_or_else(|| self.folder().join("data"));
+        if !self.first(&folder.to_string_lossy()) { return; }
+        let o = json!({ "width": 1440, "height": 927, "minWidth": 960, "minHeight": 620, "title": "Perflw", "color": "#131313" });
+        let (shared, same) = (self.clone(), o.clone()); *self.ahead.lock().unwrap() = Some((o, std::thread::spawn(move || shared.make_window(&same))));
+    }
     fn make_window(self: &Arc<Self>, o: &Value) -> Result<(), String> {
         let mut args = LOCKED.to_string();
-        for s in o["switches"].as_array().into_iter().flatten().filter_map(Value::as_str) { if s.contains(' ') { args.push_str(&format!(" \"{s}\"")) } else { args.push_str(&format!(" {s}")) } }
         if HOOKS { for a in &self.args { if a.starts_with("--remote-debugging-port=") || a.starts_with("--log-net-log=") || a.starts_with("--disable-b") || a.starts_with("--disable-renderer") { args.push_str(&format!(" \"{a}\"")); } } }
         let data = self.data.lock().unwrap().clone().unwrap_or_else(|| self.folder().join("data")).join("webview");
         let number = |key: &str| o[key].as_f64().unwrap_or(0.0);
@@ -144,12 +160,14 @@ impl Host for Shell {
             "version" => Ok(json!(env!("CARGO_PKG_VERSION")).to_string()),
             "path" => { let p = match text { "userData" => s.folder().join("data"), "appData" => s.folder(), "temp" => std::env::temp_dir(), _ => return Err(format!("Failed to get '{text}' path")) }; Ok(json!(p.to_string_lossy()).to_string()) }
             "path-set" => { if a[0] == "userData" { *s.data.lock().unwrap() = a[1].as_str().map(PathBuf::from); } nothing }
-            "lock" => {
-                let shared = s.clone(); let got = system::only(text, move || shared.signal("second-instance", ""));
-                let first = got.is_some(); *s.lock.lock().unwrap() = got; Ok(first.to_string())
-            }
+            "lock" => Ok(s.first(text).to_string()),
             "relaunch" => { s.relaunch.store(true, SeqCst); nothing }
-            "window" => s.make_window(&a).map(|_| "null".into()),
+            "window" => match s.ahead.lock().unwrap().take() {
+                // The one that was begun early, if it is the one that is asked for.
+                Some((o, begun)) if o == a => begun.join().map_err(|_| "The window could not be made.".to_string())?.map(|_| "null".into()),
+                Some((_, begun)) => { let _ = begun.join(); with(&|w| w.destroy()); while s.window().is_some() { std::thread::sleep(Duration::from_millis(5)); } s.make_window(&a).map(|_| "null".into()) }
+                None => s.make_window(&a).map(|_| "null".into()),
+            },
             "reload" => { with(&|w| w.reload()); nothing }
             "mute" => { with(&|w| { system::mute(w, a == true); Ok(()) }); nothing }
             "is" => { let w = s.window(); Ok(w.map(|w| if text == "minimized" { w.is_minimized() } else { w.is_maximized() }.unwrap_or(false)).unwrap_or(false).to_string()) }

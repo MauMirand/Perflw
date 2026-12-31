@@ -27,13 +27,13 @@
 
   let made = null;
   function electron() {
-    const app = new Emitter(); const handlers = new Map(); const schemes = new Map(); const switches = []; const moved = {}; let isReady = false; let leaving = false;
+    const app = new Emitter(); const handlers = new Map(); const schemes = new Map(); const moved = {}; let isReady = false; let leaving = false;
     const pathOf = name => moved[name] || now('path', name);
     const leave = code => { if (leaving) return; leaving = true; try { app.emit('before-quit', {}); app.emit('will-quit', {}); } catch (e) { console.error('quit', e); } N.exit(code); };
     Object.assign(app, {
       isPackaged: now('packaged'), getVersion: () => now('version'), getPath: pathOf, setPath: (name, p) => { moved[name] = p; now('path-set', [name, p]); },
-      commandLine: { appendSwitch: (name, value) => switches.push(value === undefined ? `--${name}` : `--${name}=${value}`) },
-      requestSingleInstanceLock: () => now('lock', pathOf('userData')), isReady: () => isReady, whenReady: () => Promise.resolve().then(() => { isReady = true; }),
+      commandLine: { appendSwitch() {} }, // the browser half is locked in Rust, before the rules run (host.rs, LOCKED)
+requestSingleInstanceLock: () => now('lock', pathOf('userData')), isReady: () => isReady, whenReady: () => Promise.resolve().then(() => { isReady = true; }),
       quit: () => { setImmediate(() => leave(0)); }, exit: code => { leaving = true; N.exit(code || 0); }, relaunch: () => { now('relaunch'); },
     });
 
@@ -48,7 +48,7 @@
     class BrowserWindow extends Emitter {
       static getAllWindows() { return open ? [open] : []; } webContents = new WebContents();
       constructor(o) {
-        super(); open = this; now('window', { width: o.width, height: o.height, minWidth: o.minWidth, minHeight: o.minHeight, title: o.title, color: o.backgroundColor, switches });
+        super(); open = this; now('window', { width: o.width, height: o.height, minWidth: o.minWidth, minHeight: o.minHeight, title: o.title, color: o.backgroundColor });
         app.emit('browser-window-created', {}, this);
       }
       loadFile(file) { this.webContents.setURL(__modules.url.pathToFileURL(file).href); }

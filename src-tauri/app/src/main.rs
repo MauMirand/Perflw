@@ -94,6 +94,7 @@ fn main() {
     }
     let app = builder.setup(move |app| {
         shared.set_app(app.handle().clone());
+        shared.begin();
         let setup = Setup {
             main: main.to_string_lossy().into_owned(), argv: vec![], sources, host: Arc::new(Shell(shared.clone())), checks: hooks, worker: false, stay: true, parent: None,
         };
