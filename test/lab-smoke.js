@@ -161,7 +161,7 @@ async function solving() {
     await sleep(500); const before = mine(); await sleep(1000); const now = mine(); const most = Math.max(...[...now].map(([pid, n]) => n - (before.get(pid) || 0))); assert.ok(now.size > 3, 'the processes of the app were found'); assert.ok(most < 60, `no process works on (${most} of 100)`);
   }; await quiet();
   // What is printed while Rondo walks, a mistake inside a click, and a solution to read.
-  await write('move();\nconsole.log("here");'); await press('run'); await ran('printing in the world'); assert.match(await text('[data-lab-out]'), /here/);
+  await write('move();\nconsole.log("here");'); await press('run'); await ran('printing in the world'); assert.match(await text('[data-lab-out]'), /here/, `It says: ${await said()}`);
   await press('hint'); await press('hint'); while (!/Hint 2/.test(await said())) await press('hint'); await press('solution'); assert.equal(await evaluate("document.querySelector('[data-lab-input]').value"), solutionOf(ALL[0]));
   await open('click-counter'); await write(solutionOf(ALL.find(p => p.id === 'click-counter')).replace('count = count + 1', 'cuont = count + 1; missing()')); await press('run'); await ran('a mistake in a click'); assert.match(await said(), /Line 6.*“missing”/); assert.equal(await lit('bad'), '6'); step('printed lines everywhere, a mistake inside a click is said, a solution can be read');
   // Watch what the names hold.

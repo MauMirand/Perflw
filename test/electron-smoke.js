@@ -116,7 +116,7 @@ async function waitFor(expression, label = expression, timeout = 20000) {
   }
   const seen = await evaluate("(document.querySelector('.ln-side')?.innerText || '').slice(0, 600)").catch(() => '');
   const viewer = await evaluate("(document.querySelector('.ln-viewer .ln-doc-state')?.innerText || '').slice(0, 300)").catch(() => '');
-  const toasts = await evaluate("[...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ')").catch(() => ''); if (toasts) console.error(`Toasts: ${toasts}`);
+  console.error(`Messages: ${await evaluate("(window.testToasts || []).join(' | ')").catch(() => '')}\nThe app: ${diagnostics.split('\n').filter(l => !l.startsWith('slow:')).join('\n').slice(-900)}`);
   throw new Error(`UI condition did not become true: ${label}${seen ? `
 Side panel: ${seen}` : ''}${viewer ? `
 Viewer: ${viewer}` : ''}`);
@@ -647,6 +647,7 @@ async function run() {
   await still();
   const card = await evaluate("(() => { const r = document.querySelector('.ln-topics').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
   const fileDrag = { items: [], files: [droppedPath], dragOperationsMask: 1 };
+  await evaluate("window.testToasts = []; new MutationObserver(all => all.forEach(m => m.addedNodes.forEach(n => testToasts.push(n.textContent)))).observe(document.body, { childList: true, subtree: true }); document.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; testToasts.push('dropped ' + (f && f.name + ' ' + f.size)); if (f) f.arrayBuffer().then(b => testToasts.push('read ' + b.byteLength), x => testToasts.push('not read ' + x)); }, true); true");
   await cdp('Input.dispatchDragEvent', { type: 'dragEnter', x: card.x, y: card.y, data: fileDrag });
   await cdp('Input.dispatchDragEvent', { type: 'dragOver', x: card.x, y: card.y, data: fileDrag });
   await waitFor("document.querySelector('.ln-topics')?.classList.contains('file-over')", 'drop highlight');

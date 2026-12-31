@@ -34,7 +34,7 @@ function memory(pid) {
 const signUp = () => run(`(async () => { await account.register('t@example.com', 'Tauri-test-12', 'Tauri-test-12'); const p = await account.pickImage(); await account.saveProfile('T', '', p.imageName); return p.image; })()`);
 
 async function measure() {
-  await launch(); await signUp(); await run('location.reload()').catch(() => {}); await sleep(1500); await until("!document.getElementById('main-page').hidden", 'signed in'); await sleep(8000);
+  await launch(); await signUp(); await cdp('Page.reload'); await sleep(1500); await until("!document.getElementById('main-page').hidden", 'signed in'); await sleep(8000);
   console.log('Today', JSON.stringify(memory(child.pid)));
   for (const page of ['learning', 'whim', 'chat', 'automation', 'home']) { await run(`document.querySelector('.nav-item[data-go="${page}"]').click()`); await sleep(1500); }
   console.log('after every page', JSON.stringify(memory(child.pid)));
