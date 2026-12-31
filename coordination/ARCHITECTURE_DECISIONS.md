@@ -888,6 +888,13 @@ every key point (more to look at, says less).
 12. (Added after the owner asked for the gaps.) 31 puzzles in five groups, compared with MDN's JavaScript fundamentals: objects, list places, `push`, `length`, `&&`, `||`, `else if`, `%`, `===`, `const`, text methods, chance, own commands, nested loops and comments are new. A new way, `predict`: the student says what a program prints before it may run. The last puzzle begins with comments only.
 13. In printing puzzles the code gets a note after each statement of what its names hold (`traced()` in `lab-runner.js`), on the same line, so lines keep their numbers. Only lines that are surely one whole statement get one, and unusual code is run as it is. That shows names while they change, without a parser as a dependency.
 
+14. (Added after the owner asked for more complex learning in the lab, "especially coding".) 21 harder puzzles in five more groups, 52 in all. What is new is how they work, not only what they ask:
+    - *One program, several maps.* The same code runs on up to three maps or rows, each run between brackets in the same frame, and every check has to be true on each. It stops at the first that goes wrong and says which. So a rule is needed in place of counted steps, up to a maze.
+    - *Bars* (`bars` in `lab-stage.js`): the student's own sorting and binary search, step by step, with compares, swaps and looks counted.
+    - *Bug hunts*: a longer program by somebody else and a complaint in words.
+    - *A project*: a quiz game in six steps. A step begins with the student's own code of the step before (`from`); the last one gives only the goal.
+15. Solved puzzles come back after 3 days, then 7, 21 and 60; after a look at the old code the next day. They begin from the start, without hints and words to click. `again` in `lab.json` holds step and day per puzzle. The same puzzle comes back, not a new one with the same idea. Guesses and project steps do not come back. This does not touch the reviews of the student's files.
+
 **Not chosen:** Monaco or CodeMirror (megabytes for sixteen short programs), Python first (its runtime has to be packed into the app), a model that grades code (the checks run the code and are exact).
 
 **Consequences:** Python needs a runtime inside the app and a new way to run it; the puzzles, checks and page can stay. Checks look at results, and in a few puzzles for one word such as `for`. A student can fool them, which harms nobody.

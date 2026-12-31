@@ -71,7 +71,7 @@ strict CSP in `index.html`, external links only via `shell.openExternal` after U
 | `npm run test:projects` | The project page with real keys, mouse, clipboard and a restart | ~15 s |
 | `npm run test:calendar` | The calendar with a real mouse and real keys: dragging, repeating, undo, a restart | ~15 s |
 | `npm run test:rounds` | Learning with a real mouse and keys: first file, rounds, second try, sprint, Teach it, the AI helpers with a stand-in model | ~20 s |
-| `npm run test:lab` | The coding lab: all puzzles solved in the app, stepping through code, an endless loop, the sealed frame, every window size and theme | ~2 min |
+| `npm run test:lab` | The coding lab, in four parts to run side by side (`node test/lab-smoke.js solve`, `deep`, `project`, `looks`): all puzzles solved in the app, stepping through code, an endless loop, the sealed frame, every window size and theme | ~5 min, ~2 min side by side |
 | `npm run test:copy` | Saving a copy of all data, taking it back over a restart, changing the password | ~15 s |
 | `npm run test:learning`, `test:pdf`, `test:automation` | Feature smoke runs. `test:learning` and `test:pdf` use the same port, so run them one after the other | varies |
 | `npm run test:companion` | The companion with a real mouse and real keys: dragging, the bubble and the panel in both window sizes, closing with a press on the page, a to-do, own answers, the AI (a stand-in) with the page and selected text, Chat, a lesson, Settings, Reduce motion | ~50 s |

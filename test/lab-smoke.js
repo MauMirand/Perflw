@@ -1,7 +1,7 @@
 'use strict';
 /* Electron check of the coding lab (ADR-034): every puzzle is solved in the app the way a student does it, by typing, by the blocks and
    with the keys, and code that goes wrong or never ends does no harm. Throwaway data folder, never the real one.
-   Usage: node test/lab-smoke.js [solve | looks]   (one half of it; both without a word. PERFLW_SCREENSHOT_DIR=<absolute folder> saves screenshots) */
+   Usage: node test/lab-smoke.js [solve | deep | project | looks]   (one part of it, to run side by side; all without a word. PERFLW_SCREENSHOT_DIR=<absolute folder> saves screenshots, PERFLW_SHOT_SCALE=2 in twice the size) */
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -59,7 +59,7 @@ async function launch() {
     if (!d.id || !pending.has(d.id)) return; const p = pending.get(d.id); pending.delete(d.id); d.error ? p.reject(new Error(`${d.error.message} during ${p.method}`)) : p.resolve(d.result);
   };
   await cdp('Runtime.enable'); await cdp('Network.enable'); await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 820, deviceScaleFactor: 1, mobile: false });
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1366, height: 820, deviceScaleFactor: Number(process.env.PERFLW_SHOT_SCALE) || 1, mobile: false });
   await waitFor("document.readyState === 'complete' && !!window.account && (!document.getElementById('login-page').hidden || !document.getElementById('register-page').hidden)", 'the first page', 30000);
 }
 async function stop() {
@@ -90,11 +90,46 @@ const signIn = async () => {
 const part = process.argv[2] || '';
 async function run() {
   await launch(); await signIn(); await waitFor("!!document.querySelector('.nav-item[data-go=\"learning\"]') && !document.getElementById('main-page').hidden", 'workspace'); await click('.nav-item[data-go="learning"]');
-  await waitFor("document.querySelector('.lab-card small')?.textContent === '31 puzzles'", 'the card of the lab'); await still(); await usable('Learning'); await shot('lab-1-card');
+  await waitFor(`document.querySelector('.lab-card small')?.textContent === '${ALL.length} puzzles'`, 'the card of the lab'); await still(); await usable('Learning'); await shot('lab-1-card');
   await click('.lab-card'); await waitFor("document.querySelector('[data-lab-input]') === document.activeElement", 'the lab opens with the editor ready'); await still(); assert.equal(await evaluate("document.querySelector('.co').hidden"), true, 'the companion steps aside');
   await usable('the lab'); await whole('the lab'); await shot('lab-2-open'); step('the lab opens from the Learning page');
 
-  if (part !== 'looks') await solving(); if (part !== 'solve') await looks(); assert.deepEqual(pageErrors, []); assert.deepEqual(outside, []);
+  if (!part || part === 'solve') await solving(); if (!part || part === 'deep') await deeper(); if (!part || part === 'project') await project(); if (!part || part === 'looks') await looks(); assert.deepEqual(pageErrors, []); assert.deepEqual(outside, []);
+}
+const BASICS = ALL.filter(p => p.groupAt < 5); const DEEP = ALL.filter(p => p.groupAt >= 5 && p.groupAt < 8); const LAST = ALL.filter(p => p.groupAt >= 8);
+async function solveAll(list) {
+  for (const [i, p] of list.entries()) {
+    await waitFor(`window.PerflwLab.at()?.id === ${q(p.id)}`, p.id); await sleep(260); await usable(p.id); await whole(p.id); if (p.kind !== 'world' || p.mode === 'order') await shot(`lab-3-${p.id}`);
+    if (p.mode === 'order') { for (const n of p.blocks.keys()) await click(`.pile .lab-block[data-v="${n}"]`); }
+    else if (p.mode === 'predict') { assert.equal(await evaluate("document.querySelector('[data-lab-do=run]').disabled"), true, 'say it first'); const wrong = (p.answer + 1) % 3; await click(`[data-lab-do=say][data-v="${wrong}"]`); await press('run'); await ran('a wrong guess'); assert.match(await said(), /Not quite/); await shot(`lab-3-${p.id}-wrong`); await click(`[data-lab-do=say][data-v="${p.answer}"]`); }
+    else {
+      if (p.from) { assert.equal(await evaluate("document.querySelector('[data-lab-input]').value"), `${solutionOf(ALL.find(x => x.id === p.from))}// my own line\n`, 'the code of the step before came along'); await press('run'); await ran('the start of a step'); assert.equal((await at()).solved, false, `${p.id}: the start does not solve it`); assert.equal((await at()).state, 'told'); }
+      await write(solutionOf(p) + (p.group.startsWith('Project') ? '// my own line\n' : ''));
+    }
+    await press('run'); if (p.kind === 'world' && p.mode === 'order') { await waitFor("window.PerflwLab.at()?.k > 1 && document.querySelector('.program .lab-block.now')", 'the block that runs is lit'); await shot('lab-3-block-runs'); }
+    await waitFor("window.PerflwLab.at()?.solved", `${p.id} is solved`, 20000); assert.equal(await count('.lab-checks li.ok'), p.checks.length); assert.equal(await count('[data-lab-foot] .btn:not(.btn-quiet)'), 1, 'one primary button'); assert.equal(await count('[data-lab-dots] .on'), p.n); assert.equal(await count('[data-lab-dots] button'), p.of); assert.match(await said(), /^It works/);
+    if (p.kind === 'page') await waitFor("document.querySelector('.lab-window iframe')", 'the page of the student'); await whole(`${p.id} solved`); await shot(`lab-4-${p.id}`); await click('[data-lab-next]');
+    if (p.n === p.of) { await waitFor('window.PerflwLab.at()?.hub', 'all puzzles after the last of a group'); await sleep(300); await usable('all puzzles'); await shot(`lab-4-group-${p.groupAt + 1}`); if (i < list.length - 1) await click('[data-lab-next]'); }
+  }
+}
+/* Several maps and bars. */
+async function deeper() {
+  // One program on three maps: a wrong one stops at the map where it fails and says so.
+  await open('any-distance'); assert.equal(await text('[data-which]'), 'Map 1 of 3'); await press('run'); await ran('counted steps'); assert.match(await said(), /wrong on map 2/); assert.equal(await text('[data-which]'), 'Map 2 of 3'); await shot('lab-8-map-2');
+  await evaluate("(() => { const s = document.querySelector('[data-lab-seek]'); s.value = 1; s.dispatchEvent(new Event('input', { bubbles: true })); })()"); assert.equal(await text('[data-which]'), 'Map 1 of 3', 'dragged back to the first map'); step('one program runs on several maps and shows where it fails');
+  await open('sort-them-all'); await write(solutionOf(ALL.find(p => p.id === 'sort-them-all'))); await press('step'); await waitFor('window.PerflwLab.at()?.k === 1', 'the first look'); await press('step'); await press('step'); await sleep(400); assert.match(await text('[data-count]'), /^2 compared, 1 swapped$/); assert.equal(await count('.lab-bar.lit'), 2); await shot('lab-8-sorting');
+  await open('find-it-fast'); await press('run'); await ran('a search that never moves on'); assert.match(await said(), /ever end/); step('bars are compared, swapped and counted step by step');
+  await open(DEEP[0].id); if (await text('[data-lab-do=speed]') !== '2×') await press('speed'); await solveAll(DEEP); step(`${DEEP.length} harder puzzles are solved in the app`);
+}
+/* Bug hunts, a project that keeps its code, and puzzles that come back. */
+async function project() {
+  await open(LAST[0].id); await solveAll(LAST); step(`${LAST.length} more are solved, the project with its own code from step to step`);
+  // Four days later.
+  await evaluate("(() => { const real = Date.now.bind(Date); Date.now = () => real() + 4 * 86400000; })()"); await open('any-distance'); await hub(); const known = (await evaluate('window.learningData.labGet({})')).done; const back = ALL.filter(p => p.back && known[p.id]).sort((a, b) => known[a.id].localeCompare(known[b.id])); const n = back.length; assert.equal(await text('[data-lab-do=again]'), `Repeat ${n}`); await usable('puzzles to repeat'); await shot('lab-9-repeat');
+  await press('again'); await waitFor('!window.PerflwLab.at()?.hub', 'the first one'); const [first, second] = back; assert.equal((await at()).id, first.id); assert.equal(await evaluate("document.querySelector('[data-lab-input]').value"), first.code, 'from its start'); assert.equal(await count('.lab-words'), 0); assert.equal(await count('[data-lab-do=hint]'), 0); await sleep(300); await shot('lab-9-from-memory'); await whole('from memory');
+  await write(solutionOf(first)); await press('run'); await waitFor('window.PerflwLab.at()?.solved', 'known'); assert.match(await said(), /You still know it.*in 7 days/); await press('next'); await waitFor(`window.PerflwLab.at()?.id !== ${q(first.id)}`, 'the next to repeat'); assert.equal((await at()).id, second.id);
+  await sleep(300); await press('peek'); assert.equal(await evaluate("document.querySelector('[data-lab-input]').value"), solutionOf(second)); await press('run'); await waitFor('window.PerflwLab.at()?.solved', 'with a look'); assert.match(await said(), /It works.*tomorrow/); await hub(); assert.equal(await text('[data-lab-do=again]'), `Repeat ${n - 2}`);
+  const kept = await evaluate('window.learningData.labGet({})'); assert.deepEqual([kept.again[first.id].step, kept.again[second.id].step], [2, 0]); assert.equal(kept.code[first.id], solutionOf(first)); step('solved puzzles come back, from memory and with a look');
 }
 async function solving() {
   // Wrong first, then a mistake in the writing, all with the keys.
@@ -135,19 +170,9 @@ async function solving() {
   // The sealed frame reaches nothing.
   await open('make-a-function'); await write('let said = [];\ntry { said.push(typeof parent.learningData); } catch { said.push("closed"); }\ntry { localStorage.x = 1; said.push("open"); } catch { said.push("closed"); }\nconsole.log(said.join(" "), typeof window.learningData, typeof require);\nfunction area(a, b) { return 0; }'); await press('run'); await ran('the seal'); assert.equal(await text('.lab-lines-out button'), 'closed closed undefined undefined'); await click('.lab-lines-out button'); assert.equal(await lit('from'), '4', 'a printed line shows who printed it'); step('the code cannot reach the app, its data or files');
 
-  // Every puzzle, in order.
-  await open('first-steps');
-  for (const [i, p] of ALL.entries()) {
-    await waitFor(`window.PerflwLab.at()?.id === ${q(p.id)}`, p.id); await sleep(260); await usable(p.id); await whole(p.id); if (p.kind !== 'world' || p.mode === 'order') await shot(`lab-3-${p.id}`);
-    if (p.mode === 'order') { for (const n of p.blocks.keys()) await click(`.pile .lab-block[data-v="${n}"]`); }
-    else if (p.mode === 'predict') { assert.equal(await evaluate("document.querySelector('[data-lab-do=run]').disabled"), true, 'say it first'); const wrong = (p.answer + 1) % 3; await click(`[data-lab-do=say][data-v="${wrong}"]`); await press('run'); await ran('a wrong guess'); assert.match(await said(), /Not quite/); await shot(`lab-3-${p.id}-wrong`); await click(`[data-lab-do=say][data-v="${p.answer}"]`); }
-    else await write(solutionOf(p));
-    await press('run'); if (p.kind === 'world' && p.mode === 'order') { await waitFor("window.PerflwLab.at()?.k > 1 && document.querySelector('.program .lab-block.now')", 'the block that runs is lit'); await shot('lab-3-block-runs'); }
-    await waitFor("window.PerflwLab.at()?.solved", `${p.id} is solved`, 20000); assert.equal(await count('.lab-checks li.ok'), p.checks.length); assert.equal(await count('[data-lab-foot] .btn:not(.btn-quiet)'), 1, 'one primary button'); assert.equal(await count('[data-lab-dots] .on'), p.n); assert.equal(await count('[data-lab-dots] button'), p.of); assert.match(await said(), /^It works/);
-    if (p.kind === 'page') await waitFor("document.querySelector('.lab-window iframe')", 'the page of the student'); await whole(`${p.id} solved`); await shot(`lab-4-${p.id}`); await click('[data-lab-next]');
-    if (p.n === p.of) { await waitFor('window.PerflwLab.at()?.hub', 'all puzzles after the last of a group'); await sleep(300); await usable('all puzzles'); await shot(`lab-4-group-${p.groupAt + 1}`); if (i < ALL.length - 1) await click('[data-lab-next]'); }
-  }
-  assert.equal(await count('.lab-tile.done'), 31); step('all 31 puzzles are solved in the app');
+  // Every puzzle of the basics, in order.
+  await open('first-steps'); await solveAll(BASICS);
+  assert.equal(await count('.lab-tile.done'), BASICS.length); step(`all ${BASICS.length} puzzles of the basics are solved in the app`);
 
   // Free play: the student's page, and a click in it that never ends.
   await open('free-world'); await press('run'); await ran('free play in the world'); assert.equal((await at()).solved, false); assert.equal(await count('[data-lab-next]'), 0); await shot('lab-5-free-world');
@@ -158,13 +183,13 @@ async function solving() {
   await open('pick-the-star'); const drag = (from, to, top) => evaluate(`(() => { const el = document.querySelector(${q(from)}); const lane = document.querySelector(${q(to)}); const r = lane.getBoundingClientRect(); const data = new DataTransfer(); const go = (t, type) => t.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data, clientX: r.left + 20, clientY: ${top} ? r.top + 1 : r.bottom - 1 })); go(el, 'dragstart'); go(lane, 'dragover'); go(lane, 'drop'); return [...document.querySelectorAll('[data-lab-lane=program] .lab-block')].map(b => Number(b.dataset.v)); })()`);
   assert.deepEqual(await drag('[data-lab-lane=program] [data-v="3"]', '[data-lab-lane=pile]', false), [0, 1, 2, 4]); assert.deepEqual(await drag('[data-lab-lane=pile] [data-v="3"]', '[data-lab-lane=program]', true), [3, 0, 1, 2, 4]); assert.deepEqual(await drag('[data-lab-lane=program] [data-v="3"]', '[data-lab-lane=program]', false), [0, 1, 2, 4, 3]); step('blocks can be dragged');
 
-  await evaluate("document.querySelector('[data-lab-do=run]').focus()"); await key('Escape'); await waitFor("document.querySelector('.lab-card small')?.textContent === 'All puzzles solved'", 'Escape goes back'); assert.equal(await count('body.focus-study'), 0); await still(); step('Escape closes the lab and the card knows');
-  await click('.nav-item[data-go="whim"]'); await still(); await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true }))"); await waitFor("!document.querySelector('#search-overlay').hidden", 'the search'); await fill('#search-input', 'coding'); await evaluate("[...document.querySelectorAll('.search-result')].find(b => /Coding lab/.test(b.textContent)).click()"); await waitFor("window.PerflwLab.at()?.hub", 'Search opens the lab, all solved: on all puzzles'); await still(); await open('wrong-price'); assert.equal(await evaluate("document.querySelector('[data-lab-input]').value"), solutionOf(ALL.find(p => p.id === 'wrong-price')), 'the code is kept'); step('Search finds the lab and the code is kept');
+  await evaluate("document.querySelector('[data-lab-do=run]').focus()"); await key('Escape'); await waitFor(`document.querySelector('.lab-card small')?.textContent === '${BASICS.length} of ${ALL.length} solved'`, 'Escape goes back'); assert.equal(await count('body.focus-study'), 0); await still(); step('Escape closes the lab and the card knows');
+  await click('.nav-item[data-go="whim"]'); await still(); await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true }))"); await waitFor("!document.querySelector('#search-overlay').hidden", 'the search'); await fill('#search-input', 'coding'); await evaluate("[...document.querySelectorAll('.search-result')].find(b => /Coding lab/.test(b.textContent)).click()"); await waitFor("window.PerflwLab.at()?.id", 'Search opens the lab'); await still(); await open('wrong-price'); assert.equal(await evaluate("document.querySelector('[data-lab-input]').value"), solutionOf(ALL.find(p => p.id === 'wrong-price')), 'the code is kept'); step('Search finds the lab and the code is kept');
 }
 async function looks() {
   // The smallest window, a large one, and every theme.
   const size = async (width, height) => { await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await sleep(300); };
-  for (const [w, h, name] of [[960, 620, 'small'], [1920, 1080, 'large']]) { await size(w, h); for (const p of EVERY) { await open(p.id); await usable(`${p.id}, ${name}`); await whole(`${p.id}, ${name}`); if (['pick-the-star', 'only-if-a-star', 'to-do-list', 'first-steps'].includes(p.id)) await shot(`lab-6-${name}-${p.id}`); } await hub(); await sleep(300); await shot(`lab-6-${name}-hub`); }
+  for (const [w, h, name] of [[960, 620, 'small'], [1920, 1080, 'large']]) { await size(w, h); for (const p of EVERY) { await open(p.id); await usable(`${p.id}, ${name}`); await whole(`${p.id}, ${name}`); if (['pick-the-star', 'only-if-a-star', 'to-do-list', 'first-steps', 'the-maze', 'find-it-fast', 'quiz-end'].includes(p.id)) await shot(`lab-6-${name}-${p.id}`); } await hub(); await sleep(300); await shot(`lab-6-${name}-hub`); }
   assert.equal(await evaluate("document.querySelectorAll('.lab-tile').length"), EVERY.length); await size(960, 620); await open('to-do-list'); assert.equal(await evaluate("document.querySelector('[data-lab-dots]').getBoundingClientRect().right < document.querySelector('[data-lab-count] small').getBoundingClientRect().left && document.querySelector('.lab-all').getBoundingClientRect().right < document.querySelector('[data-lab-dots]').getBoundingClientRect().left"), true, 'the marks lie between the button and the count'); step('every puzzle fits in the smallest window and a large one');
   await size(1366, 820); const themes = await evaluate("[...new Set([...document.styleSheets].flatMap(s => [...s.cssRules]).map(r => /data-theme=.?([\\w-]+)/.exec(r.selectorText || '')?.[1]).filter(Boolean))]"); assert.ok(themes.length >= 4, themes.join());
   for (const theme of themes) { await evaluate(`document.documentElement.dataset.theme = ${q(theme)}; document.documentElement.dataset.mode = ${q(theme === 'paper' ? 'light' : 'dark')}`); await open('only-if-a-star'); await press('run'); await ran(theme); await shot(`lab-7-${theme}`); }
