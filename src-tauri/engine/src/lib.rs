@@ -18,6 +18,15 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// For the checks: when things happened, in ms since the program began (PERFLW_TEST_TIMES, only in a build for checks).
+pub mod times {
+    use std::{sync::OnceLock, time::Instant};
+    static BEGUN: OnceLock<Option<Instant>> = OnceLock::new();
+    pub fn begin(checks: bool) { let _ = BEGUN.set((checks && std::env::var_os("PERFLW_TEST_TIMES").is_some()).then(Instant::now)); }
+    pub fn on() -> bool { matches!(BEGUN.get(), Some(Some(_))) }
+    pub fn mark(what: &str) { if let Some(Some(t)) = BEGUN.get() { eprintln!("time {:.0} {what}", t.elapsed().as_secs_f64() * 1000.0); } }
+}
+
 pub type Reply = Box<dyn FnOnce(String, Vec<u8>) + Send>;
 /// Something that happened outside, for the rules to look at.
 pub enum Msg {
@@ -122,14 +131,17 @@ pub fn run(setup: Setup, tx: Sender<Msg>, rx: Receiver<Msg>) -> i32 {
     let mut code = 0;
     context.with(|ctx| {
         if native::install(&ctx, inside.clone()).is_err() { told(&ctx, "start"); code = 1; return; }
+        times::mark("runtime");
         for (name, source) in BOOT {
             let mut options = EvalOptions::default();
             options.strict = true;
             options.filename = Some((*name).into());
             if ctx.eval_with_options::<Value, _>(*source, options).is_err() { told(&ctx, name); code = 1; return; }
+            times::mark(name);
         }
         drain(&ctx);
     });
+    times::mark("rules ready");
     while code == 0 {
         if let Some(asked) = inside.exit.get() { code = asked; break; }
         if !stay && !inside.alive() {

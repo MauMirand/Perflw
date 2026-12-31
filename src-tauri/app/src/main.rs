@@ -69,6 +69,7 @@ fn main() {
     if let Some(old) = args.iter().find_map(|a| a.strip_prefix("--after=")).and_then(|p| p.parse().ok()) { system::wait_for(old, 20000); }
 
     let hooks = cfg!(feature = "test-hooks");
+    perflw_engine::times::begin(hooks);
     let root = std::env::temp_dir().join("perflw-app"); // never made: the names of files that are inside this program
     let cwd = std::env::current_dir().unwrap_or_default();
     // For the checks, `.` means the files on the disk, and `-r file` a file that is loaded first, as with Electron.

@@ -77,7 +77,7 @@ pub fn install<'js>(ctx: &Ctx<'js>, x: Rc<Inside>) -> Result<()> {
     n.set("pid", std::process::id())?;
     n.set("main", x.setup.main.clone())?;
     n.set("argv", x.setup.argv.clone())?;
-    n.set("checks", x.setup.checks)?;
+    n.set("checks", x.setup.checks)?; n.set("times", crate::times::on())?;
     n.set("stay", x.setup.stay && !x.setup.worker)?;
     n.set("inWorker", x.setup.worker)?;
     n.set("window", x.setup.host.window())?;
@@ -96,7 +96,10 @@ pub fn install<'js>(ctx: &Ctx<'js>, x: Rc<Inside>) -> Result<()> {
     { let x = x.clone(); door!("source", move |path: String| x.setup.sources.read(&path)); }
     door!("compile", |ctx: Ctx<'js>, source: String, name: String| -> Result<Value<'js>> {
         let mut options = EvalOptions::default(); options.strict = false; options.filename = Some(name);
-        ctx.eval_with_options(source, options)
+        let begun = std::time::Instant::now(); let size = source.len(); let file = options.filename.clone().unwrap_or_default();
+        let out = ctx.eval_with_options(source, options);
+        if crate::times::on() { eprintln!("compiled {:.2} ms {size} {file}", begun.elapsed().as_secs_f64() * 1000.0); }
+        out
     });
 
     // ── time

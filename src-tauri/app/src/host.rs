@@ -77,6 +77,7 @@ impl Shared {
         let said: Value = serde_json::from_str(text).unwrap_or_default();
         match channel {
             "page:hello" => {
+                perflw_engine::times::mark("page ready");
                 // A page that was loaded again knows nothing of the PDFs it was given: they are given once more, but not a third time.
                 let mut lost = Vec::new(); let mut again = Vec::new();
                 { let mut jobs = self.jobs.lock().unwrap();
@@ -130,6 +131,11 @@ impl Shared {
     }
     fn make_window(self: &Arc<Self>, o: &Value) -> Result<(), String> {
         let mut args = LOCKED.to_string();
+        if HOOKS { if let Ok(more) = std::env::var("PERFLW_TEST_ARGS") { // settings to compare (test/tauri-weight.js); features join the list, as only the last list counts
+            let (features, rest): (Vec<&str>, Vec<&str>) = more.split_whitespace().partition(|a| a.starts_with("+"));
+            for f in features { args = args.replace("--disable-features=", &format!("--disable-features={},", &f[1..])); }
+            for a in rest { args.push(' '); args.push_str(a); }
+        } }
         if HOOKS { for a in &self.args { if a.starts_with("--remote-debugging-port=") || a.starts_with("--log-net-log=") || a.starts_with("--disable-b") || a.starts_with("--disable-renderer") { args.push_str(&format!(" \"{a}\"")); } } }
         let data = self.data.lock().unwrap().clone().unwrap_or_else(|| self.folder().join("data")).join("webview");
         let number = |key: &str| o[key].as_f64().unwrap_or(0.0);
@@ -145,6 +151,7 @@ impl Shared {
             .browser_extensions_enabled(false).general_autofill_enabled(false).zoom_hotkeys_enabled(false).devtools(HOOKS)
             .on_navigation(own_page).on_new_window(|_, _| NewWindowResponse::Deny)
             .build().map_err(|e| e.to_string())?;
+        perflw_engine::times::mark("window made");
         system::settle(&window, self.clone());
         Ok(())
     }
@@ -176,7 +183,7 @@ impl Host for Shell {
             "is" => { let w = s.window(); Ok(w.map(|w| if text == "minimized" { w.is_minimized() } else { w.is_maximized() }.unwrap_or(false)).unwrap_or(false).to_string()) }
             "do" => {
                 with(&|w| match text {
-                    "restore" => w.unminimize(), "show" => { w.show()?; w.set_focus() } "show-behind" => w.show(), "focus" => w.set_focus(), "minimize" => w.minimize(), "maximize" => w.maximize(), "unmaximize" => w.unmaximize(),
+                    "restore" => w.unminimize(), "show" => { perflw_engine::times::mark("shown"); w.show()?; w.set_focus() } "show-behind" => w.show(), "focus" => w.set_focus(), "minimize" => w.minimize(), "maximize" => w.maximize(), "unmaximize" => w.unmaximize(),
                     "close" => w.destroy(), _ => Ok(()),
                 });
                 nothing

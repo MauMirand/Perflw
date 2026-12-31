@@ -1,0 +1,44 @@
+# Start time and memory of both versions on Windows, for a commit with "[measure]" in its message.
+name: Measure on Windows
+on:
+  push:
+    branches: [feature/tauri]
+concurrency: { group: tauri-measure, cancel-in-progress: true }
+permissions: { contents: read }
+env: { CARGO_TERM_COLOR: never }
+jobs:
+  measure:
+    if: "contains(github.event.head_commit.message, '[measure]')"
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: tauri-checks-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: tauri-checks-
+      - run: npm ci --ignore-scripts
+      - run: node scripts/tauri-prepare.js
+      - name: Build for the checks
+        working-directory: src-tauri
+        run: |
+          cargo build --release -p perflw -p perflw-engine --features perflw/test-hooks --config profile.release.lto=false --config profile.release.codegen-units=16
+          mkdir ../out
+          copy target/release/perflw.exe ../out/electron.exe
+          copy target/release/perflw-engine.exe ../out/
+      - run: npm run postinstall --if-present; node node_modules/electron/install.js
+      - name: Start and memory
+        run: node test/tauri-weight.js 5
+        env:
+          PERFLW_TAURI_EXE: "${{ github.workspace }}\\out\\electron.exe"
+          PERFLW_TRY: '{"no spare page":"+SpareRendererForSitePerProcess","network inside":"--enable-features=NetworkServiceInProcess2","small js":"--js-flags=--optimize-for-size","no gpu cache":"--disable-gpu-shader-disk-cache"}'
+      - name: Speed of each step, Tauri
+        run: |
+          $env:ELECTRON_OVERRIDE_DIST_PATH = "${{ github.workspace }}\out"
+          node test/speed-bench.js
+        env: { PERFLW_TEST_TIMES: 1, BENCH_LOG: 1 }
