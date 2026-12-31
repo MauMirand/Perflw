@@ -13,6 +13,7 @@ const { linesOf } = require('./lesson-scenes');
 const templates = require('./question-templates');
 const { uncited } = require('./question-lines');
 const { writeFileAtomic, readJsonFile } = require('./safe-file');
+const { remember } = require('./remember');
 
 const fail = message => { throw new Error(message); };
 const SAVE_AFTER = 800; // ms: turning pages does not write each time
@@ -43,11 +44,12 @@ function registerLessons({ on, workspace, textOf, coach, dataDir, now }) {
 
   // ───────── the lesson of a topic
   const none = new Set(); // topics whose file has no text to learn from (a scan): not offered again while the app runs
+  const lessonFor = remember(maker.lessonFor, 4);
   function read(u, subjectId, topicId) {
     const row = topicRow(u, subjectId, topicId); if (!row.fileId || !textOf) return { row, status: 'none' };
     const file = textOf(u, row.fileId); if (!file || file.status !== 'ready') return { row, status: file ? file.status : 'failed' };
     const own = new Set(templates.sectionsOf(templates.topicOf(row, workspace.listTopics(u, subjectId).rows), { sections: file.text }).map(s => s.number)); // a topic that is one part of its file learns that part
-    const lesson = maker.lessonFor({ topic: row, sections: file.text.filter(s => own.has(s.number)), file });
+    const lesson = lessonFor({ topic: { title: row.title, fileId: row.fileId }, sections: file.text.filter(s => own.has(s.number)), file });
     if (lesson.parts.length) none.delete(String(row.id)); else none.add(String(row.id));
     return { row, status: 'ready', lesson, sources: file.sources };
   }
@@ -96,6 +98,8 @@ function registerLessons({ on, workspace, textOf, coach, dataDir, now }) {
 
   // ───────── for the rounds and the path (learning-round-ipc.js)
   return {
+    /* The lesson is worked out before anybody asks for it. */
+    ahead(u, subjectId, topicId) { read(u, subjectId, topicId); },
     /* What the path needs to know of a topic: { parts, done, ask, begun }, or null when it has nothing to learn from. */
     stateOf(u, subjectId, row) {
       if (!textOf || !row.fileId || none.has(String(row.id))) return null; let rec; try { rec = book(u, subjectId).topics[String(row.id)]; } catch { return null; }

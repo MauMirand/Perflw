@@ -6,6 +6,7 @@ const maker = require('./question-maker');
 const plans = require('./question-plan');
 const rounds = require('./learning-rounds');
 const TPL = require('./question-templates');
+const { remember } = require('./remember');
 
 const NEW_QUESTIONS = 12; // made at a time
 const LOW = 8;            // fewer new ones than this left in a topic: make more
@@ -28,7 +29,8 @@ function createSupply({ store, workspace, analysisOf }) {
     for (const q of store().listQuestions(u, { subjectId, status: 'active' })) if (untouched(q) && maker.isBroken(q)) store().retireQuestion(u, { questionId: q.id });
   }
   /* What a topic's file can still give. A question that was thrown away stays away, also as the same question of a newer version. */
-  const draftsOf = (subjectId, row, file, known) => maker.questionsFor({ subjectId, topic: row.topic, file }).filter(q => ![q.id, ...maker.oldIds(q.id)].some(id => known.has(String(id))));
+  const questionsFor = remember(maker.questionsFor);
+  const draftsOf = (subjectId, row, file, known) => questionsFor({ subjectId, topic: row.topic, file }).filter(q => ![q.id, ...maker.oldIds(q.id)].some(id => known.has(String(id))));
   const idsOf = questions => new Set(questions.map(q => String(q.id)));
 
   /* Questions of an earlier version that nobody has met make room for better ones: as many again, first what the skills lack. */
@@ -101,7 +103,13 @@ function createSupply({ store, workspace, analysisOf }) {
     return { drafts: rows.filter(r => ready(r.fileId)).flatMap(r => draftsOf(subjectId, r, files.get(r.fileId), known)), analysed: [...files.keys()].filter(ready).length, files: files.size };
   }
 
-  return { topicsOf, readFile, isBarren, refresh, stock, fill, drafts };
+  /* What a topic's file gives is worked out before anybody asks for it (draftsOf keeps it). Nothing is written. */
+  function ahead(u, subjectId, topicId) {
+    const row = topicsOf(u, subjectId).find(r => String(r.id) === String(topicId)); const file = row && row.fileId && readFile(u, row.fileId);
+    if (file && file.status === 'ready') questionsFor({ subjectId, topic: row.topic, file });
+  }
+
+  return { topicsOf, readFile, isBarren, refresh, stock, fill, drafts, ahead };
 }
 
 module.exports = { createSupply };

@@ -12,7 +12,7 @@ const fail = message => { throw new Error(message); };
 const list = v => (Array.isArray(v) ? v : []);
 const TITLE = { topic: 'Round', review: 'Reviews', missed: 'Missed ones', mix: 'Mixed round', sprint: 'Sprint', teach: 'Teach it' };
 
-function registerRounds({ on, store, workspace, sectionsFor, supply, lessons = null, coach, topicLevels, reviews, updateReviews, moveTo, present, now, lines }) {
+function registerRounds({ ahead = null, on, store, workspace, sectionsFor, supply, lessons = null, coach, topicLevels, reviews, updateReviews, moveTo, present, now, lines }) {
   const { topicsOf, readFile, isBarren, stock } = supply; // question-supply.js
 
   // ───────── the cycle a round belongs to: made on the first round, and every new topic joins it
@@ -139,6 +139,7 @@ function registerRounds({ on, store, workspace, sectionsFor, supply, lessons = n
   on('learning:pulse', ['subjectIds'], (u, a) => {
     const days = daysOf(u); const day = localDay(now()); const subjects = [];
     for (const id of (Array.isArray(a.subjectIds) ? a.subjectIds : []).slice(0, 60)) { try { subjects.push(pathOf(u, id)); } catch { /* a subject that is gone has no path */ } }
+    if (ahead && subjects.length === 1) ahead(u, subjects[0]);
     return { days: days.size, streak: rounds.streak(days, day), week: rounds.week(days, day), today: days.has(day), subjects };
   });
 }

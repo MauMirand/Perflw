@@ -10,6 +10,9 @@ test-hooks = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+rquickjs = "0.15" # the same as in the engine: what one writes the other reads
+flate2 = "1"
+serde_json = "1"
 
 [dependencies]
 perflw-engine = { path = "../engine" }

@@ -48,7 +48,11 @@ pub struct NoHost;
 impl Host for NoHost {}
 
 /// Where the source of the rules comes from.
-pub trait Sources: Send + Sync { fn read(&self, path: &str) -> Option<String>; }
+pub trait Sources: Send + Sync {
+    fn read(&self, path: &str) -> Option<String>;
+    /// The same file, compiled when the app was built (app/build.rs), so that nothing is compiled at a start. Never read from the disk.
+    fn code(&self, _path: &str) -> Option<&'static [u8]> { None }
+}
 pub struct Disk;
 impl Sources for Disk { fn read(&self, path: &str) -> Option<String> { std::fs::read_to_string(path).ok() } }
 
@@ -95,8 +99,21 @@ const BOOT: &[(&str, &str)] = &[
     ("perflw:node", include_str!("../js/node.js")),
     ("perflw:electron", include_str!("../js/electron.js")),
     ("perflw:checks", include_str!("../js/checks.js")),
+    ("perflw:wrap", include_str!("../js/wrap.js")),
     ("perflw:start", include_str!("../js/start.js")),
 ];
+
+/// Runs what `app/build.rs` compiled, with this same version of the engine.
+pub(crate) fn run_code<'js>(ctx: &Ctx<'js>, code: &'static [u8]) -> rquickjs::Result<Value<'js>> {
+    use rquickjs::qjs;
+    // SAFETY: the bytes are part of this program and come from the same engine; both calls give a value that this code owns, or an exception.
+    unsafe {
+        let raw = ctx.as_raw().as_ptr();
+        let made = qjs::JS_ReadObject(raw, code.as_ptr(), code.len() as _, qjs::JS_READ_OBJ_BYTECODE as i32);
+        let out = if qjs::JS_IsException(made) { made } else { qjs::JS_EvalFunction(raw, made) };
+        if qjs::JS_IsException(out) { Err(rquickjs::Error::Exception) } else { Ok(Value::from_raw(ctx.clone(), out)) }
+    }
+}
 
 fn told(ctx: &Ctx, what: &str) {
     let thrown = ctx.catch();
@@ -136,7 +153,8 @@ pub fn run(setup: Setup, tx: Sender<Msg>, rx: Receiver<Msg>) -> i32 {
             let mut options = EvalOptions::default();
             options.strict = true;
             options.filename = Some((*name).into());
-            if ctx.eval_with_options::<Value, _>(*source, options).is_err() { told(&ctx, name); code = 1; return; }
+            let ran = match inside.setup.sources.code(name) { Some(code) => run_code(&ctx, code), None => ctx.eval_with_options::<Value, _>(*source, options) };
+            if ran.is_err() { told(&ctx, name); code = 1; return; }
             times::mark(name);
         }
         drain(&ctx);

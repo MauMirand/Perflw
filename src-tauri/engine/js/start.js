@@ -22,9 +22,7 @@
       if (N.window && /[\\/]src[\\/]pdf-reader\.js$/.test(file)) module.exports = { pdfBlocks: __pages.read }; // the page reads PDFs (electron.js)
       else if (file.endsWith('.json')) module.exports = JSON.parse(text);
       else {
-        // `import('…')` of a package goes through __import; a first line that names a program is a comment.
-        const source = text.replace(/^\uFEFF/, '').replace(/^#!/, '//').replace(/\bawait import\((['"])/g, 'await __import($1');
-        N.compile(`(function (exports, require, module, __filename, __dirname) {${source}\n})`, file).call(module.exports, module.exports, requireFrom(file), module, file, path.dirname(file));
+        (N.code(file) || N.compile(__wrapped(text), file)).call(module.exports, module.exports, requireFrom(file), module, file, path.dirname(file));
       }
     } catch (e) { cache.delete(file); throw e; }
     module.loaded = true; return module.exports;

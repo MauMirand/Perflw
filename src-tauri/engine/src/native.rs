@@ -77,7 +77,7 @@ pub fn install<'js>(ctx: &Ctx<'js>, x: Rc<Inside>) -> Result<()> {
     n.set("pid", std::process::id())?;
     n.set("main", x.setup.main.clone())?;
     n.set("argv", x.setup.argv.clone())?;
-    n.set("checks", x.setup.checks)?; n.set("times", crate::times::on())?;
+    n.set("checks", x.setup.checks)?; n.set("times", crate::times::on())?; door!("mark", |what: String| crate::times::mark(&what));
     n.set("stay", x.setup.stay && !x.setup.worker)?;
     n.set("inWorker", x.setup.worker)?;
     n.set("window", x.setup.host.window())?;
@@ -94,6 +94,7 @@ pub fn install<'js>(ctx: &Ctx<'js>, x: Rc<Inside>) -> Result<()> {
     door!("sleep", |ms: f64| std::thread::sleep(Duration::from_millis(ms.clamp(0.0, 60000.0) as u64)));
     door!("memory", || { let (free, total) = process::free_memory(); vec![free, total] });
     { let x = x.clone(); door!("source", move |path: String| x.setup.sources.read(&path)); }
+    { let x = x.clone(); door!("code", move |ctx: Ctx<'js>, path: String| -> Result<Option<Value<'js>>> { x.setup.sources.code(&path).map(|c| crate::run_code(&ctx, c)).transpose() }); }
     door!("compile", |ctx: Ctx<'js>, source: String, name: String| -> Result<Value<'js>> {
         let mut options = EvalOptions::default(); options.strict = false; options.filename = Some(name);
         let begun = std::time::Instant::now(); let size = source.len(); let file = options.filename.clone().unwrap_or_default();

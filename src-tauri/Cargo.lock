@@ -782,7 +782,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2524,6 +2524,7 @@ dependencies = [
  "libc",
  "perflw-engine",
  "rfd",
+ "rquickjs",
  "serde_json",
  "tauri",
  "tauri-build",
@@ -3004,7 +3005,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

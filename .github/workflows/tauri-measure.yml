@@ -36,7 +36,7 @@ jobs:
         run: node test/tauri-weight.js 5
         env:
           PERFLW_TAURI_EXE: "${{ github.workspace }}\\out\\electron.exe"
-          PERFLW_TRY: '{"no spare page":"+SpareRendererForSitePerProcess","network inside":"--enable-features=NetworkServiceInProcess2","small js":"--js-flags=--optimize-for-size","no gpu cache":"--disable-gpu-shader-disk-cache"}'
+          PERFLW_TRY: '{"no spare page, network inside":"+SpareRendererForSitePerProcess --enable-features=NetworkServiceInProcess2"}'
       - name: Speed of each step, Tauri
         run: |
           $env:ELECTRON_OVERRIDE_DIST_PATH = "${{ github.workspace }}\out"

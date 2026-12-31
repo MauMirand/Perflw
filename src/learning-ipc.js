@@ -67,7 +67,7 @@ const totals = assessment => assessment.items.reduce((t, i) => ({
   pending: t.pending + (i.answer && i.answer.gradeStatus === 'pending' ? 1 : 0),
 }), { score: 0, max: 0, pending: 0 });
 
-function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, analysisOf = null, textOf = null, coach = null, now = () => Date.now() }) {
+function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, analysisOf = null, textOf = null, coach = null, warm = 0, now = () => Date.now() }) {
   const store = () => workspace.learningStore();
   const supply = createSupply({ store, workspace, analysisOf: textOf || analysisOf }); // the questions come from the whole text
   const on = (channel, keys, work) => handle(channel, arg => {
@@ -628,7 +628,11 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
   }
   const lessons = dataDir && textOf ? registerLessons({ on, workspace, textOf, coach, dataDir, now }) : null;
   if (dataDir) registerLab({ on, dataDir, now });
-  registerRounds({ on, store, workspace, sectionsFor, supply, lessons, coach, topicLevels, reviews, updateReviews, moveTo, present, now, lines: { prompt: promptLine, answer: answerLine, correct: correctLine } });
+  /* A subject's page is open: what its next step needs is worked out in the quiet moment after, so that a lesson or a round opens at
+     once. In two steps, so that nothing else has to wait long. Off (0) unless the app asks for it. */
+  let soon = null; const later = (work, ms) => { clearTimeout(soon); soon = setTimeout(() => { try { work(); } catch { /* it is told when the student opens it */ } }, ms); if (soon.unref) soon.unref(); };
+  const ahead = warm ? (u, { subjectId, next }) => { if (next && next.topicId) later(() => { if (lessons) lessons.ahead(u, subjectId, next.topicId); later(() => supply.ahead(u, subjectId, next.topicId), warm / 4); }, warm); } : null;
+  registerRounds({ ahead, on, store, workspace, sectionsFor, supply, lessons, coach, topicLevels, reviews, updateReviews, moveTo, present, now, lines: { prompt: promptLine, answer: answerLine, correct: correctLine } });
   on('mastery:journey', ['journeyId'], (u, a) => {
     const journey = store().getJourney(u, a);
     return { journeyId: journey.id, cycle: journey.cycle, topics: topicLevels(u, journey) };

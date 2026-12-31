@@ -7,26 +7,28 @@ mod system;
 use host::{Shared, Shell};
 use perflw_engine::{Msg, Setup, Sources};
 use std::collections::HashMap;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{Manager, RunEvent, WebviewWindow, WindowEvent};
 
-/// The source of the rules, carried in the program (scripts/tauri-prepare.js). Their paths begin with a folder that does not exist.
-struct Carried { root: PathBuf, files: HashMap<String, String> }
+/// The rules, carried in the program: compiled when it was built (build.rs). Their paths begin with a folder that does not exist.
+struct Carried { root: PathBuf, files: HashMap<&'static str, (bool, &'static [u8])> }
 impl Carried {
     fn new(root: &Path) -> Self {
-        let mut text = String::new();
-        flate2::read::ZlibDecoder::new(&include_bytes!("../../rules.bin")[..]).read_to_string(&mut text).expect("the rules");
-        Carried { root: root.into(), files: serde_json::from_str(&text).expect("the rules") }
+        let mut all: &'static [u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rules.code")); let mut files = HashMap::new();
+        fn next(all: &mut &'static [u8]) -> &'static [u8] { let size = u32::from_le_bytes(all[..4].try_into().unwrap()) as usize; let (one, rest) = all[4..].split_at(size); *all = rest; one }
+        while !all.is_empty() { let name = std::str::from_utf8(next(&mut all)).expect("a name"); let code = next(&mut all) == b"code"; files.insert(name, (code, next(&mut all))); }
+        Carried { root: root.into(), files }
+    }
+    fn file(&self, path: &str) -> Option<(bool, &'static [u8])> {
+        if path.starts_with("perflw:") { return self.files.get(path).copied(); }
+        self.files.get(Path::new(path).strip_prefix(&self.root).ok()?.to_string_lossy().replace('\\', "/").as_str()).copied()
     }
 }
 impl Sources for Carried {
-    fn read(&self, path: &str) -> Option<String> {
-        let inside = Path::new(path).strip_prefix(&self.root).ok()?.to_string_lossy().replace('\\', "/");
-        self.files.get(&inside).cloned()
-    }
+    fn read(&self, path: &str) -> Option<String> { self.file(path).map(|(code, text)| if code { String::new() } else { String::from_utf8_lossy(text).into_owned() }) }
+    fn code(&self, path: &str) -> Option<&'static [u8]> { self.file(path).filter(|f| f.0).map(|f| f.1) }
 }
 
 fn part(all: &[u8], at: usize) -> Option<(&[u8], usize)> {
@@ -93,7 +95,9 @@ fn main() {
             }) });
         });
     }
+    perflw_engine::times::mark("building");
     let app = builder.setup(move |app| {
+        perflw_engine::times::mark("set up");
         shared.set_app(app.handle().clone());
         shared.begin();
         let setup = Setup {
