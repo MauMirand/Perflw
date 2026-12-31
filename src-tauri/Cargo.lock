@@ -2548,6 +2548,7 @@ dependencies = [
  "scrypt",
  "serde_json",
  "sha2 0.10.9",
+ "socket2",
  "url",
  "windows-sys 0.61.2",
 ]

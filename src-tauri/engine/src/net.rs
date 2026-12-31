@@ -34,6 +34,21 @@ fn addresses(host: &str) -> Vec<IpAddr> {
         _ => vec![],
     }
 }
+/// Nothing listens there: Linux says so at once, Windows tries three times and takes two seconds. On its own computer one try is
+/// enough, so it is told not to repeat (libuv, and so Node, does the same).
+fn connect(place: SocketAddr) -> std::io::Result<TcpStream> {
+    let socket = socket2::Socket::new(socket2::Domain::for_address(place), socket2::Type::STREAM, None)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawSocket;
+        use windows_sys::Win32::Networking::WinSock::{WSAIoctl, SIO_TCP_INITIAL_RTO, TCP_INITIAL_RTO_PARAMETERS};
+        let once = TCP_INITIAL_RTO_PARAMETERS { Rtt: u16::MAX, MaxSynRetransmissions: u8::MAX - 1 }; // "as it is", "none"
+        let mut told = 0;
+        unsafe { WSAIoctl(socket.as_raw_socket() as _, SIO_TCP_INITIAL_RTO, &once as *const _ as _, size_of_val(&once) as u32, std::ptr::null_mut(), 0, &mut told, std::ptr::null_mut(), None); }
+    }
+    socket.connect_timeout(&place.into(), Duration::from_secs(10))?;
+    Ok(socket.into())
+}
 pub fn request(address: &str, method: &str, headers: &[(String, String)], body: Option<&[u8]>, stop: &Stop, mut part: impl FnMut(Part)) -> Result<(), Fail> {
     let url = url::Url::parse(address).map_err(|_| Fail::new("ERR_INVALID_URL", "Invalid URL"))?;
     let host = url.host_str().unwrap_or("");
@@ -43,7 +58,7 @@ pub fn request(address: &str, method: &str, headers: &[(String, String)], body: 
     let mut stream = None;
     let mut last = Fail::new("ECONNREFUSED", "connect ECONNREFUSED");
     for ip in places {
-        match TcpStream::connect_timeout(&SocketAddr::new(ip, port), Duration::from_secs(10)) {
+        match connect(SocketAddr::new(ip, port)) {
             Ok(s) => { stream = Some(s); break; }
             Err(e) => last = net(&e, "connect"),
         }

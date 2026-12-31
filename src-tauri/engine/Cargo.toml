@@ -21,12 +21,13 @@ scrypt = { version = "0.11", default-features = false }
 getrandom = "0.3"
 base64 = "0.22"
 url = "2"
+socket2 = "0.6"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 icu_collator = "2"
 icu_locale_core = "2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_SystemInformation"] }
+windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_SystemInformation", "Win32_Networking_WinSock"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
