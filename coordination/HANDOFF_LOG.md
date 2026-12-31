@@ -2542,6 +2542,20 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ---
 
+### HO-081 — Claude: the coding lab polished (branch `feature/coding-lab`)
+
+**Date:** 2026-12-31 · **Task:** PF-056 · **Status:** SUBMITTED, not merged, not reviewed by a second agent · follows HO-080
+
+- **Asked:** "polish our lab immersive activity from UI to functionality to its system design".
+- **Screen:** two columns: puzzle and code on the left; checks, a larger world and Strata, who says everything, on the right. A page with all puzzles by group.
+- **Use:** step, pause, drag back and speed, with the running line or block lit; words of code to click in; a click on a printed line shows who printed it; Start over can be undone; two pages of free play; one sentence on what was learned after each puzzle.
+- **Structure:** ADR-034, points 8 to 11. New: `lab-editor.js`, `lab-stage.js`.
+- **Faults of HO-080 fixed:** a walk into a wall marked a line of Perflw's own script; Start over lost the code; an old result stayed on the screen after an edit; code of one account could arrive after a change of account; a page of the student that hung kept its process busy.
+- **Checks (Linux container):** `npm test` 651 of 651. `test:lab` (extended: stepping, dragging back, undo, free play, a page that hangs, every puzzle at 960×620 and 1920×1080, every theme), `test:electron`, `test:rounds`, `test:learning`, `test:startup`, `test:offline`, `test:companion` and `test:ml1` pass.
+- **Not done:** not run on Windows. No student has tried the puzzles. `test:pdf`, `test:projects`, `test:calendar` and `test:automation` were not run again.
+
+---
+
 ## 5. Review Decision Definitions
 
 ### APPROVED

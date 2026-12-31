@@ -1,0 +1,73 @@
+/* What the code of the coding lab does, to look at (ADR-034). One stage per kind of puzzle, all with the same few functions, so another
+   kind (a board to connect, another language) needs an entry here and nothing in lab.js:
+
+     html(p)                     its part of the page
+     begin(root, p, tools)       it is on the screen; tools: { live(host) } puts the student's page into `host`
+     trace(p, report)            what can be played, one entry per moment, each with the `line` that did it. Empty: nothing to play.
+     show(root, p, trace, k, o)  the moment after k steps; o.ms: how long the change may take, 0 for at once
+     done(root, p, report, how)  the run is over: 'win', 'no' or 'free'
+     fit(root, p)                the window has another size
+
+   stateAt() is pure: the moment k follows from the steps alone, so playing, stepping and dragging back all show the same. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory({}); else root.PerflwLabStage = factory(root);
+})(typeof window === 'undefined' ? globalThis : window, function (W) {
+  'use strict';
+  const MO = W.PerflwMotion; const SC = W.PerflwScenes; const SND = W.PerflwSound;
+  const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const STAR = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m10 2.6 2.2 4.7 5.1.6-3.8 3.5 1 5.1L10 14l-4.5 2.5 1-5.1-3.8-3.5 5.1-.6z"/></svg>';
+  const FLAG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="pole" d="M6 2.5h2v19H6z"/><path class="cloth" d="M8 3.5h11.5l-3 4.2 3 4.3H8z"/></svg>';
+  const GREEN = ['<svg viewBox="0 0 40 40" aria-hidden="true"><rect class="b" x="18" y="24" width="4" height="12" rx="1.5"/><circle class="a" cx="20" cy="16" r="10"/><circle class="a" cx="12.5" cy="21" r="6.5"/><circle class="a" cx="27.5" cy="21" r="6.5"/></svg>', '<svg viewBox="0 0 40 40" aria-hidden="true"><path class="b" d="M8 32c0-7 5-11 10-11 4 0 5 3 8 4s6 3 6 7z"/></svg>', '<svg viewBox="0 0 40 40" aria-hidden="true"><circle class="a" cx="15" cy="27" r="6"/><circle class="a" cx="24" cy="25" r="8"/></svg>'];
+
+  // ───────── the world: pure parts
+  const startOf = p => { const y = p.map.findIndex(row => row.includes('S')); return { x: p.map[y].indexOf('S'), y, way: 0 }; };
+  /* Where everything is after k steps. `turn` counts on past a full circle, so Rondo never spins back the long way. */
+  function stateAt(p, steps, k) {
+    const at = { ...startOf(p), turn: 0, picked: [], seen: [], last: null };
+    for (const s of steps.slice(0, k)) { let by = (s.way - at.way + 4) % 4; if (by === 3) by = -1; at.turn += by * 90; if (s.do === 'move') at.seen.push(`${at.x},${at.y}`); if (s.do === 'pick') at.picked.push(`${s.x},${s.y}`); Object.assign(at, { x: s.x, y: s.y, way: s.way, last: s.do }); }
+    return at;
+  }
+  /* A narrow map gets land on every side, a wide one only above and below. */
+  const landOf = p => { const w = p.map[0].length; const side = w <= 7 ? 1 : 0; const none = '#'.repeat(w + side * 2); return { side, top: 1, rows: [none, ...p.map.map(r => `${'#'.repeat(side)}${r}${'#'.repeat(side)}`), none] }; };
+
+  const world = {
+    html(p) {
+      const { rows } = landOf(p); let n = 0;
+      const cell = (c, x, y) => { if (c === '#') { const pick = (x * 7 + y * 11 + x * y * 3) % 7; return `<i class="land">${pick < 3 ? GREEN[pick] : ''}</i>`; } n += 1; return `<i class="floor${c === 'G' ? ' goal' : ''}" data-at="${x - landOf(p).side},${y - 1}">${c === 'G' ? FLAG : c === '*' ? `<b>${STAR}</b>` : ''}</i>`; };
+      const tiles = rows.map((row, y) => row.split('').map((c, x) => cell(c, x, y)).join('')).join('');
+      return `<div class="lab-world" data-world role="img" aria-label="Rondo on a map with ${n} tiles, a flag${p.map.join('').includes('*') ? ' and stars' : ''}"><div class="lab-map" data-map><div class="lab-tiles">${tiles}</div><div class="lab-rondo" data-rondo><span class="lab-way" data-way></span>${SC.actor('ask', 'wave', { on: 'data-lab-do' })}</div></div></div>`;
+    },
+    begin(root, p) { this.fit(root, p); this.show(root, p, [], 0, { ms: 0 }); },
+    fit(root, p) { const box = root.querySelector('[data-world]'); const map = root.querySelector('[data-map]'); const { rows } = landOf(p); const size = Math.max(24, Math.min(124, Math.floor((box.clientWidth - 24) / rows[0].length), Math.floor((box.clientHeight - 24) / rows.length))); map.style.setProperty('--tile', `${size}px`); map.style.setProperty('--cols', rows[0].length); },
+    trace: (p, report) => report.steps,
+    show(root, p, trace, k, { ms = 0 } = {}) {
+      const map = root.querySelector('[data-map]'); const who = root.querySelector('[data-rondo]'); const at = stateAt(p, trace, k); const { side } = landOf(p); map.style.setProperty('--pace', `${Math.round(ms * 0.8)}ms`);
+      who.style.setProperty('--x', at.x + side); who.style.setProperty('--y', at.y + 1); root.querySelector('[data-way]').style.rotate = `${at.turn}deg`;
+      for (const t of map.querySelectorAll('.floor')) { t.classList.toggle('seen', at.seen.includes(t.dataset.at)); t.classList.toggle('here', t.dataset.at === `${at.x},${at.y}`); const b = t.querySelector('b'); if (b) b.classList.toggle('gone', at.picked.includes(t.dataset.at)); }
+      if (!ms || MO.reduced()) return; const art = who.querySelector('.sc-who'); const [dx, dy] = [[1, 0], [0, 1], [-1, 0], [0, -1]][at.way];
+      if (at.last === 'move') art.animate([{ transform: 'none' }, { transform: 'translateY(-16%) scale(.97, 1.04)' }, { transform: 'none' }], { duration: ms * 0.8, easing: 'ease-in-out' });
+      else if (at.last === 'pick') { art.animate([{ transform: 'none' }, { transform: 'scale(1.14)' }, { transform: 'none' }], { duration: ms, easing: 'ease-out' }); if (SND) SND.play('snug'); }
+      else if (at.last === 'bump') who.animate([0, 0.24, -0.07, 0].map(f => ({ translate: `calc(var(--tile) * ${f * dx}) calc(var(--tile) * ${f * dy})` })), { duration: Math.max(ms, 300), easing: 'ease-out' });
+      else if (at.last === 'miss') art.animate([0, -7, 6, -3, 0].map(x => ({ transform: `translateX(${x}%)` })), { duration: Math.max(ms, 300) });
+    },
+    done(root, p, report, how) { const who = root.querySelector('[data-rondo] .sc-who'); root.querySelector('[data-map]').classList.toggle('won', how === 'win'); if (who && how !== 'free') SC.play(who, how === 'win' ? ['cheer', 'clap'] : ['scratch', 'wave']); },
+  };
+
+  // ───────── printed lines
+  const print = {
+    html: () => '<div class="lab-print" data-print><p class="lab-none">What your code prints appears here.</p></div>',
+    begin() {}, fit() {}, trace: () => [], show() {},
+    done(root, p, report) {
+      const box = root.querySelector('[data-print]'); box.innerHTML = report.out.length ? report.out.map(o => `<button type="button" data-lab-do="line" data-v="${o.line}"${o.line ? ` title="Printed by line ${o.line}"` : ''}>${esc(o.text) || ' '}</button>`).join('') : '<p class="lab-none">It printed nothing.</p>';
+      if (!MO.reduced()) [...box.children].slice(0, 14).forEach((b, i) => b.animate([{ opacity: 0, transform: 'translateX(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 200, delay: i * 60, fill: 'backwards', easing: 'ease-out' }));
+    },
+  };
+
+  // ───────── a page that works
+  const page = {
+    html: () => '<div class="lab-window"><div class="lab-window-bar" aria-hidden="true"><i></i><i></i><i></i><span>Your page</span></div><div class="lab-window-in" data-page></div></div>',
+    begin(root, p, tools) { tools.live(root.querySelector('[data-page]'), { still: !p.free }); }, fit() {}, trace: () => [], show() {},
+    done(root, p, report, how, tools) { if (!report.problem) tools.live(root.querySelector('[data-page]')); },
+  };
+  return Object.freeze({ kinds: { world, print, page }, stateAt, startOf, landOf });
+});

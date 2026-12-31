@@ -880,6 +880,10 @@ every key point (more to look at, says less).
 5. No new dependency. The editor is a text field over the same text in colors (`highlight` of `chat-render.js`).
 6. Code and solved puzzles are kept in `learning-files/<account>/lab.json`. No migration. A solved puzzle does not touch levels, reviews or the days in a row.
 7. The floating shapes are off in the lab, because they cost processor time.
+8. (Added after the owner asked to polish it "from UI to functionality to its system design".) The lab has four parts: `lab-puzzles.js` (data), `lab-runner.js` (the sealed frame), `lab-editor.js` (the text field), `lab-stage.js` (what the code does, one entry per kind of puzzle), led by `lab.js` through five named states (ready, running, playing, paused, told). Another kind of puzzle or another language needs an entry in the stage and a runner, not a change of the page.
+9. The frame notes the line of the student's code for every step and every printed line. So a run can be played, stepped and dragged back with the line lit, and an error made by one of Rondo's words shows the student's line. A moment is computed from the steps alone (`stateAt`), so going back shows the same as playing.
+10. The code runs once, complete, in the frame; what the student steps through is its record. The student can therefore not change a value in the middle of a run.
+11. Two pages of free play have no checks and are not counted. The page of the student is asked every 2.5 seconds if it still answers and is taken away if not.
 
 **Not chosen:** Monaco or CodeMirror (megabytes for sixteen short programs), Python first (its runtime has to be packed into the app), a model that grades code (the checks run the code and are exact).
 

@@ -4,13 +4,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); const vm = require('node:vm');
-const { ALL, solutionOf } = require('../src/lab-puzzles');
+const { ALL, FREE, EVERY, solutionOf } = require('../src/lab-puzzles');
 const R = require('../src/lab-runner');
+const STAGE = require('../src/lab-stage');
 const { registerLab } = require('../src/lab-ipc');
 
 /* The scripts of a run, one after the other, as the frame does it. */
 function run(puzzle, code) {
-  const sent = []; const box = { parent: { postMessage: m => sent.push(JSON.parse(JSON.stringify(m))) }, console: {} }; box.window = box; vm.createContext(box);
+  const sent = []; const box = { parent: { postMessage: m => sent.push(JSON.parse(JSON.stringify(m))) }, console: {}, addEventListener() {} }; box.window = box; vm.createContext(box);
   for (const script of R.scriptsOf(puzzle, code)) { try { vm.runInContext(script, box, { timeout: 500 }); } catch (error) { if (error.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw error; box.window.onerror(`Uncaught ${error}`, '', 1); } }
   const end = sent.find(m => m.type === 'end'); return R.cleaned(end, puzzle);
 }
@@ -19,7 +20,7 @@ const all = r => r.results.every(x => x.ok); const byId = id => ALL.find(p => p.
 test('every puzzle has its words, its checks and two hints, and its own id', () => {
   assert.equal(new Set(ALL.map(p => p.id)).size, ALL.length);
   for (const p of ALL) {
-    assert.ok(p.title && p.task.length && p.checks.length && p.hints.length === 2, p.id); assert.ok(['world', 'print', 'page'].includes(p.kind) && ['write', 'fix', 'order'].includes(p.mode), p.id);
+    assert.ok(p.title && p.task.length && p.checks.length && p.hints.length === 2 && p.learned, p.id); assert.ok(['world', 'print', 'page'].includes(p.kind) && ['write', 'fix', 'order'].includes(p.mode), p.id);
     if (p.map) { assert.equal(new Set(p.map.map(r => r.length)).size, 1, `${p.id}: the rows are as long as each other`); assert.equal(p.map.join('').replace(/[^SG]/g, '').length, 2, p.id); }
     assert.doesNotMatch(JSON.stringify([p.title, p.task, p.hints, p.checks.map(c => c.say)]), /[·—]/, p.id);
   }
@@ -27,6 +28,16 @@ test('every puzzle has its words, its checks and two hints, and its own id', () 
 for (const p of plain) test(`${p.id}: the solution solves it, the start does not`, () => {
   const good = run(p, solutionOf(p)); assert.deepEqual([good.problem, good.results.map(r => r.ok)], [null, p.checks.map(() => true)]);
   assert.equal(all(run(p, p.code || '')), false);
+});
+test('every step knows its line, also inside a loop and a function', () => {
+  assert.deepEqual(run(byId('say-it-once'), 'function go() {\n  move();\n}\nfor (let i = 0; i < 2; i++) {\n  go();\n}\nturnLeft();').steps.map(s => s.line), [2, 2, 7]);
+});
+test('a moment follows from the steps alone, so going back shows the same as playing', () => {
+  const p = byId('pick-the-star'); const { steps } = run(p, solutionOf(p)); const at = STAGE.stateAt(p, steps, 3); assert.deepEqual([at.x, at.y, at.picked, at.seen], [2, 0, ['2,0'], ['0,0', '1,0']]); assert.deepEqual(STAGE.stateAt(p, steps, 0).picked, []);
+  const spin = run(p, 'turnLeft();\nturnLeft();\nturnLeft();\nturnLeft();\nturnLeft();').steps; assert.equal(STAGE.stateAt(p, spin, 5).turn, -450, 'it turns on, never back the long way');
+});
+test('free play runs, has nothing to solve and can be kept', () => {
+  assert.equal(EVERY.length, ALL.length + FREE.length); const p = FREE[0]; const r = run(p, p.code); assert.equal(r.problem, null); assert.equal(r.steps.at(-1).do, 'pick'); assert.deepEqual(r.results, []);
 });
 test('blocks in another order do not solve it', () => {
   for (const p of ALL.filter(x => x.mode === 'order')) { assert.equal(all(run(p, [...p.blocks].reverse().join('\n'))), false, p.id); if (p.extra.length) assert.equal(all(run(p, [...p.blocks.slice(0, 1), ...p.extra, ...p.blocks.slice(1)].join('\n'))), false, p.id); }
@@ -38,13 +49,13 @@ test('shortcuts do not count', () => {
 });
 test('Rondo stops at a wall and at a missing star, and a loop without end is cut', () => {
   const p = byId('first-steps'); const wall = run(p, 'turnLeft();\nmove();\nmove();'); assert.deepEqual(wall.steps.map(s => s.do), ['turn', 'bump']); assert.match(R.inWords(wall.problem.message), /wall/);
-  assert.match(R.inWords(run(p, 'pickStar();').problem.message), /no star/); const long = run(p, 'while (true) turnLeft();'); assert.equal(long.steps.length, R.LIMITS.steps); assert.match(R.inWords(long.problem.message), /ever end/);
+  assert.match(R.inWords(run(p, 'pickStar();').problem.message), /no star/); assert.equal(wall.problem.line, 2, 'the line of the student, not of the runner'); const long = run(p, 'while (true) turnLeft();'); assert.equal(long.steps.length, R.LIMITS.steps); assert.match(R.inWords(long.problem.message), /ever end/);
   const loud = run(byId('make-a-function'), 'while (true) console.log(1);'); assert.equal(loud.out.length, R.LIMITS.lines); assert.match(R.inWords(loud.problem.message), /ever end/);
 });
 test('a wrong answer says what came back, and what a check prints is not shown', () => {
-  const r = run(byId('make-a-function'), 'function area(w, h) { console.log("in"); return w + h; }\nconsole.log(area(3, 4));'); assert.deepEqual(r.out, ['in', '7']); assert.deepEqual(r.results[0], { ok: false, got: '7' });
+  const r = run(byId('make-a-function'), 'function area(w, h) { console.log("in"); return w + h; }\nconsole.log(area(3, 4));'); assert.deepEqual(r.out, [{ text: 'in', line: 1 }, { text: '7', line: 2 }], 'each line knows who printed it'); assert.deepEqual(r.results[0], { ok: false, got: '7' });
   assert.equal(run(byId('make-a-function'), 'function area(w, h) { return String(w * h); }').results[0].ok, false, 'a text is not a number');
-  assert.deepEqual(run(byId('make-a-function'), 'console.log([1, 2], { a: "x" }, null, undefined, true); function area(a, b) { return a * b; }').out, ['[1, 2] {"a":"x"} null undefined true']);
+  assert.deepEqual(run(byId('make-a-function'), 'console.log([1, 2], { a: "x" }, null, undefined, true); function area(a, b) { return a * b; }').out.map(o => o.text), ['[1, 2] {"a":"x"} null undefined true']);
 });
 test('errors are said in words for a beginner', () => {
   assert.match(R.inWords('Uncaught ReferenceError: mov is not defined'), /“mov”/); assert.match(R.inWords('Uncaught SyntaxError: Unexpected end of input'), /bracket/); assert.match(R.inWords('Uncaught TypeError: foo is not a function'), /“foo”/); assert.equal(R.inWords('Uncaught RangeError: Something else'), 'Something else');
@@ -55,8 +66,8 @@ assert.ok(doc.includes('<script>console.log("<\\/script>'), 'the first line of t
 });
 test('a report that is not what it should be becomes a safe one', () => {
   const p = byId('first-steps'); assert.deepEqual(R.cleaned(null, p), { out: [], problem: null, steps: [], results: [{ ok: false, got: '' }] });
-  const r = R.cleaned({ out: [{}, 1, 'x'.repeat(9999)], steps: [{ do: 'fly' }, { do: 'move', x: 'a', y: 1, way: 0 }], results: [{ ok: 'yes', got: 5 }], problem: { message: 7, line: 'z' } }, p);
-  assert.equal(r.out[2].length, R.LIMITS.text); assert.deepEqual(r.steps, [{ do: 'move', x: 0, y: 1, way: 0 }]); assert.deepEqual(r.results, [{ ok: false, got: '' }]); assert.deepEqual(r.problem, { message: '7', line: 0 });
+  const r = R.cleaned({ out: [{}, 1, { text: 'x'.repeat(9999), line: 'q' }], steps: [{ do: 'fly' }, { do: 'move', x: 'a', y: 1, way: 0 }], results: [{ ok: 'yes', got: 5 }], problem: { message: 7, line: 'z' } }, p);
+  assert.equal(r.out[2].text.length, R.LIMITS.text); assert.equal(r.out[2].line, 0); assert.deepEqual(r.steps, [{ do: 'move', x: 0, y: 1, way: 0, line: 0 }]); assert.deepEqual(r.results, [{ ok: false, got: '' }]); assert.deepEqual(r.problem, { message: '7', line: 0 });
 });
 test('what is solved and written is kept for each account', () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'perflw-lab-')); const on = new Map(); registerLab({ on: (c, keys, work) => on.set(c, work), dataDir, now: () => 0 }); const get = u => on.get('lab:get')(u, {}); const save = (u, a) => on.get('lab:save')(u, a);

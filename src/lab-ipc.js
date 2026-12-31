@@ -5,11 +5,11 @@
 
    Registered by learning-ipc.js, which passes its own helpers. No Electron import, so it runs in the tests. */
 const path = require('node:path');
-const { ALL } = require('./lab-puzzles');
+const { ALL, EVERY } = require('./lab-puzzles');
 const { LIMITS } = require('./lab-runner');
 const { writeFileAtomic, readJsonFile } = require('./safe-file');
 
-const KNOWN = new Set(ALL.map(p => p.id));
+const KNOWN = new Set(EVERY.map(p => p.id));
 const fail = message => { throw new Error(message); };
 const own = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
 

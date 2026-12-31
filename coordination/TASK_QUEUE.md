@@ -104,7 +104,7 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-053 | Perflw works fully offline: remove everything online, lock the app to this computer, prove it with a test (ADR-031) | P1 | **INTEGRATED** (`f781246`, 2026-12-27, owner request; HO-076), not reviewed | PF-051, PF-052 | Branch `feature/fully-offline` |
 | PF-054 | Better questions offline: a larger local model with examples by Opus 5.6, only while enough memory is free (ADR-032) | P1 | **INTEGRATED** (`f781246`, 2026-12-27, owner request; HO-077), not reviewed | PF-053 | Branch `feature/local-question-writer` |
 | PF-055 | The companion: Rondo as a ball that can be dragged anywhere, with a small chat bubble beside it; the Chat page polished (ADR-033) | P1 | **INTEGRATED** (`f781246`, 2026-12-27, owner request; HO-078, HO-079), not reviewed | PF-054 | Branch `feature/companion` |
-| PF-056 | Coding lab in Learning: write, run and fix JavaScript in the app, with 16 puzzles (ADR-034) | P1 | **SUBMITTED** (HO-080), not reviewed, not merged | PF-055 | Branch `feature/coding-lab`. The owner tries it, then decides on the merge |
+| PF-056 | Coding lab in Learning: write, run and fix JavaScript in the app, with 16 puzzles (ADR-034) | P1 | **SUBMITTED** (HO-080, HO-081), not reviewed, not merged | PF-055 | Branch `feature/coding-lab`. The owner tries it, then decides on the merge |
 | PF-035 | Play right after adding a file waits for the file and does not show an error | P1 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `07cdc15` |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.
