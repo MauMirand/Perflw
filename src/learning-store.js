@@ -111,7 +111,14 @@ function createLearningStore(db) {
     const columns = Object.keys(values);
     run(`INSERT INTO ${table} (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`, ...Object.values(values));
   }
+  /* Several of the functions below as one: all of it is kept or none, and the disk is waited for once (about 25 ms each time on
+     Windows). A step inside that fails takes back only itself, so whoever catches its error can go on. */
   function transaction(work) {
+    if (db.isTransaction) {
+      db.exec('SAVEPOINT step');
+      try { const out = work(); db.exec('RELEASE step'); return out; }
+      catch (error) { if (db.isTransaction) db.exec('ROLLBACK TO step; RELEASE step'); throw error; }
+    }
     db.exec('BEGIN IMMEDIATE');
     try { const out = work(); db.exec('COMMIT'); return out; }
     catch (error) { try { if (db.isTransaction) db.exec('ROLLBACK'); } catch { /* already rolled back */ } throw error; }
@@ -757,7 +764,7 @@ function createLearningStore(db) {
   }
 
   return {
-    createJourney, getJourney, listJourneys, updateJourney,
+    together: transaction, createJourney, getJourney, listJourneys, updateJourney,
     saveQuestion, saveQuestions, getQuestion, listQuestions, countQuestions, listFacts, lastAnswers, learnedAt, retireQuestion, deleteQuestion, setReview, dropUnanswered,
     createAssessment, startAssessment, getAssessment, assessmentOfItem, listAssessments, abandonAssessment,
     saveAnswer, setAnswerAttempt, submitAssessment, gradeOpenAnswer, setAiGrade, acceptAiGrade,

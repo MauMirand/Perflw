@@ -61,12 +61,13 @@ const FIELDS = {
 };
 const NEAR = new Map(NAMES.map(name => [name, Object.keys(FIELDS).filter(f => FIELDS[f].split(' ').includes(name))]));
 const whole = words => new RegExp(`(?<![\\p{L}\\p{N}-])(?:${words})(?![\\p{L}\\p{N}-])`, 'iu');
-const ROWS = NAMES.map(name => ({ name, weak: WEAK.has(name), re: whole(FILIPINO[name] ? `${WORDS[name]}|${FILIPINO[name]}` : WORDS[name]), loose: LOOSE[name] ? whole(LOOSE[name]) : null }));
+/* Made when the first text is looked at: so many patterns take a while, and nothing needs them while the app starts. */
+let made = null; const rows = () => (made ||= NAMES.map(name => ({ name, weak: WEAK.has(name), re: whole(FILIPINO[name] ? `${WORDS[name]}|${FILIPINO[name]}` : WORDS[name]), loose: LOOSE[name] ? whole(LOOSE[name]) : null })));
 
 /* What a text is about: the fields that its sure words belong to. In a longer text one word is not enough, it can stand there by chance. */
 function fieldsOf(text) {
   const said = String(text || ''); const need = said.length > 600 ? 2 : 1; const count = new Map();
-  for (const { name, weak, re } of ROWS) if ((!weak || name === 'number') && re.test(said)) for (const f of NEAR.get(name)) count.set(f, (count.get(f) || 0) + 1);
+  for (const { name, weak, re } of rows()) if ((!weak || name === 'number') && re.test(said)) for (const f of NEAR.get(name)) count.set(f, (count.get(f) || 0) + 1);
   return new Set([...count.keys()].filter(f => count.get(f) >= need));
 }
 /* The picture for a text, or ''. `title`: what the text is about, which counts most. `fields`: what the whole file is about (fieldsOf);
@@ -78,7 +79,7 @@ function pictureOf(text, { title = '', not = [], fields = null } = {}) {
     const sure = re.exec(where); if (sure) return sure; const hit = loose && loose.exec(where); if (!hit) return null; about ||= fieldsOf(`${title}. ${said}`);
     return NEAR.get(name).some(f => about.has(f)) ? hit : null;
   };
-  for (const row of ROWS) {
+  for (const row of rows()) {
     const { name, weak } = row; const a = title ? find(row, title) : null; const b = find(row, said); if (!a && !b) continue;
     let score = a ? 4 - a.index / 200 : 0; if (b) score += 3 - 1.6 * (b.index / Math.max(40, said.length)); score += (a || b)[0].length / 100; if (weak) score *= 0.62; if (not.includes(name)) score -= 1.7;
     if (!best || score > best.score) best = { name, score };

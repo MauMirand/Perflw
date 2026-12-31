@@ -43,14 +43,19 @@
     S.files = topics.files || [];
     S.questions = questions; S.assessments = assessments;
     S.journey = journeys.filter(j => j.status !== 'archived').pop() || null; // before the reads below, which belong to it
-    S.allQuestions = await D().questionsList({ subjectId: S.subjectId });
-    S.ai = typeof D().aiStatus === 'function' ? await D().aiStatus().catch(error => ({ available: false, reason: error.message })) : { available: false, reason: 'AI is not available in this build.' };
-    S.schedule = S.journey && typeof D().scheduleList === 'function' ? await D().scheduleList({ subjectId: S.subjectId }) : [];
-    S.retention = S.journey && typeof D().retentionStatus === 'function' ? await D().retentionStatus({ journeyId: S.journey.id }) : null;
-    if (typeof D().reviewDue === 'function') S.due = (await D().reviewDue({ subjectId: S.subjectId })).count;
-    S.targeted = S.journey && typeof D().notesList === 'function' ? await D().notesList({ journeyId: S.journey.id, kind: 'targeted_note' }) : [];
-    if (typeof D().studyActive === 'function') {
-      const act = await D().studyActive();
+    const can = name => typeof D()[name] === 'function'; const { journey } = S; let due; let act;
+    // None of these needs another one, so they are asked together: a slow answer of the local AI holds up nothing else.
+    [S.allQuestions, S.schedule, S.retention, due, S.targeted, act, S.ai] = await Promise.all([
+      D().questionsList({ subjectId: S.subjectId }),
+      journey && can('scheduleList') ? D().scheduleList({ subjectId: S.subjectId }) : [],
+      journey && can('retentionStatus') ? D().retentionStatus({ journeyId: journey.id }) : null,
+      can('reviewDue') ? D().reviewDue({ subjectId: S.subjectId }) : null,
+      journey && can('notesList') ? D().notesList({ journeyId: journey.id, kind: 'targeted_note' }) : [],
+      can('studyActive') ? D().studyActive() : null,
+      can('aiStatus') ? D().aiStatus().catch(error => ({ available: false, reason: error.message })) : { available: false, reason: 'AI is not available in this build.' },
+    ]);
+    if (due) S.due = due.count;
+    if (can('studyActive')) {
       S.study.active = act && act.session.subjectId === S.subjectId ? act : null;
       S.study.notes = S.study.active ? await D().studyNotes({ sessionId: S.study.active.session.id }) : [];
       if (S.study.active) { S.study.base = S.study.active.elapsedSeconds || 0; S.study.t0 = Date.now(); }

@@ -25,6 +25,8 @@ pub fn own_page(url: &Url) -> bool {
     (place == ("tauri", "localhost") || (cfg!(windows) && place == ("http", "tauri.localhost"))) && url.path() == format!("/{PAGE}")
 }
 pub struct Shared {
+    /// Counts how often the window came to the front or left it, and whether it gave memory back since (`front`).
+    turns: AtomicU32, resting: AtomicBool,
     /// What every request of the page has to carry; new at each start.
     pub key: String,
     args: Vec<String>, app: Mutex<Option<AppHandle>>, rules: Mutex<Option<Sender<Msg>>>, waiting: Mutex<Vec<Msg>>,
@@ -34,8 +36,18 @@ pub struct Shared {
 impl Shared {
     pub fn new(args: Vec<String>) -> Self {
         let mut key = [0u8; 24]; getrandom::fill(&mut key).expect("random numbers");
-        Shared { key: key.iter().map(|b| format!("{b:02x}")).collect(), args, app: Default::default(), rules: Default::default(), waiting: Default::default(), jobs: Default::default(), next: AtomicU32::new(1), data: Default::default(),
+        Shared { turns: AtomicU32::new(0), resting: AtomicBool::new(false), key: key.iter().map(|b| format!("{b:02x}")).collect(), args, app: Default::default(), rules: Default::default(), waiting: Default::default(), jobs: Default::default(), next: AtomicU32::new(1), data: Default::default(),
             relaunch: AtomicBool::new(false), maximized: AtomicBool::new(false), browser: AtomicU32::new(0), lock: Default::default(), ahead: Default::default() }
+    }
+    /// The window came to the front, or another program did. After half a minute behind another one it gives memory back (system::rest).
+    pub fn front(self: &Arc<Self>, yes: bool) {
+        let turn = self.turns.fetch_add(1, SeqCst) + 1;
+        if yes { if self.resting.swap(false, SeqCst) { if let Some(w) = self.window() { system::rest(&w, false); } } return; }
+        let shared = self.clone(); let after = if HOOKS && std::env::var_os("PERFLW_TEST_REST").is_some() { 1 } else { 30 };
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(after));
+            if shared.turns.load(SeqCst) == turn { if let Some(w) = shared.window() { shared.resting.store(true, SeqCst); perflw_engine::times::mark("resting"); system::rest(&w, true); } }
+        });
     }
     pub fn set_app(&self, app: AppHandle) { *self.app.lock().unwrap() = Some(app); }
     pub fn set_rules(&self, tx: Sender<Msg>) { let mut rules = self.rules.lock().unwrap(); for m in self.waiting.lock().unwrap().drain(..) { let _ = tx.send(m); } *rules = Some(tx); }

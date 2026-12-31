@@ -152,3 +152,20 @@ test('the AI helpers read one answered question of an open round and store nothi
   assert.equal((await t.call('round:explain', { itemId: id })).text, 'Because.'); assert.match(seen[1].missed[0], /right answer:/); assert.equal(t.store.getAssessment('u', { assessmentId: r.assessment.id }).items[0].answer.score, null);
   t.call('round:finish', { assessmentId: r.assessment.id }); await assert.rejects(t.call('round:grade', { itemId: id }), /round has ended/);
 });
+
+test('a round begins and ends as one step: a failure on the way leaves nothing half done', () => {
+  const t = setup(); const start = t.store.startAssessment; const count = () => [t.store.listJourneys('u', { subjectId: 's1' }).length, t.store.listAssessments('u', { subjectId: 's1' }).length, t.store.listQuestions('u', { subjectId: 's1' }).length];
+  const before = count(); t.store.startAssessment = () => { throw new Error('disk full'); };
+  assert.throws(() => t.call('round:start', { subjectId: 's1', kind: 'topic', topicId: 't1' }), /disk full/); assert.deepEqual(count(), before);
+  t.store.startAssessment = start; const r = t.call('round:start', { subjectId: 's1', kind: 'topic', topicId: 't1' }); reply(t, r.assessment.id, r.assessment.items[0].id, true);
+  const record = t.store.recordReview; t.store.recordReview = () => { throw new Error('gone'); }; // told to nobody: the round still ends
+  assert.equal(t.call('round:finish', { assessmentId: r.assessment.id }).total, 1); t.store.recordReview = record;
+  assert.equal(t.store.getAssessment('u', { assessmentId: r.assessment.id }).status, 'graded');
+});
+
+test('a step that fails inside a larger one takes back only itself', () => {
+  const t = setup(); const made = title => t.store.createJourney('u', { subjectId: 's1', title }); const titles = () => t.store.listJourneys('u', { subjectId: 's1' }).map(j => j.title);
+  t.store.together(() => { made('One'); assert.throws(() => t.store.together(() => { made('Two'); throw new Error('no'); }), /no/); made('Three'); });
+  assert.deepEqual(titles().sort(), ['One', 'Three']);
+  assert.throws(() => t.store.together(() => { made('Four'); throw new Error('no'); }), /no/); assert.deepEqual(titles().sort(), ['One', 'Three']);
+});

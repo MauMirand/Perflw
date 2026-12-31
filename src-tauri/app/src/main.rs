@@ -115,6 +115,7 @@ fn main() {
             RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(), // the rules say when: they close the databases first
             RunEvent::WindowEvent { event: WindowEvent::CloseRequested { api, .. }, .. } => { api.prevent_close(); shared.close_asked(); }
             RunEvent::WindowEvent { event: WindowEvent::Resized(_), .. } => shared.sized(),
+            RunEvent::WindowEvent { event: WindowEvent::Focused(yes), .. } => shared.front(yes),
             _ => {}
         }
     });

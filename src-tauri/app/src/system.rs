@@ -66,6 +66,11 @@ mod here {
             })();
         });
     }
+    /// Another program is in front: the browser half may give back the memory of what it only keeps to be quick. Nothing stops, and nothing is lost.
+    pub fn rest(window: &WebviewWindow, on: bool) {
+        let level = if on { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+        let _ = window.with_webview(move |view| unsafe { if let Ok(web) = view.controller().CoreWebView2().and_then(|w| w.cast::<ICoreWebView2_19>()) { let _ = web.SetMemoryUsageTargetLevel(level); } });
+    }
     pub fn mute(window: &WebviewWindow, on: bool) {
         let _ = window.with_webview(move |view| unsafe { if let Ok(web) = view.controller().CoreWebView2().and_then(|w| w.cast::<ICoreWebView2_8>()) { let _ = web.SetIsMuted(on); } });
     }
@@ -105,6 +110,7 @@ mod here {
     }
     pub fn wait_for(pid: u32, ms: u32) { for _ in 0..ms / 100 { if unsafe { libc::kill(pid as i32, 0) } != 0 { break; } std::thread::sleep(std::time::Duration::from_millis(100)); } }
     pub fn settle(_window: &WebviewWindow, _shared: Arc<Shared>) {}
+    pub fn rest(_window: &WebviewWindow, _on: bool) {}
     pub fn mute(_window: &WebviewWindow, _on: bool) {}
     pub fn message(_window: Option<&WebviewWindow>, o: &Value) -> u32 { o["cancelId"].as_u64().unwrap_or(0) as u32 }
     pub fn error_box(title: &str, text: &str) { rfd::MessageDialog::new().set_title(title).set_description(text).set_level(rfd::MessageLevel::Error).show(); }

@@ -4,6 +4,8 @@
    questions a topic lacks are made from its file (question-maker.js), learning-rounds.js chooses which ones to ask, and an early
    end keeps what was answered.
 
+   A round begins and ends as one step in the database (store.together): all of it is kept or none.
+
    Registered by learning-ipc.js, which passes its own helpers. No Electron import, so it runs in the tests. */
 const { randomBytes } = require('node:crypto');
 const rounds = require('./learning-rounds');
@@ -31,7 +33,7 @@ function registerRounds({ ahead = null, on, store, workspace, sectionsFor, suppl
   });
 
   // ───────── a round
-  on('round:start', ['subjectId', 'kind', 'topicId', 'only', 'size', 'part'], (u, a) => {
+  on('round:start', ['subjectId', 'kind', 'topicId', 'only', 'size', 'part'], (u, a) => store().together(() => {
     const kind = a.kind || 'topic'; if (!rounds.KINDS.includes(kind)) fail(`Round must be one of: ${rounds.KINDS.join(', ')}.`);
     const rows = topicsOf(u, a.subjectId); if (!rows.length) fail('Add a file first. It becomes a topic you can play.');
     const topic = a.topicId == null ? null : rows.find(r => String(r.id) === String(a.topicId)) || fail('Topic not found.');
@@ -58,7 +60,7 @@ function registerRounds({ ahead = null, on, store, workspace, sectionsFor, suppl
     const title = `${TITLE[kind]}${topic ? `: ${topic.title}` : ''}`.slice(0, 120);
     const made = s.createAssessment(u, { subjectId: a.subjectId, journeyId: journey.id, kind: 'practice', title, config: { round: kind, count: chosen.length, ...(topic ? { topicIds: [topic.id] } : {}), seed: randomBytes(6).toString('hex') }, questionIds: chosen.map(q => q.id) });
     return { kind, topicId: topic ? topic.id : null, title: topic ? topic.title : '', seconds: kind === 'sprint' ? rounds.SPRINT.seconds : null, assessment: present(s.startAssessment(u, { assessmentId: made.id })) };
-  });
+  }));
 
   /* The AI reads a written answer while the round is open. It suggests; the student ticks what counts (ADR-007). */
   const roundItem = (u, itemId) => {
@@ -94,7 +96,7 @@ function registerRounds({ ahead = null, on, store, workspace, sectionsFor, suppl
     const done = s.getAssessment(u, { assessmentId: open.id }); updateReviews(u, done); return done;
   }
   /* The end of a round: what was answered counts, the rest leaves. `verdicts` = { itemId: { criterionId: 'met'|'partly'|'missing' } } for written answers. */
-  on('round:finish', ['assessmentId', 'verdicts'], (u, a) => {
+  on('round:finish', ['assessmentId', 'verdicts'], (u, a) => store().together(() => {
     const s = store(); const open = s.getAssessment(u, { assessmentId: a.assessmentId });
     if (open.kind !== 'practice' || open.status !== 'in_progress') fail('This round has ended.');
     const journey = open.journeyId ? s.getJourney(u, { journeyId: open.journeyId }) : null; const kind = (open.config && open.config.round) || 'topic';
@@ -113,7 +115,7 @@ function registerRounds({ ahead = null, on, store, workspace, sectionsFor, suppl
       missed: done.items.filter(i => !right(i) || second(i)).map(i => ({ questionId: i.questionId, prompt: lines.prompt(i.snapshot), type: i.snapshot.type, answer: lines.answer(i.snapshot, i.answer && i.answer.response), correct: lines.correct(i.snapshot), source: (i.snapshot.source || [])[0] || null })),
       best, days: days.size, streak: rounds.streak(days, day), week: rounds.week(days, day), firstToday: !daysBefore.has(day), next: pathOf(u, done.subjectId).next,
     };
-  });
+  }));
   const bestSprint = (u, subjectId) => store().listAssessments(u, { subjectId, kind: 'practice' }).filter(x => x.config && x.config.round === 'sprint' && x.status === 'graded').slice(-40)
     .reduce((m, x) => Math.max(m, store().getAssessment(u, { assessmentId: x.id }).items.filter(i => i.answer && i.answer.score >= i.maxScore).length), 0);
 
