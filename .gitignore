@@ -25,3 +25,6 @@ Thumbs.db
 # Picture benchmark outputs
 test/fixtures/picture-bench/results/
 test/fixtures/picture-bench/real/
+src-tauri/target/
+src-tauri/page/
+src-tauri/rules.bin

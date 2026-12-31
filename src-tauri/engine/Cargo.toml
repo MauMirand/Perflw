@@ -1,0 +1,32 @@
+[package]
+name = "perflw-engine"
+version = "0.1.0"
+edition = "2021"
+description = "The native back end of Perflw: database, files, encryption, pictures and local AI, and the runtime for the app's rules"
+
+[lib]
+name = "perflw_engine"
+
+[[bin]]
+name = "perflw-engine"
+path = "src/bin.rs"
+
+[dependencies]
+rquickjs = "0.15"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+flate2 = "1"
+sha2 = "0.10"
+scrypt = { version = "0.11", default-features = false }
+getrandom = "0.3"
+base64 = "0.22"
+url = "2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+icu_collator = "2"
+icu_locale_core = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_SystemInformation"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
