@@ -28,3 +28,4 @@ test/fixtures/picture-bench/real/
 src-tauri/target/
 src-tauri/page/
 src-tauri/rules.bin
+src-tauri/app/gen/

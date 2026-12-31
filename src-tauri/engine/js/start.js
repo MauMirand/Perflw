@@ -19,7 +19,8 @@
     const known = cache.get(file); if (known) return known.exports;
     const module = file === N.main ? main : { id: file, filename: file, exports: {}, loaded: false }; cache.set(file, module);
     try {
-      if (file.endsWith('.json')) module.exports = JSON.parse(text);
+      if (N.window && /[\\/]src[\\/]pdf-reader\.js$/.test(file)) module.exports = { pdfBlocks: __pages.read }; // the page reads PDFs (electron.js)
+      else if (file.endsWith('.json')) module.exports = JSON.parse(text);
       else {
         // `import('…')` of a package goes through __import; a first line that names a program is a comment.
         const source = text.replace(/^\uFEFF/, '').replace(/^#!/, '//').replace(/\bawait import\((['"])/g, 'await __import($1');
@@ -29,7 +30,7 @@
     module.loaded = true; return module.exports;
   }
   Object.defineProperty(globalThis, '__require', { value: requireFrom(N.main) });
-  Object.defineProperty(globalThis, '__import', { value: async name => { if (name === 'pdfjs-dist/legacy/build/pdf.mjs') return __pdfjs(); if (__modules[name.replace(/^node:/, '')]) return __modules[name.replace(/^node:/, '')]; throw new Error(`Cannot find package '${name}'`); } });
+  Object.defineProperty(globalThis, '__import', { value: async name => { if (name === 'pdfjs-dist/legacy/build/pdf.mjs') return N.window ? __pages.pdfjs : __pdfjs(); if (__modules[name.replace(/^node:/, '')]) return __modules[name.replace(/^node:/, '')]; throw new Error(`Cannot find package '${name}'`); } });
 
   // One canvas job is left outside the window: a picture made smaller for a model that reads pictures.
   const picture = data => { const [width, height] = N.pictureSize(data); return { width, height, data }; };

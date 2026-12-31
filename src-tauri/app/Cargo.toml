@@ -1,4 +1,29 @@
 [package]
-name="perflw"
-version="0.1.0"
-edition="2021"
+name = "perflw"
+version = "0.1.0"
+edition = "2021"
+description = "Perflw"
+
+[features]
+# For the checks: the app then listens to PERFLW_TEST_… and to a debugging port. Never in a build that people get.
+test-hooks = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+perflw-engine = { path = "../engine" }
+tauri = { version = "2", features = ["custom-protocol"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+flate2 = "1"
+tokio = { version = "1", features = ["sync"] }
+arboard = { version = "3", default-features = false }
+rfd = "0.15"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = "0.62"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_Security"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

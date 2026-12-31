@@ -622,7 +622,7 @@ async function run() {
   for (const part of ['42% mastery', '3h 20m spent', 'Limits, derivatives and integrals.']) assert.ok(meta.includes(part), `The subject page shows ${part}`);
   await click('[data-ln="back"]');
   await waitFor("!!document.querySelector('[data-ln-subject]')", 'back to subjects');
-  assert.ok(await evaluate("getComputedStyle(document.querySelector('[data-ln-subject] .ln-thumb')).backgroundImage.startsWith('url(\"perflw-image://')"), 'the card uses the subject image');
+  assert.ok(await evaluate("getComputedStyle(document.querySelector('[data-ln-subject] .ln-thumb')).backgroundImage.match(/^url\\(\"(perflw-image:\\/\\/|http:\\/\\/perflw-image\\.localhost\\/)/) !== null"), 'the card uses the subject image');
   await screenshot('06d-learning-subjects');
   // ⋯, Read the files, with no topics yet: a hint to upload, no viewer
   await click('[data-ln="menu"]');

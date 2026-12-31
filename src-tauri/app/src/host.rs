@@ -1,0 +1,190 @@
+//! What the rules can ask of the window and the computer (engine/js/electron.js calls these by name).
+use crate::system;
+use perflw_engine::{Disk, Host, Msg, Sources};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::webview::NewWindowResponse;
+use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+const HOOKS: bool = cfg!(feature = "test-hooks");
+const PAGE: &str = "src/index.html";
+/// Nothing leaves this computer (ADR-031): no name but its own is looked up, and anything else is sent to a closed port. `disable-features`
+/// is what wry sets by itself when no arguments are given. Calls between browsers (WebRTC) may only use that closed port too.
+const LOCKED: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --force-webrtc-ip-handling-policy=disable_non_proxied_udp --disable-background-networking --disable-component-update --autoplay-policy=no-user-gesture-required";
+
+type Later = Box<dyn FnOnce(Result<(String, Option<Vec<u8>>), String>) + Send>;
+struct Job { args: Value, bytes: Option<Vec<u8>>, reply: Later, taken: bool, tries: u8 }
+
+pub fn own_page(url: &Url) -> bool {
+    let place = (url.scheme(), url.host_str().unwrap_or(""));
+    (place == ("tauri", "localhost") || (cfg!(windows) && place == ("http", "tauri.localhost"))) && url.path() == format!("/{PAGE}")
+}
+pub struct Shared {
+    args: Vec<String>, app: Mutex<Option<AppHandle>>, rules: Mutex<Option<Sender<Msg>>>, waiting: Mutex<Vec<Msg>>,
+    jobs: Mutex<BTreeMap<u32, Job>>, next: AtomicU32, data: Mutex<Option<PathBuf>>, relaunch: AtomicBool, maximized: AtomicBool, lock: Mutex<Option<system::Only>>,
+}
+impl Shared {
+    pub fn new(args: Vec<String>) -> Self {
+        Shared { args, app: Default::default(), rules: Default::default(), waiting: Default::default(), jobs: Default::default(), next: AtomicU32::new(1), data: Default::default(),
+            relaunch: AtomicBool::new(false), maximized: AtomicBool::new(false), lock: Default::default() }
+    }
+    pub fn set_app(&self, app: AppHandle) { *self.app.lock().unwrap() = Some(app); }
+    pub fn set_rules(&self, tx: Sender<Msg>) { let mut rules = self.rules.lock().unwrap(); for m in self.waiting.lock().unwrap().drain(..) { let _ = tx.send(m); } *rules = Some(tx); }
+    /// To the rules. What comes before they are there waits for them.
+    pub fn tell(&self, m: Msg) { match &*self.rules.lock().unwrap() { Some(tx) => { let _ = tx.send(m); } None => self.waiting.lock().unwrap().push(m) } }
+    pub fn signal(&self, name: &str, text: &str) { self.tell(Msg::Signal { name: name.into(), text: text.into() }); }
+    fn app(&self) -> AppHandle { self.app.lock().unwrap().clone().expect("the app") }
+    fn window(&self) -> Option<WebviewWindow> { self.app().get_webview_window("main") }
+    fn news(&self, channel: &str, text: &str) { if let Some(w) = self.window() { let _ = w.eval(format!("window.__perflwNews&&__perflwNews({},{})", json!(channel), json!(text))); } }
+
+    /// The window goes at once. The rules end by themselves; if they hang, the program still ends.
+    pub fn close_asked(&self) {
+        if let Some(w) = self.window() { let _ = w.hide(); }
+        self.signal("close", "");
+        std::thread::spawn(|| { std::thread::sleep(Duration::from_secs(20)); std::process::exit(1); });
+    }
+    pub fn sized(&self) {
+        let Some(w) = self.window() else { return }; let now = w.is_maximized().unwrap_or(false);
+        if self.maximized.swap(now, SeqCst) != now { self.signal("maximized", if now { "true" } else { "false" }); }
+    }
+    pub fn ended(&self) {
+        if self.relaunch.load(SeqCst) {
+            if let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).args(self.args.iter().filter(|a| !a.starts_with("--after="))).arg(format!("--after={}", std::process::id())).spawn(); }
+        }
+    }
+
+    // ── PDFs, read by the page (app/js/reader.mjs)
+    fn pdf(&self, args: Value, bytes: Option<Vec<u8>>, reply: Later) {
+        let id = self.next.fetch_add(1, SeqCst);
+        self.jobs.lock().unwrap().insert(id, Job { args, bytes, reply, taken: false, tries: 0 });
+        self.news("page:pdf", &id.to_string());
+    }
+    /// The page itself: it is there, it takes a job, it has done one.
+    pub fn page_says(&self, channel: &str, text: &str, mut block: Vec<u8>) -> (String, Vec<u8>) {
+        let said: Value = serde_json::from_str(text).unwrap_or_default();
+        match channel {
+            "page:hello" => {
+                // A page that was loaded again knows nothing of the PDFs it was given: they are given once more, but not a third time.
+                let mut lost = Vec::new(); let mut again = Vec::new();
+                { let mut jobs = self.jobs.lock().unwrap();
+                  for (id, job) in jobs.iter_mut() { if job.taken { job.tries += 1; job.taken = false; } if job.tries > 1 { lost.push(*id); } else { again.push(*id); } }
+                  for id in lost { if let Some(job) = jobs.remove(&id) { (job.reply)(Err("The PDF reader stopped.".into())); } } }
+                for id in again { self.news("page:pdf", &id.to_string()); }
+                self.signal("page-ready", "");
+                ("{}".into(), vec![])
+            }
+            "page:take" => {
+                let mut jobs = self.jobs.lock().unwrap();
+                let Some(job) = said.as_u64().and_then(|id| jobs.get_mut(&(id as u32))) else { return ("{\"value\":null}".into(), vec![]) };
+                job.taken = true; let mut value = job.args.clone(); let bytes = job.bytes.clone();
+                if let Some(b) = &bytes { value["bytes"] = json!({ "$": "B", "v": [0, b.len()] }); }
+                (json!({ "value": value }).to_string(), bytes.unwrap_or_default())
+            }
+            "page:done" => {
+                let job = said["id"].as_u64().and_then(|id| self.jobs.lock().unwrap().remove(&(id as u32)));
+                if let Some(job) = job {
+                    (job.reply)(match said.get("failed") {
+                        Some(m) if !m.is_null() => Err(m.as_str().unwrap_or("The PDF could not be read.").into()),
+                        _ => { let bytes = if said["bytes"].is_null() { None } else { Some(std::mem::take(&mut block)) }; Ok((said["value"].to_string(), bytes)) }
+                    });
+                }
+                ("{}".into(), vec![])
+            }
+            "page:log" => { if HOOKS { eprintln!("page: {}", said.as_str().unwrap_or("")); } ("{}".into(), vec![]) }
+            _ => ("{}".into(), vec![]),
+        }
+    }
+
+    fn folder(&self) -> PathBuf {
+        // A folder of its own, so that this version and the Electron one never open the same databases.
+        let base = if cfg!(windows) { std::env::var_os("APPDATA").map(PathBuf::from) } else { std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))) };
+        base.unwrap_or_else(std::env::temp_dir).join("Perflw Tauri")
+    }
+    fn make_window(self: &Arc<Self>, o: &Value) -> Result<(), String> {
+        let mut args = LOCKED.to_string();
+        for s in o["switches"].as_array().into_iter().flatten().filter_map(Value::as_str) { if s.contains(' ') { args.push_str(&format!(" \"{s}\"")) } else { args.push_str(&format!(" {s}")) } }
+        if HOOKS { for a in &self.args { if a.starts_with("--remote-debugging-port=") || a.starts_with("--log-net-log=") || a.starts_with("--disable-b") || a.starts_with("--disable-renderer") { args.push_str(&format!(" \"{a}\"")); } } }
+        let data = self.data.lock().unwrap().clone().unwrap_or_else(|| self.folder().join("data")).join("webview");
+        let number = |key: &str| o[key].as_f64().unwrap_or(0.0);
+        let script = concat!("(()=>{'use strict';const box={};((globalThis)=>{", include_str!("../../engine/js/codec.js"), "\n})(box);const preload=(require)=>{", include_str!("../../../src/preload.js"), "\n};", include_str!("../js/bridge.js"), "\n})();");
+        let window = WebviewWindowBuilder::new(&self.app(), "main", WebviewUrl::App(PAGE.into()))
+            .title(o["title"].as_str().unwrap_or("Perflw")).inner_size(number("width"), number("height")).min_inner_size(number("minWidth"), number("minHeight")).center()
+            .decorations(false).visible(false).background_color(color(o["color"].as_str().unwrap_or("#131313")))
+            .initialization_script(script).additional_browser_args(&args).data_directory(data)
+            .disable_drag_drop_handler() // the pages handle what is dropped on them
+            .browser_extensions_enabled(false).general_autofill_enabled(false).zoom_hotkeys_enabled(false).devtools(HOOKS)
+            .on_navigation(own_page).on_new_window(|_, _| NewWindowResponse::Deny)
+            .build().map_err(|e| e.to_string())?;
+        system::settle(&window, self.clone());
+        Ok(())
+    }
+}
+fn color(hex: &str) -> tauri::window::Color { let n = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0x131313); tauri::window::Color((n >> 16) as u8, (n >> 8) as u8, n as u8, 255) }
+
+pub struct Shell(pub Arc<Shared>);
+impl Host for Shell {
+    fn window(&self) -> bool { true }
+    fn now(&self, what: &str, args: &str) -> Result<String, String> {
+        let a: Value = serde_json::from_str(args).unwrap_or_default(); let s = &self.0; let text = a.as_str().unwrap_or("");
+        let nothing = Ok("null".to_string()); let with = |f: &dyn Fn(&WebviewWindow) -> tauri::Result<()>| { if let Some(w) = s.window() { let _ = f(&w); } };
+        match what {
+            "send" => { s.news(a[0].as_str().unwrap_or(""), a[1].as_str().unwrap_or("[]")); nothing }
+            "packaged" => Ok((!HOOKS).to_string()),
+            "version" => Ok(json!(env!("CARGO_PKG_VERSION")).to_string()),
+            "path" => { let p = match text { "userData" => s.folder().join("data"), "appData" => s.folder(), "temp" => std::env::temp_dir(), _ => return Err(format!("Failed to get '{text}' path")) }; Ok(json!(p.to_string_lossy()).to_string()) }
+            "path-set" => { if a[0] == "userData" { *s.data.lock().unwrap() = a[1].as_str().map(PathBuf::from); } nothing }
+            "lock" => {
+                let shared = s.clone(); let got = system::only(text, move || shared.signal("second-instance", ""));
+                let first = got.is_some(); *s.lock.lock().unwrap() = got; Ok(first.to_string())
+            }
+            "relaunch" => { s.relaunch.store(true, SeqCst); nothing }
+            "window" => s.make_window(&a).map(|_| "null".into()),
+            "reload" => { with(&|w| w.reload()); nothing }
+            "mute" => { with(&|w| { system::mute(w, a == true); Ok(()) }); nothing }
+            "is" => { let w = s.window(); Ok(w.map(|w| if text == "minimized" { w.is_minimized() } else { w.is_maximized() }.unwrap_or(false)).unwrap_or(false).to_string()) }
+            "do" => {
+                with(&|w| match text {
+                    "restore" => w.unminimize(), "show" => { w.show()?; w.set_focus() } "show-behind" => w.show(), "focus" => w.set_focus(), "minimize" => w.minimize(), "maximize" => w.maximize(), "unmaximize" => w.unmaximize(),
+                    "close" => w.destroy(), _ => Ok(()),
+                });
+                nothing
+            }
+            "color" => { with(&|w| w.set_background_color(Some(color(text)))); nothing }
+            "no-mouse" => { with(&|w| w.set_ignore_cursor_events(a == true)); nothing }
+            "focusable" => { with(&|w| w.set_focusable(a == true)); nothing }
+            "copy" => { arboard::Clipboard::new().and_then(|mut c| c.set_text(text.to_string())).map_err(|e| e.to_string())?; nothing }
+            "error-box" => { system::error_box(a[0].as_str().unwrap_or(""), a[1].as_str().unwrap_or("")); nothing }
+            _ => Err(format!("'{what}' is not known here.")),
+        }
+    }
+    fn later(&self, what: &str, args: &str, bytes: Option<Vec<u8>>, reply: Later) {
+        let a: Value = serde_json::from_str(args).unwrap_or_default(); let s = self.0.clone(); let what = what.to_string();
+        if what == "pdf" { s.pdf(a, bytes, reply); return; }
+        std::thread::spawn(move || reply(match what.as_str() {
+            "open-dialog" => {
+                let mut d = rfd::FileDialog::new().set_title(a["title"].as_str().unwrap_or(""));
+                if let Some(w) = s.window() { d = d.set_parent(&w); }
+                for f in a["filters"].as_array().into_iter().flatten() { let list: Vec<&str> = f["extensions"].as_array().into_iter().flatten().filter_map(Value::as_str).collect(); d = d.add_filter(f["name"].as_str().unwrap_or(""), &list); }
+                let got = if a["folder"] == true { d.pick_folder() } else { d.pick_file() };
+                Ok((json!(got.map(|p| p.to_string_lossy().into_owned())).to_string(), None))
+            }
+            "message" => Ok((system::message(s.window().as_ref(), &a).to_string(), None)),
+            "open-path" | "open-link" => system::open(a.as_str().unwrap_or("")).map(|_| ("null".into(), None)),
+            _ => Err(format!("'{what}' is not known here.")),
+        }));
+    }
+}
+
+/// For the checks: the files on the disk, behind one that loads theirs first.
+pub struct WithFirst { pub main: PathBuf, pub first: Vec<String>, pub then: PathBuf }
+impl Sources for WithFirst {
+    fn read(&self, path: &str) -> Option<String> {
+        if std::path::Path::new(path) != self.main { return Disk.read(path); }
+        Some(self.first.iter().cloned().chain([self.then.to_string_lossy().into_owned()]).map(|f| format!("require({});\n", json!(f))).collect())
+    }
+}

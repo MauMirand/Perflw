@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Perflw Tauri",
+  "version": "0.1.0",
+  "identifier": "app.perflw.tauri",
+  "build": { "frontendDist": "../page" },
+  "app": { "withGlobalTauri": false, "windows": [], "security": { "csp": null, "capabilities": [] } },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico", "icons/icon.png"],
+    "publisher": "Perflw",
+    "windows": { "webviewInstallMode": { "type": "downloadBootstrapper" }, "nsis": { "installMode": "currentUser" } }
+  }
+}

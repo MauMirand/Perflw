@@ -80,6 +80,7 @@ pub fn install<'js>(ctx: &Ctx<'js>, x: Rc<Inside>) -> Result<()> {
     n.set("checks", x.setup.checks)?;
     n.set("stay", x.setup.stay && !x.setup.worker)?;
     n.set("inWorker", x.setup.worker)?;
+    n.set("window", x.setup.host.window())?;
     n.set("exe", std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())?;
     n.set("cwd", std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())?;
     n.set("temp", std::env::temp_dir().to_string_lossy().into_owned())?;
@@ -270,7 +271,10 @@ pub fn install<'js>(ctx: &Ctx<'js>, x: Rc<Inside>) -> Result<()> {
     { let x = x.clone(); door!("toWorker", move |id: u32, text: String| { if let Some(w) = x.workers.borrow().get(&id) { let _ = w.send(Msg::Signal { name: "message".into(), text }); } }); }
     { let x = x.clone(); door!("endWorker", move |id: u32| { if let Some(w) = x.workers.borrow().get(&id) { let _ = w.send(Msg::Stop); } }); }
     { let x = x.clone(); door!("toParent", move |text: String| { if let Some((id, up)) = &x.setup.parent { let _ = up.send(Msg::News { id: *id, kind: "message", text, bytes: None, last: false }); } }); }
-    { let x = x.clone(); door!("reply", move |id: u32, text: String| { if let Some(r) = x.replies.borrow_mut().remove(&id) { r(text); } }); }
+    { let x = x.clone(); door!("reply", move |ctx: Ctx<'js>, id: u32, text: String, block: Value<'js>| -> Result<()> {
+        let block = if block.is_null() || block.is_undefined() { Vec::new() } else { data(&ctx, &block)? };
+        if let Some(r) = x.replies.borrow_mut().remove(&id) { r(text, block); } Ok(())
+    }); }
     { let x = x.clone(); door!("host", move |ctx: Ctx, what: String, args: String| x.setup.host.now(&what, &args).map_err(|m| throw(&ctx, Fail::new("ERR_HOST", m)))); }
     { let x = x.clone(); door!("hostLater", move |ctx: Ctx<'js>, what: String, args: String, body: Value<'js>| -> Result<u32> {
         let body = if body.is_null() || body.is_undefined() { None } else { Some(data(&ctx, &body)?) };

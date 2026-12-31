@@ -1,19 +1,94 @@
+# Builds the Tauri version of Perflw on Windows and runs the same checks against it as against the Electron version.
 name: Tauri on Windows
 on:
   push:
     branches: [feature/tauri]
-permissions:
-  contents: read
-concurrency:
-  group: tauri-${{ github.ref }}
-  cancel-in-progress: true
+concurrency: { group: tauri-windows, cancel-in-progress: true }
+permissions: { contents: read }
+env: { CARGO_TERM_COLOR: never }
 jobs:
-  tools:
+  build:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [checks, release]
     steps:
       - uses: actions/checkout@v4
-      - shell: pwsh
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: tauri-${{ matrix.kind }}-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: tauri-${{ matrix.kind }}-
+      - run: npm ci --ignore-scripts
+      - run: node scripts/tauri-prepare.js
+      - name: Build for the checks
+        if: matrix.kind == 'checks'
+        working-directory: src-tauri
         run: |
-          cargo --version; node --version; rustup show active-toolchain
-          Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' | Select-Object pv
+          cargo build --release -p perflw -p perflw-engine --features perflw/test-hooks --config profile.release.lto=false --config profile.release.codegen-units=16
+          mkdir ../out
+          copy target/release/perflw.exe ../out/electron.exe
+          copy target/release/perflw-engine.exe ../out/
+      - name: Build for people
+        if: matrix.kind == 'release'
+        run: |
+          npm install --no-save --ignore-scripts @tauri-apps/cli@2 @tauri-apps/cli-win32-x64-msvc@2
+          cd src-tauri/app
+          npx tauri build
+          mkdir ../../out
+          copy ../target/release/perflw.exe ../../out/
+          copy ../target/release/bundle/nsis/*.exe ../../out/
+          Get-ChildItem ../../out | Format-Table Name, Length
+      - uses: actions/upload-artifact@v4
+        with: { name: "tauri-${{ matrix.kind }}", path: out, retention-days: 14 }
+  units:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with: { name: tauri-checks, path: out }
+      - run: node test/tauri-engine.js
+        env: { PERFLW_ENGINE: "${{ github.workspace }}\\out\\perflw-engine.exe", TZ: Asia/Manila }
+  pages:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [tauri, electron]
+        check: [electron-smoke, calendar-smoke, companion-smoke, data-copy-smoke, lab-smoke, learning-quiz-smoke, learning-round-smoke, learning-study-smoke, offline-smoke, pdf-viewer-smoke, project-page-smoke, startup-error-smoke, speed-bench]
+        include:
+          - { app: tauri, check: electron-smoke, carried: carried }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        if: matrix.app == 'tauri'
+        with: { name: tauri-checks, path: out }
+      - name: Use the Tauri app
+        if: matrix.app == 'tauri'
+        run: echo "ELECTRON_OVERRIDE_DIST_PATH=${{ github.workspace }}\out" >> $env:GITHUB_ENV
+      - run: node test/${{ matrix.check }}.js
+        timeout-minutes: 10
+        env: { TZ: Asia/Manila, PERFLW_SCREENSHOT_DIR: "${{ github.workspace }}\\shots" }
+      - name: The same check with the files inside the program
+        if: matrix.carried
+        run: node test/${{ matrix.check }}.js
+        env: { TZ: Asia/Manila, PERFLW_ELECTRON_EXE: "${{ github.workspace }}\\out\\electron.exe" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.app }}-${{ matrix.check }}", path: shots, retention-days: 5, if-no-files-found: ignore }

@@ -18,10 +18,11 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+pub type Reply = Box<dyn FnOnce(String, Vec<u8>) + Send>;
 /// Something that happened outside, for the rules to look at.
 pub enum Msg {
-    /// A page asks: channel, arguments (codec.js), and where the answer goes.
-    Ask { channel: String, args: String, reply: Box<dyn FnOnce(String) + Send> },
+    /// A page asks: channel, arguments and the bytes in them (codec.js), and where the answer goes.
+    Ask { channel: String, args: String, bytes: Vec<u8>, reply: Reply },
     /// News about work that was started: `kind` says what, `last` that nothing more comes.
     News { id: u32, kind: &'static str, text: String, bytes: Option<Vec<u8>>, last: bool },
     /// Something for `__perflwSignal(name, text)`, such as the window being closed.
@@ -30,6 +31,7 @@ pub enum Msg {
 }
 /// What the window side offers. Without a window (checks, workers) nothing is there.
 pub trait Host: Send + Sync {
+    fn window(&self) -> bool { false }
     fn now(&self, _what: &str, _args: &str) -> Result<String, String> { Err("There is no window.".into()) }
     fn later(&self, _what: &str, _args: &str, _bytes: Option<Vec<u8>>, reply: Box<dyn FnOnce(Result<(String, Option<Vec<u8>>), String>) + Send>) { reply(Err("There is no window.".into())) }
 }
@@ -64,7 +66,7 @@ pub(crate) struct Inside {
     pub busy: RefCell<HashMap<u32, bool>>, // work that was started → does it keep the program alive
     pub stops: RefCell<HashMap<u32, Box<dyn Fn()>>>,
     pub workers: RefCell<HashMap<u32, Sender<Msg>>>,
-    pub replies: RefCell<HashMap<u32, Box<dyn FnOnce(String) + Send>>>,
+    pub replies: RefCell<HashMap<u32, Reply>>,
     pub next: Cell<u32>,
     pub exit: Cell<Option<i32>>,
     pub db: db::Databases,
@@ -166,10 +168,10 @@ pub fn run(setup: Setup, tx: Sender<Msg>, rx: Receiver<Msg>) -> i32 {
 }
 fn hear(ctx: &Ctx, inside: &Rc<Inside>, m: Msg) {
     match m {
-        Msg::Ask { channel, args, reply } => {
+        Msg::Ask { channel, args, bytes, reply } => {
             let id = inside.id();
             inside.replies.borrow_mut().insert(id, reply);
-            call(ctx, "__perflwAsk", |f| f.call((id, channel, args)));
+            call(ctx, "__perflwAsk", |f| f.call((id, channel, args, TypedArray::<u8>::new(ctx.clone(), bytes)?)));
         }
         Msg::News { id, kind, text, bytes, last } => {
             if last { inside.busy.borrow_mut().remove(&id); inside.stops.borrow_mut().remove(&id); inside.workers.borrow_mut().remove(&id); }
