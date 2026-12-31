@@ -24,6 +24,7 @@
     "test:companion": "node test/companion-smoke.js",
     "test:ml1": "node test/learning-quiz-smoke.js",
     "test:rounds": "node test/learning-round-smoke.js",
+    "test:lab": "node test/lab-smoke.js",
     "bench:quiz": "node test/learning-quiz-bench.js",
     "bench:questions": "node test/question-bench.js",
     "bench:pdf": "node test/pdf-question-bench.js",

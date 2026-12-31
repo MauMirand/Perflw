@@ -1,0 +1,66 @@
+'use strict';
+/* The coding lab (ADR-034): every puzzle can be solved, its start does not solve it, and what comes back from the frame is made safe.
+   The puzzles that use a page need a browser; test/lab-smoke.js solves all of them in the app. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); const vm = require('node:vm');
+const { ALL, solutionOf } = require('../src/lab-puzzles');
+const R = require('../src/lab-runner');
+const { registerLab } = require('../src/lab-ipc');
+
+/* The scripts of a run, one after the other, as the frame does it. */
+function run(puzzle, code) {
+  const sent = []; const box = { parent: { postMessage: m => sent.push(JSON.parse(JSON.stringify(m))) }, console: {} }; box.window = box; vm.createContext(box);
+  for (const script of R.scriptsOf(puzzle, code)) { try { vm.runInContext(script, box, { timeout: 500 }); } catch (error) { if (error.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw error; box.window.onerror(`Uncaught ${error}`, '', 1); } }
+  const end = sent.find(m => m.type === 'end'); return R.cleaned(end, puzzle);
+}
+const all = r => r.results.every(x => x.ok); const byId = id => ALL.find(p => p.id === id); const plain = ALL.filter(p => p.kind !== 'page');
+
+test('every puzzle has its words, its checks and two hints, and its own id', () => {
+  assert.equal(new Set(ALL.map(p => p.id)).size, ALL.length);
+  for (const p of ALL) {
+    assert.ok(p.title && p.task.length && p.checks.length && p.hints.length === 2, p.id); assert.ok(['world', 'print', 'page'].includes(p.kind) && ['write', 'fix', 'order'].includes(p.mode), p.id);
+    if (p.map) { assert.equal(new Set(p.map.map(r => r.length)).size, 1, `${p.id}: the rows are as long as each other`); assert.equal(p.map.join('').replace(/[^SG]/g, '').length, 2, p.id); }
+    assert.doesNotMatch(JSON.stringify([p.title, p.task, p.hints, p.checks.map(c => c.say)]), /[·—]/, p.id);
+  }
+});
+for (const p of plain) test(`${p.id}: the solution solves it, the start does not`, () => {
+  const good = run(p, solutionOf(p)); assert.deepEqual([good.problem, good.results.map(r => r.ok)], [null, p.checks.map(() => true)]);
+  assert.equal(all(run(p, p.code || '')), false);
+});
+test('blocks in another order do not solve it', () => {
+  for (const p of ALL.filter(x => x.mode === 'order')) { assert.equal(all(run(p, [...p.blocks].reverse().join('\n'))), false, p.id); if (p.extra.length) assert.equal(all(run(p, [...p.blocks.slice(0, 1), ...p.extra, ...p.blocks.slice(1)].join('\n'))), false, p.id); }
+});
+test('shortcuts do not count', () => {
+  const p = byId('say-it-once'); const long = run(p, 'move();\n'.repeat(9)); assert.deepEqual(long.results.map(r => r.ok), [true, false]);
+  assert.equal(run(p, `${'move();\n'.repeat(9)}// for`).results[1].ok, false, 'a word in a comment'); assert.equal(run(p, `${'move();\n'.repeat(9)}"for";`).results[1].ok, false, 'a word in a text');
+  assert.equal(all(run(byId('wrong-price'), 'console.log(70);')), false); assert.equal(all(run(byId('say-hello'), 'const me = 1; let name = `Bo`; console.log(`Hello, ${name}!`);')), true, 'another way that is right');
+});
+test('Rondo stops at a wall and at a missing star, and a loop without end is cut', () => {
+  const p = byId('first-steps'); const wall = run(p, 'turnLeft();\nmove();\nmove();'); assert.deepEqual(wall.steps.map(s => s.do), ['turn', 'bump']); assert.match(R.inWords(wall.problem.message), /wall/);
+  assert.match(R.inWords(run(p, 'pickStar();').problem.message), /no star/); const long = run(p, 'while (true) turnLeft();'); assert.equal(long.steps.length, R.LIMITS.steps); assert.match(R.inWords(long.problem.message), /ever end/);
+  const loud = run(byId('make-a-function'), 'while (true) console.log(1);'); assert.equal(loud.out.length, R.LIMITS.lines); assert.match(R.inWords(loud.problem.message), /ever end/);
+});
+test('a wrong answer says what came back, and what a check prints is not shown', () => {
+  const r = run(byId('make-a-function'), 'function area(w, h) { console.log("in"); return w + h; }\nconsole.log(area(3, 4));'); assert.deepEqual(r.out, ['in', '7']); assert.deepEqual(r.results[0], { ok: false, got: '7' });
+  assert.equal(run(byId('make-a-function'), 'function area(w, h) { return String(w * h); }').results[0].ok, false, 'a text is not a number');
+  assert.deepEqual(run(byId('make-a-function'), 'console.log([1, 2], { a: "x" }, null, undefined, true); function area(a, b) { return a * b; }').out, ['[1, 2] {"a":"x"} null undefined true']);
+});
+test('errors are said in words for a beginner', () => {
+  assert.match(R.inWords('Uncaught ReferenceError: mov is not defined'), /“mov”/); assert.match(R.inWords('Uncaught SyntaxError: Unexpected end of input'), /bracket/); assert.match(R.inWords('Uncaught TypeError: foo is not a function'), /“foo”/); assert.equal(R.inWords('Uncaught RangeError: Something else'), 'Something else');
+});
+test('the page keeps the code inside its own script', () => {
+  const p = byId('make-a-function'); const doc = R.documentOf(p, 'console.log("</script><img src=x>"); // <!-- <script>', { run: 4 }); const inside = doc.split('<script>').length; assert.equal(doc.split('</script>').length, inside - 1, 'the comment opens one more'); assert.ok(!doc.includes('"</script>'));
+assert.ok(doc.includes('<script>console.log("<\\/script>'), 'the first line of the code is the first of its script');
+});
+test('a report that is not what it should be becomes a safe one', () => {
+  const p = byId('first-steps'); assert.deepEqual(R.cleaned(null, p), { out: [], problem: null, steps: [], results: [{ ok: false, got: '' }] });
+  const r = R.cleaned({ out: [{}, 1, 'x'.repeat(9999)], steps: [{ do: 'fly' }, { do: 'move', x: 'a', y: 1, way: 0 }], results: [{ ok: 'yes', got: 5 }], problem: { message: 7, line: 'z' } }, p);
+  assert.equal(r.out[2].length, R.LIMITS.text); assert.deepEqual(r.steps, [{ do: 'move', x: 0, y: 1, way: 0 }]); assert.deepEqual(r.results, [{ ok: false, got: '' }]); assert.deepEqual(r.problem, { message: '7', line: 0 });
+});
+test('what is solved and written is kept for each account', () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'perflw-lab-')); const on = new Map(); registerLab({ on: (c, keys, work) => on.set(c, work), dataDir, now: () => 0 }); const get = u => on.get('lab:get')(u, {}); const save = (u, a) => on.get('lab:save')(u, a);
+  assert.deepEqual(get('u'), { version: 1, at: '', done: {}, code: {} }); assert.deepEqual(save('u', { id: 'first-steps', code: 'move();', done: true }), { done: 1, of: ALL.length }); save('u', { id: 'the-corner', code: '' });
+  const kept = get('u'); assert.equal(kept.at, 'the-corner'); assert.deepEqual(kept.done, { 'first-steps': '1970-01-01T00:00:00.000Z' }); assert.deepEqual(kept.code, { 'first-steps': 'move();', 'the-corner': '' }); assert.deepEqual(get('v').done, {});
+  save('u', { id: 'first-steps', code: 'x' }); assert.ok(get('u').done['first-steps'], 'solved stays solved'); assert.throws(() => save('u', { id: 'nope' }), /not in the lab/); assert.throws(() => save('u', { id: 'first-steps', code: 'x'.repeat(R.LIMITS.code + 1) }), /too long/); assert.throws(() => get('../u'), /Account/);
+});

@@ -866,6 +866,25 @@ every key point (more to look at, says less).
 
 **Consequences:** The free questions still depend on a small model, and its answers are of mixed quality (HO-078). The phrases that Perflw answers itself are English. A page whose text is drawn as a picture gives the companion nothing to read.
 
+### ADR-034 — A coding lab inside Learning: the student writes and runs code (2026-12-31)
+
+**Status:** PROPOSED on `feature/coding-lab`. The owner chose "Coding lab, JavaScript first" on a decision card.
+
+**Context:** The owner asked for "immersive" learning: "for coding, I get to code on the actual app", type, solve puzzles, be more involved. Lessons have small games, but nothing in which a student makes something.
+
+**Decision:**
+1. The lab is a full window like a lesson: the puzzle, the code, and what the code does. It opens from a card under Practice on the Learning page and belongs to no subject.
+2. Sixteen puzzles in three groups: moving Rondo over a map, printing and functions, small pages that work. Three ways: write, fix, and put blocks in order (click or drag). Every puzzle is open from the start.
+3. The puzzles are written by hand and a test solves each of them. The local model does not write any: a puzzle that cannot be solved, or a wrong check, costs a beginner more than a missing one.
+4. The code runs in the sealed frame that chat visuals already use (`perflw-sandbox://`): no network, no files, no storage, no bridge to the app. A loop without end is stopped after 3 seconds by removing the frame; the page of the app goes on meanwhile. What the frame reports is cleaned and shown as text.
+5. No new dependency. The editor is a text field over the same text in colors (`highlight` of `chat-render.js`).
+6. Code and solved puzzles are kept in `learning-files/<account>/lab.json`. No migration. A solved puzzle does not touch levels, reviews or the days in a row.
+7. The floating shapes are off in the lab, because they cost processor time.
+
+**Not chosen:** Monaco or CodeMirror (megabytes for sixteen short programs), Python first (its runtime has to be packed into the app), a model that grades code (the checks run the code and are exact).
+
+**Consequences:** Python needs a runtime inside the app and a new way to run it; the puzzles, checks and page can stay. Checks look at results, and in a few puzzles for one word such as `for`. A student can fool them, which harms nobody.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

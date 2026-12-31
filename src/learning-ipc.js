@@ -19,6 +19,7 @@ const { registerRounds } = require('./learning-round-ipc');
 const { createSupply } = require('./question-supply');
 const { createReviews } = require('./review-queue');
 const { registerLessons } = require('./lesson-ipc');
+const { registerLab } = require('./lab-ipc');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -626,6 +627,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
     });
   }
   const lessons = dataDir && textOf ? registerLessons({ on, workspace, textOf, coach, dataDir, now }) : null;
+  if (dataDir) registerLab({ on, dataDir, now });
   registerRounds({ on, store, workspace, sectionsFor, supply, lessons, coach, topicLevels, reviews, updateReviews, moveTo, present, now, lines: { prompt: promptLine, answer: answerLine, correct: correctLine } });
   on('mastery:journey', ['journeyId'], (u, a) => {
     const journey = store().getJourney(u, a);

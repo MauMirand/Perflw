@@ -1,0 +1,98 @@
+/* The coding lab (lab.js, ADR-034). It shares the frame of a lesson (.lr, .ll): the bar on top, the strip at the bottom. Between them the
+   puzzle, the code and what the code does. */
+.lab-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, 3fr) minmax(0, 4.4fr) minmax(0, 4fr); }
+.lab-body > section { min-width: 0; min-height: 0; overflow: auto; }
+.lab-task { padding: 24px 28px 28px 32px; }
+.lab-task h1 { margin-top: 8px; font-size: 26px; font-weight: 600; letter-spacing: -0.022em; line-height: 1.2; text-wrap: balance; }
+.lab-task > p:not(.lr-kicker) { margin-top: 14px; color: var(--text-2); font-size: 16px; line-height: 1.55; text-wrap: pretty; }
+.lab code, .lab pre, .lab textarea { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
+.lab-task code { padding: 1px 5px; border-radius: 5px; background: var(--raised); color: var(--text); font-size: .88em; overflow-wrap: anywhere; }
+.lab h2 { color: var(--muted); font-size: 13.5px; font-weight: 600; }
+.lab-checks { margin-top: 26px; }
+.lab-checks ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 11px; }
+.lab-checks li { display: flex; gap: 11px; font-size: 15px; line-height: 22px; }
+.lab-checks li i { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--edge); }
+.lab-checks li svg { width: 13px; height: 13px; stroke-width: 2.6; }
+.lab-checks li.ok i { background: var(--right); box-shadow: none; color: var(--ink); }
+.lab-checks li.no i { background: var(--wrong-bg); box-shadow: inset 0 0 0 1.5px var(--wrong); color: var(--wrong); }
+.lab-checks small { display: block; color: var(--wrong); font-size: 13.5px; overflow-wrap: anywhere; }
+.lab-hints { margin-top: 24px; display: grid; gap: 12px; justify-items: start; }
+.lab-hint { padding: 12px 16px 14px; border-radius: 12px; background: var(--tone-bg); font-size: 15px; line-height: 1.5; }
+.lab-hint b { display: block; color: var(--tone-fg); font-size: 13.5px; font-weight: 600; }
+
+/* ── The editor: the text field is see-through and lies over the same text in colors ── */
+.lab-work { background: var(--deep); border-inline: 1px solid var(--hair); }
+.lab-edit { display: grid; grid-template-columns: 46px minmax(0, 1fr); height: 100%; min-height: 200px; overflow: hidden; }
+.lab-lines { padding-top: 22px; text-align: right; }
+.lab-lines i { display: block; padding-right: 12px; color: var(--dim); font: normal 13px/26px ui-monospace, 'Cascadia Code', Consolas, monospace; font-variant-numeric: tabular-nums; }
+.lab-lines i.bad { border-radius: 0 6px 6px 0; background: var(--wrong); color: var(--ink); font-weight: 600; }
+.lab-code { position: relative; overflow: hidden; }
+.lab-code :is(pre, textarea) { box-sizing: border-box; position: absolute; inset: 0; margin: 0; padding: 22px 24px 40px 8px; border: 0; font-size: 16px; line-height: 26px; letter-spacing: 0; font-variant-ligatures: none; white-space: pre; tab-size: 2; }
+.lab-code pre { right: auto; bottom: auto; min-width: 100%; color: var(--text); pointer-events: none; }
+.lab-code textarea { width: 100%; height: 100%; background: transparent; color: transparent; caret-color: var(--text); resize: none; overflow: auto; outline: none; }
+.lab-code textarea::selection { background: rgb(from var(--tone) r g b / .35); color: transparent; }
+.lab-edit:focus-within { box-shadow: inset 0 0 0 2px var(--edge); }
+
+/* ── The blocks ── */
+.lab-order { display: grid; grid-template-columns: 1fr 1fr; min-height: 100%; }
+.lab-lane { display: flex; flex-direction: column; gap: 8px; padding: 22px 16px; }
+.lab-lane + .lab-lane { border-left: 1px solid var(--hair); }
+.lab-lane h2 { margin-bottom: 4px; }
+.lab-lane.over { background: var(--tone-bg); }
+.lab-block { all: unset; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--line); cursor: grab; transition: box-shadow 120ms ease; }
+.lab-block code { font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lab-block:hover { box-shadow: inset 0 0 0 1.5px var(--tone); }
+.lab-block:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.lab-block.held { opacity: .35; }
+.lab-none { color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+
+/* ── What the code does ── */
+.lab-see { display: flex; flex-direction: column; }
+.lab-map { --tile: 60px; --cols: 4; --pace: 240ms; flex: none; position: relative; width: calc(var(--tile) * var(--cols)); margin: 40px auto 24px; }
+.lab-tiles { display: grid; grid-template-columns: repeat(var(--cols), var(--tile)); grid-auto-rows: var(--tile); }
+.lab-tiles i { display: flex; align-items: center; justify-content: center; margin: 2px; border-radius: 22%; }
+.lab-tiles .floor { background: var(--chip); color: var(--text-2); }
+.lab-tiles .goal { background: var(--tone-bg); color: var(--tone-fg); }
+.lab-tiles :is(svg, b) { width: 56%; height: 56%; } .lab-tiles b svg { width: 100%; height: 100%; }
+.lab-tiles b { color: var(--tone); transition: transform 260ms var(--ease-out), opacity 260ms ease; }
+.lab-tiles b.gone { transform: translateY(-60%) scale(1.5); opacity: 0; }
+.lab-rondo { position: absolute; left: 0; top: 0; width: var(--tile); height: var(--tile); display: flex; align-items: center; justify-content: center; transform: translate(calc(var(--tile) * var(--x, 0)), calc(var(--tile) * var(--y, 0))); transition: transform var(--pace) linear; }
+.lab-rondo .sc-who { --sc-size: calc(var(--tile) * .92); cursor: pointer; }
+/* Where Rondo looks: a small mark at the edge of its tile. */
+.lab-way { position: absolute; inset: 0; transition: rotate var(--pace) var(--ease-out); }
+.lab-way::after { content: ''; position: absolute; right: -3px; top: 50%; border: 6px solid transparent; border-left: 8px solid var(--text); border-right: 0; translate: 0 -50%; }
+.lab-page { flex: 1 1 56%; min-height: 220px; display: flex; align-items: center; justify-content: center; margin: 20px; border-radius: 14px; background: var(--deep); overflow: hidden; }
+.lab-page iframe { width: 100%; height: 100%; border: 0; }
+.lab-out { flex: 1 1 auto; padding: 22px 24px; }
+.lab-out:empty { display: none; }
+:is(.k-world, .k-page) .lab-out { flex: none; border-top: 1px solid var(--hair); }
+.lab-out pre { margin: 12px 0 0; color: var(--text); font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lab-out .lab-none { margin-top: 12px; }
+.lab-bad { margin-top: 12px; padding: 12px 16px; border-radius: 12px; background: var(--wrong-bg); color: var(--text); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.lab-bad b { color: var(--wrong); font-weight: 600; }
+.lab-sealed { position: absolute; width: 0; height: 0; overflow: hidden; }
+.lab-sealed iframe { width: 1px; height: 1px; border: 0; }
+.lab .lr-foot-in { max-width: none; }
+.lab .ll-dots .now i { background: var(--text); }
+.lab .ll-dots .first { margin-left: 12px; }
+
+/* ── Its card on the Learning page ── */
+.lab-card { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 16px; width: 100%; min-height: 84px; padding: 16px 20px 16px 16px; border-radius: 12px; background: var(--card); cursor: pointer; transition: background 140ms ease; }
+.lab-card:hover { background: var(--raised); }
+.lab-card:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.lab-card-i { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 10px; background: var(--tone-bg); color: var(--tone-fg); }
+.lab-card-i svg { width: 24px; height: 24px; }
+.lab-card-t { flex: 1; min-width: 0; display: grid; gap: 2px; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.lab-card-t strong { color: var(--text); font-size: 15px; font-weight: 600; }
+.lab-card-n { flex: none; display: grid; gap: 8px; justify-items: end; }
+.lab-card-n small { color: var(--muted); font-size: 13px; }
+.lab-card-d, .lab-card-d span { display: flex; gap: 4px; } .lab-card-d { gap: 10px; }
+.lab-card-d i { width: 12px; height: 6px; border-radius: 3px; background: var(--rest); }
+.lab-card-d i.on { background: var(--tone); }
+
+@media (max-width: 1240px) {
+  .lab-body { grid-template-columns: minmax(250px, 2fr) minmax(0, 3.4fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  .lab-task { grid-row: 1 / 3; padding-left: 24px; } .lab-see { border-left: 1px solid var(--hair); border-top: 1px solid var(--hair); } .lab-map { margin: 24px auto 16px; } .lab-page { margin: 12px; min-height: 150px; }
+  .lab .ll-dots { width: min(640px, 100% - 560px); gap: 4px; } .lab .ll-dots .first { margin-left: 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .lab-rondo, .lab-way, .lab-tiles b, .lab-block { transition: none; } }

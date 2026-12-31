@@ -2531,6 +2531,15 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Checks (Linux container, Node 22):** `npm test` 626 of 626. `test:companion` (13 steps, new: closing with a press on the page and on another page, how much of the window the chat covers), `test:electron`, `test:learning`, `test:rounds`, `test:pdf`, `test:projects`, `test:calendar`, `test:startup` and `test:offline` pass. `test:ml1` failed once with five programs running at the same time (`Missing .qz-top [data-qz="resume"]`: the page was drawn again between waiting for the button and pressing it) and passed alone, 30 of 30 steps; the code it presses was not changed here. Looked at in the themes black, paper and daylight, at 1366×820 and 960×620.
 - **Not done:** as in HO-078.
 
+### HO-080 — Claude: a coding lab inside Learning (branch `feature/coding-lab`)
+
+**Date:** 2026-12-31 · **Task:** PF-056 · **Status:** SUBMITTED, not merged, not reviewed by a second agent · starts from `main` (`c6ecd5e`)
+
+- **Asked:** learning that is hands-on, "I get to code on the actual app". The owner chose JavaScript first.
+- **What:** ADR-034. New: `lab-puzzles.js` (data), `lab-runner.js` (what runs in the frame, and reading its report), `lab.js` and `lab.css` (the page), `lab-ipc.js` (`lab:get`, `lab:save`). Changed: `learning.js` (a third player beside lesson and round, the card), `learning-ipc.js`, `preload.js`, `index.html`.
+- **Checks (Linux container):** `npm test` had 647 of 648; the one failure was the list of channels in `learning-ipc.test.js`, now extended, and that file passes. `test:lab` (new: solves all 16 puzzles in the app, an endless loop, the seal, dragging, the smallest window) passes, as do `test:rounds`, `test:offline`, `test:companion`, `test:learning` and `test:startup`. `test:ml1`, `test:electron`, `test:projects` and `test:calendar` pass too. Looked at in the themes black and paper, at 1366×820 and 960×620.
+- **Not done:** not run on Windows. No student has tried the puzzles, so whether they are clear and in the right order is a guess. `test:pdf` and `test:automation` were not run.
+
 ---
 
 ## 5. Review Decision Definitions

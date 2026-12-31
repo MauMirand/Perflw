@@ -122,6 +122,9 @@ contextBridge.exposeInMainWorld('learningData', Object.freeze({
   lessonSeen: arg => call('lesson:seen', arg),
   lessonDone: arg => call('lesson:done', arg),
   lessonPlain: arg => call('lesson:plain', arg),
+  // The coding lab (ADR-034): the code of each puzzle and what is solved.
+  labGet: arg => call('lab:get', arg || {}),
+  labSave: arg => call('lab:save', arg),
   roundStock: arg => call('round:stock', arg),
   roundStart: arg => call('round:start', arg),
   roundFinish: arg => call('round:finish', arg),
