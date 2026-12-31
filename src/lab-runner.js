@@ -118,8 +118,39 @@
     };
   }
 
-  /* What an error of JavaScript means, said to somebody who begins. */
-  function inWords(message) {
+  /* An idea that makes sense but that JavaScript writes in another way: what the student meant, and how it is said here. '' if none. */
+  function ideaOf(message, code, line) {
+    const plain = String(code).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, m => (m[0] === '/' ? m.replace(/[^\n]/g, ' ') : '""')); const rows = plain.split('\n'); const row = rows[line - 1] || ''; let m;
+    const syntax = /Unexpected|missing|Invalid|expected/.test(message); const unknown = (/(?:^|: )(\S+) is not defined/.exec(message) || [])[1];
+    if (/Unexpected token 'else'/.test(message)) {
+      const before = `${rows.slice(0, line - 1).join('\n')}\n${row.slice(0, row.indexOf('else'))}`.trimEnd(); let i = before.length - 1; let open = 0;
+      if (before[i] === '}') { do { if (before[i] === '}') open += 1; else if (before[i] === '{') open -= 1; i -= 1; } while (open && i >= 0); const head = [...before.slice(0, i + 1).matchAll(/\b(if|while|for)\b/g)].at(-1); const loop = head && !/[{}]/.test(before.slice(head.index, i + 1)) && head[1] !== 'if' ? head[1] : '';
+        if (loop) return `Good idea, but only an if can have an else, not a ${loop}. What should happen when the loop is over goes below it, without else. To decide at every step, put if (…) { … } else { … } inside the loop.`; }
+      return 'An else belongs right behind the closing } of an if. Is there an if before it, and nothing in between?';
+    }
+    if (unknown) {
+      if (/^(print|println|echo|say|puts)$/.test(unknown)) return `Good idea. To print something, JavaScript says console.log(…), not ${unknown}.`;
+      if (/^(True|False)$/.test(unknown)) return `JavaScript writes it small: ${unknown.toLowerCase()}.`;
+      if (/^(None|nil|NULL)$/.test(unknown)) return `JavaScript calls nothing null, not ${unknown}.`;
+    }
+    if (!syntax && !unknown) return '';
+    if (/\b(elif|elsif|elseif)\b/.test(row)) return 'Good idea. JavaScript writes it in two words: else if (…) { … }.';
+    if (/\belse\s*\(/.test(row)) return 'An else asks nothing, it takes all the rest. With a question it is else if (…) { … }.';
+    if ((m = /\b(repeat|loop|times)\b/.exec(row)) && (!unknown || unknown === m[1])) return 'Good idea. To repeat something, JavaScript uses for: for (let i = 0; i < 3; i++) { … } does it three times.';
+    if (/\buntil\b/.test(row)) return 'Good idea, but JavaScript has no until. Turn the question around with a not: while (!…) { … }.';
+    if (/\bunless\b/.test(row)) return 'Good idea, but JavaScript has no unless. Turn the question around with a not: if (!…) { … }.';
+    if (/^\s*(def|func|fn|fun)\s+\w/.test(row)) return 'Good idea. A command of your own begins with the whole word: function name() { … }.';
+    if (syntax && /\bthen\b/.test(row)) return 'JavaScript needs no then. What should happen stands between { and } after the question.';
+    if (syntax && (m = /[\w)\]"]\s+(and|or)\s+[\w(!"]/.exec(row))) return `JavaScript writes ${m[1]} as ${m[1] === 'and' ? '&&' : '||'}.`;
+    if (syntax && /\bnot\s+[\w(]/.test(row)) return 'JavaScript writes not as !, right before the question: !wallAhead().';
+    if (syntax && /^\s*(\}\s*)?(if|while|for|else)\b.*:\s*$/.test(row)) return 'In JavaScript no : ends this line. What belongs to it stands between { and }.';
+    if (syntax && /\b(if|while)\s+[^\s(]/.test(row)) return 'The question after if or while stands in round brackets: if (…) { … }.';
+    return '';
+  }
+
+  /* What an error of JavaScript means, said to somebody who begins. With the code and the line it also knows ideas that are only said differently. */
+  function inWords(message, code = '', line = 0) {
+    const meant = code && line ? ideaOf(String(message), code, line) : ''; if (meant) return meant;
     const text = String(message).replace(/^Uncaught\s+/, '').replace(/^(\w*Error): /, ''); let m;
     if (/^STOP_WALL/.test(text)) return 'Rondo walked into a wall.';
     if (/^STOP_ASK/.test(text)) return 'Rondo keeps looking and never moves. What should the loop do each time?';
@@ -141,6 +172,6 @@
     return text;
   }
 
-  const api = Object.freeze({ LIMITS, stage, scriptsOf, documentOf, cleaned, inWords, bare, traced });
+  const api = Object.freeze({ LIMITS, stage, scriptsOf, documentOf, cleaned, inWords, ideaOf, bare, traced });
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PerflwLabRunner = api;
 })(typeof window === 'undefined' ? globalThis : window);

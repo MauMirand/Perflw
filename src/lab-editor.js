@@ -12,13 +12,13 @@
   const insert = text => document.execCommand('insertText', false, text);
   const remove = () => document.execCommand('delete');
 
-  function create(host, { code, change, max, fixed = false }) {
+  function create(host, { code, change, max, fixed = false, language = 'js' }) {
     host.innerHTML = `<div class="lab-edit"><div class="lab-lines" aria-hidden="true" data-lines></div><div class="lab-code"><span class="lab-light" data-light hidden></span><pre aria-hidden="true" data-paint></pre><textarea data-lab-input spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" maxlength="${max}"${fixed ? ' readonly aria-label="The code"' : ' aria-label="Your code. Escape leaves the editor"'}>${esc(`\n${code}`)}</textarea></div></div>`;
     const $ = s => host.querySelector(s); const input = $('textarea'); const lines = $('[data-lines]'); const colors = $('[data-paint]'); const light = $('[data-light]'); let lit = { line: 0, kind: '' }; let shown = 0;
     const HIGH = 26; const TOP = 14; // the height of a line and the space above the first one, as in lab.css
     function follow() { const { scrollLeft: x, scrollTop: y } = input; colors.style.transform = `translate(${-x}px, ${-y}px)`; lines.style.transform = `translateY(${-y}px)`; light.style.transform = `translateY(${(lit.line - 1) * HIGH - y}px)`; }
     function paint() {
-      colors.innerHTML = `${window.PerflwRender.highlight(input.value, 'js')}\n`; const n = input.value.split('\n').length;
+      colors.innerHTML = `${window.PerflwRender.highlight(input.value, language)}\n`; const n = input.value.split('\n').length;
       if (n !== shown) { lines.innerHTML = Array.from({ length: n }, (_, i) => `<i>${i + 1}</i>`).join(''); shown = n; } mark(lit.line <= n ? lit.line : 0, lit.kind);
     }
     function mark(line, kind = '') {
@@ -30,7 +30,7 @@
 
     /* A whole statement gets a line of its own; a name or a call goes right where the cursor is. */
     function put(snippet) {
-      input.focus(); const whole = /[;}]$/.test(snippet); let at = input.selectionStart; const line = lineOf(at); let lead = '';
+      input.focus(); const whole = (language === 'html' ? />$/ : /[;}]$/).test(snippet); let at = input.selectionStart; const line = lineOf(at); let lead = '';
       if (whole && input.selectionStart === input.selectionEnd && line.text.trim()) { input.setSelectionRange(line.to, line.to); lead = `\n${pad(line.text)}${/[{([]\s*$/.test(line.text) ? '  ' : ''}`; at = line.to; }
       const space = lead ? lead.slice(1) : line.text.slice(0, at - line.from).trim() ? pad(line.text) : line.text.slice(0, at - line.from); const text = lead + snippet.replace(/\n/g, `\n${space}`); const spot = text.indexOf('|');
       insert(text.replace('|', '')); if (spot >= 0) input.setSelectionRange(at + spot, at + spot);

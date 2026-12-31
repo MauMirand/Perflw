@@ -108,6 +108,7 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-057 | Save and take back a copy of all data; change the password (ADR-035) | P1 | **SUBMITTED** (HO-083), not reviewed, not merged | PF-056 | Branch `feature/coding-lab`. The owner tries it, then decides on the merge |
 | PF-058 | Perflw on Tauri: the native back end in Rust, the same rules and pages, checked against the Electron app (ADR-036) | P1 | **SUBMITTED** (HO-085), not reviewed, not merged | PF-057 | Branch `feature/tauri`. The owner tries it, then decides |
 | PF-059 | The Tauri version faster and lighter (ADR-036, points 8 to 11) | P1 | **SUBMITTED** (HO-086), not reviewed, not merged | PF-058 | Same branch |
+| PF-060 | Own ideas in the coding lab: other ways count, ideas are understood, own worlds, pages and programs (ADR-037) | P1 | **SUBMITTED** (HO-087), not reviewed, not merged | PF-058 | Branch `feature/lab-own-ideas`. The owner tries it, then decides |
 | PF-035 | Play right after adding a file waits for the file and does not show an error | P1 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `07cdc15` |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.

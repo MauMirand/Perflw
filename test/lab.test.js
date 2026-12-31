@@ -4,18 +4,19 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path'); const vm = require('node:vm');
-const { ALL, FREE, EVERY, solutionOf, dueNow } = require('../src/lab-puzzles');
+const { ALL, FREE, EVERY, solutionOf, dueNow, solvedBy, cleanOwn, ownPuzzle, drawn, MAKE, IDEAS } = require('../src/lab-puzzles');
 const R = require('../src/lab-runner');
 const STAGE = require('../src/lab-stage');
 const { registerLab } = require('../src/lab-ipc');
 
+const made = []; const temp = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'perflw-lab-')); made.push(dir); return dir; }; test.after(() => { for (const dir of made) fs.rmSync(dir, { recursive: true, force: true }); });
 /* The scripts of a run, one after the other, as the frame does it. */
 function run(puzzle, code, said = puzzle.options ? puzzle.options[puzzle.answer] : null) {
   const sent = []; const box = { parent: { postMessage: m => sent.push(JSON.parse(JSON.stringify(m))) }, console: {}, addEventListener() {} }; box.window = box; vm.createContext(box);
   for (const script of R.scriptsOf(puzzle, code, { said })) { try { vm.runInContext(script, box, { timeout: 500 }); } catch (error) { if (error.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw error; box.window.onerror(`Uncaught ${error}`, '', 1); } }
   const end = sent.find(m => m.type === 'end'); return R.cleaned(end, puzzle);
 }
-const all = r => r.results.every(x => x.ok); const byId = id => ALL.find(p => p.id === id); const plain = ALL.filter(p => p.kind !== 'page');
+const all = (r, p) => (p ? solvedBy(p, r.results) : r.results.every(x => x.ok)); const byId = id => ALL.find(p => p.id === id); const plain = ALL.filter(p => p.kind !== 'page');
 
 test('every puzzle has its words, its checks and two hints, and its own id', () => {
   assert.equal(new Set(ALL.map(p => p.id)).size, ALL.length);
@@ -27,7 +28,7 @@ test('every puzzle has its words, its checks and two hints, and its own id', () 
 });
 for (const p of plain) test(`${p.id}: the solution solves it, the start does not`, () => {
   const good = run(p, solutionOf(p)); assert.deepEqual([good.problem, good.results.map(r => r.ok)], [null, p.checks.map(() => true)]);
-  if (p.mode === 'predict') { for (const [i, o] of p.options.entries()) assert.equal(all(run(p, p.code, o)), i === p.answer, `${p.id}: ${o}`); assert.equal(all(run(p, p.code, null)), false); } else assert.equal(all(run(p, p.code || '')), false);
+  if (p.mode === 'predict') { for (const [i, o] of p.options.entries()) assert.equal(all(run(p, p.code, o)), i === p.answer, `${p.id}: ${o}`); assert.equal(all(run(p, p.code, null)), false); } else assert.equal(all(run(p, p.code || ''), p), false);
 });
 test('every step knows its line, also inside a loop and a function', () => {
   assert.deepEqual(run(byId('say-it-once'), 'function go() {\n  move();\n}\nfor (let i = 0; i < 2; i++) {\n  go();\n}\nturnLeft();').steps.map(s => s.line), [2, 2, 7]);
@@ -79,8 +80,8 @@ test('a report that is not what it should be becomes a safe one', () => {
   assert.equal(r.out[2].text.length, R.LIMITS.text); assert.equal(r.out[2].line, 0); assert.deepEqual(r.steps, [{ do: 'move', x: 0, y: 1, way: 0, line: 0 }]); assert.deepEqual(r.results, [{ ok: false, got: '' }]); assert.deepEqual(r.problem, { message: '7', line: 0 });
 });
 test('what is solved and written is kept for each account', () => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'perflw-lab-')); const on = new Map(); registerLab({ on: (c, keys, work) => on.set(c, work), dataDir, now: () => 0 }); const get = u => on.get('lab:get')(u, {}); const save = (u, a) => on.get('lab:save')(u, a);
-  assert.deepEqual(get('u'), { version: 1, at: '', done: {}, code: {}, again: {} }); assert.deepEqual(save('u', { id: 'first-steps', code: 'move();', done: true }), { done: 1, of: ALL.length }); save('u', { id: 'the-corner', code: '' });
+  const dataDir = temp(); const on = new Map(); registerLab({ on: (c, keys, work) => on.set(c, work), dataDir, now: () => 0 }); const get = u => on.get('lab:get')(u, {}); const save = (u, a) => on.get('lab:save')(u, a);
+  assert.deepEqual(get('u'), { version: 1, at: '', done: {}, code: {}, again: {}, mine: [] }); assert.deepEqual(save('u', { id: 'first-steps', code: 'move();', done: true }), { done: 1, of: ALL.length }); save('u', { id: 'the-corner', code: '' });
   const kept = get('u'); assert.equal(kept.at, 'the-corner'); assert.deepEqual(kept.done, { 'first-steps': '1970-01-01T00:00:00.000Z' }); assert.deepEqual(kept.code, { 'first-steps': 'move();', 'the-corner': '' }); assert.deepEqual(get('v').done, {});
   save('u', { id: 'first-steps', code: 'x' }); assert.ok(get('u').done['first-steps'], 'solved stays solved'); assert.throws(() => save('u', { id: 'nope' }), /not in the lab/); assert.throws(() => save('u', { id: 'first-steps', code: 'x'.repeat(R.LIMITS.code + 1) }), /too long/); assert.throws(() => get('../u'), /Account/);
 });
@@ -106,9 +107,31 @@ test('a function that calls itself without end is explained', () => {
   assert.match(R.inWords('Uncaught RangeError: Maximum call stack size exceeded'), /never stops/);
 });
 test('a solved puzzle comes back later each time it is known, and tomorrow if not', () => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'perflw-lab-')); const on = new Map(); const DAY = 86400000; let time = 0; registerLab({ on: (c, keys, work) => on.set(c, work), dataDir, now: () => time }); const get = () => on.get('lab:get')('u', {}); const again = known => on.get('lab:again')('u', { id: 'first-steps', known }); const due = () => dueNow(get(), time).map(p => p.id);
+  const dataDir = temp(); const on = new Map(); const DAY = 86400000; let time = 0; registerLab({ on: (c, keys, work) => on.set(c, work), dataDir, now: () => time }); const get = () => on.get('lab:get')('u', {}); const again = known => on.get('lab:again')('u', { id: 'first-steps', known }); const due = () => dueNow(get(), time).map(p => p.id);
   assert.throws(() => again(true), /not solved/); on.get('lab:save')('u', { id: 'first-steps', code: 'x', done: true }); on.get('lab:save')('u', { id: 'a-copy', code: 'x', done: true }); assert.deepEqual(due(), []); time = 3 * DAY; assert.deepEqual(due(), ['first-steps'], 'a guess does not come back');
   assert.deepEqual(again(true), { step: 2, due: new Date(10 * DAY).toISOString() }); assert.deepEqual(due(), []); time = 10 * DAY; assert.deepEqual(due(), ['first-steps']); assert.deepEqual(again(false), { step: 0, due: new Date(11 * DAY).toISOString() });
   for (let i = 0; i < 9; i += 1) again(true); assert.equal(get().again['first-steps'].step, 4); assert.equal(get().code['first-steps'], 'x'); assert.throws(() => again('yes'), /missing/);
   assert.ok(ALL.filter(p => p.group.startsWith('Project')).every(p => !p.back));
+});
+
+test('another way that works solves it too, and the idea of the puzzle stays as an extra', () => {
+  const p = byId('until-the-wall'); const own = 'while (!flagHere()) {\n  if (wallAhead()) {\n    turnRight();\n  } else {\n    move();\n  }\n}\n'; assert.equal(all(run(p, own), p), true); const counted = run(p, `${'move();\n'.repeat(6)}turnRight();\n${'move();\n'.repeat(3)}`); assert.deepEqual(counted.results.map(r => r.ok), [true, false]); assert.equal(all(counted, p), true);
+  assert.equal(all(run(p, 'while (!wallAhead()) move();'), p), false, 'the extra alone is not enough'); assert.equal(all(run(byId('wrong-price'), 'console.log(70);'), byId('wrong-price')), false, 'an answer without the work is no other way');
+  for (const q of ALL) assert.ok(q.checks.some(c => !c.extra), q.id);
+});
+test('an idea that JavaScript says differently is understood', () => {
+  const says = (code, look) => { let message = ''; let line = 0; try { new vm.Script(code, { filename: 'own.js' }).runInNewContext({ console: { log() {} }, wallAhead: () => true, move() {}, turnRight() {} }, { timeout: 200 }); } catch (e) { message = `Uncaught ${e}`; line = Number(/own\.js:(\d+)/.exec(e.stack)[1]); } assert.match(R.inWords(message, code, line), look, `${code} => ${message}, line ${line}`); };
+  says('while (!wallAhead()) {\n  move();\n}else{\n  turnRight();\n}\n', /only an if can have an else, not a while.*inside the loop/); says('for (let i = 0; i < 3; i++) {\n  if (i) { move(); }\n}\nelse {\n}', /not a for/); says('move();\nelse { move(); }', /behind the closing \}/); says('if (true) {\n  while (false) { move(); }\n}\nmove();\nelse { }', /behind the closing/);
+  says('if (1) {\n} elif (2) {\n}', /else if/); says('if (1) {\n} else (2 > 1) {\n}', /asks nothing/); says('repeat (3) {\n  move();\n}', /for \(let i/); says('repeat(3);', /for \(let i/); says('until (wallAhead()) {\n  move();\n}', /while \(!/); says('print("a");', /console\.log/); says('let a = True;', /small: true/); says('if (1 and 2) {\n}', /&&/); says('if not wallAhead() {\n}', /as !/); says('if 1 > 0 {\n}', /round brackets/); says('def go() {\n}', /function name/); says('if (1) then {\n  move();\n}', /no then/);
+  says('let a = 1;\na.b.c;', /not there|undefined/i); says('foo();', /“foo”/); assert.equal(R.ideaOf('Uncaught Error: STOP_WALL', 'while (1) { repeat(); }', 1), '');
+});
+test('things of the student: drawn, checked, kept in a file of their own', () => {
+  const { map } = MAKE.world; const wall = drawn(map, 1, 0, '#'); assert.equal(wall[0], 'S#......'); assert.equal(map[0], 'S.......', 'the old one stays'); assert.equal(drawn(map, 0, 0, '#'), map, 'nothing covers the start'); assert.equal(drawn(map, 99, 0, '#'), map); const moved = drawn(map, 3, 2, 'G'); assert.equal(moved.join('').split('G').length, 2); assert.equal(moved[2], '...G....');
+  for (const [kind, m] of Object.entries(MAKE)) { const item = cleanOwn({ id: 'own-1', kind, ...m }); assert.ok(item, kind); const p = ownPuzzle(item); assert.equal(run(p, item.code).problem === null || kind === 'page', true, kind); assert.ok(IDEAS[kind].length >= 5); assert.doesNotMatch(JSON.stringify([m, IDEAS[kind], p.task]), /[·—]/); }
+  const p = ownPuzzle(cleanOwn({ id: 'a', kind: 'world', code: '', map: ['S*G'] })); assert.equal(p.checks.length, 2); assert.equal(all(run(p, 'move(); pickStar(); move();'), p), true); assert.equal(all(run(p, 'move(); move();'), p), false);
+  for (const bad of [null, {}, { id: '../x', kind: 'print', code: '' }, { id: 'a', kind: 'toString', code: '' }, { id: 'a', kind: 'world', code: '', map: ['S..'] }, { id: 'a', kind: 'world', code: '', map: ['SG', 'S.'] }, { id: 'a', kind: 'world', code: '', map: ['SG', '<'] }, { id: 'a', kind: 'page', code: '' }, { id: 'a', kind: 'print', code: 'x'.repeat(20001) }]) assert.equal(cleanOwn(bad), null);
+  const dataDir = temp(); const on = new Map(); registerLab({ on: (c, keys, work) => on.set(c, work), dataDir, now: () => 0 }); const call = (c, a = {}, u = 'u') => on.get(c)(u, a);
+  call('lab:own', { item: { id: 'one', kind: 'print', title: '  My   dice ', code: '1', extra: 5 } }); call('lab:own', { item: { id: 'two', kind: 'print', title: '', code: '2' } }); call('lab:own', { item: { id: 'one', kind: 'print', title: 'My dice', code: '3' } }); assert.deepEqual(call('lab:get').mine.map(x => [x.id, x.title, x.code]), [['two', 'My program', '2'], ['one', 'My dice', '3']]); assert.deepEqual(call('lab:get', {}, 'v').mine, []);
+  call('lab:save', { id: 'first-steps', code: 'x' }); assert.ok(!fs.readFileSync(path.join(dataDir, 'learning-files', 'u', 'lab.json'), 'utf8').includes('mine')); assert.throws(() => call('lab:own', { item: { id: 'x' } }), /cannot be kept/); assert.deepEqual(call('lab:ownRemove', { id: 'two' }), { left: 1 });
+  for (let i = 0; i < 59; i += 1) call('lab:own', { item: { id: `n${i}`, kind: 'print', code: '' } }); assert.throws(() => call('lab:own', { item: { id: 'more', kind: 'print', code: '' } }), /make room/);
 });

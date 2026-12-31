@@ -2,8 +2,8 @@
 name: Tauri on Windows
 on:
   push:
-    branches: [feature/tauri]
-concurrency: { group: tauri-windows, cancel-in-progress: true }
+    branches: [feature/tauri, feature/lab-own-ideas]
+concurrency: { group: "tauri-windows-${{ github.ref }}", cancel-in-progress: true }
 permissions: { contents: read }
 env: { CARGO_TERM_COLOR: never }
 jobs:

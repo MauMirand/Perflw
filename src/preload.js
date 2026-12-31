@@ -133,6 +133,8 @@ contextBridge.exposeInMainWorld('learningData', Object.freeze({
   labGet: arg => call('lab:get', arg || {}),
   labSave: arg => call('lab:save', arg),
   labAgain: arg => call('lab:again', arg),
+  labOwn: arg => call('lab:own', arg),
+  labOwnRemove: arg => call('lab:ownRemove', arg),
   roundStock: arg => call('round:stock', arg),
   roundStart: arg => call('round:start', arg),
   roundFinish: arg => call('round:finish', arg),

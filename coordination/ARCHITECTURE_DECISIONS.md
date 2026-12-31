@@ -934,6 +934,21 @@ every key point (more to look at, says less).
 
 **Consequences:** The installer is about 7 MB and needs WebView2, which Windows 11 has and Windows 10 usually has; the installer fetches it if not, which needs the internet once. The browser part is updated by Windows and not by us: no more waiting for Electron versions, but a page can meet a newer browser than it was tested with. Measured in turns on one Windows server (HO-086): it needs somewhat less memory than Electron (109 to 114 MB when quiet, 65 to 114 MB behind another program), it starts 0.05 to 0.1 s later, starting a round takes about as long, and Benchmarks about 0.03 to 0.05 s longer. An earlier note here said "about 270 MB in both": that counted memory the app had only asked for, or that was not cleaned up yet. The sign-in, the keys of local AI apps, and the settings of the page (theme, sounds) do not move over. Two shells have to be checked until the owner chooses one.
 
+### ADR-037 — Room for the student's own ideas in the coding lab (2027-01-01)
+
+**Status:** PROPOSED on `feature/lab-own-ideas`, which begins at `feature/tauri` (`1c4afe7`).
+
+**Context:** The owner wrote "we should allow creative freedom from our user to express and practice their own ideas to challange the brain", with a picture of `while (…) { … } else { … }` refused in "Walk until the wall". Eight puzzles also refused answers that work but are written another way than the one taught.
+
+**Decision:**
+1. *A way that works counts.* In those eight, the taught word (`for`, `while`, `&&`, `map` and so on) is an extra (`extra: true`). Who reaches the goal another way has solved it, and Strata names the extra as a further challenge. Five puzzles keep the word as a must, because without it the answer can simply be printed (`console.log(70)`).
+2. *An idea said another way is understood.* `ideaOf()` in `lab-runner.js` knows what beginners and people from other languages write (else after a loop, `elif`, `repeat`, `until`, `and`, `print`, a missing bracket around a question) and says how JavaScript puts it. It only speaks when the code already failed, at the line that failed.
+3. *Things of one's own*, at the top of the page of all puzzles: a world (drawn with the mouse or the keys, then solved by code), a page (what is on it and what it does), a program. They have a name, are saved while writing, and can be deleted with Undo. A solved puzzle can be taken as a beginning ("Make it your own"). "Give me an idea" offers a push written by hand, never an answer.
+4. They are kept in `learning-files/<account>/lab-own.json`, apart from `lab.json`, because an older version writes only the parts it knows and would lose them. At most 60 per account. What comes in is checked by `cleanOwn()`.
+5. An own page runs in the same sealed frame as every other code of the lab.
+
+**Consequences:** Own things are not judged, except that a world knows if its flag is reached and its stars are picked up. They count for nothing and cannot be shared yet.
+
 ## 8. Deprecated and Superseded Decisions
 
 Preserve historical decisions here.

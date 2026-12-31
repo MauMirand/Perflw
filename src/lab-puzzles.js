@@ -12,7 +12,8 @@
    checks { say, test }         an expression that has to be true
           { say, call, gives }  a call and what it has to give back
           { say, predicted }    the student said beforehand what it prints
-          { say, uses }         words that the code has to use: a pattern, looked for outside of comments and texts */
+          { say, uses }         words that the code has to use: a pattern, looked for outside of comments and texts
+          extra: true           a challenge on top: whoever gets there another way has solved it too (ADR-037) */
 (function (root) {
   'use strict';
   const FLAG = { say: 'Rondo stands at the flag', test: 'world.atFlag()' };
@@ -39,7 +40,7 @@
         learned: "The same lines in another order are another program.", hints: ['Rondo can only pick up a star while it stands on it.', 'The star is two steps away. The corner is one step after it.'] },
       { id: 'say-it-once', kind: 'world', mode: 'write', title: 'Say it once with a loop',
         task: ['Nine steps would be nine lines. A loop repeats its lines for you.', '`for (let i = 0; i < 3; i++) { … }` repeats three times: `i` counts them, 0, 1, 2. Make it reach the flag.'],
-        map: ['S........G'], code: 'for (let i = 0; i < 3; i++) {\n  move();\n}\n', solution: 'for (let i = 0; i < 9; i++) {\n  move();\n}\n', checks: [FLAG, { say: 'A loop does the walking', uses: '\\b(for|while)\\b' }],
+        map: ['S........G'], code: 'for (let i = 0; i < 3; i++) {\n  move();\n}\n', solution: 'for (let i = 0; i < 9; i++) {\n  move();\n}\n', checks: [FLAG, { say: 'A loop does the walking', extra: true, uses: '\\b(for|while)\\b' }],
         learned: "A loop repeats its lines, so nine steps need only one move.", words: ["move();", "for (let i = 0; i < 3; i++) {\n  |\n}"], hints: ['Press Run first and watch how far three steps bring Rondo.', 'The number after `<` says how often the loop repeats.'] },
       { id: 'one-step-short', kind: 'world', mode: 'fix', title: 'Fix the loop that stops early',
         task: ['This code should reach the flag, but Rondo turns too soon and hits the wall.', 'Find the mistake. One small change is enough.'],
@@ -47,23 +48,23 @@
         learned: "Off by one is the most common mistake in loops. Even professionals make it.", words: ["move();", "turnRight();"], hints: ['Count the steps before the turn. The corner is five steps away.', '`step` begins at 1 and the loop goes on while it is smaller than 5. So it runs for 1, 2, 3 and 4.'] },
       { id: 'until-the-wall', kind: 'world', mode: 'write', title: 'Walk until the wall',
         task: ['`while (…) { … }` repeats as long as something is true. `wallAhead()` is true when Rondo looks at a wall. `!` means not.', 'Walk to the wall, turn, and walk to the next wall. Do not count the steps.'],
-        map: ['S......', '######.', '######.', '######G'], code: 'while (!wallAhead()) {\n  \n}\n', solution: 'while (!wallAhead()) {\n  move();\n}\nturnRight();\nwhile (!wallAhead()) {\n  move();\n}\n', checks: [FLAG, { say: 'A while loop looks for the wall', uses: '\\bwhile\\b' }],
+        map: ['S......', '######.', '######.', '######G'], code: 'while (!wallAhead()) {\n  \n}\n', solution: 'while (!wallAhead()) {\n  move();\n}\nturnRight();\nwhile (!wallAhead()) {\n  move();\n}\n', checks: [FLAG, { say: 'A while loop looks for the wall', extra: true, uses: '\\bwhile\\b' }],
         learned: "A while loop works for a way of any length. It asks before every step.", words: ["move();", "turnRight();", "while (!wallAhead()) {\n  |\n}"], hints: ['The loop is still empty. What should Rondo do while there is no wall?', 'After the first loop turn right, then write the same loop again.'] },
       { id: 'only-if-a-star', kind: 'world', mode: 'write', title: 'Look before you pick',
         task: ['Rondo stumbles when it picks where no star is. `starHere()` is true on a star.', 'Use `if (…) { … }` to pick up all the stars on the way to the flag.'],
-        map: ['S.*.**..G'], code: 'for (let i = 0; i < 8; i++) {\n  move();\n  \n}\n', solution: 'for (let i = 0; i < 8; i++) {\n  move();\n  if (starHere()) {\n    pickStar();\n  }\n}\n', checks: [STARS, FLAG, { say: 'An if decides when to pick', uses: '\\bif\\b' }],
+        map: ['S.*.**..G'], code: 'for (let i = 0; i < 8; i++) {\n  move();\n  \n}\n', solution: 'for (let i = 0; i < 8; i++) {\n  move();\n  if (starHere()) {\n    pickStar();\n  }\n}\n', checks: [STARS, FLAG, { say: 'An if decides when to pick', extra: true, uses: '\\bif\\b' }],
         learned: "An if lets code look first and then decide.", words: ["move();", "pickStar();", "if (starHere()) {\n  |\n}"], hints: ['The question has to be asked after every step, so it belongs inside the loop.', 'Put `starHere()` between the round brackets of the if, and `pickStar();` between its curly ones.'] },
       { id: 'your-own-word', kind: 'world', mode: 'write', title: 'Teach Rondo a new word',
         task: ['Three stairs, and each is the same four commands. A function gives them one name.', 'Finish `stair`, so that Rondo goes down one stair. Then call `stair();` as often as needed.'],
-        map: ['S.##', '#..#', '##..', '###G'], code: 'function stair() {\n  move();\n  turnRight();\n  \n}\n\nstair();\n', solution: 'function stair() {\n  move();\n  turnRight();\n  move();\n  turnLeft();\n}\n\nstair();\nstair();\nstair();\n', checks: [FLAG, { say: 'Your own command is used more than once', uses: 'function\\s+(\\w+)[\\s\\S]*\\b\\1\\(\\);[\\s\\S]*\\b\\1\\(\\)|\\b(for|while)\\b' }],
+        map: ['S.##', '#..#', '##..', '###G'], code: 'function stair() {\n  move();\n  turnRight();\n  \n}\n\nstair();\n', solution: 'function stair() {\n  move();\n  turnRight();\n  move();\n  turnLeft();\n}\n\nstair();\nstair();\nstair();\n', checks: [FLAG, { say: 'Your own command is used more than once', extra: true, uses: 'function\\s+(\\w+)[\\s\\S]*\\b\\1\\(\\);[\\s\\S]*\\b\\1\\(\\)|\\b(for|while)\\b' }],
         learned: 'A function is written once and used as often as you like. Good names make code easy to read.', words: ['move();', 'turnLeft();', 'stair();'], hints: ['After `turnRight();` Rondo looks down. It has to take that step, and then look to the right again.', 'Inside the function: `move();` and `turnLeft();`. Below it, call `stair();` three times.'] },
       { id: 'loop-in-a-loop', kind: 'world', mode: 'write', title: 'A loop inside a loop',
         task: ['A star lies on every third tile. So three times: walk three steps, then pick up a star.', 'A loop can stand inside another loop. Let the inner one do the walking.'],
-        map: ['S..*..*..*G'], code: 'for (let star = 0; star < 3; star++) {\n  \n}\nmove();\n', solution: 'for (let star = 0; star < 3; star++) {\n  for (let i = 0; i < 3; i++) {\n    move();\n  }\n  pickStar();\n}\nmove();\n', checks: [STARS, FLAG, { say: 'One loop stands inside another', uses: '\\b(for|while)\\b[^}]*\\b(for|while)\\b' }],
+        map: ['S..*..*..*G'], code: 'for (let star = 0; star < 3; star++) {\n  \n}\nmove();\n', solution: 'for (let star = 0; star < 3; star++) {\n  for (let i = 0; i < 3; i++) {\n    move();\n  }\n  pickStar();\n}\nmove();\n', checks: [STARS, FLAG, { say: 'One loop stands inside another', extra: true, uses: '\\b(for|while)\\b[^}]*\\b(for|while)\\b' }],
         learned: 'The inner loop runs from start to end in every round of the outer one: 3 times 3 steps.', words: ['for (let i = 0; i < 3; i++) {\n  |\n}', 'move();', 'pickStar();'], hints: ['Put a second `for` between the curly brackets of the first one.', 'The inner loop holds only `move();`. `pickStar();` comes after it, but still inside the outer loop.'] },
       { id: 'two-questions', kind: 'world', mode: 'fix', title: 'Ask two things at once',
         task: ['`walk` should stop at a wall, and at a star too. Now it runs past the star.', '`&&` means and: `a && b` is true only when both are true. Add the second question to the `while`.'],
-        map: ['S...*..', '####.##', '####.##', '####G##'], code: 'function walk() {\n  while (!wallAhead()) {\n    move();\n  }\n}\n\nwalk();\npickStar();\nturnRight();\nwalk();\n', solution: 'function walk() {\n  while (!wallAhead() && !starHere()) {\n    move();\n  }\n}\n\nwalk();\npickStar();\nturnRight();\nwalk();\n', checks: [STARS, FLAG, { say: 'It asks two things with &&', uses: '&&' }],
+        map: ['S...*..', '####.##', '####.##', '####G##'], code: 'function walk() {\n  while (!wallAhead()) {\n    move();\n  }\n}\n\nwalk();\npickStar();\nturnRight();\nwalk();\n', solution: 'function walk() {\n  while (!wallAhead() && !starHere()) {\n    move();\n  }\n}\n\nwalk();\npickStar();\nturnRight();\nwalk();\n', checks: [STARS, FLAG, { say: 'It asks two things with &&', extra: true, uses: '&&' }],
         learned: 'With && a loop goes on only while both things are true.', words: ['&&', '!starHere()'], hints: ['Rondo walks on while there is no wall and no star. `!` means not.', 'Between the round brackets: `!wallAhead() && !starHere()`.'] },
     ] },
     { title: 'Words and numbers', about: 'Variables, texts and functions', won: 'You can calculate and write your own functions', puzzles: [
@@ -169,11 +170,11 @@
         learned: 'A name made with let lives only between its curly brackets. Outside of them nobody sees it. That is called scope.', hints: ['`let` makes a new name each time. How many are there?', 'The inner `score` ends with the function. The last line stands outside.'] },
       { id: 'change-them-all', kind: 'print', mode: 'write', title: 'Change a whole list',
         task: ['`list.map(…)` makes a new list and changes every value on the way: `[1, 2].map(n => n + 1)` gives `[2, 3]`.', 'Students pay half. Make `half` give the list of new prices, with `map`.'],
-        code: 'function half(prices) {\n  return prices;\n}\n\nconsole.log(half([100, 60]));\n', solution: 'function half(prices) {\n  return prices.map(price => price / 2);\n}\n\nconsole.log(half([100, 60]));\n', checks: [{ say: '100 and 60 become 50 and 30', call: 'half([100, 60])', gives: [50, 30] }, { say: 'An empty list stays empty', call: 'half([])', gives: [] }, { say: 'map does it', uses: '\\.\\s*map\\s*\\(' }],
+        code: 'function half(prices) {\n  return prices;\n}\n\nconsole.log(half([100, 60]));\n', solution: 'function half(prices) {\n  return prices.map(price => price / 2);\n}\n\nconsole.log(half([100, 60]));\n', checks: [{ say: '100 and 60 become 50 and 30', call: 'half([100, 60])', gives: [50, 30] }, { say: 'An empty list stays empty', call: 'half([])', gives: [] }, { say: 'map does it', extra: true, uses: '\\.\\s*map\\s*\\(' }],
         learned: 'map takes a small function and uses it on every value. No counting, no empty list to fill.', words: ['prices.map(|)', 'price => |', '/ 2'], hints: ['`price => …` is a small function: left what goes in, right what comes out.', '`price => price / 2` halves one price. Put it between the brackets of `prices.map(…)`.'] },
       { id: 'keep-some', kind: 'print', mode: 'write', title: 'Keep some, change the rest',
         task: ['`list.filter(…)` keeps only the values for which the answer is true. `filter` and `map` can follow each other.', '`passed` gives whole objects now. Make it give only the names of those with 75 or more.'],
-        code: 'const students = [\n  { name: "Ana", score: 90 },\n  { name: "Ben", score: 60 },\n  { name: "Cara", score: 75 },\n];\n\nfunction passed(list) {\n  return list.filter(s => s.score > 75);\n}\n\nconsole.log(passed(students));\n', solution: 'const students = [\n  { name: "Ana", score: 90 },\n  { name: "Ben", score: 60 },\n  { name: "Cara", score: 75 },\n];\n\nfunction passed(list) {\n  return list.filter(s => s.score >= 75).map(s => s.name);\n}\n\nconsole.log(passed(students));\n', checks: [{ say: 'Ana and Cara', call: 'passed(students)', gives: ['Ana', 'Cara'] }, { say: 'Another class works too', call: 'passed([{ name: "Dan", score: 74 }, { name: "Eva", score: 99 }])', gives: ['Eva'] }, { say: 'filter and map do it', uses: '\\.\\s*filter\\s*\\([\\s\\S]*\\.\\s*map\\s*\\(' }],
+        code: 'const students = [\n  { name: "Ana", score: 90 },\n  { name: "Ben", score: 60 },\n  { name: "Cara", score: 75 },\n];\n\nfunction passed(list) {\n  return list.filter(s => s.score > 75);\n}\n\nconsole.log(passed(students));\n', solution: 'const students = [\n  { name: "Ana", score: 90 },\n  { name: "Ben", score: 60 },\n  { name: "Cara", score: 75 },\n];\n\nfunction passed(list) {\n  return list.filter(s => s.score >= 75).map(s => s.name);\n}\n\nconsole.log(passed(students));\n', checks: [{ say: 'Ana and Cara', call: 'passed(students)', gives: ['Ana', 'Cara'] }, { say: 'Another class works too', call: 'passed([{ name: "Dan", score: 74 }, { name: "Eva", score: 99 }])', gives: ['Eva'] }, { say: 'filter and map do it', extra: true, uses: '\\.\\s*filter\\s*\\([\\s\\S]*\\.\\s*map\\s*\\(' }],
         learned: 'First keep, then change. You solved the same task with a loop before, in five lines.', words: ['.map(|)', 's => s.name', '>='], hints: ['Look at the border: Cara has exactly 75.', 'After the last bracket of `filter(…)` goes `.map(s => s.name)`.'] },
       { id: 'count-the-votes', kind: 'print', mode: 'write', title: 'Count the votes',
         task: ['`result[vote]` reads the fact whose name is in `vote`. If it is not there yet, you get `undefined`.', 'Make `count` say how many votes everybody got: `{ Ana: 2, Ben: 1 }`.'],
@@ -271,6 +272,40 @@
   const nextTime = (step, now) => ({ step, due: new Date(now + DAYS[step] * DAY).toISOString() });
   const dueAt = (kept, id) => Date.parse(kept.again && kept.again[id] ? kept.again[id].due : kept.done[id]) + (kept.again && kept.again[id] ? 0 : DAYS[1] * DAY);
   const dueNow = (kept, now) => ALL.filter(p => p.back && kept.done[p.id] && dueAt(kept, p.id) <= now).sort((a, b) => dueAt(kept, a.id) - dueAt(kept, b.id));
-  const api = Object.freeze({ GROUPS, ALL, DAYS, nextTime, dueNow, runsOf: p => (p.maps || p.lists || [0]).length, FREE, EVERY, solutionOf: p => p.solution || (p.blocks ? p.blocks.join('\n') : p.code) });
+  /* What a student makes (ADR-037): a world, a page or a program. An item is { id, kind, title, code, map | html, solved }. */
+  const WORLD_WORDS = [...FREE[0].words, '!flagHere()'];
+  const MAKE = {
+    world: { name: 'Make a world', title: 'My world', code: 'move();\n', map: ['S.......', '........', '........', '........', '.......G'] },
+    page: { name: 'Make a page', title: 'My page', html: '<h1 id="title">My page</h1>\n<button id="go">Press me</button>\n', code: 'const title = document.querySelector("#title");\nconst button = document.querySelector("#go");\n\nbutton.addEventListener("click", () => {\n  title.textContent = "It works";\n});\n' },
+    print: { name: 'Write a program', title: 'My program', code: '// What should it do? Write it down first, then the code.\n\nconsole.log("Hello");\n' },
+  };
+  const OWN_WORDS = { world: WORLD_WORDS, page: ['document.querySelector("#|")', 'addEventListener("click", () => {\n  |\n});', 'textContent', 'style.color = "|";', 'if (|) {\n  \n}'], print: ['console.log(|);', 'let | = ;', 'function |() {\n  \n}', 'for (let i = 0; i < 3; i++) {\n  |\n}', 'if (|) {\n  \n}', 'Math.random()'], html: ['<h1>|</h1>', '<p id="|"></p>', '<button id="|">Press</button>', '<input id="|">', '<ul id="|"></ul>'] };
+  const OWN_TASK = { world: 'Draw a map, then write the code that solves it. Pick a thing and click or drag over the tiles.', page: 'You decide what is on the page and what it does. A name such as `id="go"` lets your code find a thing.', print: 'No task, no right or wrong. Try an idea and see what happens.' };
+  /* For whoever has no idea yet. A push, never an answer. */
+  const IDEAS = {
+    world: ['Draw a maze that you cannot solve at first sight. Can your code do it?', 'Put stars where Rondo has to choose the way. What is the shortest program that gets them all?', 'Solve your world. Now move the flag. Does the same code still work?', 'Draw a spiral. Which few lines repeat all the way in?', 'Make a world that needs an if. Then one that needs a loop inside a loop.'],
+    page: ['A button that says something else every time you press it.', 'A page that asks for two numbers and tells which one is bigger.', 'A counter with two buttons, up and down, that never goes below 0.', 'A small poll: two buttons, and each one shows its votes.', 'A secret word: only who types it sees the message.'],
+    print: ['Roll two dice 100 times. How often do both show the same?', 'Print a triangle of stars, one more in every line.', 'Write a function that turns a word around. Which words stay the same?', 'Let the computer pick a number and find it again in as few questions as you can.', 'Give it a list of study hours and let it say which day was the best.'],
+  };
+  const HTML_MAX = 20000; const CODE_MAX = 20000;
+  /* What comes from the page or a file, made safe: only known parts, in known sizes. null: this is not one. */
+  function cleanOwn(x) {
+    if (!x || typeof x !== 'object' || !/^[\w-]{1,40}$/.test(x.id) || !Object.hasOwn(MAKE, x.kind) || typeof x.code !== 'string' || x.code.length > CODE_MAX) return null;
+    const item = { id: x.id, kind: x.kind, title: String(x.title || '').replace(/\s+/g, ' ').trim().slice(0, 60) || MAKE[x.kind].title, code: x.code, solved: x.solved === true };
+    if (x.kind === 'page') { if (typeof x.html !== 'string' || x.html.length > HTML_MAX) return null; item.html = x.html; }
+    if (x.kind === 'world') { const m = x.map; if (!Array.isArray(m) || m.length < 1 || m.length > 8 || !m.every(r => typeof r === 'string' && /^[SG.*#]{1,10}$/.test(r) && r.length === m[0].length) || m.join('').split('S').length !== 2 || m.join('').split('G').length !== 2) return null; item.map = [...m]; }
+    return item;
+  }
+  /* An item as the page of a puzzle needs it. `side`: which text of a page is written, its `html` or its code. */
+  function ownPuzzle(item, side = 'code') {
+    const world = item.kind === 'world'; const stars = world && item.map.join('').includes('*');
+    return { ...item, own: true, mode: 'write', free: !world, group: 'Your ideas', task: [OWN_TASK[item.kind]], hints: [], words: side === 'html' ? OWN_WORDS.html : OWN_WORDS[item.kind], checks: world ? [...(stars ? [STARS] : []), FLAG] : [], learned: 'You made it and you solved it. Now make it harder: move the flag, or add a wall.' };
+  }
+  /* The map with one tile changed. There is always one start and one flag: they move, nothing covers them. */
+  function drawn(map, x, y, what) {
+    const at = map[y] && map[y][x]; if (!at || at === what || ((at === 'S' || at === 'G'))) return map;
+    const rows = map.map(r => ((what === 'S' || what === 'G') ? r.replace(what, '.') : r).split('')); rows[y][x] = what; return rows.map(r => r.join(''));
+  }
+  const api = Object.freeze({ GROUPS, MAKE, IDEAS, cleanOwn, ownPuzzle, drawn, solvedBy: (p, results) => p.checks.length > 0 && p.checks.every((c, i) => results[i].ok || c.extra === true), ALL, DAYS, nextTime, dueNow, runsOf: p => (p.maps || p.lists || [0]).length, FREE, EVERY, solutionOf: p => p.solution || (p.blocks ? p.blocks.join('\n') : p.code) });
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PerflwLabPuzzles = api;
 })(typeof window === 'undefined' ? globalThis : window);

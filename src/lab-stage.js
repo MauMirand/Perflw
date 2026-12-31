@@ -34,16 +34,20 @@
   const which = (p, run, word) => { const n = (p.maps || p.lists || [0]).length; return n > 1 ? `${word} ${run + 1} of ${n}` : ''; };
   const tilesOf = (p, run) => {
       const { rows } = landOf(p, run); let n = 0;
-      const cell = (c, x, y) => { if (c === '#') { const pick = (x * 7 + y * 11 + x * y * 3) % 7; return `<i class="land">${pick < 3 ? GREEN[pick] : ''}</i>`; } n += 1; return `<i class="floor${c === 'G' ? ' goal' : ''}" data-at="${x - landOf(p).side},${y - 1}">${c === 'G' ? FLAG : c === '*' ? `<b>${STAR}</b>` : ''}</i>`; };
+      const cell = (c, x, y) => { if (c === '#') { const pick = (x * 7 + y * 11 + x * y * 3) % 7; const inside = p.own && y > 0 && y < rows.length - 1 && x >= landOf(p).side && x < rows[0].length - landOf(p).side; return `<i class="land${inside ? ' wall' : ''}">${pick < 3 ? GREEN[pick] : ''}</i>`; } n += 1; return `<i class="floor${c === 'G' ? ' goal' : ''}" data-at="${x - landOf(p).side},${y - 1}">${c === 'G' ? FLAG : c === '*' ? `<b>${STAR}</b>` : ''}</i>`; };
       const html = rows.map((row, y) => row.split('').map((c, x) => cell(c, x, y)).join('')).join(''); return { html, n };
   };
   const world = {
     html(p) {
       const { html: tiles, n } = tilesOf(p, 0);
-      return `<div class="lab-world" data-world role="img" aria-label="Rondo on a map with ${n} tiles, a flag${p.map.join('').includes('*') ? ' and stars' : ''}">${p.maps ? `<p class="lab-which" data-which>${which(p, 0, 'Map')}</p>` : ''}<div class="lab-map" data-map data-run="0"><div class="lab-tiles">${tiles}</div><div class="lab-rondo" data-rondo><span class="lab-way" data-way></span>${SC.actor('ask', 'wave', { on: 'data-lab-do' })}</div></div></div>`;
+      return `<div class="lab-world" data-world role="img" aria-label="Rondo on a map with ${n} tiles, a flag${p.map.join('').includes('*') ? ' and stars' : ''}">${p.maps ? `<p class="lab-which" data-which>${which(p, 0, 'Map')}</p>` : ''}<div class="lab-map${p.own ? ' drawing' : ''}" data-map data-run="0"${p.own ? ' tabindex="0" role="group" aria-label="Your map. Arrow keys choose a tile, Space draws"' : ''}><div class="lab-tiles">${tiles}</div><div class="lab-rondo" data-rondo><span class="lab-way" data-way></span>${SC.actor('ask', 'wave', { on: 'data-lab-do' })}</div></div></div>`;
     },
     begin(root, p) { this.fit(root, p); this.show(root, p, [], 0, { ms: 0 }); },
     fit(root, p) { const box = root.querySelector('[data-world]'); const map = root.querySelector('[data-map]'); const { rows } = landOf(p); const size = Math.max(24, Math.min(124, Math.floor((box.clientWidth - 24) / rows[0].length), Math.floor((box.clientHeight - 24) / rows.length))); map.style.setProperty('--tile', `${size}px`); map.style.setProperty('--cols', rows[0].length); },
+    /* The student drew: the tiles are new, Rondo stays. */
+    redraw(root, p) { root.querySelector('.lab-tiles').innerHTML = tilesOf(p, 0).html; this.show(root, p, [], 0, { ms: 0 }); },
+    /* Which tile of the map lies under this point, [x, y]. */
+    tileAt(root, p, cx, cy) { const map = root.querySelector('[data-map]'); const r = map.getBoundingClientRect(); const { side, top } = landOf(p); const size = r.width / landOf(p).rows[0].length; const x = Math.floor((cx - r.left) / size) - side; const y = Math.floor((cy - r.top) / size) - top; return p.map[y] && p.map[y][x] ? [x, y] : null; },
     trace: (p, report) => report.steps,
     show(root, p, trace, k, { ms = 0 } = {}) {
       const map = root.querySelector('[data-map]'); const who = root.querySelector('[data-rondo]'); const at = stateAt(p, trace, k); const { side } = landOf(p); if (Number(map.dataset.run) !== at.run) { map.dataset.run = at.run; map.querySelector('.lab-tiles').innerHTML = tilesOf(p, at.run).html; root.querySelector('[data-which]').textContent = which(p, at.run, 'Map'); if (ms && !MO.reduced()) map.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 260 }); ms = 0; } map.style.setProperty('--pace', `${Math.round(ms * 0.8)}ms`);

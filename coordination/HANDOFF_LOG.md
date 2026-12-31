@@ -2617,6 +2617,16 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ---
 
+### HO-087 — Claude: own ideas in the coding lab (branch `feature/lab-own-ideas`)
+
+**Date:** 2027-01-01 · **Task:** PF-060 · **Status:** SUBMITTED, not merged, not reviewed by a second agent · follows HO-086 · Decision: ADR-037
+
+- **What:** other ways that work are accepted, ideas from other languages are explained, and students make worlds, pages and programs of their own. New channels `lab:own` and `lab:ownRemove`. The unit tests of the lab delete their temporary folders now.
+- **Checks (Linux container, Electron version):** the five parts of `test/lab-smoke.js` (`own` is new) and the unit tests. The Windows workflow also runs for this branch; see its runs for both versions.
+- **Not done:** not tried by a student. No sharing, no own maps with several runs, no own bars.
+
+---
+
 ## 5. Review Decision Definitions
 
 ### APPROVED
