@@ -26,12 +26,12 @@ pub fn own_page(url: &Url) -> bool {
 }
 pub struct Shared {
     args: Vec<String>, app: Mutex<Option<AppHandle>>, rules: Mutex<Option<Sender<Msg>>>, waiting: Mutex<Vec<Msg>>,
-    jobs: Mutex<BTreeMap<u32, Job>>, next: AtomicU32, data: Mutex<Option<PathBuf>>, relaunch: AtomicBool, maximized: AtomicBool, lock: Mutex<Option<system::Only>>,
+    jobs: Mutex<BTreeMap<u32, Job>>, next: AtomicU32, data: Mutex<Option<PathBuf>>, relaunch: AtomicBool, maximized: AtomicBool, pub browser: AtomicU32, lock: Mutex<Option<system::Only>>,
 }
 impl Shared {
     pub fn new(args: Vec<String>) -> Self {
         Shared { args, app: Default::default(), rules: Default::default(), waiting: Default::default(), jobs: Default::default(), next: AtomicU32::new(1), data: Default::default(),
-            relaunch: AtomicBool::new(false), maximized: AtomicBool::new(false), lock: Default::default() }
+            relaunch: AtomicBool::new(false), maximized: AtomicBool::new(false), browser: AtomicU32::new(0), lock: Default::default() }
     }
     pub fn set_app(&self, app: AppHandle) { *self.app.lock().unwrap() = Some(app); }
     pub fn set_rules(&self, tx: Sender<Msg>) { let mut rules = self.rules.lock().unwrap(); for m in self.waiting.lock().unwrap().drain(..) { let _ = tx.send(m); } *rules = Some(tx); }
@@ -52,7 +52,10 @@ impl Shared {
         let Some(w) = self.window() else { return }; let now = w.is_maximized().unwrap_or(false);
         if self.maximized.swap(now, SeqCst) != now { self.signal("maximized", if now { "true" } else { "false" }); }
     }
+    /// The rules are done and the databases closed. The browser half ends a moment after the window; waiting for it lets go of its files.
     pub fn ended(&self) {
+        if let Some(w) = self.window() { let _ = w.destroy(); }
+        match self.browser.load(SeqCst) { 0 => {} pid => system::wait_for(pid, 5000) }
         if self.relaunch.load(SeqCst) {
             if let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).args(self.args.iter().filter(|a| !a.starts_with("--after="))).arg(format!("--after={}", std::process::id())).spawn(); }
         }
@@ -111,9 +114,12 @@ impl Shared {
         if HOOKS { for a in &self.args { if a.starts_with("--remote-debugging-port=") || a.starts_with("--log-net-log=") || a.starts_with("--disable-b") || a.starts_with("--disable-renderer") { args.push_str(&format!(" \"{a}\"")); } } }
         let data = self.data.lock().unwrap().clone().unwrap_or_else(|| self.folder().join("data")).join("webview");
         let number = |key: &str| o[key].as_f64().unwrap_or(0.0);
+        // Never larger than what the screen leaves free, as in Electron.
+        let (mut width, mut height) = (number("width"), number("height"));
+        if let Ok(Some(m)) = self.app().primary_monitor() { let free = m.work_area().size.to_logical::<f64>(m.scale_factor()); width = width.min(free.width); height = height.min(free.height); }
         let script = concat!("(()=>{'use strict';const box={};((globalThis)=>{", include_str!("../../engine/js/codec.js"), "\n})(box);const preload=(require)=>{", include_str!("../../../src/preload.js"), "\n};", include_str!("../js/bridge.js"), "\n})();");
         let window = WebviewWindowBuilder::new(&self.app(), "main", WebviewUrl::App(PAGE.into()))
-            .title(o["title"].as_str().unwrap_or("Perflw")).inner_size(number("width"), number("height")).min_inner_size(number("minWidth"), number("minHeight")).center()
+            .title(o["title"].as_str().unwrap_or("Perflw")).inner_size(width, height).min_inner_size(number("minWidth"), number("minHeight")).center()
             .decorations(false).visible(false).background_color(color(o["color"].as_str().unwrap_or("#131313")))
             .initialization_script(script).additional_browser_args(&args).data_directory(data)
             .disable_drag_drop_handler() // the pages handle what is dropped on them

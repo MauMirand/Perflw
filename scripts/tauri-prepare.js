@@ -20,6 +20,7 @@ const named = [...html.matchAll(/<(?:script src|link rel="stylesheet" href)="([^
 html = change(html, 'img-src data: blob: perflw-image:', 'connect-src ipc: http://ipc.localhost; img-src data: blob: perflw-image: http://perflw-image.localhost', 'src/index.html');
 html = change(html, 'frame-src perflw-sandbox: perflw-doc:', 'frame-src perflw-sandbox: http://perflw-sandbox.localhost', 'src/index.html');
 html = change(html, '<html lang="en">', '<html lang="en" spellcheck="false">', 'src/index.html');
+html = change(html, '<title>', '<link rel="icon" href="data:,">\n  <title>', 'src/index.html'); // or the window asks for a favicon.ico that is not there
 put('src/index.html', html);
 const FRAME = "'perflw-sandbox://frame/'"; let frames = 0;
 for (const file of named) {

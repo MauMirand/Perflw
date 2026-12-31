@@ -66,7 +66,7 @@ fn main() {
         std::process::exit(perflw_engine::run_script(&file, args, false));
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(old) = args.iter().find_map(|a| a.strip_prefix("--after=")).and_then(|p| p.parse().ok()) { system::wait_for(old); }
+    if let Some(old) = args.iter().find_map(|a| a.strip_prefix("--after=")).and_then(|p| p.parse().ok()) { system::wait_for(old, 20000); }
 
     let hooks = cfg!(feature = "test-hooks");
     let root = std::env::temp_dir().join("perflw-app"); // never made: the names of files that are inside this program

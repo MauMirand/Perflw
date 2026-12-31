@@ -2,6 +2,10 @@
 globalThis.__checks = (() => {
   'use strict';
   const N = __native; if (!N.checks) return {};
+  // ── the network of Node, as far as test/watch-net.js looks at it. The engine has one way out (net.rs); base.js tells it here.
+  class Socket {} Socket.prototype.connect = () => {}; class DgramSocket {} DgramSocket.prototype.send = () => {};
+  const names = { lookup() {}, resolve() {}, resolve4() {}, resolve6() {} };
+  const watched = { net: { Socket }, dns: { ...names, promises: { ...names } }, dgram: { Socket: DgramSocket }, reaches: href => { const u = new URL(href); Socket.prototype.connect.call({}, { host: u.hostname, port: Number(u.port) || 80 }); } };
   // ── assert
   class AssertionError extends Error { constructor({ message, actual, expected, operator }) { super(message); this.name = 'AssertionError'; this.code = 'ERR_ASSERTION'; Object.assign(this, { actual, expected, operator }); } }
   const tag = v => Object.prototype.toString.call(v);
@@ -75,5 +79,5 @@ globalThis.__checks = (() => {
     const head = Buffer.alloc(13); head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head[8] = 8; head[9] = 2; const row = Buffer.alloc(1 + width * 3); for (let i = 0; i < width; i += 1) row.set(rgb, 1 + i * 3);
     return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), part('IHDR', head), part('IDAT', Buffer.over(N.deflate(Buffer.concat(Array.from({ length: height }, () => row)), false))), part('IEND', Buffer.alloc(0))]);
   };
-  return { blank, test, assert, 'assert/strict': assert, http: { createServer }, idle };
+  return { ...watched, blank, test, assert, 'assert/strict': assert, http: { createServer }, idle };
 })();

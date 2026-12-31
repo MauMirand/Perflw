@@ -74,7 +74,8 @@
 
     // ── what the page asks. The window passes on only its own page's requests, never those of a frame in it (main.rs).
     Object.defineProperty(globalThis, '__perflwAsk', { value: (id, channel, text, block) => {
-      const answer = v => { const out = __codec.pack(v); N.reply(id, w(out.text), out.block.length ? out.block : null); };
+      const begun = Date.now();
+      const answer = v => { const out = __codec.pack(v); if (N.checks && Date.now() - begun > 60) console.error(`slow: ${channel} ${Date.now() - begun} ms`); N.reply(id, w(out.text), out.block.length ? out.block : null); };
       const failed = e => N.reply(id, w(JSON.stringify({ failed: String((e && e.message) || e) })), null);
       Promise.resolve().then(async () => {
         if (channel.startsWith('scheme:')) {

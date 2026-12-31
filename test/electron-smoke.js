@@ -307,6 +307,7 @@ async function run() {
   await waitFor("[...document.querySelectorAll('#cal-menu .menu-item')].some(b => b.textContent.startsWith('Delete'))", 'right-click a block opens its menu');
   await evaluate("[...document.querySelectorAll('#cal-menu .menu-item')].find(b => b.textContent.startsWith('Delete')).click()");
   await waitFor("document.querySelectorAll('.tblock[data-sb-block]').length === 1", 'block deleted');
+  await waitFor("[...document.querySelectorAll('.toast:not(.leaving)')].some(t => /deleted\\./.test(t.textContent))", 'the message with Undo'); // it comes once the change is saved, a moment after the block is gone
   await evaluate("[...document.querySelectorAll('.toast:not(.leaving) button')].find(b => b.textContent === 'Undo').click()");
   await waitFor("document.querySelectorAll('.tblock[data-sb-block]').length === 2", 'Undo brings it back');
   await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true }))");

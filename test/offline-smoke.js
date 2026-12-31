@@ -33,7 +33,8 @@ async function stop() {
   if (proc.exitCode === null) { if (socket) socket.send(JSON.stringify({ id: ++nextId, method: 'Runtime.evaluate', params: { expression: 'window.windowControls.close()' } })); if (!(await Promise.race([gone.then(() => true), sleep(15000).then(() => false)]))) { proc.kill(); await gone; } }
 }
 
-const HERE = /^(localhost|127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/;
+// The names under .localhost are the window's own schemes in the Tauri version on Windows; no server answers them.
+const HERE = /^((tauri|ipc|perflw-image|perflw-sandbox)\.localhost|localhost|127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/;
 const hostOf = address => { const t = String(address).replace(/^\w+:\/\//, '').split('/')[0].replace(/^.*@/, ''); const six = /^\[([^\]]+)\]/.exec(t); return six ? six[1] : (t.match(/:/g) || []).length > 1 ? t : t.replace(/:\d+$/, ''); };
 /* The net log: every web address asked for, every name looked up, every address a socket went to. → { all, asked } of host names; `asked`: the
    page's own tries, which the app cancels before anything is looked up. */

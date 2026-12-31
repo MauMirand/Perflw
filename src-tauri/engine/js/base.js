@@ -232,6 +232,7 @@
     let href; try { href = new URL(String(address)).href; } catch (cause) { reject(Object.assign(new TypeError(`Failed to parse URL from ${address}`), { cause })); return; }
     const headers = Object.fromEntries(new Headers(init.headers)); if (typeof init.body === 'string' && !headers['content-type']) headers['content-type'] = 'text/plain;charset=UTF-8';
     let stream = null; let over = false; const failed = cause => Object.assign(new TypeError('fetch failed'), { cause });
+    if (N.checks) __checks.reaches(href);
     const id = N.fetch(whole(JSON.stringify({ url: href, method: String(init.method || 'GET').toUpperCase(), headers })), init.body == null ? null : typeof init.body === 'string' ? whole(init.body) : asBytes(init.body));
     const cancel = () => { if (!over) { over = true; N.stop(id); } };
     const onAbort = () => { if (over) return; cancel(); if (stream) stream.fail(signal.reason); else reject(signal.reason); };

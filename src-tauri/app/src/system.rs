@@ -35,13 +35,14 @@ mod here {
         }
     }
     /// After "take a copy back" the app starts again: the new one waits until the old one has let go of the databases.
-    pub fn wait_for(pid: u32) { unsafe { let p = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid); if !p.is_null() { WaitForSingleObject(p, 20000); CloseHandle(p); } } }
+    pub fn wait_for(pid: u32, ms: u32) { unsafe { let p = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid); if !p.is_null() { WaitForSingleObject(p, ms); CloseHandle(p); } } }
 
     /// Settings that Tauri has no words for: no browser menus and keys, no frame that leaves its page, no permissions, and news when the page dies.
     pub fn settle(window: &WebviewWindow, shared: Arc<Shared>) {
         let _ = window.with_webview(move |view| unsafe {
             let _: windows::core::Result<()> = (|| {
                 let web = view.controller().CoreWebView2()?; let mut token = 0i64;
+                let mut pid = 0u32; if web.BrowserProcessId(&mut pid).is_ok() { shared.browser.store(pid, std::sync::atomic::Ordering::SeqCst); }
                 let settings = web.Settings()?;
                 settings.SetAreDefaultContextMenusEnabled(false)?; settings.SetIsZoomControlEnabled(false)?;
                 if let Ok(s) = settings.cast::<ICoreWebView2Settings3>() { s.SetAreBrowserAcceleratorKeysEnabled(false)?; }
@@ -101,7 +102,7 @@ mod here {
         let _ = std::fs::create_dir_all(folder); let file = std::fs::File::create(std::path::Path::new(folder).join(".perflw-lock")).ok()?;
         (unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0).then_some(Only(file))
     }
-    pub fn wait_for(pid: u32) { for _ in 0..200 { if unsafe { libc::kill(pid as i32, 0) } != 0 { break; } std::thread::sleep(std::time::Duration::from_millis(100)); } }
+    pub fn wait_for(pid: u32, ms: u32) { for _ in 0..ms / 100 { if unsafe { libc::kill(pid as i32, 0) } != 0 { break; } std::thread::sleep(std::time::Duration::from_millis(100)); } }
     pub fn settle(_window: &WebviewWindow, _shared: Arc<Shared>) {}
     pub fn mute(_window: &WebviewWindow, _on: bool) {}
     pub fn message(_window: Option<&WebviewWindow>, o: &Value) -> u32 { o["cancelId"].as_u64().unwrap_or(0) as u32 }
