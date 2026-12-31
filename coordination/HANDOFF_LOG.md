@@ -2604,6 +2604,19 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 
 ---
 
+### HO-086 — Claude: the Tauri version faster and lighter (branch `feature/tauri`)
+
+**Date:** 2026-12-31 · **Task:** PF-059 · **Status:** SUBMITTED, not merged, not reviewed by a second agent · follows HO-085 · Decision: ADR-036, points 8 to 11
+
+- **What:** The rules are compiled when the app is built and the page is three files instead of 95. Lessons and questions of a file are kept and prepared for the next topic. A round begins and ends as one step in the database. The window gives memory back after half a minute behind another program. The question whether the AI is there reads 54 files instead of 196.
+- **Changes that Electron gets too:** everything but the first and the last-but-one point, and Benchmarks without the short "Loading" that appeared after leaving a test (`test:ml1` failed on it now and then).
+- **Checks on Windows (GitHub, `22c989e`, run 52984820079):** all jobs pass: the 13 page checks in both versions, `tauri-smoke.js`, its memory and drag parts, the unit tests in the engine (559 of 559). `npm test` 697 of 697. The installer was built there (6.95 MB).
+- **Measured there in turns on one server, Tauri / Electron (run 52984820110):** start 549 / 465 ms; private memory 170 / 122 MB right after every page was opened, 109 / 114 MB 30 s later, 65 / 114 MB behind another program; Play a round 70 / 67 ms; Benchmarks 74 / 42 ms; Open a lesson 76 / 18 ms (27 to 31 in two other runs).
+- **Before, on other servers of the same kind:** start 546 / 405 ms, Play a round 267 to 274 ms, Open a lesson 194 ms, Benchmarks 92 to 124 ms (all Tauri).
+- **Not done:** Not measured on a real computer, weak or not. In the measurement the window rests after 1 s instead of 30. The remaining difference at the start is the time Windows needs to start its browser part. The larger memory right after many pages is cleaned up by the browser part itself, within half a minute here.
+
+---
+
 ## 5. Review Decision Definitions
 
 ### APPROVED

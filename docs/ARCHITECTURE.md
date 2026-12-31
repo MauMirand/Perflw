@@ -38,6 +38,10 @@ The rules reach the computer only through the functions in `native.rs`. When a f
 that no file used before, it has to be added in `engine/js`; `npm run tauri:test` shows it. `PERFLW_TEST_…` works only in a build
 with the feature `test-hooks`.
 
+For speed, `app/build.rs` compiles the rules into the program and `tauri-prepare.js` joins the page into `theme.js`, `all.css` and
+`all.js` (each script in a function of its own). After a change in `src/`, run `npm run tauri:prepare` and build again; with `.` as the
+argument a build for checks reads the rules from the disk instead.
+
 ### Layer rules
 - **Domain rules are pure modules** with unit tests: `project-model.js`, `topic-model.js`, `home-layout.js`,
   `chat-render.js`. New business rules go in a pure module first, UI second.
@@ -110,6 +114,9 @@ instruction.
 `electron` stands for: put the built `perflw.exe` as `electron.exe` in a folder and name it in `ELECTRON_OVERRIDE_DIST_PATH`.
 `node test/tauri-smoke.js` checks what only this shell has, `node test/tauri-smoke.js memory` measures. GitHub Actions does all of
 it on Windows for both shells on each push to `feature/tauri`; "installer" in the commit message also builds the installer.
+`node test/tauri-weight.js` (Windows) compares start time and memory of both shells in turns, and `node test/speed-bench.js` the time of
+each step. `tauri-measure.yml` runs them for a commit with "[measure]" in its message; the checks are then left out unless it also says
+"[checks]". `PERFLW_TEST_TIMES=1` prints what the start and each request took.
 
 ## 4. Recommended conventions (proposed by Claude A; `CLAUDE.md` §7 is the approved standard)
 
