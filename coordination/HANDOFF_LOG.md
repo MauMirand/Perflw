@@ -2552,6 +2552,7 @@ Owner reference: Calendar's right panel ("Today's Plan") should look like a "day
 - **Structure:** ADR-034, points 8 to 11. New: `lab-editor.js`, `lab-stage.js`.
 - **Faults of HO-080 fixed:** a walk into a wall marked a line of Perflw's own script; Start over lost the code; an old result stayed on the screen after an edit; code of one account could arrive after a change of account; a page of the student that hung kept its process busy.
 - **Checks (Linux container):** `npm test` 651 of 651. `test:lab` (extended: stepping, dragging back, undo, free play, a page that hangs, every puzzle at 960×620 and 1920×1080, every theme), `test:electron`, `test:rounds`, `test:learning`, `test:startup`, `test:offline`, `test:companion` and `test:ml1` pass.
+- **After it:** the owner found the sample entries of the to-do puzzle unrelated to the topic. It is now a list of coding skills that begins with "Loops"; its id and element names stay, so kept code still works. `test:lab` passes.
 - **Not done:** not run on Windows. No student has tried the puzzles. `test:pdf`, `test:projects`, `test:calendar` and `test:automation` were not run again.
 
 ---
