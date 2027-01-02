@@ -37,7 +37,7 @@ mod here {
     /// After "take a copy back" the app starts again: the new one waits until the old one has let go of the databases.
     pub fn wait_for(pid: u32, ms: u32) { unsafe { let p = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid); if !p.is_null() { WaitForSingleObject(p, ms); CloseHandle(p); } } }
 
-    /// Settings that Tauri has no words for: no browser menus and keys, no frame that leaves its page, no permissions, and news when the page dies.
+    /// Settings that Tauri has no words for: no browser menus and keys, no frame that leaves its page, no permission but the microphone for its own page (src/microphone.js), and news when the page dies.
     pub fn settle(window: &WebviewWindow, shared: Arc<Shared>) {
         let _ = window.with_webview(move |view| unsafe {
             let _: windows::core::Result<()> = (|| {
@@ -55,7 +55,11 @@ mod here {
                     let to = webview2_com::take_pwstr(uri); if !to.starts_with("http://perflw-sandbox.localhost/") { args.SetCancel(true)?; } Ok(())
                 };
                 web.add_FrameNavigationStarting(&NavigationStartingEventHandler::create(Box::new(move |_, args| kept(args))), &mut token)?;
-                web.add_PermissionRequested(&PermissionRequestedEventHandler::create(Box::new(|_, args| { if let Some(a) = args { a.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?; } Ok(()) })), &mut token)?;
+                web.add_PermissionRequested(&PermissionRequestedEventHandler::create(Box::new(|_, args| {
+                    let Some(a) = args else { return Ok(()) }; let mut kind = COREWEBVIEW2_PERMISSION_KIND::default(); a.PermissionKind(&mut kind)?; let mut uri = windows::core::PWSTR::null(); a.Uri(&mut uri)?;
+                    let own = kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE && webview2_com::take_pwstr(uri).starts_with("http://tauri.localhost/");
+                    a.SetState(if own { COREWEBVIEW2_PERMISSION_STATE_ALLOW } else { COREWEBVIEW2_PERMISSION_STATE_DENY })
+                })), &mut token)?;
                 web.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move |_, args| {
                     let Some(args) = args else { return Ok(()) }; let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default(); args.ProcessFailedKind(&mut kind)?;
                     if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED { shared.signal("page-gone", "crashed"); }

@@ -971,6 +971,22 @@ For every superseded decision, reference the newer ADR.
 
 **Consequences:** Tasks are written by hand, so each new subject is work. Circuits are calculated (nodal analysis), so wrong circuits behave as real ones do.
 
+### ADR-039 — The microphone, for practicing a talk
+
+**Status:** PROPOSED (built on `feature/lab-own-ideas`, waits for the owner)
+
+**Context:** The owner wants to practice speaking, first presenting in class. Everything has to work offline, and until now the app refused every permission of the browser.
+
+**Decision:**
+1. One permission is given: the microphone without the camera, to the top page of the app itself. Frames with pages by an AI or by the student never get it.
+2. The microphone is open from the countdown to the end of a recording. Every way out closes it: Stop, Cancel, Escape, another page, a sign-out.
+3. The sound stays in memory until the next recording or until the student leaves. Only numbers are written down (`hands-talks.json`).
+4. A recording is measured, not understood: time, pauses, loudness. No grade for an accent or for content, because that would be unreliable without a large model. The student ticks the points while listening.
+5. Loudness is read from the samples of the track (`MediaStreamTrackProcessor`), because an `AudioContext` can hold the window (ADR-016).
+6. One piece of advice at a time, the most important first.
+
+**Consequences:** What counts as voice follows from the recording itself, so it fits loud rooms and weak microphones, within limits. Turning speech into text would be a separate decision, with a model to download.
+
 ---
 
 ## 9. Decision Authority

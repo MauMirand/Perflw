@@ -2683,3 +2683,12 @@ A handoff entry is a communication record, not proof that another agent has alre
 - **Kept in:** `learning-files/<account>/hands.json` and `hands-own.json`, so an older version neither reads nor changes them.
 - **Checks (Linux container, Electron version):** the three parts of `test/hands-smoke.js` and the unit tests, 707 of 707.
 - **Not done:** not tried by a student. The choice of subjects was offered to the owner on a card and not answered when this was built. Solved tasks do not come back after some days as puzzles of the coding lab do.
+
+### HO-089 — Claude: practice presenting in the hands-on lab (branch `feature/lab-own-ideas`)
+
+**Date:** 2027-01-02 · **Task:** PF-062 · **Status:** SUBMITTED, not merged, not reviewed by a second agent · follows HO-088 · Decision: ADR-039
+
+- **What:** chosen by the owner on a card ("Presenting and reporting in class"). Points and a time, a countdown, a recording, then its picture with the long pauses, three facts, one piece of advice, and the points to tick. New: `talk-model.js`, `talk-recorder.js`, `talk.js`, `microphone.js`, channels `hands:talk` and `hands:talkRemove`, `npm run test:talk`.
+- **Permission:** both versions refused every permission until now. They give the microphone, never the camera, to the app's own page only (`microphone.js`, `system.rs`).
+- **Checks (Linux container, Electron version):** `test/talk-smoke.js` with a made-up voice (pause of 2.6 s measured as 2.55 s), `test/hands-smoke.js`, and the unit tests.
+- **Not done:** no real voice and no real microphone were tried, so the limits for a pause and for loudness may need a change. Words are not understood. Recordings cannot be kept or exported.

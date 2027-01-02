@@ -82,7 +82,7 @@ jobs:
       fail-fast: false
       matrix:
         app: [tauri, electron]
-        check: [electron-smoke, calendar-smoke, companion-smoke, data-copy-smoke, hands-smoke, lab-smoke, learning-quiz-smoke, learning-round-smoke, learning-study-smoke, offline-smoke, pdf-viewer-smoke, project-page-smoke, startup-error-smoke, speed-bench]
+        check: [electron-smoke, calendar-smoke, companion-smoke, data-copy-smoke, hands-smoke, lab-smoke, learning-quiz-smoke, learning-round-smoke, learning-study-smoke, offline-smoke, pdf-viewer-smoke, project-page-smoke, startup-error-smoke, speed-bench, talk-smoke]
         include:
           - { app: tauri, check: electron-smoke, carried: carried }
           - { app: tauri, check: tauri-smoke }

@@ -6,12 +6,12 @@
    kept). This file holds the task on the screen. Its arrangement `S.now` is the only truth: everything that is drawn follows from it. */
 (function () {
   'use strict';
-  const HT = window.PerflwHandsTasks; const STAGE = window.PerflwHandsStage; const MO = window.PerflwMotion; const SND = window.PerflwSound; const SC = window.PerflwScenes;
+  const HT = window.PerflwHandsTasks; const STAGE = window.PerflwHandsStage; const MO = window.PerflwMotion; const SND = window.PerflwSound; const SC = window.PerflwScenes; const TALK = window.PerflwTalkModel;
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const svg = d => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICON = {
     x: svg('<path d="m5 5 10 10M15 5 5 15"/>'), plus: svg('<path d="M10 4.5v11M4.5 10h11"/>'), bin: svg('<path d="M4.5 6h11M8 6V4h4v2M6 6l.7 10h6.6L14 6"/>'), check: svg('<path d="m4.5 10.5 3.6 3.6 7.4-8"/>'), next: svg('<path d="m8 4.5 5.5 5.5L8 15.5"/>'), again: svg('<path d="M4.5 10a5.5 5.5 0 1 0 1.8-4.1M4.5 3.5v3h3"/>'), pen: svg('<path d="m4.5 15.5.7-3L13 4.7l2.3 2.3-7.8 7.8z"/>'),
-    all: svg('<rect x="3.5" y="3.5" width="5" height="5" rx="1.4"/><rect x="11.5" y="3.5" width="5" height="5" rx="1.4"/><rect x="3.5" y="11.5" width="5" height="5" rx="1.4"/><rect x="11.5" y="11.5" width="5" height="5" rx="1.4"/>'), hand: svg('<circle cx="5" cy="5.5" r="2.2"/><circle cx="15" cy="14.5" r="2.2"/><path d="M7.2 5.5H11a2.5 2.5 0 0 1 2.5 2.5v4.3"/>'),
+    all: svg('<rect x="3.5" y="3.5" width="5" height="5" rx="1.4"/><rect x="11.5" y="3.5" width="5" height="5" rx="1.4"/><rect x="3.5" y="11.5" width="5" height="5" rx="1.4"/><rect x="11.5" y="11.5" width="5" height="5" rx="1.4"/>'), mic: svg('<rect x="7.5" y="3" width="5" height="9" rx="2.5"/><path d="M4.8 9.6a5.2 5.2 0 0 0 10.4 0M10 14.8V17"/>'), hand: svg('<circle cx="5" cy="5.5" r="2.2"/><circle cx="15" cy="14.5" r="2.2"/><path d="M7.2 5.5H11a2.5 2.5 0 0 1 2.5 2.5v4.3"/>'),
   };
   const TIPS = { market: 'Drag a line, or use the arrow keys on it.', ledger: 'Click an amount, then a side. Or drag it there.', circuit: 'Click two dots to connect them. Click a wire to remove it.', atoms: 'Plus and minus change how many there are.', connect: 'Click two cards, or drag from one to the other.', order: 'Drag a step, or click it and then the place.', sort: 'Click a card, then a group. Or drag it there.' };
   const N = HT.ALL.length; let H = null; let after = null; let K = null; let owner = 0; let loading = null; let timer = 0; let S = null;
@@ -37,15 +37,16 @@
   function openBoard(board, { edit = false } = {}) { const t = HT.boardTask(board); S = fresh(t); S.board = board; S.kept = JSON.stringify(board); S.edit = edit || Boolean(t.trouble); }
   const goOn = () => { const last = indexOf(K.at); const from = Math.max(0, last); const next = HT.ALL.findIndex((t, i) => i >= from && !isDone(t)); return next >= 0 ? next : HT.ALL.findIndex(t => !isDone(t)); };
   /* The first time all fields are shown, so the student chooses; later it goes on where they were. */
-  function begin() { const at = goOn(); if (at >= 0 && K.at) open(at); else S = { hub: true, won: '' }; }
+  function begin({ hub: all = false } = {}) { const at = goOn(); if (at >= 0 && K.at && !all) open(at); else S = { hub: true, won: '' }; }
 
   // ───────── the page of all tasks
   function hubHtml() {
     const n = doneCount(); const at = goOn(); const next = at >= 0 ? HT.ALL[at] : null; const tile = (what, v, icon, title, kind) => `<button class="lab-tile ${kind}" type="button" data-hd-do="${what}" data-v="${esc(v)}"><i>${icon}</i><span>${esc(title)}</span></button>`;
     const group = f => `<section class="lab-group" data-tone="${f.tone}"><header><h2>${f.title}</h2><p>${f.about}</p></header><div class="lab-grid">${f.tasks.map(t => tile('to', indexOf(t.id), isDone(t) ? ICON.check : t.n, t.title, `${isDone(t) ? 'done' : ''}${next === t ? ' next' : ''}`)).join('')}</div></section>`;
     const boards = `<section class="lab-group"><header><h2>Your boards</h2><p>Any subject: write it once, then play it</p></header><div class="lab-grid">${Object.entries(HT.MAKE).map(([kind, m]) => tile('make', kind, ICON.plus, m.name, 'make')).join('')}${K.boards.map(b => tile('board', b.id, b.solved ? ICON.check : ICON.hand, b.title, b.solved ? 'done' : '')).join('')}</div></section>`;
+    const talks = `<section class="lab-group" data-tone="7"><header><h2>Speaking</h2><p>Practice a talk or a report, and hear yourself</p></header><div class="lab-grid">${TALK.STARTERS.map((s, i) => tile('talk', i, ICON.plus, s.title, 'make')).join('')}${K.talks.map(t => tile('talk', t.id, ICON.mic, t.title, '')).join('')}</div></section>`;
     return `<div class="lab-hub" data-hd-body><div class="lab-hub-in"><header class="lab-hub-top"><div><p class="lr-kicker">Hands-on lab</p><h1 tabindex="-1" data-hd-title>${esc(S.won || (n === N ? 'You solved every task' : n ? 'Go on where you were' : 'Learn it by doing it'))}</h1><p class="lab-hub-line">${n === N ? 'Make a board of your own, or play any task again.' : n ? `${n} of ${N} solved. Next: ${esc(next.title)}.` : 'Pick any task. Nothing is locked.'}</p>${next ? `<button class="btn lab-go" type="button" data-hd-do="to" data-v="${at}" data-hd-next>${n ? 'Go on' : 'Start'}${ICON.next}</button>` : ''}</div><div class="lab-hub-art" aria-hidden="true">${SC.actor('ask', S.won || n === N ? 'cheer' : 'wave', { on: 'data-hd-do' })}${SC.actor('tell', S.won ? 'clap' : 'show', { on: 'data-hd-do' })}</div></header>
-      ${boards}${HT.FIELDS.map(group).join('')}</div></div>`;
+      ${boards}${talks}${HT.FIELDS.map(group).join('')}</div></div>`;
   }
 
   // ───────── the page of one task
@@ -144,6 +145,7 @@
     switch (what) {
       case 'check': check(); break; case 'next': next(); break; case 'to': go(Number(v)); break; case 'hub': hub(); break; case 'leave': close(); break; case 'poke': SC.poke(b); break; case 'make': make(v); break; case 'remove': removeBoard(); break; case 'edit': edit(true); break; case 'cover': edit(false); break;
       case 'board': { const board = K.boards.find(x => x.id === v); if (board) { openBoard(board); repaint(1); if (SND) SND.play('flow'); say(board.title); } break; }
+      case 'talk': { const talk = K.talks.find(t => t.id === v) || null; const list = K.talks; S = null; after.talk({ talk, from: talk ? {} : TALK.STARTERS[Number(v)], list }); break; }
       case 'example': { const area = $('[data-hd-text]'); area.value = HT.MAKE[S.board.kind].example; wrote(area.value); area.focus(); break; }
       case 'hint': { const t = task(); S.hint = S.hint < t.hints.length ? S.hint + 1 : 1; S.asked = true; S.note = null; paint(); say(t.hints[S.hint - 1]); break; }
       case 'undo': if (S.note) set(S.note.old); break;
@@ -165,7 +167,7 @@
   // ───────── its card on the Learning page
   function cardHtml() {
     const n = doneCount(); const at = K ? goOn() : -1; const dots = HT.FIELDS.map(f => { const done = f.tasks.filter(isDone).length; return `<i class="${done === f.tasks.length ? 'on' : done ? 'some' : ''}"></i>`; }).join('');
-    return `<button class="lab-card" type="button" data-ln="hands" data-tone="2"><span class="lab-card-i">${ICON.hand}</span><span class="lab-card-t"><strong>Hands-on lab</strong><span>${n && at >= 0 ? `Next: ${esc(HT.ALL[at].title)}` : 'Run a market, keep the books, wire lamps, balance atoms, or make your own board.'}</span></span><span class="lab-card-n"><span class="lab-card-d" aria-hidden="true">${dots}</span><small>${n === N ? 'All tasks solved' : n ? `${n} of ${N} solved` : `${N} tasks`}</small></span></button>`;
+    return `<button class="lab-card" type="button" data-ln="hands" data-tone="2"><span class="lab-card-i">${ICON.hand}</span><span class="lab-card-t"><strong>Hands-on lab</strong><span>${n && at >= 0 ? `Next: ${esc(HT.ALL[at].title)}` : 'Run a market, keep the books, wire lamps, balance atoms, practice a talk, or make your own board.'}</span></span><span class="lab-card-n"><span class="lab-card-d" aria-hidden="true">${dots}</span><small>${n === N ? 'All tasks solved' : n ? `${n} of ${N} solved` : `${N} tasks`}</small></span></button>`;
   }
   const drop = () => { if (S) save(); S = null; held = null; };
   window.PerflwHands = {

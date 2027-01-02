@@ -24,6 +24,7 @@ const { writeFileAtomic, readJsonFile } = require('./safe-file');
 const { SCHEME: IMAGE_SCHEME, createPictures } = require('./pictures');
 const { imageInfo } = require('./learning-images');
 const offline = require('./offline');
+const { mayListen } = require('./microphone');
 
 // Local Ollama model listing for the Agents page; agent execution goes through the ecosystem's provider layer.
 const agentRuntime = createOllamaRuntime();
@@ -218,7 +219,7 @@ app.whenReady().then(() => {
     safeStorage.setUsePlainTextEncryption(true);
   protocol.handle(SANDBOX_SCHEME, () => new Response(SANDBOX_PAGE, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': SANDBOX_CSP, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } }));
   offline.lockSession(session.defaultSession); // also what keeps generated visuals from sending anything out
-  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => callback(mayListen(permission, details, pathToFileURL(path.join(__dirname, 'index.html')).href)));
   const root = app.getPath('userData');
   pictures = createPictures({ root, nativeImage });
   protocol.handle(IMAGE_SCHEME, request => { const user = currentUser(); return pictures.respond(user && user.id, request.url); });
