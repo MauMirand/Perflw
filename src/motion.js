@@ -59,6 +59,25 @@
     for (const [el, by] of moves) el.animate([{ transform: `translate(${by.x}px, ${by.y}px)` }, { transform: 'none' }], { duration: 240, easing: EASE });
   }
 
+  /* Brings `box` to what `html` says and keeps every element that is still there, so colors, sizes and places go on from where they are
+     instead of starting anew, and the focus stays. Elements that change their order need a data-key or data-flip. What the page itself
+     changes is left alone: the style of an element, and everything inside a [data-keep] of the same name. */
+  function patch(box, html) {
+    const t = document.createElement('template'); const svg = box.namespaceURI === 'http://www.w3.org/2000/svg'; t.innerHTML = svg ? `<svg>${html}</svg>` : html; match(box, svg ? t.content.firstChild : t.content);
+  }
+  const keyOf = el => (el.nodeType === 1 ? el.dataset.key || el.dataset.flip || '' : '');
+  function match(old, now) {
+    const want = new Set([...now.childNodes].map(keyOf).filter(Boolean)); const keyed = new Map(); for (const el of [...old.childNodes]) { const key = keyOf(el); if (key && want.has(key)) keyed.set(key, el); else if (key) el.remove(); }
+    let at = old.firstChild; // everything before it is done
+    for (const el of [...now.childNodes]) {
+      let mine = keyed.get(keyOf(el)) || null; if (!keyOf(el)) { mine = at; while (mine && keyOf(mine)) mine = mine.nextSibling; } if (!mine || mine.nodeName !== el.nodeName) { old.insertBefore(el, at); continue; }
+      // An element that is moved starts its animations anew and loses the focus, so one that is in its place stays there.
+      if (mine === at) at = at.nextSibling; else old.insertBefore(mine, at); if (mine.nodeType !== 1) { if (mine.data !== el.data) mine.data = el.data; continue; } if (mine.dataset.keep && mine.dataset.keep === el.dataset.keep) continue;
+      for (const a of [...mine.attributes]) if (a.name !== 'style' && !el.hasAttribute(a.name)) mine.removeAttribute(a.name); for (const a of el.attributes) if (mine.getAttribute(a.name) !== a.value) mine.setAttribute(a.name, a.value); match(mine, el);
+    }
+    while (at) { const gone = at; at = at.nextSibling; gone.remove(); }
+  }
+
   /* The highlight of a menu or a tab strip slides from the old entry to the new one, under the labels.
      `box` is the positioned element that holds the entries, `from` the old entry's rect, `el` the new entry. */
   function glide(box, from, el) {
@@ -195,5 +214,5 @@
     else if (!event.shiftKey && at === last) { event.preventDefault(); first.focus(); }
   }
 
-  return { reduced, fill, take, settle, offset, glide, takeStrips, settleStrips, change, leave, holdTab, percent, forget: () => shown.clear() };
+  return { reduced, fill, take, settle, patch, offset, glide, takeStrips, settleStrips, change, leave, holdTab, percent, forget: () => shown.clear() };
 });

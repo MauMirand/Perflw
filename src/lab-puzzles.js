@@ -306,6 +306,6 @@
     const at = map[y] && map[y][x]; if (!at || at === what || ((at === 'S' || at === 'G'))) return map;
     const rows = map.map(r => ((what === 'S' || what === 'G') ? r.replace(what, '.') : r).split('')); rows[y][x] = what; return rows.map(r => r.join(''));
   }
-  const api = Object.freeze({ GROUPS, MAKE, IDEAS, cleanOwn, ownPuzzle, drawn, solvedBy: (p, results) => p.checks.length > 0 && p.checks.every((c, i) => results[i].ok || c.extra === true), ALL, DAYS, nextTime, dueNow, runsOf: p => (p.maps || p.lists || [0]).length, FREE, EVERY, solutionOf: p => p.solution || (p.blocks ? p.blocks.join('\n') : p.code) });
+  const api = Object.freeze({ GROUPS, MAKE, IDEAS, cleanOwn, ownPuzzle, drawn, solvedBy: (p, results) => p.checks.length > 0 && p.checks.every((c, i) => results[i].ok || c.extra === true), ALL, DAYS, nextTime, dueAt, dueNow, runsOf: p => (p.maps || p.lists || [0]).length, FREE, EVERY, solutionOf: p => p.solution || (p.blocks ? p.blocks.join('\n') : p.code) });
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PerflwLabPuzzles = api;
 })(typeof window === 'undefined' ? globalThis : window);

@@ -7,6 +7,7 @@
    Registered by learning-ipc.js, which passes its own helpers. No Electron import, so it runs in the tests. */
 const path = require('node:path');
 const { ALL, KINDS, cleanBoard } = require('./hands-tasks');
+const { DAYS, nextTime } = require('./lab-puzzles');
 const { cleanTalk } = require('./talk-model');
 const { writeFileAtomic, readJsonFile } = require('./safe-file');
 
@@ -25,13 +26,18 @@ function registerHands({ on, dataDir, now }) {
     const kept = own(readJsonFile(fileOf(u, 'hands.json'), null)); const left = {}; const done = {};
     for (const [id, state] of Object.entries(own(kept.left))) { const t = TASKS.get(id); const clean = t && KINDS[t.kind].clean(t, state); if (clean) left[id] = clean; }
     for (const [id, when] of Object.entries(own(kept.done))) if (TASKS.has(id) && typeof when === 'string') done[id] = when;
-    return { version: 1, at: TASKS.has(kept.at) ? kept.at : '', done, left };
+    const again = Object.fromEntries(Object.entries(own(kept.again)).filter(([id, v]) => done[id] && v && Number.isInteger(v.step) && v.step >= 0 && v.step < DAYS.length && Number.isFinite(Date.parse(v.due)))); return { version: 1, at: TASKS.has(kept.at) ? kept.at : '', done, left, again };
   }
   on('hands:get', [], u => ({ ...read(u), boards: boards(u), talks: talks(u) }));
   on('hands:save', ['id', 'state', 'done'], (u, a) => {
     const t = TASKS.get(a.id); if (!t) fail('This task is not in the lab.'); const state = KINDS[t.kind].clean(t, a.state); if (!state) fail('This cannot be kept: it is not complete.');
     const kept = read(u); kept.at = a.id; kept.left[a.id] = state; if (a.done === true && !kept.done[a.id]) kept.done[a.id] = new Date(now()).toISOString();
     writeFileAtomic(fileOf(u, 'hands.json'), JSON.stringify(kept)); return { done: Object.keys(kept.done).length, of: ALL.length };
+  });
+  /* A solved task was done again from its start, like a puzzle of the coding lab. `known`: without looking at a solution. */
+  on('hands:again', ['id', 'known'], (u, a) => {
+    const kept = read(u); if (!kept.done[a.id]) fail('This task is not solved yet.'); if (typeof a.known !== 'boolean') fail('The result is missing.');
+    const step = kept.again[a.id] ? kept.again[a.id].step : 1; kept.again[a.id] = nextTime(a.known ? Math.min(step + 1, DAYS.length - 1) : 0, now()); writeFileAtomic(fileOf(u, 'hands.json'), JSON.stringify(kept)); return kept.again[a.id];
   });
   on('hands:own', ['item'], (u, a) => {
     const item = cleanBoard(a.item); if (!item) fail('This board cannot be kept: it is too long or not complete.'); const items = boards(u); const at = items.findIndex(x => x.id === item.id);

@@ -216,15 +216,18 @@
     const groups = lines.map(l => { const i = l.indexOf(':'); return i < 0 ? null : { name: l.slice(0, i).trim(), things: l.slice(i + 1).split(',').map(w => w.trim()).filter(Boolean) }; }); const bad = groups.findIndex(g => !g || !g.name || !g.things.length); if (bad >= 0) no(`Line ${bad + 1} needs a name, a colon and at least one thing.`);
     const good = groups.filter(g => g && g.name && g.things.length); const d = twice(good.map(g => g.name)) || twice(good.flatMap(g => g.things)); if (d) no(`“${d}” is there twice.`); if (good.length < 2) no('Write at least 2 groups.'); if (good.length > 4) no('More than 4 groups do not fit.'); if (good.flatMap(g => g.things).length > 16) no('More than 16 things do not fit. Make a second board for the rest.'); return { groups: good, trouble };
   }
-  /* An order that leaves as few as possible in their right place, always the same for the same number. */
-  function mixed(n) { if (n < 2) return [0]; if (n === 2) return [1, 0]; let best = null; let least = n; for (const jump of [5, 3, 7, 2, 1]) for (const from of [2, 1]) { if (common(n, jump) !== 1 || jump >= n) continue; const list = Array.from({ length: n }, (_, i) => (i * jump + from) % n); const stay = list.filter((v, i) => v === i).length; if (stay < least && (jump > 1 || !best)) { best = list; least = stay; } } return best; }
+  /* An order that leaves as few as possible in their right place. Every `turn` has another one, so nobody learns the places by heart. */
+  function mixed(n, turn = 0) {
+    if (n < 2) return [0]; if (n === 2) return [1, 0]; const all = []; for (const jump of [5, 3, 7, 2, 1]) for (let from = 1; from < n; from += 1) if (common(n, jump) === 1 && jump < n) { const list = Array.from({ length: n }, (_, i) => (i * jump + from) % n); all.push({ list, stay: list.filter((v, i) => v === i).length, plain: jump === 1 }); }
+    const least = Math.min(...all.filter(x => !x.plain).map(x => x.stay), 1); const good = all.filter(x => x.stay <= least && (!x.plain || n === 3)); return good[turn % good.length].list;
+  }
   function cleanBoard(item) {
     const a = plain(item); if (typeof a.id !== 'string' || !/^own-[a-z0-9-]{4,40}$/.test(a.id) || !Object.prototype.hasOwnProperty.call(MAKE, a.kind) || typeof a.text !== 'string' || a.text.length > BOARD.text) return null;
     return { id: a.id, kind: a.kind, title: (typeof a.title === 'string' ? a.title.trim().slice(0, BOARD.title) : '') || MAKE[a.kind].title, text: a.text, solved: a.solved === true };
   }
-  function boardTask(item) {
-    const b = readBoard(item.kind, item.text); const sayDone = { connect: 'Every pair is connected', order: 'Every step is in its place', sort: 'Everything is in its group' }[item.kind];
-    return { id: item.id, own: true, field: 'boards', kind: item.kind, title: item.title, ...b, things: b.groups ? b.groups.flatMap((g, group) => g.things.map(name => ({ name, group }))) : [], task: [], goals: [{ say: sayDone }], hints: [], learned: 'Your own board, and you know it.' };
+  function boardTask(item, turn = 0) {
+    const b = readBoard(item.kind, item.text); const sayDone = { connect: 'Every pair is right', order: 'Every step is in its place', sort: 'Everything is in its group' }[item.kind];
+    return { id: item.id, own: true, field: 'boards', kind: item.kind, title: item.title, ...b, things: b.groups ? b.groups.flatMap((g, group) => g.things.map(name => ({ name, group }))) : [], task: [], goals: [{ say: sayDone }], hints: [], learned: 'Your own board, and you know it.', turn };
   }
   const connect = {
     begin: () => ({ links: {} }),
@@ -235,7 +238,7 @@
     solve: t => ({ links: Object.fromEntries(t.pairs.map((_, i) => [i, i])) }),
   };
   const order = {
-    begin: t => ({ order: mixed(t.steps.length) }),
+    begin: t => ({ order: mixed(t.steps.length, t.turn) }),
     clean(t, s) { const o = plain(s).order; return Array.isArray(o) && o.length === t.steps.length && o.every(v => whole(v, 0, o.length - 1)) && new Set(o).size === o.length ? { order: [...o] } : null; },
     right: (t, s, i) => s.order[i] === i,
     judge(t, s) { const good = s.order.filter((v, i) => v === i).length; return { results: [{ ok: good === s.order.length, got: '' }], say: good === s.order.length ? '' : `${good} of ${s.order.length} are in the right place.` }; },

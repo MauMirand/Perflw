@@ -55,7 +55,7 @@
   /* A step of a project begins with the student's own code of the step before. */
   const startCode = p => (p.from && K && K.done[p.from] && K.code[p.from]) || p.code || '';
   const due = () => (K ? PZ.dueNow(K, Date.now()) : []);
-  const fresh = (at, p = PZ.EVERY[at]) => ({ at, own: null, side: 'code', brush: '#', spot: [0, 0], idea: -1, ownKept: '', again: false, peeked: false, days: 0, code: startCode(p), order: [], state: 'ready', hint: 0, report: null, trace: [], k: 0, settled: false, solved: false, trouble: '', bad: 0, said: null, id: 0, frame: null, live: null, watch: 0, clock: 0, beat: 0 });
+  const fresh = (at, p = PZ.EVERY[at]) => ({ at, own: null, side: 'code', brush: '#', spot: [0, 0], idea: -1, ownKept: '', again: false, peeked: false, days: 0, code: startCode(p), order: [], state: 'ready', hint: 0, told: 0, report: null, trace: [], k: 0, settled: false, solved: false, trouble: '', bad: 0, said: null, id: 0, frame: null, live: null, watch: 0, clock: 0, beat: 0 });
   /* `again`: a solved puzzle from its start and without help. The code that is kept stays as it is. */
   function open(at, { again = false } = {}) {
     halt(); const p = PZ.EVERY[at]; const kept = K.code[p.id]; S = fresh(at); S.again = again; if (again) return; if (typeof kept !== 'string') return; if (p.mode !== 'order') { S.code = kept; return; }
@@ -104,7 +104,7 @@
   }
   /* What Strata says. One place for everything that is said: a hint, a mistake, what was learned. */
   function coach(p) {
-    const r = S.settled ? S.report : null; const more = S.again ? (S.peeked ? '' : `<button class="link-btn" type="button" data-lab-do="peek">Show me my old code</button>`) : p.hints.length ? `<button class="link-btn" type="button" data-lab-do="hint">${S.hint ? (S.hint < p.hints.length ? 'Next hint' : 'First hint again') : 'Give me a hint'}</button>${S.hint >= p.hints.length && p.mode !== 'predict' ? '<button class="link-btn" type="button" data-lab-do="solution">Show me a solution</button>' : ''}` : '';
+    const r = S.settled ? S.report : null; const more = S.again ? (S.peeked ? '' : `<button class="link-btn" type="button" data-lab-do="peek">Show me my old code</button>`) : p.hints.length ? `<button class="link-btn" type="button" data-lab-do="hint">${S.hint ? (S.hint < p.hints.length ? 'Next hint' : 'First hint again') : 'Give me a hint'}</button>${S.told >= p.hints.length && p.mode !== 'predict' ? '<button class="link-btn" type="button" data-lab-do="solution">Show me a solution</button>' : ''}` : '';
     if (S.state === 'running') return { how: '', html: '<p>Running…</p>' };
     if (S.state === 'playing' || S.state === 'paused') return S.settled ? { how: '', html: '<p>Watch it again, or drag through it.</p>' } : { how: '', html: `<p>${S.state === 'paused' ? 'One step at a time. ' : ''}The lit ${p.mode === 'order' ? 'block' : 'line'} is the one that runs.</p>` };
     if (p.own && S.asked) return { how: 'hint', html: `<p><b>An idea</b>${esc(PZ.IDEAS[p.kind][S.idea])}</p><button class="link-btn" type="button" data-lab-do="idea">Another one</button>` };
@@ -317,7 +317,7 @@
       case 'say': S.said = v; for (const x of root().querySelectorAll('[data-lab-do="say"]')) x.setAttribute('aria-pressed', String(x === b)); changed(); parts(); if (SND) SND.play('snug'); break;
       case 'word': if (editor) editor.put(puzzle().words[v]); break;
       case 'line': light(v, 'from'); break;
-      case 'hint': { const p = puzzle(); S.hint = S.hint < p.hints.length ? S.hint + 1 : 1; S.asked = true; parts(); say(spoken(p.hints[S.hint - 1])); swapIn($('.lab-say'), [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], 200); break; }
+      case 'hint': { const p = puzzle(); S.hint = S.hint < p.hints.length ? S.hint + 1 : 1; S.told = Math.max(S.told, S.hint); S.asked = true; parts(); say(spoken(p.hints[S.hint - 1])); swapIn($('.lab-say'), [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], 200); break; }
       case 'in': sort([...S.order, v], v); break;
       case 'out': sort(S.order.filter(i => i !== v), v); break;
       case 'reset': reset(); break;

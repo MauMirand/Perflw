@@ -33,6 +33,18 @@
     land: () => [note(0, 190, 0.42, 0.7, 'thud', 58), note(0, up(-10), 0.2, 0.3, 'soft'), note(0, 520, 0.13, 0.5, 'air', 170)],
     snug: () => [note(0, 940, 0.05, 0.42, 'tick', 620), note(0.01, up(24), 0.3, 0.17)],
     built: () => [[0, 12, 0.2], [0.1, 19, 0.2], [0.2, 24, 0.2], [0.34, 28, 0.13]].map(([at, s, g]) => note(at, up(s), 1.1, g)),
+    // The labs (ADR-041): what the things on the table sound like. Short and dry, because they come often.
+    notch: () => [note(0, 760, 0.045, 0.2, 'tick', 600)],
+    coin: () => [note(0, up(28), 0.1, 0.1), note(0.05, up(33), 0.3, 0.13)],
+    flip: () => [note(0, 320, 0.05, 0.42, 'tick', 200), note(0.03, 1100, 0.04, 0.2, 'tick', 800)],
+    pop: () => [note(0, 420, 0.07, 0.34, 'tick', 900)],
+    glow: () => [note(0, up(12), 0.3, 0.12, 'soft'), note(0.08, up(19), 0.55, 0.14, 'soft')],
+    short: () => [note(0, 210, 0.3, 0.55, 'thud', 60), note(0, 2400, 0.16, 0.2, 'air', 500)],
+    react: () => [note(0, 380, 0.9, 0.24, 'air', 2200), note(0.95, up(7), 0.5, 0.1, 'soft'), note(1.0, up(16), 0.5, 0.09, 'soft')],
+    step: () => [note(0, 300, 0.05, 0.26, 'tick', 210)],
+    turn: () => [note(0, 560, 0.045, 0.16, 'tick', 760)],
+    star: () => [note(0, up(24), 0.14, 0.14), note(0.06, up(31), 0.34, 0.15)],
+    bump: () => [note(0, 170, 0.2, 0.45, 'thud', 75)],
     lose: () => [[0, 7, 0.32], [0.17, 4, 0.32], [0.36, 0, 0.8]].map(([at, s, dur]) => note(at, up(s), dur, 0.28, 'soft')),
   };
   const NAMES = Object.freeze(Object.keys(SOUNDS));
