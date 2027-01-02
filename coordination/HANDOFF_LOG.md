@@ -2701,4 +2701,5 @@ A handoff entry is a communication record, not proof that another agent has alre
 - **What:** chosen by the owner on a card ("Yes, read lessons aloud"). A speaker in the head of a lesson, and the key L. New: `listen-model.js`, `listen.js`, `npm run test:listen`, two rows in Settings. `sentence-ends.js` can now be used in the page too.
 - **Installed:** `f9b1d98` (HO-088, HO-089) is the owner's everyday app since 2027-01-02, with a backup. This work is not in it.
 - **Checks (Linux container, Electron version):** `test/listen-smoke.js` with a stand-in for the voice, `test/learning-round-smoke.js`, the unit tests.
+- **Checks (Windows server, `021c103`, run 53263489887):** `listen-smoke` passes in both versions, and both find three local voices (David, Mark, Zira). That server has no sound card: a voice says at once that it is done, so the app now takes this as a failure and says so. Tauri `electron-smoke` failed once at dragging a topic, which this work does not touch.
 - **Not done:** rounds, questions and the study page are not read. Text in another language is read with an English voice. How a real Windows voice sounds was not heard.

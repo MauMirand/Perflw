@@ -31,7 +31,9 @@
 
   function utter(text, { end, fail }) {
     const E = engine(); const set = prefs(); const u = new SpeechSynthesisUtterance(text); const voice = M.voiceFor(E.getVoices(), set.voice); if (!voice) { fail(); return null; }
-    u.voice = voice; u.lang = voice.lang; u.rate = M.speedOf(set.speed); u.onend = end; u.onerror = fail; E.speak(u); return u;
+    u.voice = voice; u.lang = voice.lang; u.rate = M.speedOf(set.speed); const from = performance.now(); let began = false; u.onstart = () => { began = true; };
+    // Without a sound card Windows says at once that it is done. That is no reading, and the lesson would run through.
+    u.onend = () => (began || performance.now() - from > 60 ? end() : fail()); u.onerror = fail; E.speak(u); return u;
   }
   /* Everything that speaks or waits ends here. */
   function silence() { counter += 1; clearTimeout(job && job.timer); clearTimeout(job && job.deaf); mark(null); const E = engine(); if (E && (E.speaking || E.pending)) E.cancel(); }
