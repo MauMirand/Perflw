@@ -13,4 +13,6 @@ test('a very long sentence is cut at a comma, and nothing is lost', () => {
 test('a voice that sends the text to a server is never used', () => {
   const online = { name: 'Microsoft Aria Online (Natural) - English (United States)', lang: 'en-US', localService: false, default: true }; const david = { name: 'Microsoft David - English (United States)', lang: 'en-US', localService: true }; const other = { name: 'Microsoft Hedda - German (Germany)', lang: 'de-DE', localService: true };
   assert.equal(M.voiceFor([online, other, david], online.name), david); assert.equal(M.voiceFor([online], ''), null); assert.equal(M.voiceFor([online, other], ''), other); assert.equal(M.voiceFor(null, ''), null); assert.equal(M.shortName(david.name), 'David'); assert.equal(M.speedOf('nonsense'), 1);
+  const pablo = { name: 'Microsoft Pablo - Spanish (Spain)', lang: 'es-ES', localService: true, default: true }; assert.deepEqual(M.voicesOf([pablo, online, david]).map(v => v.name), [david.name, pablo.name], 'English comes first, the others can be chosen');
+  assert.equal(M.voiceFor([pablo, david], ''), david, 'the lessons speak English'); assert.equal(M.voiceFor([pablo, david], pablo.name), pablo); assert.equal(M.labelOf(david), 'David'); assert.equal(M.labelOf(pablo), 'Pablo, Spanish'); assert.equal(M.labelOf({ name: 'Microsoft X - Y', lang: '??' }), 'X');
 });

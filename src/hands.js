@@ -125,12 +125,8 @@
   }
 
   // ───────── reading the task aloud (listen.js)
-  const ear = on => { const b = $('[data-hd-ear]'); if (b) { b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? 'Stop reading' : 'Read the task aloud'); } };
-  function mute() { if (!LI || !LI.at().reading) return; LI.stop(); ear(false); }
-  async function hear() {
-    if (!LI) return; if (LI.at().reading) { mute(); return; } const mine = S; const all = await LI.voices(); if (S !== mine || !root()) return; if (!all.length) { H.toast('Windows has no voice to read with. Add one in Windows Settings, Time & language, Speech.'); return; }
-    const words = S.asked || S.solved || S.report ? [...root().querySelectorAll('[data-hd-coach] p')] : [...root().querySelectorAll('.lab-task h1, .lab-task > p:not(.lr-kicker)')]; ear(true); LI.read(words.map(el => ({ el })), { wait: 60, done: () => ear(false), fail: () => { ear(false); H.toast('The computer could not read this aloud. Is there a sound output?'); } });
-  }
+  const mute = () => { if (LI) LI.quiet(); };
+  function hear() { if (!LI) return; const mine = S; LI.aloud(() => $('[data-hd-ear]'), () => (S.asked || S.solved || S.report ? [...root().querySelectorAll('[data-hd-coach] p')] : [...root().querySelectorAll('.lab-task h1, .lab-task > p:not(.lr-kicker)')]), { toast: H.toast, here: () => S === mine && Boolean(root()) }); }
 
   function check() {
     if (!playable()) return; calm(); mute(); const t = task(); S.report = rules().judge(t, S.now); S.solved = HT.solvedBy(S.report.results); S.asked = false; S.note = null; S.pick = ''; S.tries += 1; const first = S.solved && !(t.own ? S.board.solved : isDone(t));

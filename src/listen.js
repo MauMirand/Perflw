@@ -21,9 +21,11 @@
   function partsOf(el) {
     let text = ''; const places = []; const add = (s, node) => { for (let i = 0; i < s.length; i += 1) places.push(node ? [node, i] : null); text += s; };
     (function walk(node) {
-      if (node.nodeType === 3) { add(node.data, node); return; } if (node.nodeType !== 1 || (node !== el && node.matches(SKIP))) return;
+      // The marks of code are not words: move(); is said as "move".
+      if (node.nodeType === 3) { add(node.parentElement.closest('code') ? node.data.replace(/[(){}[\];…"`!]/g, ' ') : node.data, node); return; } if (node.nodeType !== 1 || (node !== el && node.matches(SKIP))) return;
       if (node.matches('.lr-gap:not(.full)')) { add(' blank ', null); return; } node.childNodes.forEach(walk);
-      if (node.tagName === 'STRONG' && node !== el) add(':', null);
+      // A name over its meaning gets a pause after it, a name inside of a sentence does not.
+      if (node.tagName === 'STRONG' && node !== el && !(node.nextSibling && node.nextSibling.nodeType === 3 && node.nextSibling.data.trim())) add(':', null);
     })(el);
     return M.sentencesIn(text).map(s => { const on = places.slice(s.from, s.to).filter(Boolean); return { text: s.text, el, first: on[0], last: on[on.length - 1] }; });
   }
@@ -51,9 +53,17 @@
   /* A pause, and on with the same sentence from its start. */
   function hold() { if (!job || job.held) return; silence(); job.held = true; }
   function go() { if (!job || !job.held) return; job.held = false; job.timer = setTimeout(next, 120); }
+  /* For a page without a player of its own: a button that reads a few elements and stops again. `find` gives the button, because a page
+     may draw itself anew; `here` says whether the student is still on that page. */
+  let button = null; const show = (find, on) => { const b = find(); if (b) { b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? 'Stop reading' : 'Read the task aloud'); } };
+  function quiet() { if (!button) return; const find = button; button = null; stop(); show(find, false); }
+  async function aloud(find, els, { toast, here }) {
+    if (button) { quiet(); return; } const all = await voices(); if (!here()) return; if (!all.length) { toast('Windows has no voice to read with. Add one in Windows Settings, Time & language, Speech.'); return; }
+    button = find; show(find, true); const end = () => { if (button !== find) return; button = null; show(find, false); }; read(els().map(el => ({ el })), { wait: 60, done: end, fail: () => { end(); toast('The computer could not read this aloud. Is there a sound output?'); } });
+  }
   /* One sentence without a place on the screen, to hear a voice. */
   function sample(text) { stop(); const E = engine(); if (!E) return; E.cancel(); sample.last = utter(text, { end: () => {}, fail: () => {} }); }
 
   window.addEventListener('pagehide', stop);
-  window.PerflwListen = { init: options => { prefs = options.prefs; }, voices, list, read, stop, hold, go, sample, at: () => ({ reading: Boolean(job), held: Boolean(job && job.held), said: job ? job.said || '' : '' }) };
+  window.PerflwListen = { init: options => { prefs = options.prefs; }, voices, list, read, aloud, quiet, stop, hold, go, sample, at: () => ({ reading: Boolean(job), held: Boolean(job && job.held), said: job ? job.said || '' : '' }) };
 })();

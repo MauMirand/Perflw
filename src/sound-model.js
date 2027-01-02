@@ -45,13 +45,19 @@
     turn: () => [note(0, 560, 0.045, 0.16, 'tick', 760)],
     star: () => [note(0, up(24), 0.14, 0.14), note(0.06, up(31), 0.34, 0.15)],
     bump: () => [note(0, 170, 0.2, 0.45, 'thud', 75)],
+    print: () => [0, 0.03, 0.06, 0.09].map((at, i) => note(at, 980 - (i % 2) * 160, 0.04, 0.13, 'tick', 760)),
+    // A bar is as high as it sounds, so a sorted row is a scale.
+    bar: ({ row = 1 } = {}) => [note(0, up(LADDER[Math.max(0, Math.min(7, row - 1))] - 5), 0.16, 0.15)],
+    // A class that claps: many short bursts, close together at first.
+    applause: () => Array.from({ length: 26 }, (_, i) => note(0.02 + (i / 26) ** 1.25 * 1.3 + ((i * 7) % 5) * 0.008, 1000 + ((i * 37) % 9) * 110, 0.05, 0.24 - i * 0.006, 'air', 800 + ((i * 53) % 7) * 90)),
     lose: () => [[0, 7, 0.32], [0.17, 4, 0.32], [0.36, 0, 0.8]].map(([at, s, dur]) => note(at, up(s), dur, 0.28, 'soft')),
   };
   const NAMES = Object.freeze(Object.keys(SOUNDS));
   const notes = (name, options) => (SOUNDS[name] ? SOUNDS[name](options) : []);
-  /* A take is one sound as it is recorded. Only two sounds change with their options: `right` climbs, `win` is longer with a new level. */
-  const takeOf = (name, { row = 1, level = false } = {}) => (name === 'right' ? `right${Math.max(1, Math.min(6, row))}` : name === 'win' && level ? 'win+' : name);
-  const TAKES = Object.freeze(NAMES.flatMap(name => (name === 'right' ? [1, 2, 3, 4, 5, 6].map(row => ({ row })) : name === 'win' ? [{}, { level: true }] : [{}]).map(options => ({ key: takeOf(name, options), name, options }))));
+  /* A take is one sound as it is recorded. Only a few change with their options: `right` and `bar` climb, `win` is longer with a new level. */
+  const ROWS = { right: 6, bar: 8 };
+  const takeOf = (name, { row = 1, level = false } = {}) => (ROWS[name] ? `${name}${Math.max(1, Math.min(ROWS[name], row))}` : name === 'win' && level ? 'win+' : name);
+  const TAKES = Object.freeze(NAMES.flatMap(name => (ROWS[name] ? Array.from({ length: ROWS[name] }, (_, i) => ({ row: i + 1 })) : name === 'win' ? [{}, { level: true }] : [{}]).map(options => ({ key: takeOf(name, options), name, options }))));
   const levelOf = value => (value in LEVELS ? LEVELS[value] : LEVELS.normal);
   const lengthOf = list => list.reduce((end, n) => Math.max(end, n.at + n.dur), 0);
   /* How a round went: at least 80% right wins, less than half loses. A round too short to say is only done. */

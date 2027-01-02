@@ -37,6 +37,13 @@
     const start = voice[0].from * STEP; const end = voice[voice.length - 1].to * STEP; stretch = Math.max(stretch, end - from * STEP); const loudIn = (a, b) => { const own = levels.filter((v, i) => v > line && i * STEP >= a && i * STEP < b); return own.length ? middle(own) : null; }; const third = (end - start) / 3; const first = loudIn(start, start + third); const last = loudIn(end - third, end);
     return { heard: true, seconds, spoken: end - start - silent, pauses, start, longest: pauses.reduce((n, p) => Math.max(n, p.to - p.from), 0), stretch, loud: loudIn(0, seconds), fade: first !== null && last !== null && end - start >= 20 ? first - last : 0 };
   }
+  /* How a class takes it at this moment, from the loudness so far: it listens, nods, waits for the next word, leans in because it cannot
+     hear, or looks at the clock. Only the last minute counts, so this costs the same at any length. */
+  function moodOf(levels, talk) {
+    const seconds = levels.length * STEP; if (seconds < 3) return 'listen'; const last = levels.slice(-Math.round(60 / STEP)); const sorted = [...last].sort((a, b) => a - b); const top = at(sorted, 0.95); if (top < -56) return 'lean';
+    const line = Math.max(-62, Math.min(at(sorted, 0.03) + 10, top - 12)); let silent = 0; for (let i = last.length - 1; i >= 0 && last[i] <= line; i -= 1) silent += STEP; if (silent >= LONG) return 'wait'; if (seconds > talk.minutes * 60 * 1.2) return 'time';
+    const now = last.slice(-Math.round(6 / STEP)); const voice = now.filter(v => v > line); if (voice.length && middle(voice) < -42) return 'lean'; return seconds >= 5 && voice.length > now.length * 0.5 ? 'nod' : 'listen';
+  }
   const longOnes = m => m.pauses.filter(p => p.to - p.from >= LONG);
   /* One thing at a time, the most important first. { good, head, text } */
   function advice(m, talk) {
@@ -48,5 +55,5 @@
   }
   /* The loudness in so many bars, 0 to 1, for the picture. */
   function barsOf(levels, n = 150) { if (!levels.length) return []; const top = Math.max(-40, ...levels); const many = Math.min(n, levels.length); return Array.from({ length: many }, (_, i) => { const part = levels.slice(Math.floor(i * levels.length / many), Math.max(Math.floor((i + 1) * levels.length / many), Math.floor(i * levels.length / many) + 1)); return Math.max(0, Math.min(1, (Math.max(...part) - top + 42) / 42)); }); }
-  return Object.freeze({ STEP, PAUSE, LONG, MINUTES, MOST, STARTERS, clock, pointsOf, cleanTake, cleanTalk, measure, longOnes, advice, barsOf });
+  return Object.freeze({ STEP, PAUSE, LONG, MINUTES, MOST, STARTERS, clock, pointsOf, cleanTake, cleanTalk, measure, moodOf, longOnes, advice, barsOf });
 });

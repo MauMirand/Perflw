@@ -12,12 +12,12 @@
    Every puzzle is open from the start, so nobody is stuck behind one. */
 (function () {
   'use strict';
-  const PZ = window.PerflwLabPuzzles; const RUN = window.PerflwLabRunner; const STAGE = window.PerflwLabStage; const ED = window.PerflwLabEditor; const MO = window.PerflwMotion; const SND = window.PerflwSound; const SC = window.PerflwScenes;
+  const PZ = window.PerflwLabPuzzles; const RUN = window.PerflwLabRunner; const STAGE = window.PerflwLabStage; const ED = window.PerflwLabEditor; const MO = window.PerflwMotion; const SND = window.PerflwSound; const SC = window.PerflwScenes; const LI = window.PerflwListen;
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const svg = d => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICON = {
     x: svg('<path d="m5 5 10 10M15 5 5 15"/>'), plus: svg('<path d="M10 4.5v11M4.5 10h11"/>'), bin: svg('<path d="M4.5 6h11M8 6V4h4v2M6 6l.7 10h6.6L14 6"/>'), star: svg('<path d="m10 3.4 2 4.2 4.6.6-3.4 3.2.9 4.6-4.1-2.3L5.9 16l.9-4.6L3.4 8.2 8 7.6z"/>'), check: svg('<path d="m4.5 10.5 3.6 3.6 7.4-8"/>'), next: svg('<path d="m8 4.5 5.5 5.5L8 15.5"/>'), again: svg('<path d="M4.5 10a5.5 5.5 0 1 0 1.8-4.1M4.5 3.5v3h3"/>'), code: svg('<path d="m7 6-4 4 4 4M13 6l4 4-4 4"/>'), all: svg('<rect x="3.5" y="3.5" width="5" height="5" rx="1.4"/><rect x="11.5" y="3.5" width="5" height="5" rx="1.4"/><rect x="3.5" y="11.5" width="5" height="5" rx="1.4"/><rect x="11.5" y="11.5" width="5" height="5" rx="1.4"/>'),
-    step: svg('<path d="M5 4.8v10.4l7-5.2zM15 4.8v10.4"/>'), pause: '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="3.6" height="12" rx="1"/><rect x="11.4" y="4" width="3.6" height="12" rx="1"/></svg>',
+    step: svg('<path d="M5 4.8v10.4l7-5.2zM15 4.8v10.4"/>'), ear: svg('<path d="M4 8v4h2.8L11 15.5v-11L6.8 8z"/><path d="M13.6 7.6a3.6 3.6 0 0 1 0 4.8M15.8 5.4a6.6 6.6 0 0 1 0 9.2"/>'), pause: '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="3.6" height="12" rx="1"/><rect x="11.4" y="4" width="3.6" height="12" rx="1"/></svg>',
     play: '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.6 4.2v11.6c0 .6.7 1 1.2.7l9-5.8a.8.8 0 0 0 0-1.4l-9-5.8c-.5-.3-1.2 0-1.2.7z"/></svg>',
   };
   const LATE = 3000; const SLOW = 12000; const BEAT = 2500; const ENDING = 1500; let stopped = 0; // ms: the code may run so long; a frame may take so long to open; how often the student's page is asked if it still answers; how long a stopped loop may take to be gone
@@ -137,7 +137,7 @@
   }
   function bodyHtml() {
     const p = puzzle();
-    return `<div class="lab-body k-${p.kind} m-${p.mode}" data-lab-body><div class="lab-left"><section class="lab-task" aria-label="The puzzle"><p class="lr-kicker">${esc(p.group)}${S.again ? '<span>From memory</span>' : p.n ? `<span>${p.n} of ${p.of}</span>` : ''}</p>${p.own ? `<input class="lab-name" data-lab-name maxlength="60" value="${esc(p.title)}" aria-label="The name of your idea" spellcheck="false">` : `<h1 tabindex="-1" data-lab-title>${esc(p.title)}</h1>`}${p.task.map(t => `<p>${words(t)}</p>`).join('')}</section>${toolsHtml(p)}<div data-lab-words>${p.mode === 'predict' ? guessHtml(p) : wordsHtml(p)}</div><section class="lab-work" aria-label="Your code" data-lab-work>${p.mode === 'order' ? orderHtml(p) : ''}</section></div>
+    return `<div class="lab-body k-${p.kind} m-${p.mode}" data-lab-body><div class="lab-left"><section class="lab-task" aria-label="The puzzle"><p class="lr-kicker">${esc(p.group)}${S.again ? '<span>From memory</span>' : p.n ? `<span>${p.n} of ${p.of}</span>` : ''}${LI && !p.own ? `<button class="icon-btn hd-ear" type="button" data-lab-do="hear" data-lab-ear aria-pressed="false" aria-label="Read the task aloud" title="Read the task aloud (Alt+L)">${ICON.ear}</button>` : ''}</p>${p.own ? `<input class="lab-name" data-lab-name maxlength="60" value="${esc(p.title)}" aria-label="The name of your idea" spellcheck="false">` : `<h1 tabindex="-1" data-lab-title>${esc(p.title)}</h1>`}${p.task.map(t => `<p>${words(t)}</p>`).join('')}</section>${toolsHtml(p)}<div data-lab-words>${p.mode === 'predict' ? guessHtml(p) : wordsHtml(p)}</div><section class="lab-work" aria-label="Your code" data-lab-work>${p.mode === 'order' ? orderHtml(p) : ''}</section></div>
       <section class="lab-scene" aria-label="What your code does"><ul class="lab-checks" data-lab-checks aria-label="To solve it">${checksHtml(p)}</ul><div class="lab-stage" data-lab-stage>${stage().html(p)}</div>${p.kind !== 'page' ? `<div class="lab-controls" data-lab-controls>${controlsHtml()}</div>` : ''}${p.kind === 'print' ? '' : '<div class="lab-out" data-lab-out></div>'}<div class="lab-coach"><div class="lab-coach-who" data-lab-coach-who>${SC.actor('tell', 'show', { on: 'data-lab-do' })}</div><div data-lab-coach>${coachHtml(p)}</div></div></section></div>`;
   }
   function insideHtml() {
@@ -154,9 +154,9 @@
   function frameOf(host, doc, title) { const frame = document.createElement('iframe'); frame.setAttribute('sandbox', 'allow-scripts'); frame.setAttribute('referrerpolicy', 'no-referrer'); frame.setAttribute('title', title); frame.src = 'perflw-sandbox://frame/'; frame.labDoc = doc; host.append(frame); return frame; }
   const dropLive = () => { if (!S) return; clearInterval(S.beat); if (S.live) S.live.remove(); S.live = null; };
   /* Everything that runs or waits ends here. */
-  function halt() { if (!S || S.hub) return; clearTimeout(S.watch); clearTimeout(S.clock); if (S.frame) { S.frame.remove(); stopped = Date.now(); } S.frame = null; dropLive(); S.id = 0; }
+  function halt() { mute(); if (!S || S.hub) return; clearTimeout(S.watch); clearTimeout(S.clock); if (S.frame) { S.frame.remove(); stopped = Date.now(); } S.frame = null; dropLive(); S.id = 0; }
   function run({ stepping = false } = {}) {
-    if (!S || S.hub || S.state === 'running') return; const p = puzzle(); if (p.mode === 'predict' && S.said === null) return; clearTimeout(S.clock); if (S.frame) S.frame.remove(); save(); runs += 1;
+    if (!S || S.hub || S.state === 'running') return; mute(); const p = puzzle(); if (p.mode === 'predict' && S.said === null) return; clearTimeout(S.clock); if (S.frame) S.frame.remove(); save(); runs += 1;
     Object.assign(S, { state: 'running', id: runs, stepping, report: null, trace: [], k: 0, settled: false, solved: false, trouble: '', bad: 0, asked: false }); light(0); stage().show($('[data-lab-stage]'), p, [], 0, { ms: 0 }); parts();
     const doc = RUN.documentOf(p, codeOf(p), { run: S.id, said: p.options ? p.options[S.said] : null });
     // On Windows that process can work on for seconds, so a frame that does not answer is replaced before anybody is told.
@@ -206,7 +206,7 @@
   function settle() {
     const p = puzzle(); const r = S.report; const again = S.settled; S.state = 'told'; S.settled = true; S.solved = !p.free && !r.problem && PZ.solvedBy(p, r.results); const how = p.free ? 'free' : S.solved ? 'win' : 'no';
     const lines = codeOf(p).split('\n').length; S.bad = r.problem && p.mode !== 'order' ? Math.min(Math.max(r.problem.line, 0), lines) : 0; light(r.problem ? r.problem.line : 0, 'bad'); const first = S.solved && !(p.own ? S.own.solved : isDone(p)); if (S.solved && !again) { if (S.own) { S.own.solved = true; save(); } else if (S.again) remembered(p); else save({ done: true }); }
-    if (!again) stage().done($('[data-lab-stage]'), p, r, how, { live }); else if (S.solved) stage().done($('[data-lab-stage]'), p, r, how, { live: () => {} });
+    if (!again) stage().done($('[data-lab-stage]'), p, r, how, { live, stepped: S.stepping }); else if (S.solved) stage().done($('[data-lab-stage]'), p, r, how, { live: () => {} });
     parts(); marks(); $('[data-lab-stage]').classList.remove('old'); if (again) return; const c = p.free && !r.problem ? 'free' : S.solved ? 'right' : 'wrong'; if (c !== 'free') react(c);
     if (S.solved) {
       if (SND) SND.play(first ? 'win' : 'right'); const next = $('[data-lab-next]'); if (next && !S.stepping) next.focus({ preventScroll: true }); const RD = window.PerflwLearningRound; const from = $('[data-lab-checks]'); if (first && RD && from && !MO.reduced()) RD.sparks(from, 26, 2, root()); say(`It works. ${spoken(p.learned)}`);
@@ -217,6 +217,9 @@
     if (S.days) return; const mine = S; const step = K.again && K.again[p.id] ? K.again[p.id].step : 1; const to = S.peeked ? 0 : Math.min(step + 1, PZ.DAYS.length - 1); S.days = PZ.DAYS[to]; K.again = { ...K.again, [p.id]: PZ.nextTime(to, Date.now()) };
     window.learningData.labAgain({ id: p.id, known: !mine.peeked }).catch(error => H.toast(error.message || 'This could not be saved.', { error: true }));
   }
+  /* The task read aloud, or what Strata says about it (listen.js). */
+  const mute = () => { if (LI) LI.quiet(); };
+  function hear() { if (!LI || S.hub || S.own) return; const mine = S; LI.aloud(() => $('[data-lab-ear]'), () => (S.asked || S.settled ? [...root().querySelectorAll('[data-lab-coach] p')] : [...root().querySelectorAll('.lab-task h1, .lab-task > p:not(.lr-kicker)')]), { toast: H.toast, here: () => S === mine && Boolean(root()) }); }
   let turn = 0;
   function react(how) { const who = $('[data-lab-coach-who] .sc-who'); if (!who) return; turn += 1; SC.play(who, how === 'right' ? [['clap', 'cheer'][turn % 2], 'show'] : [['shrug', 'shake'][turn % 2], 'show']); }
 
@@ -307,7 +310,7 @@
   function click(event) {
     if (!S) return false; const b = event.target.closest('[data-lab-do]'); if (!b) return Boolean(event.target.closest('[data-lab]')); const v = Number(b.dataset.v);
     switch (b.dataset.labDo) {
-      case 'run': run(); break;
+      case 'run': run(); break; case 'hear': hear(); break;
       case 'step': step(); break;
       case 'play': togglePlay(); break;
       case 'speed': speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; $('[data-lab-controls]').innerHTML = controlsHtml(); $('[data-lab-do="speed"]').focus({ preventScroll: true }); break;
@@ -339,6 +342,7 @@
   }
   function key(event) {
     if (!S || !$('[data-lab-body]')) return false; const take = () => { event.preventDefault(); event.stopPropagation(); return true; }; const writing = Boolean(editor && editor.owns(event.target));
+    if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyL' && !S.hub) { hear(); return take(); }
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !S.hub) { if (!event.repeat) run(); return take(); }
     if (event.key === 'Escape') { if (writing) { const b = $('[data-lab-do="run"]:not(:disabled)'); if (b) b.focus(); else event.target.blur(); } else close(); return take(); }
     if (S.own && S.own.kind === 'world' && event.target.matches && event.target.matches('[data-map]') && !event.ctrlKey && !event.metaKey && !event.altKey && drawKey(event)) return take();

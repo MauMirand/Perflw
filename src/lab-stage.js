@@ -15,9 +15,7 @@
   'use strict';
   const MO = W.PerflwMotion; const SC = W.PerflwScenes; const SND = W.PerflwSound;
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const STAR = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m10 2.6 2.2 4.7 5.1.6-3.8 3.5 1 5.1L10 14l-4.5 2.5 1-5.1-3.8-3.5 5.1-.6z"/></svg>';
-  const FLAG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="pole" d="M6 2.5h2v19H6z"/><path class="cloth" d="M8 3.5h11.5l-3 4.2 3 4.3H8z"/></svg>';
-  const GREEN = ['<svg viewBox="0 0 40 40" aria-hidden="true"><rect class="b" x="18" y="24" width="4" height="12" rx="1.5"/><circle class="a" cx="20" cy="16" r="10"/><circle class="a" cx="12.5" cy="21" r="6.5"/><circle class="a" cx="27.5" cy="21" r="6.5"/></svg>', '<svg viewBox="0 0 40 40" aria-hidden="true"><path class="b" d="M8 32c0-7 5-11 10-11 4 0 5 3 8 4s6 3 6 7z"/></svg>', '<svg viewBox="0 0 40 40" aria-hidden="true"><circle class="a" cx="15" cy="27" r="6"/><circle class="a" cx="24" cy="25" r="8"/></svg>'];
+  const PL = W.PerflwLabPlaces;
 
   // ───────── the world: pure parts
   const mapOf = (p, run = 0) => (p.maps ? p.maps[run] : p.map); const startOf = (p, run = 0) => { const map = mapOf(p, run); const y = map.findIndex(row => row.includes('S')); return { x: map[y].indexOf('S'), y, way: 0 }; };
@@ -33,33 +31,42 @@
   /* Which of several maps or rows this is. */
   const which = (p, run, word) => { const n = (p.maps || p.lists || [0]).length; return n > 1 ? `${word} ${run + 1} of ${n}` : ''; };
   const tilesOf = (p, run) => {
-      const { rows } = landOf(p, run); let n = 0;
-      const cell = (c, x, y) => { if (c === '#') { const pick = (x * 7 + y * 11 + x * y * 3) % 7; const inside = p.own && y > 0 && y < rows.length - 1 && x >= landOf(p).side && x < rows[0].length - landOf(p).side; return `<i class="land${inside ? ' wall' : ''}">${pick < 3 ? GREEN[pick] : ''}</i>`; } n += 1; return `<i class="floor${c === 'G' ? ' goal' : ''}" data-at="${x - landOf(p).side},${y - 1}">${c === 'G' ? FLAG : c === '*' ? `<b>${STAR}</b>` : ''}</i>`; };
+      const { rows, side } = landOf(p, run); let n = 0;
+      const cell = (c, x, y) => { if (c === '#') { const inside = p.own && y > 0 && y < rows.length - 1 && x >= side && x < rows[0].length - side; return `<i class="land${inside ? ' wall' : ''}" data-land="${x - side},${y - 1}">${PL.growing(p, x, y, inside)}</i>`; } n += 1; return `<i class="floor${c === 'G' ? ' goal' : ''}" data-at="${x - side},${y - 1}">${c === 'G' ? PL.FLAG : c === '*' ? `<b>${PL.STAR}</b>` : ''}</i>`; };
       const html = rows.map((row, y) => row.split('').map((c, x) => cell(c, x, y)).join('')).join(''); return { html, n };
   };
   const world = {
     html(p) {
-      const { html: tiles, n } = tilesOf(p, 0);
-      return `<div class="lab-world" data-world role="img" aria-label="Rondo on a map with ${n} tiles, a flag${p.map.join('').includes('*') ? ' and stars' : ''}">${p.maps ? `<p class="lab-which" data-which>${which(p, 0, 'Map')}</p>` : ''}<div class="lab-map${p.own ? ' drawing' : ''}" data-map data-run="0"${p.own ? ' tabindex="0" role="group" aria-label="Your map. Arrow keys choose a tile, Space draws"' : ''}><div class="lab-tiles">${tiles}</div><div class="lab-rondo" data-rondo><span class="lab-way" data-way></span>${SC.actor('ask', 'wave', { on: 'data-lab-do' })}</div></div></div>`;
+      const { html: tiles, n } = tilesOf(p, 0); const purse = PL.purseHtml(mapOf(p));
+      return `<div class="lab-world" data-world data-place="${PL.placeOf(p)}" role="img" aria-label="Rondo on a map with ${n} tiles, a flag${p.map.join('').includes('*') ? ' and stars' : ''}">${PL.seaHtml()}${p.maps ? `<p class="lab-which" data-which>${which(p, 0, 'Map')}</p>` : ''}<div class="lab-purse" data-purse aria-hidden="true">${purse}</div><div class="lab-map${p.own ? ' drawing' : ''}" data-map data-run="0"${p.own ? ' tabindex="0" role="group" aria-label="Your map. Arrow keys choose a tile, Space draws"' : ''}><div class="lab-isle"></div><div class="lab-sun" data-sun></div><div class="lab-tiles">${tiles}</div><div class="lab-rondo" data-rondo><span class="lab-way" data-way></span>${SC.actor('ask', 'wave', { on: 'data-lab-do' })}</div></div></div>`;
     },
-    begin(root, p) { this.fit(root, p); this.show(root, p, [], 0, { ms: 0 }); },
-    fit(root, p) { const box = root.querySelector('[data-world]'); const map = root.querySelector('[data-map]'); const { rows } = landOf(p); const size = Math.max(24, Math.min(124, Math.floor((box.clientWidth - 24) / rows[0].length), Math.floor((box.clientHeight - 24) / rows.length))); map.style.setProperty('--tile', `${size}px`); map.style.setProperty('--cols', rows[0].length); },
+    begin(root, p) { PL.dress(root); this.fit(root, p); this.show(root, p, [], 0, { ms: 0 }); },
+    /* Room for the shore around the map, and above it for the stars and the number of the map when it is a tall one. */
+    fit(root, p) {
+      const box = root.querySelector('[data-world]'); const map = root.querySelector('[data-map]'); const { rows } = landOf(p); const above = p.maps || mapOf(p).join('').includes('*') || p.own ? 26 : 0;
+      const size = Math.max(24, Math.min(124, Math.floor((box.clientWidth - 20) / (rows[0].length + 0.7)), Math.floor((box.clientHeight - 14 - above) / (rows.length + 0.3)))); map.style.setProperty('--tile', `${size}px`); map.style.setProperty('--cols', rows[0].length); box.style.paddingTop = `${Math.min(above, Math.max(0, box.clientHeight - size * (rows.length + 0.3)))}px`;
+    },
     /* The student drew: the tiles are new, Rondo stays. */
-    redraw(root, p) { root.querySelector('.lab-tiles').innerHTML = tilesOf(p, 0).html; this.show(root, p, [], 0, { ms: 0 }); },
+    redraw(root, p) { root.querySelector('.lab-tiles').innerHTML = tilesOf(p, 0).html; root.querySelector('[data-purse]').innerHTML = PL.purseHtml(mapOf(p)); this.show(root, p, [], 0, { ms: 0 }); },
     /* Which tile of the map lies under this point, [x, y]. */
     tileAt(root, p, cx, cy) { const map = root.querySelector('[data-map]'); const r = map.getBoundingClientRect(); const { side, top } = landOf(p); const size = r.width / landOf(p).rows[0].length; const x = Math.floor((cx - r.left) / size) - side; const y = Math.floor((cy - r.top) / size) - top; return p.map[y] && p.map[y][x] ? [x, y] : null; },
     trace: (p, report) => report.steps,
     show(root, p, trace, k, { ms = 0 } = {}) {
-      const map = root.querySelector('[data-map]'); const who = root.querySelector('[data-rondo]'); const at = stateAt(p, trace, k); const { side } = landOf(p); if (Number(map.dataset.run) !== at.run) { map.dataset.run = at.run; map.querySelector('.lab-tiles').innerHTML = tilesOf(p, at.run).html; root.querySelector('[data-which]').textContent = which(p, at.run, 'Map'); if (ms && !MO.reduced()) map.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 260 }); ms = 0; } map.style.setProperty('--pace', `${Math.round(ms * 0.8)}ms`);
-      who.style.setProperty('--x', at.x + side); who.style.setProperty('--y', at.y + 1); root.querySelector('[data-way]').style.rotate = `${at.turn}deg`;
+      const map = root.querySelector('[data-map]'); const who = root.querySelector('[data-rondo]'); const at = stateAt(p, trace, k); const land = landOf(p); const { side } = land; map.classList.remove('won');
+      if (Number(map.dataset.run) !== at.run) { map.dataset.run = at.run; map.querySelector('.lab-tiles').innerHTML = tilesOf(p, at.run).html; root.querySelector('[data-purse]').innerHTML = PL.purseHtml(mapOf(p, at.run)); root.querySelector('[data-which]').textContent = which(p, at.run, 'Map'); if (ms && !MO.reduced()) { map.animate([{ opacity: 0.2, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'ease-out' }); if (SND) SND.play('flow'); } ms = 0; }
+      map.style.setProperty('--pace', `${Math.round(ms * 0.8)}ms`); who.style.setProperty('--x', at.x + side); who.style.setProperty('--y', at.y + 1); root.querySelector('[data-way]').style.rotate = `${at.turn}deg`;
       for (const t of map.querySelectorAll('.floor')) { t.classList.toggle('seen', at.seen.includes(t.dataset.at)); t.classList.toggle('here', t.dataset.at === `${at.x},${at.y}`); const b = t.querySelector('b'); if (b) b.classList.toggle('gone', at.picked.includes(t.dataset.at)); }
-      if (!ms || MO.reduced()) return; const art = who.querySelector('.sc-who'); const [dx, dy] = [[1, 0], [0, 1], [-1, 0], [0, -1]][at.way];
-      if (at.last === 'move') art.animate([{ transform: 'none' }, { transform: 'translateY(-16%) scale(.97, 1.04)' }, { transform: 'none' }], { duration: ms * 0.8, easing: 'ease-in-out' });
-      else if (at.last === 'pick') { art.animate([{ transform: 'none' }, { transform: 'scale(1.14)' }, { transform: 'none' }], { duration: ms, easing: 'ease-out' }); if (SND) SND.play('snug'); }
-      else if (at.last === 'bump') who.animate([0, 0.24, -0.07, 0].map(f => ({ translate: `calc(var(--tile) * ${f * dx}) calc(var(--tile) * ${f * dy})` })), { duration: Math.max(ms, 300), easing: 'ease-out' });
-      else if (at.last === 'miss') art.animate([0, -7, 6, -3, 0].map(x => ({ transform: `translateX(${x}%)` })), { duration: Math.max(ms, 300) });
+      PL.count(root, at.picked.length, mapOf(p, at.run)); const art = who.querySelector('.sc-who'); if (k || ms) PL.face(art, at.way); if (!ms || MO.reduced()) return; const pace = ms * 0.8;
+      if (at.last === 'move') { const from = stateAt(p, trace, k - 1); PL.walk(art, at.way, pace); if (pace > 120 && from.run === at.run) PL.pass(map, from, at, land); PL.sound('step'); }
+      else if (at.last === 'turn') PL.sound('turn');
+      else if (at.last === 'pick') { art.animate([{ transform: 'none' }, { transform: 'scale(1.14)' }, { transform: 'none' }], { duration: ms, easing: 'ease-out' }); if (pace > 90) PL.take(root, map.querySelector(`[data-at="${at.x},${at.y}"]`), at.picked.length); PL.sound('star', undefined, 0); }
+      else if (at.last === 'bump') { const [dx, dy] = [[1, 0], [0, 1], [-1, 0], [0, -1]][at.way]; who.animate([0, 0.24, -0.07, 0].map(f => ({ translate: `calc(var(--tile) * ${f * dx}) calc(var(--tile) * ${f * dy})` })), { duration: Math.max(ms, 300), easing: 'ease-out' }); PL.knock(map, at, at.way); PL.sound('bump', undefined, 0); }
+      else if (at.last === 'miss') { art.animate([0, -7, 6, -3, 0].map(x => ({ transform: `translateX(${x}%)` })), { duration: Math.max(ms, 300) }); PL.sound('tap', undefined, 0); }
     },
-    done(root, p, report, how) { const who = root.querySelector('[data-rondo] .sc-who'); root.querySelector('[data-map]').classList.toggle('won', how === 'win'); if (who && how !== 'free') SC.play(who, how === 'win' ? ['cheer', 'clap'] : ['scratch', 'wave']); },
+    done(root, p, report, how) {
+      const who = root.querySelector('[data-rondo] .sc-who'); const map = root.querySelector('[data-map]'); const won = how === 'win'; if (won && report) { const at = stateAt(p, report.steps, report.steps.length); const sun = root.querySelector('[data-sun]'); sun.style.setProperty('--x', at.x + landOf(p).side); sun.style.setProperty('--y', at.y + 1); PL.arrived(map, [...at.seen, `${at.x},${at.y}`]); }
+      map.classList.toggle('won', won); if (who && how !== 'free') SC.play(who, won ? ['cheer', 'clap'] : ['scratch', 'wave']);
+    },
   };
 
   // ───────── bars to sort or to search
@@ -74,32 +81,37 @@
   }
   const times = (n, word) => `${n} ${word}`;
   const bars = {
-    html: p => `<div class="lab-bars${p.wanted ? ' covered' : ''}" data-bars role="img" aria-label="${p.lists[0].length} bars${p.wanted ? ', covered' : ''}"><p class="lab-which"><span data-which></span><span data-count></span></p><div class="lab-row" data-row></div></div>`,
+    html: p => `<div class="lab-bars${p.wanted ? ' covered' : ''}" data-bars role="img" aria-label="${p.lists[0].length} bars${p.wanted ? ', covered' : ''}"><p class="lab-which"><span data-which></span><span data-count></span></p><div class="lab-floor"><div class="lab-row" data-row></div>${PL.climberHtml()}</div></div>`,
     begin(root, p) { this.show(root, p, [], 0, { ms: 0 }); }, fit() {}, trace: (p, report) => report.steps,
     show(root, p, trace, k, { ms = 0 } = {}) {
-      const at = barsAt(p, trace, k); const row = root.querySelector('[data-row]'); const list = p.lists[at.run]; const most = Math.max(...list); const n = list.length;
-      if (row.dataset.run !== String(at.run)) { row.dataset.run = at.run; row.style.setProperty('--n', n); row.innerHTML = list.map(v => `<div class="lab-bar"><b>${v}</b><i></i></div>`).join('') + list.map((_, i) => `<small>${i}</small>`).join(''); [...row.querySelectorAll('.lab-bar')].forEach((b, i) => b.style.setProperty('--high', list[i] / most)); [...row.querySelectorAll('small')].forEach((b, i) => b.style.setProperty('--at', i)); ms = 0; }
+      PL.rest(); const at = barsAt(p, trace, k); const row = root.querySelector('[data-row]'); const list = p.lists[at.run]; const most = Math.max(...list); const n = list.length;
+      if (row.dataset.run !== String(at.run)) { row.dataset.run = at.run; row.parentElement.style.setProperty('--n', n); row.innerHTML = list.map(v => `<div class="lab-bar"><i><b>${v}</b></i></div>`).join('') + list.map((_, i) => `<small>${i}</small>`).join(''); [...row.querySelectorAll('.lab-bar')].forEach((b, i) => b.style.setProperty('--high', list[i] / most)); [...row.querySelectorAll('small')].forEach((b, i) => b.style.setProperty('--at', i)); ms = 0; }
       row.style.setProperty('--pace', `${Math.round(ms * 0.8)}ms`); root.querySelector('[data-bars]').classList.remove('won');
       [...row.querySelectorAll('.lab-bar')].forEach((b, i) => { b.style.setProperty('--at', at.order.indexOf(i)); b.classList.toggle('lit', at.lit.includes(i)); b.classList.toggle('open', !p.wanted || at.seen.includes(i) || at.taken === i); b.classList.toggle('taken', at.taken === i); });
       root.querySelector('[data-which]').textContent = `${which(p, at.run, 'Row')}${p.wanted ? `, wanted: ${p.wanted[at.run]}` : ''}`; root.querySelector('[data-count]').textContent = p.wanted ? `${at.seen.length} of ${p.looks} looks` : `${times(at.compared, 'compared')}, ${times(at.swapped, 'swapped')}`;
-      if (ms && at.last === 'swap' && SND && ms > 150) SND.play('snug');
+      const at0 = at.lit.length && k ? at.order.indexOf(at.lit[0]) : 0; const first = at.order[at0]; PL.stand(root, at0, !p.wanted || at.seen.includes(first) || at.taken === first ? list[first] / most : null, ms * 0.8); if (!ms) return;
+      if (at.last === 'swap') PL.sound('snug', undefined, 150); else if (at.last === 'compare') PL.tone(list[at.lit[0]] / most, 90); else if (at.last === 'look') { PL.sound('flip', undefined, 0); PL.tone(list[at.lit[0]] / most, 0); } else if (at.last === 'take') PL.sound('star', undefined, 0);
     },
-    done(root, p, report, how) { root.querySelector('[data-bars]').classList.toggle('won', how === 'win'); },
+    /* A sorted row is a flight of stairs, so Rondo goes up. */
+    done(root, p, report, how) {
+      const won = how === 'win'; root.querySelector('[data-bars]').classList.toggle('won', won); const who = root.querySelector('[data-climber] .sc-who'); if (!report || how === 'free') { PL.rest(); return; } if (!won) { SC.play(who, ['scratch', 'think']); return; } if (p.wanted) { SC.play(who, ['cheer', 'clap']); return; }
+      const at = barsAt(p, report.steps, report.steps.length); const list = p.lists[at.run]; const most = Math.max(...list); PL.stairs(root, at.order.map(i => list[i] / most), art => SC.play(art, ['cheer', 'clap']));
+    },
   };
 
   // ───────── printed lines
   const linesHtml = out => (out.length ? out.map(o => `<button type="button" data-lab-do="line" data-v="${o.line}"${o.line ? ` title="Printed by line ${o.line}"` : ''}>${esc(o.text) || ' '}</button>`).join('') : '');
   const print = {
-    html: () => '<div class="lab-print"><div class="lab-vars" data-vars role="group" aria-label="What the names hold" hidden></div><div class="lab-lines-out" data-print><p class="lab-none">What your code prints appears here.</p></div></div>',
+    html: () => PL.printerHtml('<p class="lab-none">What your code prints comes out here.</p>'),
     begin() {}, fit() {}, trace: (p, report) => { for (const s of report.steps) s.said = report.out.slice(0, s.out); return report.steps; },
     /* The names with what they hold, the one that just changed lit, and what is printed so far. */
-    show(root, p, trace, k) {
+    show(root, p, trace, k, { ms = 0 } = {}) {
       const now = k ? trace[k - 1] : null; const before = new Map(k > 1 ? trace[k - 2].vars : []); const box = root.querySelector('[data-vars]'); box.hidden = !now || !now.vars.length;
-      box.innerHTML = now ? now.vars.map(([name, value]) => `<span class="${before.get(name) === value ? '' : 'new'}"><code>${esc(name)}</code><b>${esc(value) || ' '}</b></span>`).join('') : ''; root.querySelector('[data-print]').innerHTML = now ? linesHtml(now.said) : '';
+      box.innerHTML = now ? now.vars.map(([name, value]) => `<span class="${before.get(name) === value ? '' : 'new'}"><code>${esc(name)}</code><b>${esc(value) || ' '}</b></span>`).join('') : ''; const out = root.querySelector('[data-print]'); const had = k > 1 ? trace[k - 2].said.length : 0; const printer = root.querySelector('[data-printer]'); printer.dataset.how = k ? 'on' : '';
+      out.innerHTML = now ? linesHtml(now.said) : ''; if (now && now.said.length > had) PL.feed(root, ms ? [...out.children].slice(had) : [], Math.min(ms * 0.8, 420));
     },
-    done(root, p, report) {
-      const box = root.querySelector('[data-print]'); box.innerHTML = linesHtml(report.out) || '<p class="lab-none">It printed nothing.</p>';
-      if (!MO.reduced()) [...box.children].slice(0, 14).forEach((b, i) => b.animate([{ opacity: 0, transform: 'translateX(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 200, delay: i * 60, fill: 'backwards', easing: 'ease-out' }));
+    done(root, p, report, how, { stepped = false } = {}) {
+      const box = root.querySelector('[data-print]'); box.innerHTML = linesHtml(report.out) || '<p class="lab-none">It printed nothing.</p>'; root.querySelector('[data-printer]').dataset.how = how === 'free' ? (report.problem ? 'no' : 'on') : how; if (!stepped) PL.feed(root, [...box.children], 0); PL.reader(root, how === 'win' ? ['cheer', 'nod'] : how === 'no' ? ['scratch', 'wonder'] : ['nod', 'wonder']);
     },
   };
 

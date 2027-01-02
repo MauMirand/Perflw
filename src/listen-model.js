@@ -17,14 +17,18 @@
     }
     return out.filter(([, s]) => /[\p{L}\p{N}]/u.test(s)).map(([from, s]) => ({ text: s, from: places[from], to: places[from + s.length - 1] + 1 }));
   }
-  /* Only voices of this computer: some that Windows offers send the text to a server, and Perflw works offline (ADR-031). English first,
-     because the lessons of this app speak English around the words of the file. */
+  /* Only voices of this computer: some that Windows offers send the text to a server, and Perflw works offline (ADR-031). English comes
+     first and reads when nothing was chosen, because the lessons of this app speak English around the words of the file; for a file in another
+     language the student can choose a voice that speaks it. */
+  const isEnglish = v => /^en\b/i.test(v.lang);
   function voicesOf(all) {
-    const own = [...(all || [])].filter(v => v && v.localService === true); const english = own.filter(v => /^en\b/i.test(v.lang)); return english.length ? english : own;
+    const own = [...(all || [])].filter(v => v && v.localService === true); return [...own.filter(isEnglish), ...own.filter(v => !isEnglish(v))];
   }
-  const voiceFor = (all, name) => { const own = voicesOf(all); return own.find(v => v.name === name) || own.find(v => v.default) || own[0] || null; };
+  const voiceFor = (all, name) => { const own = voicesOf(all); return own.find(v => v.name === name) || own.find(v => v.default && isEnglish(v)) || own[0] || null; };
   /* "Microsoft Zira - English (United States)" is Zira. */
   const shortName = name => String(name || '').replace(/^Microsoft\s+/, '').replace(/\s+(Desktop|Mobile)\b.*$/, '').replace(/\s+-\s.*$/, '').trim() || 'Voice';
+  /* Zira, and "Pablo, Spanish" for a voice that speaks something else than English. */
+  function labelOf(v) { if (isEnglish(v)) return shortName(v.name); let tongue = ''; try { tongue = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' }).of(String(v.lang).split(/[-_]/)[0]) || ''; } catch { /* an unknown code has no name */ } return tongue ? `${shortName(v.name)}, ${tongue}` : shortName(v.name); }
   const speedOf = name => SPEEDS[name] || SPEEDS.normal;
-  return Object.freeze({ SPEEDS, sentencesIn, voicesOf, voiceFor, shortName, speedOf });
+  return Object.freeze({ SPEEDS, sentencesIn, voicesOf, voiceFor, shortName, labelOf, speedOf });
 });

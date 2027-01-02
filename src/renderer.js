@@ -1226,8 +1226,8 @@
         <span class="theme-name">${t.name}</span></button>`;
   }
   function readingRows(pills, row) {
-    const readers = window.PerflwListen.list(); if (!readers.length) return ''; const LM = window.PerflwListenModel; const now = LM.voiceFor(readers, (prefs.reading || {}).voice); const names = readers.slice(0, 4);
-    return `${names.length > 1 ? row('Reading voice', 'Reads your lessons aloud, on this computer', pills('read-voice', now.name, names.map(v => [esc(v.name), esc(LM.shortName(v.name))]))) : ''}
+    const readers = window.PerflwListen.list(); if (!readers.length) return ''; const LM = window.PerflwListenModel; const now = LM.voiceFor(readers, (prefs.reading || {}).voice); const names = readers.slice(0, 5); if (!names.includes(now)) names[4] = now;
+    return `${names.length > 1 ? row('Reading voice', 'Reads your lessons aloud, on this computer', pills('read-voice', now.name, names.map(v => [esc(v.name), esc(LM.labelOf(v))]))) : ''}
           ${row('Reading speed', 'How fast a lesson is read aloud', pills('read-speed', (prefs.reading || {}).speed || 'normal', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']]))}`;
   }
   function renderSettings() {

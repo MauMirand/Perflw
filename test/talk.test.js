@@ -13,6 +13,12 @@ test('one piece of advice, the most important first', () => {
   assert.equal(head([30, -80]), 'I heard no voice'); assert.equal(head([20, -22], [1, -70]), 'Say more'); assert.equal(head(...words(8)), 'Too long'); assert.equal(head([15, -22], [3, -70], [15, -22], [3, -70], [20, -22]), 'Find your next point faster'); assert.equal(head([55, -22], [1, -70]), 'Take a breath'); assert.equal(head([6, -70], ...words(5)), 'Start at once'); assert.equal(head(...words(2), ...words(2, -26), ...words(2, -32)), 'Stay loud until the end'); assert.equal(head(...words(6, -46)), 'Speak up'); assert.equal(head(...words(6)), 'Good pace');
   for (const s of T.STARTERS) { assert.ok(T.pointsOf(s.text).length >= 3); assert.ok(T.MINUTES.includes(s.minutes)); assert.doesNotMatch(s.title + s.text, /[·—]/); } assert.equal(T.clock(119.6), '2:00'); const bars = T.barsOf(made([5, -70], [5, -20])); assert.ok(bars.length === 150 && bars[0] < 0.1 && bars[149] > 0.9);
 });
+test('the class listens, nods, waits, leans in and looks at the clock', () => {
+  const part = (db, s) => Array.from({ length: Math.round(s / T.STEP) }, (_, i) => db + (i % 5) - 2); const talk = { minutes: 1 }; const mood = (...parts) => T.moodOf(parts.flatMap(([db, s]) => part(db, s)), talk);
+  assert.equal(mood(), 'listen'); assert.equal(mood([-70, 2]), 'listen', 'nobody has to speak at once'); assert.equal(mood([-75, 0.5], [-24, 8]), 'nod'); assert.equal(mood([-75, 0.5], [-24, 8], [-75, 1]), 'nod', 'a short pause is a good one'); assert.equal(mood([-75, 0.5], [-24, 8], [-75, 2.4]), 'wait');
+  assert.equal(mood([-75, 0.5], [-48, 8]), 'lean', 'too quiet'); assert.equal(mood([-80, 8]), 'lean', 'nothing to hear'); assert.equal(mood([-75, 0.5], [-24, 74]), 'time'); assert.equal(mood([-75, 0.5], [-24, 74], [-75, 3]), 'wait');
+});
+
 test('talks are kept per account, without any sound', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'perflw-talk-')); const calls = {}; registerHands({ on: (name, keys, run) => { calls[name] = run; }, dataDir: dir, now: () => 1e12 });
   try {
