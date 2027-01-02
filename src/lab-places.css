@@ -42,7 +42,7 @@
 /* ── The printer: the paper comes up out of it, so the first line is on top ── */
 .lab-print { display: flex; flex-direction: column; background: var(--deep); box-shadow: inset 0 0 0 1px var(--hair); }
 .lab-desk { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto; padding: 0 22px; }
-.lab-feed { min-height: 0; margin: 0 22px; display: flex; flex-direction: column; overflow: auto; overscroll-behavior: contain; } .lab-feed.feeding { overflow: hidden; }
+.lab-feed { min-height: 0; margin: 0 22px; display: flex; flex-direction: column-reverse; overflow: auto; overscroll-behavior: contain; } .lab-feed.feeding { overflow: hidden; }
 .lab-paper { --paper: color-mix(in oklab, var(--text) 13%, var(--deep)); flex: none; min-height: 44px; margin-top: auto; padding-top: 9px; background: linear-gradient(var(--paper), var(--paper)) 0 9px / 100% 100% no-repeat, conic-gradient(from 135deg at 50% 0, var(--paper) 90deg, transparent 0) 0 0 / 14px 9px repeat-x; } [data-mode="light"] .lab-paper { --paper: var(--float); }
 .lab-lines-out { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 20px 13px; } .lab-lines-out button { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; } .lab-lines-out .lab-none { padding: 2px 0 4px; }
 .lab-machine { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 9px; height: 46px; padding: 0 20px; border-radius: 13px 13px 0 0; background: color-mix(in oklab, var(--text) 24%, var(--deep)); } [data-mode="light"] .lab-machine { background: color-mix(in oklab, var(--text) 24%, var(--main)); }
