@@ -2674,3 +2674,12 @@ At the beginning of a new session, agents should inspect:
 Agents must verify the current Git branch and working directory before continuing previous work.
 
 A handoff entry is a communication record, not proof that another agent has already received or acknowledged it.
+
+### HO-088 — Claude: the hands-on lab, for more than coding (branch `feature/lab-own-ideas`)
+
+**Date:** 2027-01-02 · **Task:** PF-061 · **Status:** SUBMITTED, not merged, not reviewed by a second agent · follows HO-087 · Decision: ADR-038
+
+- **What:** a second lab beside the coding lab, asked for by the owner ("more flexibility on our lab study", "other things than coding"). 24 tasks in economics, accounting, circuits and chemistry, and boards the student writes for any subject (connect, put in order, sort). New: `hands-tasks.js`, `hands-stage.js`, `hands.js`, `hands.css`, `hands-ipc.js`, four channels `hands:*`, `npm run test:hands`. The coding lab is unchanged.
+- **Kept in:** `learning-files/<account>/hands.json` and `hands-own.json`, so an older version neither reads nor changes them.
+- **Checks (Linux container, Electron version):** the three parts of `test/hands-smoke.js` and the unit tests, 707 of 707.
+- **Not done:** not tried by a student. The choice of subjects was offered to the owner on a card and not answered when this was built. Solved tasks do not come back after some days as puzzles of the coding lab do.

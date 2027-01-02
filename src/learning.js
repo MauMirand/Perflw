@@ -16,7 +16,7 @@
   const L = { status: 'idle', error: '', profile: 'study', subjects: [], page: null, topic: null, viewer: null };
   const TM = window.PerflwTopicModel;
   if (!TM) return;
-  const LP = window.PerflwLearningPath; const RD = window.PerflwLearningRound; const LS = window.PerflwLesson; const LAB = window.PerflwLab; const DR = window.PerflwDrift;
+  const LP = window.PerflwLearningPath; const RD = window.PerflwLearningRound; const LS = window.PerflwLesson; const LAB = window.PerflwLab; const HANDS = window.PerflwHands; const DR = window.PerflwDrift;
   const T = new Map();   // subjectId → { rows, files } | { error } — topic lists loaded so far
   const TS = { editing: null, uploading: false, fileOver: false, fresh: new Set(), drag: null, sel: new Set(), anchor: null };
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -84,7 +84,7 @@
   function reset() {
     closeMenu(); closeDialog({ instant: true }); T.clear(); if (window.PerflwAnnotate) window.PerflwAnnotate.reset();
     Object.assign(TS, { editing: null, uploading: false, fileOver: false, drag: null, anchor: null }); TS.fresh.clear(); TS.sel.clear();
-    Object.assign(L, { status: 'idle', error: '', subjects: [], page: null, topic: null, viewer: null }); FP.clear(); standings.clear(); missed.clear(); paths.clear(); pulse.ready = false; forgetPlayers(); if (LAB) LAB.reset(); if (PDFV) PDFV.reset();
+    Object.assign(L, { status: 'idle', error: '', subjects: [], page: null, topic: null, viewer: null }); FP.clear(); standings.clear(); missed.clear(); paths.clear(); pulse.ready = false; forgetPlayers(); if (LAB) LAB.reset(); if (HANDS) HANDS.reset(); if (PDFV) PDFV.reset();
     if (window.PerflwLearningStudy) window.PerflwLearningStudy.reset();
     if (window.PerflwQuiz) window.PerflwQuiz.forget();
   }
@@ -256,7 +256,7 @@
     let body;
     if (L.status === 'loading' || L.status === 'idle') body = '<p class="empty">Loading subjects…</p>';
     else if (L.status === 'error') body = `<p class="empty">${esc(L.error)} <button class="link-btn" type="button" data-ln="retry">Try again</button></p>`;
-    else body = `<div class="lp-home" data-lp-top>${homeTop()}</div><section class="ln-section" aria-label="Subjects">${L.subjects.length ? '<h2 class="lp-h">Subjects</h2>' : ''}<div class="ln-grid" data-lp-grid>${homeGrid()}</div></section><section class="ln-section" aria-label="Practice" data-lab-home>${LAB.cardHtml()}</section>`;
+    else body = `<div class="lp-home" data-lp-top>${homeTop()}</div><section class="ln-section" aria-label="Subjects">${L.subjects.length ? '<h2 class="lp-h">Subjects</h2>' : ''}<div class="ln-grid" data-lp-grid>${homeGrid()}</div></section><section class="ln-section" aria-label="Practice" data-lab-home>${LAB.cardHtml()}${HANDS.cardHtml()}</section>`;
     const other = L.profile === 'study' ? 'personal' : 'study';
     return `<div class="ln-root ln-layout"><div class="ln-main">
         <header class="ln-head">
@@ -314,10 +314,10 @@
     if (quiz && quizSubject && window.PerflwQuiz) window.PerflwQuiz.mount(quiz, quizSubject);
     if (quizSubject) { markChosen(); loadProgress(L.page); }
     const playing = player();
-    if (!L.page && !L.viewer && !playing && L.status === 'ready') LAB.load().then(paintLab).catch(() => {});
+    if (!L.page && !L.viewer && !playing && L.status === 'ready') Promise.all([LAB.load(), HANDS.load()]).then(paintLab).catch(() => {});
     if (!L.page && !L.viewer && !playing && L.status === 'ready') loadPulse(L.subjects.map(x => x.id)).then(paintHome).catch(() => {});
     const lead = !L.page && pulse.ready ? LP.lead(L.subjects, paths) : null; const own = L.page || (lead && lead.id);
-    if (DR) DR.show(!L.viewer && playing !== LAB, own ? H.toneOf(own) : 0); // the floating shapes; an open file is read without them
+    if (DR) DR.show(!L.viewer && playing !== LAB && playing !== HANDS, own ? H.toneOf(own) : 0); // the floating shapes; an open file is read without them
     document.body.classList.toggle('focus-study', Boolean(L.viewer) || Boolean(playing && playing.playing())); // the study page, a lesson and a round fill the window (styles.css); when it is over, the sidebar is back
     if (!quiz) document.body.classList.remove('focus-quiz');
     if (window.PerflwCompanion) window.PerflwCompanion.sync(); // from the study page to a lesson no class of the body changes
@@ -604,19 +604,21 @@
   }
 
   // ───────── lessons and rounds (learning-lesson.js and learning-round.js play them; one of them at a time)
-  const player = () => [LS, RD, LAB].find(p => p && p.active()) || null;
-  const forgetPlayers = () => { for (const p of [LS, RD, LAB]) if (p) p.forget(); };
-  /* The coding lab (lab.js, ADR-034) belongs to no subject. It opens from its card on the Learning page. */
-  async function openLab(at) {
+  const player = () => [LS, RD, LAB, HANDS].find(p => p && p.active()) || null;
+  const forgetPlayers = () => { for (const p of [LS, RD, LAB, HANDS]) if (p) p.forget(); };
+  /* The coding lab (lab.js, ADR-034) and the hands-on lab (hands.js, ADR-038) belong to no subject. They open from their cards on the
+     Learning page. */
+  async function openLab(at, which = LAB) {
     if (starting) return; starting = true;
-    try { await LAB.load(); if (!visible() || L.page || L.viewer) return; closeMenu(); forgetPlayers(); LAB.begin(); window.PerflwMotion.change(paint, { kind: 'in', at: at && at.isConnected ? at : null }); }
-    catch (error) { H.toast(error.message || 'The coding lab could not open.', { error: true }); }
+    try { await which.load(); if (!visible() || L.page || L.viewer) return; closeMenu(); forgetPlayers(); which.begin(); window.PerflwMotion.change(paint, { kind: 'in', at: at && at.isConnected ? at : null }); }
+    catch (error) { H.toast(error.message || 'The lab could not open.', { error: true }); }
     finally { starting = false; }
   }
   /* From Search: to the Learning page first, then into the lab. */
-  function toLab() { if (!LAB || LAB.active()) return; L.page = null; L.viewer = null; forgetPlayers(); setTimeout(() => openLab(null), 0); }
+  function toLab(which = LAB) { if (!which || which.active()) return; L.page = null; L.viewer = null; forgetPlayers(); setTimeout(() => openLab(null, which), 0); }
   const labHooks = { leave: () => { L.focus = '[data-ln="lab"]'; window.PerflwMotion.change(paint, { kind: 'out' }); } };
-  function paintLab() { const box = $('[data-lab-home]'); if (box) box.innerHTML = LAB.cardHtml(); }
+  const handsHooks = { leave: () => { L.focus = '[data-ln="hands"]'; window.PerflwMotion.change(paint, { kind: 'out' }); } };
+  function paintLab() { const box = $('[data-lab-home]'); if (box) box.innerHTML = LAB.cardHtml() + HANDS.cardHtml(); }
   let starting = false;
   /* The questions are chosen first (or, for `kind: 'learn'`, the pages of the lesson are made), then the round comes up over whatever page
      asked for it, Today included. `own`: it was waited for
@@ -1186,6 +1188,7 @@
         case 'delete': remove(id); return;
         case 'play-next': playNext(id, control); return;
         case 'lab': openLab(control); return;
+        case 'hands': openLab(control, HANDS); return;
         case 'lesson': startRound(L.page, { kind: 'learn', topicId: id }, control); return;
         case 'play': { const t = pathTopic(L.page, id); startRound(L.page, { kind: 'topic', topicId: id, ...(t && t.lesson && t.lesson.ask ? { part: t.lesson.ask } : {}) }, control); return; }
         case 'teach': startRound(L.page, { kind: 'teach', topicId: id }, control); return;
@@ -1303,7 +1306,7 @@
   }
 
   function init(helpers) {
-    H = helpers; if (RD) RD.init(helpers, roundHooks); if (LS) LS.init(helpers, lessonHooks); if (LAB) LAB.init(helpers, labHooks);
+    H = helpers; if (RD) RD.init(helpers, roundHooks); if (LS) LS.init(helpers, lessonHooks); if (LAB) LAB.init(helpers, labHooks); if (HANDS) HANDS.init(helpers, handsHooks);
     if (window.PerflwQuiz) window.PerflwQuiz.init({ ...helpers, openSource, openStudy: id => learn(id), upload: id => upload(id), refreshPage: id => loadProgress(id) });
     document.addEventListener('click', onClick);
     document.addEventListener('dblclick', onDblClick);
@@ -1342,7 +1345,7 @@
     init, load, reset, render, mount, home, nextText, canPlay, loadNext, summaryText: sub => summaryText(sub),
     profile: () => L.profile,
     list: () => L.subjects.slice(),
-    lab: toLab,
+    lab: () => toLab(), hands: () => toLab(HANDS),
     open: id => { if (subject(id)) { aimAt(id); ensureTopics(id); } }, // from Today, a shortcut or a link in a project
     /* For the companion: what is open, in words. play: the path has a round to go on with. */
     nexts: () => L.subjects.map(s => ({ id: s.id, name: s.name, next: LP.nextWords(paths.get(s.id)), empty: ['add', 'write'].includes((nextOf(s.id) || {}).kind) })), // empty: nothing to learn from yet

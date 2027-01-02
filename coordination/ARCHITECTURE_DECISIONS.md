@@ -955,6 +955,22 @@ Preserve historical decisions here.
 
 For every superseded decision, reference the newer ADR.
 
+### ADR-038 — A hands-on lab for other subjects, with its own code and files
+
+**Status:** PROPOSED (built on `feature/lab-own-ideas`, waits for the owner)
+
+**Context:** The owner wants the lab to be more flexible and to cover more than coding. The coding lab runs the student's code in a sealed frame; other subjects have nothing to run, but something to move.
+
+**Decision:**
+1. A lab of its own (`hands.js`), so the coding lab cannot break. It shares the look of `lab.css` and the life of a player in `learning.js`.
+2. The arrangement the student makes is the only state. What is drawn and what is checked both follow from it through pure functions in `hands-tasks.js`, which the page, the handlers and the tests share. A new subject is an entry in `KINDS` and a stage in `hands-stage.js`.
+3. What a move does is shown at once; whether it solves the task is only said after Check, in words that name the mistake and not the answer.
+4. Everything that can be dragged also works with clicks and with the keys. No meaning lies in a color alone.
+5. The student writes boards as plain lines of text, for any subject. No AI is involved, and the text is only ever shown as text.
+6. Progress and boards lie in `hands.json` and `hands-own.json`. Like the coding lab it is practice: it changes no level, review or day in a row.
+
+**Consequences:** Tasks are written by hand, so each new subject is work. Circuits are calculated (nodal analysis), so wrong circuits behave as real ones do.
+
 ---
 
 ## 9. Decision Authority

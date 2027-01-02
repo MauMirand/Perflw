@@ -135,6 +135,11 @@ contextBridge.exposeInMainWorld('learningData', Object.freeze({
   labAgain: arg => call('lab:again', arg),
   labOwn: arg => call('lab:own', arg),
   labOwnRemove: arg => call('lab:ownRemove', arg),
+  // The hands-on lab (ADR-038): how each task was left, what is solved, and the student's boards.
+  handsGet: arg => call('hands:get', arg || {}),
+  handsSave: arg => call('hands:save', arg),
+  handsOwn: arg => call('hands:own', arg),
+  handsOwnRemove: arg => call('hands:ownRemove', arg),
   roundStock: arg => call('round:stock', arg),
   roundStart: arg => call('round:start', arg),
   roundFinish: arg => call('round:finish', arg),

@@ -20,6 +20,7 @@ const { createSupply } = require('./question-supply');
 const { createReviews } = require('./review-queue');
 const { registerLessons } = require('./lesson-ipc');
 const { registerLab } = require('./lab-ipc');
+const { registerHands } = require('./hands-ipc');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -633,6 +634,7 @@ function registerLearningIpc({ handle, requireUser, workspace, dataDir = null, a
   }
   const lessons = dataDir && textOf ? registerLessons({ on, workspace, textOf, coach, dataDir, now }) : null;
   if (dataDir) registerLab({ on, dataDir, now });
+  if (dataDir) registerHands({ on, dataDir, now });
   /* A subject's page is open: what its next step needs is worked out in the quiet moment after, so that a lesson or a round opens at
      once. In two steps, so that nothing else has to wait long. Off (0) unless the app asks for it. */
   let soon = null; const later = (work, ms) => { clearTimeout(soon); soon = setTimeout(() => { try { work(); } catch { /* it is told when the student opens it */ } }, ms); if (soon.unref) soon.unref(); };
