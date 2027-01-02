@@ -159,9 +159,10 @@
     if (!S || S.hub || S.state === 'running') return; const p = puzzle(); if (p.mode === 'predict' && S.said === null) return; clearTimeout(S.clock); if (S.frame) S.frame.remove(); save(); runs += 1;
     Object.assign(S, { state: 'running', id: runs, stepping, report: null, trace: [], k: 0, settled: false, solved: false, trouble: '', bad: 0, asked: false }); light(0); stage().show($('[data-lab-stage]'), p, [], 0, { ms: 0 }); parts();
     const doc = RUN.documentOf(p, codeOf(p), { run: S.id, said: p.options ? p.options[S.said] : null });
-    const begin = () => { S.frame = frameOf($('[data-lab-sealed]'), doc, 'Your code'); S.watch = setTimeout(() => late('The sealed frame did not open. Try again.'), SLOW); };
+    // On Windows that process can work on for seconds, so a frame that does not answer is replaced before anybody is told.
+    const begin = (left = [SLOW / 4, SLOW / 3, SLOW / 2]) => { if (S.frame) S.frame.remove(); S.frame = frameOf($('[data-lab-sealed]'), doc, 'Your code'); S.watch = setTimeout(() => (left.length > 1 ? begin(left.slice(1)) : late('The sealed frame did not open. Try again.')), left[0]); };
     // A new frame can land in the process of a loop that was just stopped, and wait there for nothing: let that one end first.
-    const rest = stopped + ENDING - Date.now(); if (rest > 0) S.watch = setTimeout(begin, rest); else begin();
+    const rest = stopped + ENDING - Date.now(); if (rest > 0) S.watch = setTimeout(() => begin(), rest); else begin();
   }
   function late(text) { if (!S || S.state !== 'running') return; if (S.frame) S.frame.remove(); S.frame = null; stopped = Date.now(); Object.assign(S, { trouble: text, state: 'told', settled: false }); if (SND) SND.play('wrong'); react('wrong'); parts(); say(text); }
   window.addEventListener('message', event => {
