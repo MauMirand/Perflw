@@ -20,6 +20,10 @@
 @container (max-width: 72px) { .tblock[data-lanes="1"] > strong { margin: 0 1px 0 3px; font-size: 10.5px; letter-spacing: -.02em; } } /* "Meeting" fits an hour of the week */
 @container (max-width: 48px) { .tblock[data-lanes="1"] > strong { font-size: 10px; letter-spacing: -.035em; } }
 @container (max-width: 26px) { .tblock > strong, .tblock > small { opacity: 0; } }
+@container (max-width: 132px) { .tb-to { display: none; } }
+/* Too short for its name, and nothing else close: the name stands beside it. */
+.tblock.beside { overflow: visible; } .tblock.beside > .tb-gone { border-radius: inherit; } .tblock.beside > small { display: none; }
+.tblock.beside[data-lanes="1"] > strong { position: absolute; left: calc(100% + 7px); top: 50%; display: block; width: max-content; max-width: var(--room); margin: 0; translate: 0 -50%; color: var(--text); font-size: 13.5px; letter-spacing: 0; line-height: 1.3; white-space: nowrap; opacity: 1; }
 .tblock.running { background: var(--tone-live); color: var(--live-ink); }
 .tb-gone { position: absolute; left: 0; top: 0; bottom: 0; background: rgb(var(--shade) / calc(.34 * var(--shade-k))); pointer-events: none; }
 .tblock[data-lanes]:not([data-lanes="1"]) { flex-direction: row; align-items: center; justify-content: flex-start; gap: 0; border-radius: 8px; }

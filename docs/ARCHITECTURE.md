@@ -91,7 +91,7 @@ strict CSP in `index.html`, external links only via `shell.openExternal` after U
 | `npm run test:projects` | The project page with real keys, mouse, clipboard and a restart | ~15 s |
 | `npm run test:calendar` | The calendar with a real mouse and real keys: dragging, repeating, undo, a restart | ~15 s |
 | `npm run test:rounds` | Learning with a real mouse and keys: first file, rounds, second try, sprint, Teach it, the AI helpers with a stand-in model | ~20 s |
-| `npm run test:lab` | The coding lab, in five parts to run side by side (`node test/lab-smoke.js solve`, `deep`, `project`, `own`, `looks`): all puzzles solved in the app, stepping through code, an endless loop, the sealed frame, every window size and theme | ~5 min, ~2 min side by side |
+| `npm run test:lab` | The coding lab, in six parts to run side by side (`node test/lab-smoke.js solve`, `deep`, `project`, `own`, `places`, `looks`): all puzzles solved in the app, stepping through code, an endless loop, the sealed frame, every window size and theme | ~5 min, ~2 min side by side |
 | `npm run test:hands` | The hands-on lab, in three parts to run side by side (`node test/hands-smoke.js tasks`, `boards`, `looks`): all tasks solved with a real mouse, boards written, played and kept, every window size and theme | ~1.5 min, ~1 min side by side |
 | `npm run test:talk` | Practicing a talk, with a made-up voice from a sound file as the microphone: recorded, measured, played, and the microphone closed after every way out | ~40 s |
 | `npm run test:listen` | Reading a lesson aloud, with a stand-in for the Windows voice: what is said, what is marked, when it waits, and that no online voice is used | ~50 s |
@@ -239,6 +239,10 @@ each step. `tauri-measure.yml` runs them for a commit with "[measure]" in its me
 24. **Subject colors (ADR-024).** `tones.js` (pure) says which subject has which of the ten tones, `[data-tone="n"]` turns a tone into colors: `--tone` (full), `--tone-ink` (on
    it), `--tone-bg` and `--tone-fg` (soft shade and its text), `--tone-live`. Dark values are in `styles.css`, light ones in `themes.css`; `test/theme.test.js` checks their contrast in every
    theme. Ask `toneOf(id)`, never pick a number. `tile(subject)` is the mark of a subject, `dot(id)` that of a project.
+25. **The places of the labs (ADR-041).** `hands-scenes.js` (around the tasks of the hands-on lab), `lab-places.js` (island, printer, who stands on the
+   bars; used by `lab-stage.js`) and `talk-class.js` draw and move; the rules stay in `hands-tasks.js`, `lab-puzzles.js` and `talk-model.js`. A place gets the
+   arrangement or the step and shows what follows from it. `PerflwMotion.patch(box, html)` brings a drawing to its next state without rebuilding it:
+   elements with the same `data-key` or `data-flip` stay, `[data-keep]` and inline styles are left alone.
 
 ## 5. Multi-agent workflow
 

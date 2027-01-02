@@ -12,7 +12,7 @@
    Every puzzle is open from the start, so nobody is stuck behind one. */
 (function () {
   'use strict';
-  const PZ = window.PerflwLabPuzzles; const RUN = window.PerflwLabRunner; const STAGE = window.PerflwLabStage; const ED = window.PerflwLabEditor; const MO = window.PerflwMotion; const SND = window.PerflwSound; const SC = window.PerflwScenes; const LI = window.PerflwListen;
+  const PZ = window.PerflwLabPuzzles; const RUN = window.PerflwLabRunner; const STAGE = window.PerflwLabStage; const ED = window.PerflwLabEditor; const MO = window.PerflwMotion; const SND = window.PerflwSound; const SC = window.PerflwScenes; const LI = window.PerflwListen; const PL = window.PerflwLabPlaces;
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const svg = d => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICON = {
@@ -354,7 +354,7 @@
   // ───────── its card on the Learning page
   function cardHtml() {
     const n = doneCount(); const back = due().length; const dots = PZ.GROUPS.map((g, k) => { const own = PZ.ALL.filter(p => p.groupAt === k); const done = own.filter(isDone).length; return `<i class="${done === own.length ? 'on' : done ? 'some' : ''}"></i>`; }).join(''); const at = K ? goOn() : -1;
-    return `<h2 class="lp-h">Practice</h2><button class="lab-card" type="button" data-ln="lab" data-tone="3"><span class="lab-card-i">${ICON.code}</span><span class="lab-card-t"><strong>Coding lab</strong><span>${n && at >= 0 ? `Next: ${esc(PZ.EVERY[at].title)}` : 'Write JavaScript, run it and watch what it does.'}</span></span><span class="lab-card-n"><span class="lab-card-d" aria-hidden="true">${dots}</span><small>${back ? `${back} to repeat` : n === N ? 'All puzzles solved' : n ? `${n} of ${N} solved` : `${N} puzzles`}</small></span></button>`;
+    return `<h2 class="lp-h">Practice</h2><button class="lab-card" type="button" data-ln="lab" data-tone="3">${PL.artHtml()}<span class="lab-card-t"><strong>Coding lab</strong><span>${n && at >= 0 ? `Next: ${esc(PZ.EVERY[at].title)}` : 'Write JavaScript, run it and watch what it does.'}</span></span><span class="lab-card-n"><span class="lab-card-d" aria-hidden="true">${dots}</span><small>${back ? `${back} to repeat` : n === N ? 'All puzzles solved' : n ? `${n} of ${N} solved` : `${N} puzzles`}</small></span></button>`;
   }
 
   const drop = () => { if (S) { save(); halt(); } S = null; editor = null; };

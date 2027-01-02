@@ -483,7 +483,7 @@
     S.allQuestions = await D().questionsList({ subjectId: S.subjectId }); S.questions = S.allQuestions.filter(q => q.status === 'active');
     if (S.overview && S.journey) S.overview.exam = await D().examPreview({ subjectId: S.subjectId, journeyId: S.journey.id, config: { count: 50 } }).catch(() => null);
   }
-  const QF = window.PerflwQuestionFill.create({ paint, say, host: S => hostOf(S), toast: text => H.toast(text), refresh: refreshQuestions, action: (name, label, soft) => (soft ? ghost(name, label) : btn(name, label)) });
+  const QF = window.PerflwQuestionFill.create({ paint, say, host: S => hostOf(S), toast: (text, how) => H.toast(text, how), refresh: refreshQuestions, action: (name, label, soft) => (soft ? ghost(name, label) : btn(name, label)) });
   // ───────── the question bank: every question its own card (question-cards.js)
   const answersKey = () => `perflw-bank-answers:${accountKey}`; // 'hidden': the answers stay in their pockets until one is asked for
   const answersHidden = () => { try { return localStorage.getItem(answersKey()) === 'hidden'; } catch { return false; } };

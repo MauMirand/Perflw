@@ -1002,6 +1002,24 @@ For every superseded decision, reference the newer ADR.
 
 **Consequences:** No download and no model. The voices of Windows sound plain. Better local voices would be a download and a decision of their own.
 
+### ADR-041 — The labs are places, and the place follows from the work
+
+**Status:** PROPOSED (built on `feature/lab-own-ideas`, waits for the owner)
+
+**Context:** The owner asked to polish the whole app, the labs first, and to make them more immersive. The labs worked, but they showed forms and diagrams: a chart with dots, a dark map, an empty box for printed lines, two characters as the whole audience.
+
+**Decision:**
+1. Every task has a place around it (`hands-scenes.js`, `lab-places.js`, `talk-class.js`): a juice stall, a coffee shop, a room at night, a kitchen or a field; an island, a printer, a flight of stairs; a class.
+2. A place only shows what follows from the arrangement or from the steps of the code. It never knows more than the check, and it never says that something is right before the check does.
+3. A place moves because something happened, and then it is still. What moves by itself (waves, the flag) stops after a few rounds, so a page that is only read costs nothing. With reduced motion everything is simply there.
+4. The drawing is brought to its new state in place (`patch()` in `motion.js`), so transitions go on from where they are and the focus stays.
+5. Sounds belong to things: a step, a star, a coin, a bar that sounds as high as it is. They are made like all others (ADR-016).
+6. The class in the speaking practice reacts to loudness alone (`moodOf()` in `talk-model.js`): it listens, nods, waits, leans in, looks at the clock, and claps at the end. It never laughs or leaves.
+7. A recording stays until the next one has begun. Changing the points, Cancel and a missing microphone no longer throw it away.
+8. News of something that ran in the background waits while the student is in a round, a lesson or a lab (`later` of `toast()`).
+
+**Consequences:** A new field of the hands-on lab works without a place; one can be added later as an entry. The pictures are code, so there are no files and no licenses. Changes point 2 of ADR-040 a little: English voices come first, but the others can be chosen in Settings.
+
 ---
 
 ## 9. Decision Authority

@@ -271,14 +271,15 @@ async function run() {
   const all = new Map(); for (const x of await evaluate("window.learningData.subjects('study').then(s => window.learningData.questionsList({ subjectId: s[0].id }))")) { // at least the first answer is right
     if (x.type === 'choice') all.set(x.prompt.replace(/_{3,}/, '\u00a0'), x.payload.options.find(o => o.id === x.payload.correct[0]).text); if (x.type === 'truefalse') all.set(x.payload.statement, x.payload.correct ? 'True' : 'False');
   }
+  const news = "[...document.querySelectorAll('.toast')].some(t => /new question|nothing new/.test(t.textContent))"; await waitFor(`!${news}`, 'the first message is gone'); await evaluate(`window.__news = false; new MutationObserver(() => { if (${news}) window.__news = true; }).observe(document.querySelector('#toasts'), { childList: true })`); await click('button.lp-ai'); // news of the background waits until the sprint is over
   await click('.ln-page-head [data-ln="sprint"]'); await waitFor("/^060 s$/.test(document.querySelector('[data-lr-count]')?.textContent || '')", 'the clock starts at 60 s');
   for (let i = 0; i < 3; i += 1) { await evaluate("window.__card = document.querySelector('[data-lr-card]')"); await answer(i ? known : all); await waitFor("document.querySelector('[data-lr-card]') !== window.__card", 'the next question comes by itself'); }
-  await shot('7-sprint'); await key('Escape'); await waitFor("/^\\d right in \\d+ seconds$/.test(document.querySelector('.lr-final h1')?.textContent || '')", 'the sprint says how many');
+  await sleep(1500); assert.equal(await evaluate(news), false, 'nobody is interrupted'); await shot('7-sprint'); await key('Escape'); await waitFor("/^\\d right in \\d+ seconds$/.test(document.querySelector('.lr-final h1')?.textContent || '')", 'the sprint says how many');
   assert.match(await text('.lr-final h1'), /^[1-3] right/); assert.match(await text('.lr-sub'), /first sprint/); await click('.lr-foot [data-lr="close"]'); await waitFor("!!document.querySelector('.lp-card')", 'back'); await still();
   step('a sprint against the clock');
 
   // The Learning page and Today lead into the same round.
-  await click('[data-ln="back"]'); await waitFor("!!document.querySelector('.lp-hero .lp-play') && document.querySelector('.lp-streak').textContent === '1day in a row'", 'the Learning page: the next round and the days'); await still(); await shot('8-learning');
+  await click('[data-ln="back"]'); await waitFor("!!document.querySelector('.lp-hero .lp-play') && document.querySelector('.lp-streak').textContent === '1day in a row'", 'the Learning page: the next round and the days'); await waitFor('window.__news', 'the news is told afterwards'); await still(); await shot('8-learning');
   assert.equal(await count('.lp-play, .ln-root .btn:not(.btn-quiet)'), 1, 'one primary button on the Learning page');
   await click('.lp-hero .lp-play'); await waitFor("!!document.querySelector('.lr [data-lr-prompt]')", 'a round from the Learning page'); await still(); await key('Escape'); await waitFor("!!document.querySelector('.lp-card')", 'its subject');
   await click('.nav-item[data-go="home"]'); await waitFor("!!document.querySelector('[data-action=\"home-play\"]')", 'Today offers to play');

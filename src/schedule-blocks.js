@@ -109,7 +109,7 @@
       return `<div class="tblock${isNow(day, start, end) ? ' running' : ''}${e.project_id ? ' linked' : ''}${e.live ? ' timer-live' : ''}${short ? ' short' : ''}${focus === e.id ? ' focus' : ''}" role="button" tabindex="0"
         data-sb-block="${esc(e.id)}" data-tone="${H.tone ? H.tone(e) : 2}" data-start="${start}" data-end="${end}" data-lane="${lane}" data-lanes="${lanes}"
         title="${esc(`${e.title}, ${when}${e.location ? `, ${e.location}` : ''}`)}" aria-label="${esc(`${e.title}, ${when}. ${e.live ? 'Running timer. Click to open.' : 'Enter edits it, the arrow keys move it.'}`)}">
-        ${e.live ? '' : '<i class="tb-edge" data-edge="start"></i><i class="tb-edge" data-edge="end"></i>'}${isNow(day, start, end) ? `<span class="tb-gone" data-gone="${(nowMin() - start) / (end - start) * 100}" aria-hidden="true"></span>` : ''}<strong>${esc(e.title)}</strong><small>${esc(e.location || when)}</small>
+        ${e.live ? '' : '<i class="tb-edge" data-edge="start"></i><i class="tb-edge" data-edge="end"></i>'}${isNow(day, start, end) ? `<span class="tb-gone" data-gone="${(nowMin() - start) / (end - start) * 100}" aria-hidden="true"></span>` : ''}<strong>${esc(e.title)}</strong><small>${e.location ? esc(e.location) : `${esc(H.fmtTime(hhmm(start)))}<span class="tb-to"> – ${esc(e.live ? 'now' : H.fmtTime(hhmm(end % DAY_MIN)))}</span>`}</small>
       </div>`;
     }).join('');
   }
@@ -128,8 +128,19 @@
     const e = el.dataset.sbBlock ? indexed().ids.get(el.dataset.sbBlock) : null;
     if (e && e.image) { el.classList.add('has-img'); el.style.backgroundImage = `linear-gradient(90deg, rgba(18, 18, 19, .8), rgba(18, 18, 19, .42)), url("${e.image}")`; }
   }
+  /* A block too short for its name writes it beside itself, where the line is free up to the next block. */
+  function beside(col) {
+    const { from, to } = hoursOf(col); const px = col.clientWidth / (to - from); const blocks = $$('.tblock[data-sb-block]', col).map(el => ({ el, start: Number(el.dataset.start), end: Number(el.dataset.end) }));
+    const room = blocks.map(b => {
+      const name = $('strong', b.el); const long = name ? name.textContent.length * 7.4 : 0; const wide = (Math.min(b.end, to) - Math.max(b.start, from)) * px - 4;
+      const next = Math.min(to, ...blocks.filter(o => o !== b && o.start >= b.start).map(o => o.start)); const free = (next - b.end) * px - 12;
+      return b.el.dataset.lanes === '1' && long && wide < 92 && long + 14 > wide && free >= Math.min(74, long) ? free : 0;
+    });
+    blocks.forEach((b, i) => { b.el.classList.toggle('beside', room[i] > 0); if (room[i] > 0) b.el.style.setProperty('--room', `${Math.round(room[i])}px`); });
+  }
+  let fitting = 0; window.addEventListener('resize', () => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(() => $$('.tg-col').forEach(beside)); });
   function mount(root = document) {
-    $$('.tblock[data-start]', root).forEach(place);
+    $$('.tblock[data-start]', root).forEach(place); $$('.tg-col', root).forEach(beside);
     if (P.ghost && P.open) showGhost(P.ghost.day, P.ghost.start, P.ghost.end);
   }
 

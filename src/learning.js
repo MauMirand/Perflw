@@ -686,8 +686,8 @@
     if (writing.has(topicId)) return; writing.add(topicId); paintMissed(subjectId);
     try {
       const out = await api.questionsGenerate({ subjectId, topicId, types: ['choice'], dimensions: ['understanding', 'application'], count: 6 });
-      H.toast(out.saved.length ? `${out.saved.length} new question${out.saved.length === 1 ? '' : 's'} in this topic. Play to meet them.` : 'The Question Writer found nothing new in this file.');
-    } catch (error) { H.toast(error.message || 'The Question Writer could not finish.', { error: true }); }
+      H.toast(out.saved.length ? `${out.saved.length} new question${out.saved.length === 1 ? '' : 's'} in this topic. Play to meet them.` : 'The Question Writer found nothing new in this file.', { later: true });
+    } catch (error) { H.toast(error.message || 'The Question Writer could not finish.', { error: true, later: true }); }
     writing.delete(topicId); if (visible() && L.page === subjectId) loadProgress(subjectId);
   }
   function paintMissed(subjectId) { const box = $('[data-ln-missed]'); const s = subject(subjectId); if (box && s && L.page === subjectId) box.innerHTML = missedHtml(s); }

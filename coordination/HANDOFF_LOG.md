@@ -2703,3 +2703,16 @@ A handoff entry is a communication record, not proof that another agent has alre
 - **Checks (Linux container, Electron version):** `test/listen-smoke.js` with a stand-in for the voice, `test/learning-round-smoke.js`, the unit tests.
 - **Checks (Windows server, `021c103`, run 53263489887):** `listen-smoke` passes in both versions, and both find three local voices (David, Mark, Zira). That server has no sound card: a voice says at once that it is done, so the app now takes this as a failure and says so. Tauri `electron-smoke` failed once at dragging a topic, which this work does not touch.
 - **Not done:** rounds, questions and the study page are not read. Text in another language is read with an English voice. How a real Windows voice sounds was not heard.
+
+### HO-091 — Claude: the app polished, the labs first (branch `feature/lab-own-ideas`)
+
+**Date:** 2027-01-02 · **Task:** PF-064 · **Status:** SUBMITTED, not merged, not reviewed by a second agent · follows HO-090 · Decision: ADR-041
+
+- **Installed before this:** `d3a8ec0` (HO-090) is the owner's everyday app since 2027-01-02, with a backup. This work is not in it.
+- **Hands-on lab:** places around the tasks, atoms that fly after a check, switches tried one after the other, Undo and Redo, solved tasks that come back after 3, 7, 21 and 60 days, the task read aloud, boards mixed anew each time.
+- **Coding lab:** an island with stars that fly to their slots, a printer for printed lines, bars with Rondo on them (stairs when they are sorted), sounds, the task read aloud (Alt+L).
+- **Speaking:** a class that reacts to the voice.
+- **Rest of the app:** pictures on the two lab cards, names beside short blocks in the week, the strip of the project tabs hides what scrolls behind it, background news waits until a round is over, voices of other languages can be chosen.
+- **Faults fixed:** a dragged card stayed on the screen after Escape; looking at a new board left an empty one; a failed save of a board was not tried again; the link to a solution went away after "First hint again" in both labs; a lone account in its own row in a large window; Change, Cancel and a missing microphone threw the last recording away; a bold word inside of a sentence was read with a pause; printed lines were not in the font of code; names in the week were broken in the middle of a word.
+- **Checks (Linux container, Electron version):** 715 unit tests, all smoke tests but `automation-smoke` (needs a local model) and `tauri-smoke` (needs the Tauri build), `npm run tauri:prepare`.
+- **Not done:** no student has tried it. The class and the sounds were not heard with a real microphone and real speakers. Rounds and the study page are still not read aloud.

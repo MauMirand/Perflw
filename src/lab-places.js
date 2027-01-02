@@ -89,5 +89,11 @@
   }
   const tone = (high, gap) => sound('bar', { row: 1 + Math.round(high * 7) }, gap);
 
-  window.PerflwLabPlaces = { STAR, FLAG, placeOf, growing, seaHtml, purseHtml, dress, count, sound, face, walk, pass, take, knock, arrived, printerHtml, feed, reader, climberHtml, stand, stairs, rest, tone };
+  /* The small island on the card of the lab: Rondo walks to the flag when somebody is about to open it. */
+  function artHtml() {
+    const at = (thing, x, y, size) => thing.replace('<svg ', `<svg x="${x}" y="${y}" width="${size}" height="${size}" `); const [tree, bush, flowers] = PLACES.meadow;
+    return `<span class="lab-art lab-world" aria-hidden="true"><svg viewBox="0 0 480 132" preserveAspectRatio="xMidYMid slice"><path class="wave" d="M14 30c6-7 12-7 18 0s12 7 18 0 12-7 18 0M410 112c6-7 12-7 18 0s12 7 18 0"/><rect class="isle" x="66" y="12" width="348" height="112" rx="46"/>${[0, 1, 2, 3].map(i => `<rect class="under" x="${134 + i * 54}" y="56" width="50" height="50" rx="11"/><rect class="stone${i ? '' : ' on'}" x="${134 + i * 54}" y="52" width="50" height="50" rx="11"/>`).join('')}<g class="land">${at(tree, 90, 30, 46)}${at(bush, 196, 14, 36)}${at(tree, 244, 2, 46)}${at(flowers, 354, 62, 38)}${at(tree, 356, 18, 44)}</g><path class="pole" d="M312 40h4v48h-4z"/><path class="flag" d="M316 41h32l-8 10 8 10h-32z"/></svg>${SC.actor('ask', 'wave')}</span>`;
+  }
+
+  window.PerflwLabPlaces = { artHtml, STAR, FLAG, placeOf, growing, seaHtml, purseHtml, dress, count, sound, face, walk, pass, take, knock, arrived, printerHtml, feed, reader, climberHtml, stand, stairs, rest, tone };
 })();

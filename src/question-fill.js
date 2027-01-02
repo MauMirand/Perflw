@@ -67,7 +67,7 @@
     async function end(S, g) {
       g.running = false; clearInterval(S.genTick); if (g.saved.length) await refresh(S);
       if (S.mode === g.mode) paint(S);
-      const n = g.made + g.saved.length; const text = n ? `${BM.plural(n, 'new question')}${g.saved.length ? `, ${g.saved.length} to check` : ''}.` : g.stop ? 'Stopped.' : 'No new questions this time.'; toast(text); say(text);
+      const n = g.made + g.saved.length; const text = n ? `${BM.plural(n, 'new question')}${g.saved.length ? `, ${g.saved.length} to check` : ''}.` : g.stop ? 'Stopped.' : 'No new questions this time.'; toast(text, { later: true }); say(text);
     }
     /* Only the AI, for one topic. A model that can is asked for what the files' own words cannot give: understanding and application. */
     const lookAgain = async S => { if (S.ai.available) S.ai = await D().aiStatus().catch(() => S.ai); }; // is there room for the larger model now?

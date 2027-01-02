@@ -128,12 +128,13 @@
 .lab-again { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 32px; padding: 18px 20px 18px 22px; border-radius: 16px; background: var(--tone-bg); } .lab-again h2 { font-size: 17px; font-weight: 600; } .lab-again p { margin-top: 4px; color: var(--text-2); font-size: 14.5px; line-height: 1.5; text-wrap: pretty; } .lab-again .btn { flex: none; }
 
 /* ── Its card on the Learning page ── */
-.lab-card { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 16px; width: 100%; min-height: 84px; padding: 16px 20px 16px 16px; border-radius: 12px; background: var(--card); cursor: pointer; transition: background 140ms ease; }
+[data-lab-home] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 56px; } [data-lab-home] > .lp-h { grid-column: 1 / -1; margin-bottom: 2px; }
+.lab-card { all: unset; box-sizing: border-box; display: grid; grid-template: 132px auto / minmax(0, 1fr) auto; gap: 0 16px; width: 100%; padding: 8px 8px 15px; border-radius: 18px; background: var(--card); cursor: pointer; transition: background 140ms ease; }
 .lab-card:hover { background: var(--raised); } .lab-card:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.lab-card-i { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 10px; background: var(--tone-bg); color: var(--tone-fg); } .lab-card-i svg { width: 24px; height: 24px; }
-.lab-card-t { flex: 1; min-width: 0; display: grid; gap: 2px; color: var(--muted); font-size: 14px; line-height: 1.4; } .lab-card-t strong { color: var(--text); font-size: 15px; font-weight: 600; }
-.lab-card-n { flex: none; display: grid; gap: 8px; justify-items: end; } .lab-card-n small { color: var(--muted); font-size: 13px; }
-.lab-card-d { display: flex; gap: 5px; } .lab-card-d i { width: 16px; height: 6px; border-radius: 3px; background: var(--rest); } .lab-card-d i.on { background: var(--tone); } .lab-card-d i.some { background: rgb(from var(--tone) r g b / .45); }
+.lab-card-t { min-width: 0; display: grid; align-content: start; gap: 2px; padding: 12px 0 0 10px; color: var(--muted); font-size: 14px; line-height: 1.4; text-wrap: pretty; } .lab-card-t strong { color: var(--text); font-size: 17px; font-weight: 600; letter-spacing: -0.012em; }
+.lab-card-n { display: grid; align-content: start; gap: 8px; justify-items: end; padding: 19px 10px 0 0; } .lab-card-n small { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.lab-card-d { display: flex; gap: 4px; } .lab-card-d i { width: 12px; height: 6px; border-radius: 3px; background: var(--rest); } .lab-card-d i.on { background: var(--tone); } .lab-card-d i.some { background: rgb(from var(--tone) r g b / .45); }
+@container (max-width: 560px) { [data-lab-home] { grid-template-columns: minmax(0, 1fr); } }
 
 @media (max-width: 1240px), (max-height: 720px) {
   .lab-task { padding: 12px 20px 12px 24px; } .lab-task h1 { margin-top: 3px; font-size: 22px; } .lab-name { margin-top: 3px; font-size: 22px; } .lab-tools { margin: 0 20px 10px 24px; } .lab-tools button { padding: 4px 11px; font-size: 13.5px; } .lab-task > p:not(.lr-kicker) { margin-top: 6px; font-size: 14.5px; line-height: 1.5; } .lab-words { padding: 0 20px 10px 24px; } .lab-words button { padding: 3px 9px; font-size: 12px; } .lab-guess { padding: 0 20px 12px 24px; } .lab-guess button { padding: 6px 14px; font-size: 15px; }

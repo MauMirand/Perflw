@@ -168,6 +168,9 @@ async function main() {
   await fill('#sb-pop [name=title]', 'Calculus'); await run("const s = $('#sb-pop [name=repeat]'); s.value = 'week'; s.dispatchEvent(new Event('change', { bubbles: true }));");
   await click('#sb-pop [data-sb-wd="3"]'); await click('#sb-pop [data-sb-wd="5"]'); await screenshot('cal-2-repeat'); await run("$('#sb-pop').requestSubmit()");
   await waitFor("document.querySelectorAll('.wk-row .tblock[title^=\"Calculus\"]').length === 3", 'three times this week');
+  // An hour of the week is too narrow for most names, so they stand beside their block, inside of the line and clear of the next block.
+  const names = await evaluate("[...document.querySelectorAll('.wk-row .tblock.beside')].map(b => { const t = b.querySelector('strong').getBoundingClientRect(); const line = b.closest('.tg-col').getBoundingClientRect(); const own = b.getBoundingClientRect(); const others = [...b.closest('.tg-col').querySelectorAll('.tblock')].filter(o => o !== b).map(o => o.getBoundingClientRect()); return { text: b.textContent.trim().slice(0, 8), clear: t.left >= own.right && t.right <= line.right + 1 && !others.some(o => o.left < t.right && o.right > t.left), size: parseFloat(getComputedStyle(b.querySelector('strong')).fontSize) }; })");
+  assert.ok(names.filter(n => n.text === 'Calculus').length === 3, JSON.stringify(names)); assert.ok(names.every(n => n.clear && n.size > 13), JSON.stringify(names));
   const first = await saved('Calculus'); assert.ok(first.length > 20, `it goes on: ${first.length}`); assert.deepEqual(first.slice(0, 3), [monday, wednesday, friday].map(d => `${d} 09:00-10:00`));
 
   // 5b. The To do column of the week: add on a day, one after the other, and tick there

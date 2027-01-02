@@ -137,8 +137,12 @@
 
   // ───────────────────────── toasts / confirm
   const TOASTS_MAX = 3;
+  /* `later`: news of something that ran in the background. Nobody is interrupted by it in a round, a lesson or a lab; it is told afterwards. */
+  let kept = []; let waiting = 0;
+  function tellKept() { if ($('.focus-bar')) return; clearInterval(waiting); waiting = 0; const all = $('#main-page').hidden ? [] : kept.slice(-TOASTS_MAX); kept = []; for (const [message, how] of all) toast(message, how); }
   /* `action` is one offer { label, run }, `actions` several. Returns a function that takes the message away. */
-  function toast(message, { error = false, action = null, actions = action ? [action] : [], timeout = 4200 } = {}) {
+  function toast(message, { error = false, action = null, actions = action ? [action] : [], timeout = 4200, later = false } = {}) {
+    if (later && $('.focus-bar')) { kept.push([message, { error, actions, timeout }]); if (!waiting) waiting = setInterval(tellKept, 600); return () => {}; }
     const stack = $('#toasts');
     // The same message again replaces the old one; more than three at once would cover the page.
     const open = () => $$('.toast:not(.leaving)', stack);

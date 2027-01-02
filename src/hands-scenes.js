@@ -110,5 +110,11 @@
   }
 
   const PLACES = { market: street, ledger: shop, circuit: room, atoms: reaction }; const of = t => (t.own ? null : PLACES[t.kind]);
-  window.PerflwHandsScenes = Object.freeze({ whereOf: t => (of(t) ? of(t).where : ''), html: t => (of(t) ? of(t).html(t) : ''), show(root, t, s, o) { const p = of(t); if (p && root.querySelector('[data-keep]')) p.show(root, t, s, o); }, react });
+  /* What is on the card of the lab: a stall, a flask and a lamp. */
+  const artHtml = () => `<span class="lab-art hs-art" aria-hidden="true"><svg viewBox="0 0 480 132" preserveAspectRatio="xMidYMid slice"><g class="sun"><circle cx="66" cy="38" r="12"/><path d="M66 14v6M66 56v6M42 38h6M84 38h6M49 21l4 4M79 51l4 4M83 21l-4 4M53 51l-4 4"/></g><path class="ground" d="M30 120h420"/>
+      <path class="post" d="M152 44h5v76h-5zM283 44h5v76h-5z"/>${[0, 1, 2, 3, 4, 5].map(i => `<path class="${i % 2 ? 'pale' : 'tone'}" d="M${146 + i * 24.6} 18h24.6v24a12.3 9 0 0 1-24.6 0z"/>`).join('')}<path class="desk" d="M146 86h148v34H146z"/><path class="top" d="M140 80h160v8H140z"/><g class="fruit"><circle cx="164" cy="74" r="6"/><circle cx="177" cy="74" r="6"/><circle cx="170" cy="64" r="6"/></g>
+      <path class="desk" d="M344 98h92v22h-92z"/><path class="top" d="M338 92h104v8H338z"/><path class="water" d="M361 76h26l8 13a3 3 0 0 1-3 4h-36a3 3 0 0 1-3-4z"/><path class="glass" d="M368 48v14l-16 27a3 3 0 0 0 3 4h38a3 3 0 0 0 3-4L380 62V48M364 48h20"/><g class="rise"><circle cx="370" cy="84" r="2.5"/><circle cx="379" cy="80" r="2"/><circle cx="374" cy="74" r="1.8"/></g>
+      <path class="cord" d="M422 0v34"/><circle class="shine" cx="422" cy="45" r="24"/><path class="cap" d="M417 32h10v6h-10z"/><circle class="bulb" cx="422" cy="46" r="9"/></svg>${SC.actor('tell', 'show')}</span>`;
+
+  window.PerflwHandsScenes = Object.freeze({ artHtml, whereOf: t => (of(t) ? of(t).where : ''), html: t => (of(t) ? of(t).html(t) : ''), show(root, t, s, o) { const p = of(t); if (p && root.querySelector('[data-keep]')) p.show(root, t, s, o); }, react });
 })();

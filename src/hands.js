@@ -209,8 +209,8 @@
 
   // ───────── its card on the Learning page
   function cardHtml() {
-    const n = doneCount(); const at = K ? goOn() : -1; const dots = HT.FIELDS.map(f => { const done = f.tasks.filter(isDone).length; return `<i class="${done === f.tasks.length ? 'on' : done ? 'some' : ''}"></i>`; }).join('');
-    return `<button class="lab-card" type="button" data-ln="hands" data-tone="2"><span class="lab-card-i">${ICON.hand}</span><span class="lab-card-t"><strong>Hands-on lab</strong><span>${n && at >= 0 ? `Next: ${esc(HT.ALL[at].title)}` : 'Run a market, keep the books, wire lamps, balance atoms, practice a talk, or make your own board.'}</span></span><span class="lab-card-n"><span class="lab-card-d" aria-hidden="true">${dots}</span><small>${n === N ? 'All tasks solved' : n ? `${n} of ${N} solved` : `${N} tasks`}</small></span></button>`;
+    const n = doneCount(); const back = K ? due().length : 0; const at = K ? goOn() : -1; const dots = HT.FIELDS.map(f => { const done = f.tasks.filter(isDone).length; return `<i class="${done === f.tasks.length ? 'on' : done ? 'some' : ''}"></i>`; }).join('');
+    return `<button class="lab-card" type="button" data-ln="hands" data-tone="2">${SCN.artHtml()}<span class="lab-card-t"><strong>Hands-on lab</strong><span>${n && at >= 0 ? `Next: ${esc(HT.ALL[at].title)}` : 'Run a market, keep the books, wire lamps, balance atoms, practice a talk, or make your own board.'}</span></span><span class="lab-card-n"><span class="lab-card-d" aria-hidden="true">${dots}</span><small>${back ? `${back} to repeat` : n === N ? 'All tasks solved' : n ? `${n} of ${N} solved` : `${N} tasks`}</small></span></button>`;
   }
   const drop = () => { calm(); mute(); letGo(); if (S) save(); S = null; };
   window.PerflwHands = {
