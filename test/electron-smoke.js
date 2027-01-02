@@ -692,8 +692,8 @@ async function run() {
   await tagTopic('Unit notes', 'unit2');
   await press('[data-test="unit2"]', { key: 'ArrowRight', altKey: true });
   await waitFor("[...document.querySelectorAll('.ln-topic.lvl-1 .ln-num')].some(e => e.textContent === '1.1')", 'Unit notes became 1.1');
-  await tagTopic('Unit notes', 'unit3');
-  await click('[data-test="unit3"] [data-ln="topic-rename"]');
+  // Found and pressed in one go: the saved list may be painted again between two calls.
+  await evaluate("[...document.querySelectorAll('[data-topic]')].find(r => r.querySelector('.ln-topic-title')?.textContent === 'Unit notes').querySelector('[data-ln=\"topic-rename\"]').click(); true");
   await waitFor("!!document.querySelector('[data-ln-topic-edit]')", 'rename field');
   await fill('[data-ln-topic-edit]', 'Unit notes PDF');
   await press('[data-ln-topic-edit]', { key: 'Enter' });
@@ -1104,7 +1104,7 @@ async function run() {
   const theme = "[document.documentElement.dataset.theme, document.documentElement.dataset.mode, JSON.parse(localStorage.getItem('perflw-ui-v2')).theme || 'black', getComputedStyle(document.body).backgroundColor].join(' ')";
   assert.equal(await evaluate("[...document.querySelectorAll('.theme-list[role=radiogroup] [role=radio]')].map(e => `${e.textContent.trim()} ${e.getAttribute('aria-checked')} ${e.tabIndex}`).join()"), 'Black true 0,Midnight false -1,Forest false -1,Daylight false -1,Paper false -1', 'five themes, Black is on');
   assert.equal(await evaluate(theme), 'black dark black rgb(15, 15, 17)');
-  assert.deepEqual(await moves("document.querySelector('#theme-daylight').click()"), ['theme'], 'a new theme opens from its tile'); await still();
+  assert.deepEqual(await moves("document.querySelector('#theme-daylight').click()"), ['theme'], 'a new theme opens from its tile'); await waitFor("document.documentElement.dataset.theme === 'daylight'", 'the browser has taken its picture of the old colors'); await still();
   assert.equal(await evaluate(theme), 'daylight light daylight rgb(242, 242, 246)', 'the page is light and the choice is saved');
   assert.equal(await evaluate("[document.activeElement.id, document.activeElement.getAttribute('aria-checked'), document.querySelectorAll('.theme-tile[aria-checked=true]').length].join()"), 'theme-daylight,true,1');
   await screenshot('11-settings-daylight');
