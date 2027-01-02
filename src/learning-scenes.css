@@ -119,3 +119,5 @@
   .sc-road button { width: 50px; height: 50px; padding: 9px; } .sc-road ol { padding-bottom: 14px; } .sc-road ol::before { top: 22px; } .sc-under { margin-top: 12px; } .sc-game { grid-template-columns: 92px minmax(0, 1fr); column-gap: 20px; } .sc-game > .sc-host { --sc-size: 92px; } .sc-game > .lr-prompt { padding: 13px 20px 15px; } .sc-game > .ll-line { display: none; } .ll-page:has(.sc-game) { padding: 0; } .sc-game .ll-order { gap: 7px; margin-top: 16px; } .sc-game .ll-order .lr-opt { min-height: 43px; padding-block: 7px; } .sc-cards { height: 104px; } .sc-cards > div { width: 86px; height: 96px; padding: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { .sc-cover, .sc-cards > div { animation: none; } .sc-road button, .sc-bubble.wait { transition: none; } }
+/* The sentence that is read aloud (listen.js). Only colors can be used here: the text keeps its place. */
+::highlight(listen) { background-color: rgb(from var(--tone) r g b / .34); }

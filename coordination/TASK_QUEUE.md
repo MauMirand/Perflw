@@ -111,6 +111,7 @@ refer to `PROJECT_STATUS.md` §6.
 | PF-060 | Own ideas in the coding lab: other ways count, ideas are understood, own worlds, pages and programs (ADR-037) | P1 | **SUBMITTED** (HO-087), not reviewed, not merged | PF-058 | Branch `feature/lab-own-ideas`. The owner tries it, then decides |
 | PF-061 | Hands-on lab: economics, accounting, circuits, chemistry and the student's own boards (ADR-038) | P1 | **SUBMITTED** (HO-088), not reviewed, not merged | PF-060 | Branch `feature/lab-own-ideas`. The owner tries it, then decides |
 | PF-062 | Practice presenting: record, measure time, pauses and loudness, listen back (ADR-039) | P1 | **SUBMITTED** (HO-089), not reviewed, not merged | PF-061 | Branch `feature/lab-own-ideas`. The owner tries it with a real microphone, then decides |
+| PF-063 | Lessons read aloud, the sentence marked (ADR-040) | P1 | **SUBMITTED** (HO-090), not reviewed, not merged | PF-062 | Branch `feature/lab-own-ideas`. The owner listens to a lesson, then decides |
 | PF-035 | Play right after adding a file waits for the file and does not show an error | P1 | **INTEGRATED** (`cc265e6`, 2026-12-25, owner request; HO-061), not reviewed | PF-031 | Branch `feature/black-redesign`, `07cdc15` |
 
 Parallel-safe now: PF-004 alone (Claude B). After that, PF-007 and PF-010 do not overlap.

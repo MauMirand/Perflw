@@ -1,6 +1,9 @@
-'use strict';
 /* Where a sentence ends and where only an abbreviation does: "Article II, Sec. 21", "Act No. 496", "Pres. C. Aquino". Used by the reader
-   of files (learning-intel.js) and by the question maker (question-facts.js). Pure. */
+   of files (learning-intel.js), by the question maker (question-facts.js) and, in the page, by what reads aloud (listen-model.js). Pure. */
+(function (root, factory) {
+if (typeof module === 'object' && module.exports) module.exports = factory(); else root.PerflwSentenceEnds = factory();
+})(typeof window === 'undefined' ? globalThis : window, function () {
+'use strict';
 const ALWAYS = /\b(e\.g|i\.e|etc|vs|viz|cf|approx|ca|al|inc|ltd)\.$/i;
 const NUMBERED = /\b(sec|secs|art|arts|no|nos|par|ch|chap|p|pp|vol|fig|figs|eq|ex)\.$/i; // only before a number
 const NAMED = /(^|[\s(])(Pres|Dr|Mr|Mrs|Ms|Prof|Gen|Gov|Sen|Rep|Hon|Atty|Engr|St|Sta|Sto|Jr|Sr|Col|Capt|Lt|Rev|Fr)\.$/; // only as a title
@@ -32,4 +35,5 @@ const LEAD_IN = /[:;,]\s*$/;
 const BROKEN = /(\s(the|a|an|of|and|or|to|in|by|for|with|from|that|which|is|are)|\b(Secs?|Arts?|Nos?|Pres|Figs?|Vol)\.)$/;
 const isWholeThought = text => { const t = String(text || '').trim(); return Boolean(t) && !LEAD_IN.test(t) && !BROKEN.test(t); };
 
-module.exports = { goesOn, sentencesOf, isWholeThought };
+return { goesOn, sentencesOf, isWholeThought };
+});

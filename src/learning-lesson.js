@@ -8,13 +8,14 @@
    and key(); after the first paint only the page that turns is drawn. The small games are lesson-games.js. */
 (function () {
   'use strict';
-  const D = () => window.learningData; const MO = window.PerflwMotion; const DR = window.PerflwDrift; const SND = window.PerflwSound; const G = window.PerflwLessonGames; const SC = window.PerflwScenes;
+  const D = () => window.learningData; const MO = window.PerflwMotion; const DR = window.PerflwDrift; const SND = window.PerflwSound; const G = window.PerflwLessonGames; const SC = window.PerflwScenes; const LI = window.PerflwListen;
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const svg = d => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICON = {
     x: svg('<path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/>'), next: svg('<path d="M4 10h11.5M11 5.5l4.5 4.5-4.5 4.5"/>'), back: svg('<path d="M16 10H4.5M9 5.5 4.5 10 9 14.5"/>'), check: svg('<path d="m4.5 10.5 3.6 3.6 7.4-8"/>'),
     page: svg('<path d="M5.5 3h6l3.5 3.5V17h-9.5zM11.5 3v3.5H15"/>'), eye: svg('<path d="M2.5 10S5.2 5 10 5s7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5z"/><circle cx="10" cy="10" r="2.2"/>'),
     face: svg('<circle cx="10" cy="10" r="7.2"/><path d="M6.9 11.7c1.3 2.1 4.9 2.1 6.2 0M7.6 7.7v.7M12.4 7.7v.7"/>'),
+    ear: svg('<path d="M3.5 8v4h2.8l3.9 3.2V4.8L6.3 8zM13 7.4a3.7 3.7 0 0 1 0 5.2M15.3 5.2a6.8 6.8 0 0 1 0 9.6"/>'),
     play: '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.6 4.2v11.6c0 .6.7 1 1.2.7l9-5.8a.8.8 0 0 0 0-1.4l-9-5.8c-.5-.3-1.2 0-1.2.7z"/></svg>',
   };
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -25,8 +26,8 @@
   const pics = () => Boolean(SC && H.pictures && H.pictures.get());
 
   function begin(lesson, subject) {
-    S = { ...lesson, subject, pages: lesson.part.pages, at: Math.min(lesson.at || 0, lesson.part.pages.length - 1), plain: { ...lesson.plain }, none: new Set(), solved: new Set(), result: null, enter: true, beat: 0, step: 0, opened: new Set(), ai: false, asking: '', far: lesson.at || 0 };
-    if (G) G.reset();
+    S = { ...lesson, subject, pages: lesson.part.pages, at: Math.min(lesson.at || 0, lesson.part.pages.length - 1), plain: { ...lesson.plain }, none: new Set(), solved: new Set(), result: null, enter: true, listen: false, beat: 0, step: 0, opened: new Set(), ai: false, asking: '', far: lesson.at || 0 };
+    if (G) G.reset(); if (LI) LI.stop();
     const mine = S; if (D().aiStatus) D().aiStatus().then(s => { if (S === mine && s && s.available) { S.ai = true; plainWords(); } }).catch(() => {});
   }
 
@@ -78,10 +79,10 @@
       <div class="sc-under"><button class="src-link ll-src" type="button" data-ll="source">${ICON.page}<span>${p.page ? `Page ${p.page} in your file` : 'See it in your file'}</span></button><span class="sc-dots" data-sc-dots aria-hidden="true">${beatDots(p)}</span></div>`;
   }
   function beatTo(to, way) {
-    const p = page(); S.beat = to; S.step = way < 0 ? stepsOf(p, now()) - 1 : 0; closeWord(); const box = $('[data-ll-scene]'); if (!box) return; SC.next(box, now(), p, how(), way); $('[data-sc-dots]').innerHTML = beatDots(p); if (SND) SND.play('snug'); if (DR) DR.flow(-60 * way); say(SC.heard(now(), p, how()));
+    const p = page(); S.beat = to; S.step = way < 0 ? stepsOf(p, now()) - 1 : 0; closeWord(); const box = $('[data-ll-scene]'); if (!box) return; SC.next(box, now(), p, how(), way); $('[data-sc-dots]').innerHTML = beatDots(p); if (SND) SND.play('snug'); if (DR) DR.flow(-60 * way); say(SC.heard(now(), p, how())); hear(false);
   }
-  function stepTo(to) { const p = page(); if (to === S.step) return; S.step = to; closeWord(); SC.walk($('[data-ll-scene]'), now(), p, how()); if (SND) SND.play('snug'); say(SC.heard(now(), p, how())); }
-  function openWhy() { const p = page(); S.opened.add(`${p.key}:${S.beat}`); SC.because($('[data-ll-scene]'), now(), p); if (SND) SND.play('snug'); if (DR) DR.wave('touch', $('.sc-bubble.tell'), 0.8); say(SC.heard(now(), p, how())); const b = $('[data-ll-focus]'); if (b) b.focus({ preventScroll: true }); }
+  function stepTo(to) { const p = page(); if (to === S.step) return; S.step = to; closeWord(); SC.walk($('[data-ll-scene]'), now(), p, how()); if (SND) SND.play('snug'); say(SC.heard(now(), p, how())); hear(false); }
+  function openWhy() { const p = page(); S.opened.add(`${p.key}:${S.beat}`); SC.because($('[data-ll-scene]'), now(), p); if (SND) SND.play('snug'); if (DR) DR.wave('touch', $('.sc-bubble.tell'), 0.8); say(SC.heard(now(), p, how())); const b = $('[data-ll-focus]'); if (b) b.focus({ preventScroll: true }); if (S.listen) LI.read(itemsIn('.sc-bubble.tell'), { done: heardAll, fail: mute }); }
   /* Next and Back: a step on the road, a beat of the scene, then the page. */
   function move(way) {
     const p = page();
@@ -90,8 +91,33 @@
   }
   /* Pictures on or off, kept for every lesson. */
   function togglePictures() {
-    H.pictures.set(!pics()); S.beat = 0; S.step = 0; closeWord(); const b = $('[data-ll="pics"]'); b.setAttribute('aria-pressed', String(pics())); b.title = picsTitle(); const stage = $('[data-ll-stage]'); stage.innerHTML = articleHtml(); stage.scrollTop = 0; if (pics()) { SC.place(stage); SC.enter(stage, 0); } say(pics() ? 'Pictures on' : 'Pictures off'); arrive();
+    H.pictures.set(!pics()); S.beat = 0; S.step = 0; closeWord(); const b = $('[data-ll="pics"]'); b.setAttribute('aria-pressed', String(pics())); b.title = picsTitle(); const stage = $('[data-ll-stage]'); stage.innerHTML = articleHtml(); stage.scrollTop = 0; if (pics()) { SC.place(stage); SC.enter(stage, 0); } say(pics() ? 'Pictures on' : 'Pictures off'); arrive(); hear();
   }
+
+  // ───────── listening: the page is read aloud, and ideas turn by themselves (listen.js, ADR-040)
+  const SAID = { idea: 'h1, h2, p:not(.lr-kicker, .ll-wait), li, strong', game: '.lr-kicker, h1, .ll-line' };
+  /* What is read, in its order. An answer behind "Why?" is opened when its turn comes. */
+  function itemsIn(selector, root = $('[data-ll-page]')) {
+    return [...root.querySelectorAll(selector)].filter(el => !el.parentElement.closest('p, li, button, nav, [aria-hidden="true"], .ll-fan') && (el.matches('.ll-because') || el.checkVisibility()))
+      .map(el => ({ el, before: el.matches('.ll-because') ? () => { const why = el.parentElement.querySelector('[data-ll="why"]'); if (el.hidden && why) showWhy(why); } : null }));
+  }
+  /* Reads the page, or only the scene when the next beat came. */
+  function hear(whole = true) {
+    if (!S || !S.listen) return; const p = page(); const scene = !whole && $('[data-ll-scene]'); const items = scene ? itemsIn(SAID.idea, scene) : itemsIn(isGame(p) ? SAID.game : SAID.idea);
+    LI.read(items, { done: heardAll, fail: () => mute('Windows could not read this aloud. Check the sound of this computer.') });
+  }
+  /* On to the next one. A game waits for the student, a why gives a moment to think, and the last page is the end. */
+  function heardAll() {
+    if (!S || !S.listen) return; const p = page(); if (isGame(p)) return; if (p.kind === 'end') { mute(); return; }
+    if ($('.sc-bubble.wait')) { LI.read([], { done: () => { if (S && S.listen && $('.sc-bubble.wait')) openWhy(); }, wait: 2600 }); return; } move(1);
+  }
+  function listenMark() { const b = $('[data-ll="listen"]'); if (!b) return; b.setAttribute('aria-pressed', String(S.listen)); b.title = listenTitle(); }
+  function mute(text = '') { if (LI) LI.stop(); if (!S) return; S.listen = false; listenMark(); if (typeof text === 'string' && text) H.toast(text, { error: true }); }
+  async function toggleListen() {
+    if (S.listen) { mute(); say('Listening off'); return; } const mine = S; S.listen = true; listenMark(); const all = await LI.voices(); if (S !== mine || !S.listen) return;
+    if (!all.length) { mute('Windows has no voice to read with. Add one in Windows Settings, Time & language, Speech.'); return; } hear();
+  }
+  const listenTitle = () => `${S.listen ? 'Stop reading aloud' : 'Read this lesson aloud'} (L)`;
   const picsTitle = () => `${pics() ? 'Read without pictures' : 'Show it with pictures'} (P)`;
 
   // ───────── the first and the last page
@@ -125,7 +151,7 @@
   function html() {
     if (!S) return '';
     return `<div class="ln-root lr ll" data-ll data-tone="${H.toneOf(S.subject.id)}">
-      <header class="lr-top focus-bar"><button class="icon-btn lr-x" type="button" data-ll="leave" aria-label="Close the lesson" title="Close. Your place is kept (Esc)">${ICON.x}</button>${SC && H.pictures ? `<button class="icon-btn ll-pics" type="button" data-ll="pics" aria-label="Pictures" aria-pressed="${pics()}" title="${picsTitle()}">${ICON.face}</button>` : ''}
+      <header class="lr-top focus-bar"><button class="icon-btn lr-x" type="button" data-ll="leave" aria-label="Close the lesson" title="Close. Your place is kept (Esc)">${ICON.x}</button>${SC && H.pictures ? `<button class="icon-btn ll-pics" type="button" data-ll="pics" aria-label="Pictures" aria-pressed="${pics()}" title="${picsTitle()}">${ICON.face}</button>` : ''}${LI ? `<button class="icon-btn ll-pics" type="button" data-ll="listen" aria-label="Read aloud" aria-pressed="${S.listen}" title="${listenTitle()}">${ICON.ear}</button>` : ''}
         <nav class="ll-dots" data-ll-dots aria-label="Pages">${dotsHtml()}</nav><span class="lr-count" data-ll-count><small>${S.at + 1} of ${S.pages.length}</small></span></header>
       <div class="lr-stage" data-ll-stage>${articleHtml()}</div>
       <footer class="lr-foot ll-foot"><div class="lr-foot-in" data-ll-foot>${footHtml()}</div></footer>
@@ -145,7 +171,7 @@
     if (SND) SND.play(way > 0 ? 'flow' : 'page'); if (DR) DR.flow(-150 * way);
     if (!MO.reduced()) stage.firstElementChild.animate([{ opacity: 0, transform: `translateX(${54 * way}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
     const title = $('[data-ll-title]'); if (title) title.focus({ preventScroll: true });
-    D().lessonSeen({ subjectId: S.subject.id, topicId: S.topicId, part: S.part.key, at: p.kind === 'end' ? 0 : to }).catch(() => {}); arrive();
+    D().lessonSeen({ subjectId: S.subject.id, topicId: S.topicId, part: S.part.key, at: p.kind === 'end' ? 0 : to }).catch(() => {}); arrive(); hear();
   }
   function foot() { const box = $('[data-ll-foot]'); if (box) box.innerHTML = footHtml(); }
   function marks() {
@@ -191,12 +217,12 @@
   let opener = null;
   function openWord(button) {
     const w = S.words[Number(button.dataset.v)]; const box = $('[data-ll-pop]'); if (!w || !box) return; if (opener === button) { closeWord(); return; }
-    closeWord(); opener = button; button.setAttribute('aria-expanded', 'true'); box.innerHTML = `<strong>${esc(w.word)}</strong><p>${esc(w.meaning)}.</p>`; box.hidden = false;
+    closeWord(); opener = button; if (LI) LI.hold(); button.setAttribute('aria-expanded', 'true'); box.innerHTML = `<strong>${esc(w.word)}</strong><p>${esc(w.meaning)}.</p>`; box.hidden = false;
     const r = button.getBoundingClientRect(); const own = box.getBoundingClientRect(); const left = Math.max(16, Math.min(r.left + r.width / 2 - own.width / 2, window.innerWidth - own.width - 16)); const up = r.top - own.height - 10 > 60;
     Object.assign(box.style, { left: `${left}px`, top: `${up ? r.top - own.height - 10 : r.bottom + 10}px` });
     if (!MO.reduced()) box.animate([{ opacity: 0, transform: `translateY(${up ? 6 : -6}px)` }, { opacity: 1, transform: 'none' }], { duration: 140, easing: 'ease-out' }); say(`${w.word}: ${w.meaning}`);
   }
-  function closeWord() { const box = $('[data-ll-pop]'); if (box) box.hidden = true; if (opener) opener.setAttribute('aria-expanded', 'false'); opener = null; }
+  function closeWord() { const box = $('[data-ll-pop]'); if (box) box.hidden = true; if (opener) { opener.setAttribute('aria-expanded', 'false'); if (LI) LI.go(); } opener = null; }
 
   function showWhy(button) {
     const box = button.parentElement.querySelector('.ll-because'); button.hidden = true; button.setAttribute('aria-expanded', 'true'); box.hidden = false; if (SND) SND.play('snug'); if (DR) DR.wave('touch', box, 0.8);
@@ -212,19 +238,20 @@
       case 'back': move(-1); return true;
       case 'step': stepTo(Number(b.dataset.v)); return true;
       case 'pics': togglePictures(); return true;
+      case 'listen': toggleListen(); return true;
       case 'poke': SC.poke(b); return true;
       case 'to': turn(Number(b.dataset.v)); return true;
       case 'word': openWord(b); return true;
       case 'why': if (pics()) openWhy(); else showWhy(b); return true;
       case 'game': G.press(b); return true;
-      case 'source': { const p = page(); const first = p.blocks.find(x => x.text); const text = first ? (typeof first.text === 'string' ? first.text : first.text.map(x => (typeof x === 'string' ? x : x.k || x.t)).join('')) : p.title; after.source({ subjectId: S.subject.id, fileId: S.fileId, page: p.page, text }); return true; }
+      case 'source': { const p = page(); const first = p.blocks.find(x => x.text); mute(); const text = first ? (typeof first.text === 'string' ? first.text : first.text.map(x => (typeof x === 'string' ? x : x.k || x.t)).join('')) : p.title; after.source({ subjectId: S.subject.id, fileId: S.fileId, page: p.page, text }); return true; }
       case 'part': if (b.dataset.v === S.part.key) turn(1); else after.open(S.subject.id, { topicId: S.topicId, part: b.dataset.v }, b); return true;
-      case 'play': after.play(S.subject.id, { topicId: S.topicId, part: S.part.key }, b); return true;
+      case 'play': mute(); after.play(S.subject.id, { topicId: S.topicId, part: S.part.key }, b); return true;
       case 'leave': close(); return true;
       default: return true;
     }
   }
-  function close() { S = null; if (G) G.reset(); after.leave(); }
+  function close() { mute(); S = null; if (G) G.reset(); after.leave(); }
   function key(event) {
     if (!S || !document.querySelector('[data-ll]') || event.ctrlKey || event.metaKey || event.altKey) return false;
     const take = () => { event.preventDefault(); event.stopPropagation(); return true; };
@@ -234,13 +261,14 @@
     if (event.key === 'Enter' && !event.target.closest('button, a')) { const b = $('[data-ll-focus]'); if (b) b.click(); return take(); }
     if (isGame(page()) && G.key(event.key)) return take();
     if (event.key.toLowerCase() === 'p' && H.pictures) { togglePictures(); return take(); }
+    if (event.key.toLowerCase() === 'l' && LI) { toggleListen(); return take(); }
     return false;
   }
 
   window.addEventListener('resize', () => { if (S && pics()) SC.place($('[data-ll-page]')); });
   window.PerflwLesson = {
     init: (helpers, hooks) => { H = helpers; after = hooks; if (G) G.init(helpers); }, begin, html, mount, click, key,
-    active: () => Boolean(S), playing: () => Boolean(S), subjectId: () => (S ? S.subject.id : null), at: () => (S ? { page: S.at, of: S.pages.length, kind: page().kind, beat: S.beat, step: S.step } : null),
-    forget: () => { S = null; if (G) G.reset(); }, settle: () => { S = null; if (G) G.reset(); },
+    active: () => Boolean(S), playing: () => Boolean(S), subjectId: () => (S ? S.subject.id : null), at: () => (S ? { page: S.at, of: S.pages.length, kind: page().kind, beat: S.beat, step: S.step, listen: S.listen } : null),
+    forget: () => { mute(); S = null; if (G) G.reset(); }, settle: () => { mute(); S = null; if (G) G.reset(); },
   };
 })();

@@ -987,6 +987,21 @@ For every superseded decision, reference the newer ADR.
 
 **Consequences:** What counts as voice follows from the recording itself, so it fits loud rooms and weak microphones, within limits. Turning speech into text would be a separate decision, with a model to download.
 
+### ADR-040 — A lesson is read aloud by a voice of this computer
+
+**Status:** PROPOSED (built on `feature/lab-own-ideas`, waits for the owner)
+
+**Context:** The owner wants learning by ear from both sides: the student speaks (ADR-039), and the app speaks. Windows brings voices, and the browser half can use them.
+
+**Decision:**
+1. `speechSynthesis` with voices that say `localService`. Online voices send the text to a server, so they are never offered (ADR-031).
+2. One utterance per sentence. Not every voice reports words, and long utterances can stop.
+3. The sentence is marked with the CSS Custom Highlight API, so the page and its buttons are not rebuilt.
+4. While listening, ideas turn by themselves. A why leaves a moment to think before its answer. A game waits for the student, and the last page ends it. Looking up a word pauses it.
+5. Nothing is read before the student asks for it, in every lesson again.
+
+**Consequences:** No download and no model. The voices of Windows sound plain. Better local voices would be a download and a decision of their own.
+
 ---
 
 ## 9. Decision Authority

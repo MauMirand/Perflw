@@ -27,6 +27,7 @@
     "test:lab": "node test/lab-smoke.js",
     "test:hands": "node test/hands-smoke.js",
     "test:talk": "node test/talk-smoke.js",
+    "test:listen": "node test/listen-smoke.js",
     "test:copy": "node test/data-copy-smoke.js",
     "bench:quiz": "node test/learning-quiz-bench.js",
     "bench:questions": "node test/question-bench.js",

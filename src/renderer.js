@@ -62,7 +62,7 @@
   const icon = (name, extra = '') => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${PATH[name] || ''}</svg>`;
 
   // ───────────────────────── preferences
-  const DEFAULT_PREFS = { collapsed: false, sideWidth: 236, range: 'day', weekStart: 0, timeFormat: '12', motion: 'auto', sound: 'normal', pictures: true, theme: 'black', view: 'home', chatCat: 'work', chatOutput: true, homeLayout: null, pins: [], tones: {}, companion: { on: true } };
+  const DEFAULT_PREFS = { collapsed: false, sideWidth: 236, range: 'day', weekStart: 0, timeFormat: '12', motion: 'auto', sound: 'normal', pictures: true, theme: 'black', view: 'home', chatCat: 'work', chatOutput: true, homeLayout: null, pins: [], tones: {}, companion: { on: true }, reading: { voice: '', speed: 'normal' } };
   let prefs = { ...DEFAULT_PREFS };
   try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { /* storage unavailable */ }
   delete prefs.navGroups; // the folding menu groups of the earlier sidebar
@@ -1225,6 +1225,11 @@
         <span class="theme-ring"><span class="theme-art" data-theme="${t.id}" aria-hidden="true"><span class="ta-rail"><i></i><i></i><i></i></span><span class="ta-page"><i></i><i></i><span class="ta-band"><i></i><i></i><i></i></span></span></span></span>
         <span class="theme-name">${t.name}</span></button>`;
   }
+  function readingRows(pills, row) {
+    const readers = window.PerflwListen.list(); if (!readers.length) return ''; const LM = window.PerflwListenModel; const now = LM.voiceFor(readers, (prefs.reading || {}).voice); const names = readers.slice(0, 4);
+    return `${names.length > 1 ? row('Reading voice', 'Reads your lessons aloud, on this computer', pills('read-voice', now.name, names.map(v => [esc(v.name), esc(LM.shortName(v.name))]))) : ''}
+          ${row('Reading speed', 'How fast a lesson is read aloud', pills('read-speed', (prefs.reading || {}).speed || 'normal', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']]))}`;
+  }
   function renderSettings() {
     const view = VIEWS.settings;
     const u = S.user || {};
@@ -1241,6 +1246,7 @@
           ${row('Banner image', 'Upload a PNG, JPG or WebP up to 5 MB', `<button class="btn btn-sm btn-ghost" type="button" data-action="cover-image">Upload</button>`)}
           ${row('Reduce motion', 'Auto follows your system setting', pills('motion', prefs.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']]))}
           ${row('Sounds', 'Quiet clicks for buttons, and a sound for right, wrong and the end of a round', pills('sound', prefs.sound, [['off', 'Off'], ['quiet', 'Quiet'], ['normal', 'Normal']]))}
+          ${readingRows(pills, row)}
           ${row('Characters and drawings', 'Two characters study with you, and drawings show what your files say', pills('pictures', prefs.pictures !== false ? 'on' : 'off', [['on', 'On'], ['off', 'Off']]))}
           ${CO ? row('Companion', 'Rondo stays with you on every page. Drag it anywhere, click it to ask something, or press Ctrl+J', pills('companion', prefs.companion.on !== false ? 'on' : 'off', [['on', 'On'], ['off', 'Off']])) : ''}
         </section>
@@ -1556,6 +1562,7 @@
       case 'theme': chooseTheme(button.dataset.value); break;
       case 'sound': prefs.sound = button.dataset.value; savePrefs(); window.PerflwSound.setLevel(prefs.sound); if (prefs.sound !== 'off') window.PerflwSound.ready().then(() => window.PerflwSound.play('right')); rerender(); break;
       case 'companion': prefs.companion.on = button.dataset.value === 'on'; savePrefs(); rerender(); break;
+      case 'read-voice': case 'read-speed': prefs.reading = { ...prefs.reading, [action === 'read-voice' ? 'voice' : 'speed']: button.dataset.value }; savePrefs(); window.PerflwListen.sample('This is how I read your lessons.'); rerender(); break;
       case 'pictures': prefs.pictures = button.dataset.value === 'on'; savePrefs(); rerender(); break;
       case 'motion': prefs.motion = button.dataset.value; savePrefs(); applyMotionPref(); rerender(); break;
       case 'week-start': prefs.weekStart = Number(button.dataset.value); savePrefs(); rerender(); break;
@@ -1825,6 +1832,7 @@
       changed: async () => { if (PJ && S.user) await PJ.load(S.user.id); if (S.view === 'home') rerender(); } });
     if (CE) CE.init(calendarTools()); if (CD) CD.init(calendarTools());
     if (PJ) PJ.init({ icon, toast, confirmDialog, go, stamp, api, rerender, pageHead, fmtTime, openDay, toneOf, view: () => S.view });
+    window.PerflwListen.init({ prefs: () => prefs.reading || {} }); window.PerflwListen.voices();
     if (LN) LN.init({ icon, toast, confirmDialog, reduceMotion, toneOf, tile, tones: { settle: settleTones, holder: (tone, id) => TN.holder(prefs.tones, tone, subjectIds(), id), choose: (id, tone) => keepTones(TN.choose(prefs.tones, id, tone, subjectIds())), next: () => TN.settle(prefs.tones, [...subjectIds(), 'next']).next }, go, view: () => S.view, refreshNav: () => renderSidebar(), pictures: { get: () => prefs.pictures !== false, set: on => { prefs.pictures = Boolean(on); savePrefs(); } } });
     TC.init({ icon, dot, tile, toneOf, todosFor, todoRow, addDays, longDate, fmtTime, routineDone, routine: () => S.items.routine, kindName: kind => LINK_KIND[kind], subjects: lastSubjects, nextText: id => LN.nextText(id), canPlay: id => LN.canPlay(id), moreSubjects: () => LN.loadNext(lastSubjects().map(x => x.id)),
       dayName: day => (day === addDays(todayISO(), 1) ? 'Tomorrow' : DAYS[parse(day).getDay()]) });

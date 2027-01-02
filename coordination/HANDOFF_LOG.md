@@ -2693,3 +2693,12 @@ A handoff entry is a communication record, not proof that another agent has alre
 - **Checks (Linux container, Electron version):** `test/talk-smoke.js` with a made-up voice (pause of 2.6 s measured as 2.55 s), `test/hands-smoke.js`, and the unit tests.
 - **Checks (Windows server, `6ab983c`, run 53260073648):** the Rust rule compiles, the installer is built, and a made-up voice is recorded and measured in both versions. Two Tauri checks failed: this new check used the wrong address for the sealed frame, and `lab-smoke` got "The sealed frame did not open" after a loop without end, now and then known from the Electron version. The coding lab now replaces a frame that does not answer, twice, before it says so.
 - **Not done:** no real voice and no real microphone were tried, so the limits for a pause and for loudness may need a change. Words are not understood. Recordings cannot be kept or exported.
+
+### HO-090 — Claude: lessons are read aloud (branch `feature/lab-own-ideas`)
+
+**Date:** 2027-01-02 · **Task:** PF-063 · **Status:** SUBMITTED, not merged, not reviewed by a second agent · follows HO-089 · Decision: ADR-040
+
+- **What:** chosen by the owner on a card ("Yes, read lessons aloud"). A speaker in the head of a lesson, and the key L. New: `listen-model.js`, `listen.js`, `npm run test:listen`, two rows in Settings. `sentence-ends.js` can now be used in the page too.
+- **Installed:** `f9b1d98` (HO-088, HO-089) is the owner's everyday app since 2027-01-02, with a backup. This work is not in it.
+- **Checks (Linux container, Electron version):** `test/listen-smoke.js` with a stand-in for the voice, `test/learning-round-smoke.js`, the unit tests.
+- **Not done:** rounds, questions and the study page are not read. Text in another language is read with an English voice. How a real Windows voice sounds was not heard.
