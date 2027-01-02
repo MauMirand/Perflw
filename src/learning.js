@@ -1337,7 +1337,7 @@
   function home() {
     closeMenu(); closeDialog({ instant: true });
     const on = player(); if (on && on.playing()) on.settle(); else forgetPlayers();
-    if (!L.page && !L.viewer) return;
+    if (!L.page && !L.viewer) { if (on && visible()) window.PerflwMotion.change(paint, { kind: 'out' }); return; } // from Search while a lab or a round is open
     const id = L.page || ''; const lead = L.viewer ? null : { from: PAGE_NAME, to: pocketName(id) };
     L.page = null; L.viewer = null; TS.editing = null;
     move('out', id, lead);

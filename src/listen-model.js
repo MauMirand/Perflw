@@ -27,8 +27,8 @@
   const voiceFor = (all, name) => { const own = voicesOf(all); return own.find(v => v.name === name) || own.find(v => v.default && isEnglish(v)) || own[0] || null; };
   /* "Microsoft Zira - English (United States)" is Zira. */
   const shortName = name => String(name || '').replace(/^Microsoft\s+/, '').replace(/\s+(Desktop|Mobile)\b.*$/, '').replace(/\s+-\s.*$/, '').trim() || 'Voice';
-  /* Zira, and "Pablo, Spanish" for a voice that speaks something else than English. */
-  function labelOf(v) { if (isEnglish(v)) return shortName(v.name); let tongue = ''; try { tongue = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' }).of(String(v.lang).split(/[-_]/)[0]) || ''; } catch { /* an unknown code has no name */ } return tongue ? `${shortName(v.name)}, ${tongue}` : shortName(v.name); }
+  /* Zira, and "Pablo, Spanish" for a voice that speaks something else than English. Windows writes the language into the name; else its code says it. */
+  function labelOf(v) { if (isEnglish(v)) return shortName(v.name); let tongue = (/\s-\s([^(]+?)\s*(?:\(|$)/.exec(String(v.name)) || [])[1] || ''; if (!tongue) try { tongue = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' }).of(String(v.lang).split(/[-_]/)[0]) || ''; } catch { /* an unknown code has no name */ } return tongue ? `${shortName(v.name)}, ${tongue}` : shortName(v.name); }
   const speedOf = name => SPEEDS[name] || SPEEDS.normal;
   return Object.freeze({ SPEEDS, sentencesIn, voicesOf, voiceFor, shortName, labelOf, speedOf });
 });

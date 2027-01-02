@@ -141,12 +141,12 @@
   let kept = []; let waiting = 0;
   function tellKept() { if ($('.focus-bar')) return; clearInterval(waiting); waiting = 0; const all = $('#main-page').hidden ? [] : kept.slice(-TOASTS_MAX); kept = []; for (const [message, how] of all) toast(message, how); }
   /* `action` is one offer { label, run }, `actions` several. Returns a function that takes the message away. */
-  function toast(message, { error = false, action = null, actions = action ? [action] : [], timeout = 4200, later = false } = {}) {
+  function toast(message, { error = false, action = null, actions = action ? [action] : [], timeout = 4200, later = false, one = false } = {}) {
     if (later && $('.focus-bar')) { kept.push([message, { error, actions, timeout }]); if (!waiting) waiting = setInterval(tellKept, 600); return () => {}; }
     const stack = $('#toasts');
-    // The same message again replaces the old one; more than three at once would cover the page.
+    // The same message again replaces the old one (with an Undo only where just the last one counts: `one`); more than three at once would cover the page.
     const open = () => $$('.toast:not(.leaving)', stack);
-    for (const old of open()) if (!actions.length && old.firstChild.textContent === String(message) && !old.querySelector('button')) old.dispatchEvent(new Event('toast-drop'));
+    for (const old of open()) if (old.firstChild.textContent === String(message) && (one || (!actions.length && !old.querySelector('button')))) old.dispatchEvent(new Event('toast-drop'));
     for (const old of open().slice(0, Math.max(0, open().length - (TOASTS_MAX - 1)))) old.dispatchEvent(new Event('toast-drop'));
     const box = document.createElement('div');
     box.className = `toast${error ? ' error' : ''}`;

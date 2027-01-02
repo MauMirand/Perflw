@@ -282,7 +282,7 @@
   /* Puts other code in place of the student's, which can come back. */
   function replace(start, words) {
     const p = puzzle(); const old = written(); const paint = code => { if (!S || S.hub || puzzle().id !== p.id) return; if (p.mode === 'order') sort(JSON.parse(code)); else { S.code = code; editor.set(code); changed(); editor.first(); } save(); };
-    if (old === start) { changed(); return; } paint(start); H.toast(words, { action: { label: 'Undo', run: () => paint(old) } });
+    if (old === start) { changed(); return; } paint(start); H.toast(words, { one: true, action: { label: 'Undo', run: () => paint(old) } });
   }
 
   function reset() {

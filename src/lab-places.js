@@ -67,8 +67,12 @@
   // ───────── the printer
   const printerHtml = none => `<div class="lab-print" data-printer><div class="lab-vars" data-vars role="group" aria-label="What the names hold" hidden></div><div class="lab-desk"><div class="lab-feed" data-feed><div class="lab-paper" data-paper><div class="lab-lines-out" data-print>${none}</div></div></div><div class="lab-machine" aria-hidden="true"><i class="slot"></i><i class="lamp"></i><i class="key"></i><i class="key"></i></div><div class="lab-reader">${SC.actor('ask', 'wonder', { on: 'data-lab-do' })}</div></div></div>`;
   /* The paper comes out of the slot, as far as the new lines are high. */
+  /* The printer gets lower when the results above it need another row, or with the window. Who was at the last line stays there. */
+  const held = new WeakMap(); const atEnd = box => box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
+  const lower = typeof ResizeObserver === 'function' ? new ResizeObserver(all => { for (const { target } of all) if (held.get(target)) target.scrollTop = target.scrollHeight; }) : null;
+  function hold(box) { if (!lower || held.has(box)) return; held.set(box, true); box.addEventListener('scroll', () => held.set(box, atEnd(box)), { passive: true }); lower.observe(box); }
   function feed(root, lines, ms) {
-    const box = root.querySelector('[data-feed]'); const paper = root.querySelector('[data-paper]'); box.scrollTop = box.scrollHeight; if (!lines.length || MO.reduced()) return 0; const high = Math.min(box.clientHeight, lines.reduce((sum, l) => sum + l.offsetHeight + 2, 0)); const n = Math.min(lines.length, 12); const long = ms || Math.min(1200, 150 + n * 110);
+    const box = root.querySelector('[data-feed]'); hold(box); held.set(box, true); const paper = root.querySelector('[data-paper]'); box.scrollTop = box.scrollHeight; if (!lines.length || MO.reduced()) return 0; const high = Math.min(box.clientHeight, lines.reduce((sum, l) => sum + l.offsetHeight + 2, 0)); const n = Math.min(lines.length, 12); const long = ms || Math.min(1200, 150 + n * 110);
     for (const a of paper.getAnimations()) a.cancel(); box.classList.add('feeding'); const frames = [{ transform: `translateY(${high}px)` }]; for (let i = 1; i <= n; i += 1) { frames.push({ transform: `translateY(${high * (1 - i / n)}px)`, offset: (i - 0.35) / n }); if (i < n) frames.push({ transform: `translateY(${high * (1 - i / n)}px)`, offset: i / n }); }
     const a = paper.animate(frames, { duration: long, easing: 'linear' }); a.onfinish = a.oncancel = () => box.classList.remove('feeding'); for (let i = 0; i < n; i += 1) setTimeout(() => { if (paper.isConnected && a.playState === 'running') sound('print', undefined, 60); }, long * i / n); return long;
   }
