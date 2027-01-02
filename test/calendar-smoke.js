@@ -211,5 +211,5 @@ async function main() {
   assert.deepEqual(problems, [], 'no errors in the page');
 }
 
-main().then(async () => { await stop(); fs.rmSync(root, { recursive: true, force: true }); console.log('Calendar check passed.'); })
-  .catch(async error => { console.error(error); if (screenshots) await screenshot('cal-failed').catch(() => {}); await stop(); fs.rmSync(root, { recursive: true, force: true }); process.exit(1); });
+main().then(async () => { await stop(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 500 }); console.log('Calendar check passed.'); })
+  .catch(async error => { console.error(error); if (screenshots) await screenshot('cal-failed').catch(() => {}); await stop(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 500 }); process.exit(1); });

@@ -465,5 +465,5 @@ async function run() {
   assert.equal(await count('.af-node'), 5, 'editor state survives leaving and returning');
 }
 
-run().then(async () => { await stop(); fs.rmSync(root, { recursive: true, force: true }); console.log('Automation end-to-end test passed.'); })
-  .catch(async error => { console.error(error); if (diagnostics) console.error(diagnostics); await stop(); fs.rmSync(root, { recursive: true, force: true }); process.exit(/^PRECONDITION/.test(error.message) ? 2 : 1); });
+run().then(async () => { await stop(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 500 }); console.log('Automation end-to-end test passed.'); })
+  .catch(async error => { console.error(error); if (diagnostics) console.error(diagnostics); await stop(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 500 }); process.exit(/^PRECONDITION/.test(error.message) ? 2 : 1); });

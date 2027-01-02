@@ -274,4 +274,4 @@ async function run() {
 
 run().then(report => { console.log(report.join('\n')); console.log('PDF viewer and Ask streaming checks passed.'); })
   .catch(error => { console.log(report.join('\n')); console.error(error.stack || error.message); if (diagnostics) console.error(diagnostics.slice(-1500)); process.exitCode = 1; })
-  .finally(async () => { await stop(); fake.closeAllConnections?.(); fake.close(); fs.rmSync(root, { recursive: true, force: true }); setTimeout(() => process.exit(), 200); });
+  .finally(async () => { await stop(); fake.closeAllConnections?.(); fake.close(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 500 }); setTimeout(() => process.exit(), 200); });

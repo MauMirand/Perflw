@@ -1214,5 +1214,5 @@ async function run() {
   await waitFor("!document.getElementById('main-page').hidden && !!document.querySelector('.ln-root')", 'the page is back after it stopped', 10000);
 }
 
-run().then(async () => { await stop(); fs.rmSync(root, { recursive: true, force: true }); console.log('Electron smoke test passed.'); })
-  .catch(async error => { console.error(error); if (diagnostics) console.error(diagnostics); await stop(); fs.rmSync(root, { recursive: true, force: true }); process.exit(1); });
+run().then(async () => { await stop(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 500 }); console.log('Electron smoke test passed.'); })
+  .catch(async error => { console.error(error); if (diagnostics) console.error(diagnostics); await stop(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 500 }); process.exit(1); });

@@ -222,4 +222,4 @@ async function looks() {
   await evaluate("document.documentElement.dataset.theme = 'paper'; document.documentElement.dataset.mode = 'light'"); await open('to-do-list'); await press('run'); await waitFor("document.querySelector('.lab-window iframe')", 'the page in a light theme'); await sleep(300); await shot('lab-7-paper-page');
   step('every theme');
 }
-run().then(() => { console.log('The coding lab works.'); }, error => { console.error(error); if (pageErrors.length) console.error(pageErrors); process.exitCode = 1; }).finally(async () => { await stop(); fs.rmSync(root, { recursive: true, force: true }); });
+run().then(() => { console.log('The coding lab works.'); }, error => { console.error(error); if (pageErrors.length) console.error(pageErrors); process.exitCode = 1; }).finally(async () => { await stop(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 500 }); });
